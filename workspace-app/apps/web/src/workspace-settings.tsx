@@ -1,7 +1,7 @@
 import { SessionDocumentLogo } from './document-branding';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
-import { FormField, PasswordField, TextInput, Select } from './form-controls';
+import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
 import { Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { superAdminId, workspaceMenus, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
@@ -164,10 +164,10 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
     </form></Dialog>}
     {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':'Tambah grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama grup" required/><TextInput required maxLength={80} placeholder="Tim Infrastruktur" value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
-        <fieldset className="workspace-permissions"><legend>Menu yang dapat dibuka</legend>{workspaceMenus.map(([id,label])=><label className="check" key={id}>
-          <input type="checkbox" checked={group.menus.includes(id)} onChange={event=>setGroup({...group,menus:event.target.checked?[...group.menus,id]:group.menus.filter(key=>key!==id)})}/>{label}
-        </label>)}</fieldset>
-        <label className="check"><input type="checkbox" checked={group.edit} onChange={event=>setGroup({...group,edit:event.target.checked})}/> Boleh mengubah data pada menu yang dipilih</label>
+        <fieldset className="workspace-permissions"><legend>Menu yang dapat dibuka</legend>{workspaceMenus.map(([id,label])=>
+          <Checkbox key={id} checked={group.menus.includes(id)} onChange={event=>setGroup({...group,menus:event.target.checked?[...group.menus,id]:group.menus.filter(key=>key!==id)})}>{label}</Checkbox>
+        )}</fieldset>
+        <Checkbox checked={group.edit} onChange={event=>setGroup({...group,edit:event.target.checked})}>Boleh mengubah data pada menu yang dipilih</Checkbox>
         {error&&<ErrorBox message={error}/>}</div>
       <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy||!group.menus.length}>Simpan grup</Button></div>
     </form></Dialog>}

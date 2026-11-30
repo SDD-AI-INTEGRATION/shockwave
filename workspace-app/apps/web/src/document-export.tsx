@@ -381,14 +381,14 @@ export function DocumentPrint({paper,name,onError}:{paper:RefObject<HTMLElement>
   </PendingButton>;
 }
 
-export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onError,label}:{
-  paper:RefObject<HTMLElement>;name:string;label?:string;formats?:readonly Format[];onError:(message:string)=>void;
+export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onError,label,disabled,describedBy}:{
+  paper:RefObject<HTMLElement>;name:string;label?:string;disabled?:boolean;describedBy?:string;formats?:readonly Format[];onError:(message:string)=>void;
 }){
   const [busy,setBusy]=useState(false);
   const working=useRef(false);
   async function download(format:Format){
     const document=paper.current;
-    if(!document||working.current)return;
+    if(disabled||!document||working.current)return;
     working.current=true;setBusy(true);onError('');
     try{
       if(format==='PDF')downloadFile(await buildDocumentPdf(document,name),name+'.pdf');
@@ -396,5 +396,5 @@ export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onErro
       else await excelDocument(blocks(document),name);
     }catch(error){onError('Unduhan gagal. '+(error as Error).message)}finally{working.current=false;setBusy(false)}
   }
-  return <DownloadMenu label={label} available={formats} busy={busy} download={format=>void download(format)}/>;
+  return <DownloadMenu label={label} available={formats} busy={busy} disabled={disabled} describedBy={describedBy} download={format=>void download(format)}/>;
 }

@@ -1,9 +1,10 @@
 import { NavIcon } from './nav-icon';
 import { riskLevels } from '../../../packages/shared/risk-register';
-import { ArrowDown, ArrowUp, ChevronDown, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { FormField, Select, Textarea } from './form-controls';
+import { Checkbox, FormField, Select, Textarea } from './form-controls';
 import { Button, Empty, Pill } from './ui';
+import { DocumentEditorFooter } from './document-workspace';
 
 export type Risk = {id:string;description:string;impacts:string[];severity:string;probability:string;response:string};
 type RiskFilter = Pick<Risk,'severity'|'probability'>;
@@ -54,8 +55,8 @@ export function RiskMapDocument({risks}:{risks:Risk[]}){
   </section>;
 }
 
-type RiskMapProps={risks:Risk[];filter:RiskFilter|null;highlight:(id:string)=>void;openRisk:(risk:Risk)=>void};
-export function RiskMap({risks,filter,highlight,openRisk}:RiskMapProps){
+type RiskMapProps={risks:Risk[];filter:RiskFilter|null;changeFilter:(filter:RiskFilter|null)=>void;highlight:(id:string)=>void;openRisk:(risk:Risk)=>void};
+export function RiskMap({risks,filter,changeFilter,highlight,openRisk}:RiskMapProps){
   const entries=new Map<string,{risk:Risk;number:number}[]>();
   risks.forEach((risk,index)=>{
     const key=risk.severity+'/'+risk.probability;
@@ -64,21 +65,29 @@ export function RiskMap({risks,filter,highlight,openRisk}:RiskMapProps){
     entries.set(key,cell);
   });
   return <section className="panel padded" aria-labelledby="risk-map-title">
-      <h2 id="risk-map-title">Peta risiko</h2>
-      <p className="muted space-small">Keparahan per baris · probabilitas per kolom</p>
-      <div className="risk-map"><div/>{levels.map(level=><strong key={level}>{level}</strong>)}
+      <div className="split risk-table-heading">
+        <h2 id="risk-map-title">Peta risiko</h2>
+        <small className="muted">Pilih sel untuk memfilter atau nomor untuk membuka risiko.</small>
+      </div>
+      <div className="risk-map"><span className="risk-map-column-label muted">Probabilitas</span>
+        <span className="muted">Keparahan</span>{levels.map(level=><strong key={level}>{level}</strong>)}
         {[...levels].reverse().map(severity=><div className="risk-map-row" key={severity}><strong>{severity}</strong>
           {levels.map(probability=>{
             const cell=entries.get(severity+'/'+probability)??[];
             const selected=filter?.severity===severity&&filter.probability===probability;
+            const toggleFilter=()=>changeFilter(selected?null:{severity,probability});
             return <div role="group" className={'risk-cell risk-'+score(severity,probability)} key={probability}
-              data-selected={selected||undefined} aria-label={'Keparahan '+severity+', probabilitas '+probability}>
-              {cell.length?cell.map(({risk,number})=>{
+              data-selected={selected||undefined} aria-label={'Keparahan '+severity+', probabilitas '+probability}
+              onClick={event=>{if(!(event.target as HTMLElement).closest('button,.risk-markers'))toggleFilter()}}>
+              <button className="risk-cell-filter" type="button" aria-pressed={selected}
+                aria-label={`Filter keparahan ${severity}, probabilitas ${probability} · ${cell.length} risiko`}
+                onClick={toggleFilter}>{cell.length}</button>
+              {cell.length?<div className="risk-markers">{cell.map(({risk,number})=>{
                 const label='Risiko '+number+' · '+(risk.description.trim()||'Risiko baru');
                 return <button type="button" className="risk-marker" key={risk.id} title={label} aria-label={'Buka '+label}
                   onPointerEnter={()=>highlight(risk.id)} onPointerLeave={event=>{if(document.activeElement!==event.currentTarget)highlight('')}}
                   onFocus={()=>highlight(risk.id)} onBlur={()=>highlight('')} onClick={()=>openRisk(risk)}>{number}</button>;
-              }):<span aria-label="Tidak ada risiko">0</span>}
+              })}</div>:null}
             </div>;
           })}
         </div>)}
@@ -90,16 +99,24 @@ export function riskRowsChanged(saved:Risk[], working:Risk[]){
   return saved.length!==working.length||working.some((row,index)=>row.id!==saved[index].id||riskChanged(saved[index],row));
 }
 
+export function matchesRiskFilter(row:Risk, filter:RiskFilter|null){
+  return !filter||row.severity===filter.severity&&row.probability===filter.probability;
+}
+
+export function isRiskVisible(row:Risk, original:Risk|undefined, filter:RiskFilter|null, dirty:boolean){
+  return matchesRiskFilter(row,filter)||dirty&&(!original||matchesRiskFilter(original,filter)&&riskChanged(original,row));
+}
+
 function riskIssue(row:Risk){
   if(!row.description.trim())return 'Isi identifikasi risiko.';
   if(!levels.includes(row.severity)||!levels.includes(row.probability))return 'Pilih keparahan dan probabilitas yang sah.';
   return '';
 }
 
-export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,remove,apply,cancel,busy,conflict,dirty,beforeActions,highlighted,jump}:{
+export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,remove,apply,cancel,busy,conflict,dirty,logo,footer,saveState,highlighted,jump}:{
   risks:Risk[];saved:Risk[];canEdit:boolean;filter:RiskFilter|null;changeFilter:(value:RiskFilter|null)=>void;
   update:(update:(rows:Risk[])=>Risk[])=>void;remove:(risk:Risk)=>void;
-  apply:()=>void;cancel:()=>void;busy:boolean;conflict:boolean;dirty:boolean;beforeActions?:ReactNode;
+  apply:()=>void;cancel:()=>void;busy:boolean;conflict:boolean;dirty:boolean;logo?:ReactNode;footer?:ReactNode;saveState:string;
   highlighted:string;jump:{id:string}|null;
 }){
   const drag=useRef<{id:string;y:number;target:string}>();
@@ -109,7 +126,8 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
   const [announcement,setAnnouncement]=useState('');
   const group=useId();
   const list=useRef<HTMLDivElement>(null);
-  const [collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
+  const [expandedRisk,setExpandedRisk]=useState('');
+  const [highlightedJump,setHighlightedJump]=useState('');
   const canReorder=canEdit&&!filter&&!busy;
   useEffect(()=>{
     if(!added)return;
@@ -120,20 +138,25 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
     if(!jump)return;
     const row=list.current?.querySelector<HTMLElement>('[data-risk-id="'+CSS.escape(jump.id)+'"]');
     if(!row)return;
-    setCollapsed(previous=>{
-      if(!previous.has(jump.id))return previous;
-      const next=new Set(previous);
-      next.delete(jump.id);
-      return next;
+    setExpandedRisk(jump.id);
+    setHighlightedJump(jump.id);
+    const frame=requestAnimationFrame(()=>{
+      const toggle=row.querySelector<HTMLButtonElement>('.record-toggle');
+      toggle?.focus({preventScroll:true});
+      toggle?.scrollIntoView({block:'nearest',inline:'nearest'});
     });
-    row.querySelector<HTMLButtonElement>('.record-toggle')?.focus({preventScroll:true});
-    row.scrollIntoView({block:'center',inline:'nearest'});
+    const timer=window.setTimeout(()=>setHighlightedJump(''),1600);
+    return ()=>{
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
   },[jump]);
 
   function add(){
     const id=crypto.randomUUID();
     if(filter)changeFilter(null);
     update(rows=>[...rows,{...emptyRisk(),id}]);
+    setExpandedRisk(id);
     setAdded(id);
   }
   function change(id:string,patch:Partial<Risk>){
@@ -164,27 +187,31 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
     if(!invalid){apply();return}
     if(filter)changeFilter(null);
     setValidate(true);
-    setCollapsed(previous=>{const next=new Set(previous);next.delete(invalid.id);return next});
+    setExpandedRisk(invalid.id);
     requestAnimationFrame(()=>{
-      const row=list.current?.querySelector('[data-risk-id="'+invalid.id+'"]');
+      const row=list.current?.querySelector('[data-risk-id="'+CSS.escape(invalid.id)+'"]');
       row?.querySelector<HTMLElement>(invalid.description.trim()?'select':'textarea')?.focus();
     });
   }
 
   const baseline=new Map(saved.map(row=>[row.id,row]));
-  const matches=(row:Risk)=>!filter||row.severity===filter.severity&&row.probability===filter.probability;
-  const visible=risks.map((risk,index)=>({risk,index})).filter(({risk})=>{
-    const original=baseline.get(risk.id);
-    return matches(risk)||Boolean(dirty&&(!original||matches(original)&&riskChanged(original,risk)));
-  });
-  return <section className="panel padded" aria-labelledby="risk-register-title">
+  const visible=risks.map((risk,index)=>({risk,index}))
+    .filter(({risk})=>isRiskVisible(risk,baseline.get(risk.id),filter,dirty));
+  const hasExtraRows=Boolean(filter&&visible.some(({risk})=>!matchesRiskFilter(risk,filter)));
+  return <><section className="panel padded" aria-labelledby="risk-register-title">
     <div className="split risk-table-heading">
       <div><h2 id="risk-register-title" tabIndex={-1}>Risiko terdaftar</h2>
-        <p className="muted">{risks.length} risiko · {dirty?'Perubahan belum diterapkan':'Draf dokumen'}</p></div>
+        <p className="muted">{filter?visible.length+' dari '+risks.length+' risiko ditampilkan':risks.length+' risiko'}</p></div>
+      {canEdit&&<Button type="button" className="button" disabled={busy} onClick={event=>{if(event.detail<=1)add()}}>
+        <Plus size={16} aria-hidden="true"/> Tambah risiko
+      </Button>}
     </div>
     <span className="visually-hidden" role="status">{announcement}</span>
     {filter&&<div className="risk-filter-status">
-      <span role="status">Keparahan {filter.severity} · Probabilitas {filter.probability}. Urutan dapat diubah setelah filter direset.</span>
+      <div role="status">
+        <strong>Keparahan {filter.severity} · Probabilitas {filter.probability}</strong>
+        <p className="muted">{hasExtraRows?'Risiko yang baru ditambah atau sedang diedit tetap terlihat. ':''}Reset filter untuk mengubah urutan.</p>
+      </div>
       <Button type="button" className="button" onClick={()=>changeFilter(null)}>Reset filter</Button>
     </div>}
     {!visible.length?<Empty>{filter?'Tidak ada risiko pada kombinasi ini.':'Belum ada risiko terdaftar.'}</Empty>:
@@ -194,20 +221,14 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
           const issue=validate?riskIssue(risk):'';
           const errorId=issue?group+'-error-'+index:undefined;
           const id=group+'-risk-'+index;
-          const expanded=!collapsed.has(risk.id);
+          const expanded=expandedRisk===risk.id;
           const impacts=normalizeRiskImpacts(risk.impacts);
           const original=baseline.get(risk.id);
           const changed=dirty&&(!original||riskChanged(original,risk)||saved[index]?.id!==risk.id);
-          return <section key={risk.id} data-risk-id={risk.id} className={'record-group'+(changed?' risk-draft-row':'')}
-            data-drop-target={target===risk.id||undefined} data-map-highlight={highlighted===risk.id||undefined}>
+          return <section key={risk.id} data-risk-id={risk.id} className="record-group"
+            data-expanded={expanded||undefined} data-drop-target={target===risk.id||undefined} data-map-highlight={highlighted===risk.id||highlightedJump===risk.id||undefined}>
             <div className="risk-record-heading">
-              <Button type="button" className="icon-button record-toggle" aria-expanded={expanded} aria-controls={id}
-                aria-label={(expanded?'Tutup':'Buka')+' risiko '+(index+1)} onClick={()=>setCollapsed(previous=>{
-                  const next=new Set(previous);
-                  if(next.has(risk.id))next.delete(risk.id);else next.add(risk.id);
-                  return next;
-                })}><ChevronDown size={17} aria-hidden="true"/></Button>
-              <span className="risk-drag-handle" data-can-drag={canReorder||undefined} title={canReorder?'Seret nomor untuk mengurutkan risiko':undefined}
+              {canReorder&&<span className="risk-drag-handle" title="Seret untuk mengurutkan risiko" aria-hidden="true"
                 onPointerDown={event=>{
                   if(!canReorder||event.button!==0||!event.isPrimary)return;
                   drag.current={id:risk.id,y:event.clientY,target:''};
@@ -222,42 +243,56 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
                   setTarget(id);
                 }}
                 onPointerUp={event=>endDrag(event,true)} onPointerCancel={event=>endDrag(event,false)}
-                onLostPointerCapture={()=>{drag.current=undefined;setTarget('')}}>{index+1}.</span>
-              <strong>{risk.description||'Risiko baru'}</strong>
-              <Pill tone={riskTone(level)}>{level}</Pill>
-              {canEdit&&<div className="risk-actions">
-                <Button type="button" className="icon-button" disabled={!canReorder||index===0} aria-label={'Naikkan urutan risiko '+(index+1)} onClick={()=>move(risk.id,index-1)}><ArrowUp size={14}/></Button>
-                <Button type="button" className="icon-button" disabled={!canReorder||index===risks.length-1} aria-label={'Turunkan urutan risiko '+(index+1)} onClick={()=>move(risk.id,index+1)}><ArrowDown size={14}/></Button>
-                <Button type="button" className="icon-button danger-text" disabled={busy} aria-label={'Hapus risiko '+(index+1)} onClick={()=>remove(risk)}><NavIcon name="trash"/></Button>
-              </div>}
+                onLostPointerCapture={()=>{drag.current=undefined;setTarget('')}}><GripVertical size={16}/></span>}
+              <Button type="button" className="record-toggle risk-disclosure risk-record-toggle" aria-expanded={expanded} aria-controls={id}
+                onClick={()=>setExpandedRisk(expanded?'':risk.id)}>
+                <ChevronDown className="risk-disclosure-icon" size={16} aria-hidden="true"/>
+                <span className="risk-record-number">{String(index+1).padStart(2,'0')}</span>
+                <span className="risk-record-summary">
+                  <strong title={risk.description}>{risk.description.trim()||'Risiko baru'}</strong>
+                  <small className="muted">{impacts.join(', ')||'Dampak belum dipilih'}{changed&&' · Belum diterapkan'}</small>
+                </span>
+                <Pill tone={riskTone(level)}><span className="visually-hidden">Tingkat risiko </span>{level}</Pill>
+              </Button>
             </div>
             <div id={id} className="record-details risk-record-fields" hidden={!expanded}>
-              <FormField className="span-full" label="Identifikasi risiko" required={canEdit}><Textarea aria-label={'Identifikasi risiko '+(index+1)}
+              <FormField className="span-full" label="Identifikasi risiko" required={canEdit}><Textarea grow="note" rows={1} aria-label={'Identifikasi risiko '+(index+1)}
                 required={canEdit} readOnly={!canEdit} disabled={busy} aria-invalid={Boolean(issue&&!risk.description.trim())}
                 aria-describedby={errorId} value={risk.description} placeholder="Keterlambatan pengiriman perangkat" onChange={event=>change(risk.id,{description:event.target.value})}/></FormField>
               {issue&&<small id={errorId} className="field-error span-full" role="alert">{issue}</small>}
-              <fieldset className="clean-fieldset span-full risk-record-impacts" disabled={busy||!canEdit}><legend>Dampak</legend>
-                {impactOptions.map(value=><label className="check" key={value}><input type="checkbox" checked={impacts.includes(value)}
-                  onChange={event=>change(risk.id,{impacts:event.target.checked?[...impacts,value]:impacts.filter(item=>item!==value)})}/>{value}</label>)}
+              <h3 className="span-full risk-section-title">Penilaian</h3>
+              <fieldset className="clean-fieldset span-full risk-record-impacts" disabled={busy||!canEdit}><legend>Aspek dampak</legend>
+                {impactOptions.map(value=><Checkbox key={value} checked={impacts.includes(value)}
+                  onChange={event=>change(risk.id,{impacts:event.target.checked?[...impacts,value]:impacts.filter(item=>item!==value)})}>{value}</Checkbox>)}
                 {impacts.filter(value=>!impactOptions.includes(value)).map(value=><span key={value} className="muted">{value}</span>)}
               </fieldset>
               <FormField label="Keparahan"><Select aria-label={'Keparahan risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.severity} onChange={event=>change(risk.id,{severity:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
               <FormField label="Probabilitas"><Select aria-label={'Probabilitas risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.probability} onChange={event=>change(risk.id,{probability:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
-              <FormField className="span-full" label="Rencana respons"><Textarea aria-label={'Rencana respons risiko '+(index+1)}
+              <div className="span-full risk-score">
+                <span>Tingkat risiko terhitung</span><Pill tone={riskTone(level)}>{level}</Pill>
+              </div>
+              <FormField className="span-full risk-section-title" label="Rencana respons"><Textarea grow="note" rows={2} aria-label={'Rencana respons risiko '+(index+1)}
+                placeholder="Konfirmasi perubahan dengan pemilik proyek"
                 value={risk.response} disabled={busy} readOnly={!canEdit} onChange={event=>change(risk.id,{response:event.target.value})}/></FormField>
+              {canEdit&&<div className="span-full split risk-record-actions">
+                <div className="risk-actions" role="group" aria-label="Ubah urutan risiko">
+                  <small className="muted">Urutan</small>
+                  <Button type="button" className="icon-button" disabled={!canReorder||index===0} aria-label={'Naikkan urutan risiko '+(index+1)} onClick={()=>move(risk.id,index-1)}><ArrowUp size={14}/></Button>
+                  <Button type="button" className="icon-button" disabled={!canReorder||index===risks.length-1} aria-label={'Turunkan urutan risiko '+(index+1)} onClick={()=>move(risk.id,index+1)}><ArrowDown size={14}/></Button>
+                </div>
+                <Button type="button" className="button danger-text" disabled={busy} onClick={()=>remove(risk)}><NavIcon name="trash"/> Hapus risiko</Button>
+              </div>}
             </div>
           </section>;
         })}
       </div>}
-    {canEdit&&<Button type="button" className="button record-add risk-add-row" disabled={busy} onClick={event=>{if(event.detail<=1)add()}}>
-      <Plus size={16} aria-hidden="true"/> Tambah baris
-    </Button>}
-    {beforeActions}
-    {canEdit&&dirty&&<div className="risk-apply-actions heading-actions">
+    {logo}
+  </section>
+    {canEdit&&dirty?<DocumentEditorFooter status={<span role="status">{busy||saveState==='Gagal menyimpan'?saveState:'Perubahan belum diterapkan'}</span>}>
       <Button type="button" className="button" disabled={busy} onClick={cancel}>Batalkan perubahan</Button>
       <Button type="button" className="button primary" disabled={busy||conflict} onClick={submit}>{busy?'Menyimpan…':'Terapkan perubahan'}</Button>
-    </div>}
-  </section>;
+    </DocumentEditorFooter>:footer}
+  </>;
 }

@@ -1,8 +1,9 @@
+import { ActionMenu } from './action-menu';
 import { NavIcon } from './nav-icon';
 import { FormatIcon } from './download-menu';
 import { TextInput, Textarea } from './form-controls';
 import { DateInput } from './date-input';
-import { FileUp, Paperclip, Pencil, Plus, X } from 'lucide-react';
+import { FileUp, Paperclip, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { logbookEntrySchema, logbookId, logbookLimit, sortedLogbook, type LogbookEntry, type SavedLogbook } from '../../../packages/shared/logbook';
 import { downloadLogFile, exportLogbook, importLogbook, readLogFiles } from './logbook-workbook';
@@ -57,10 +58,11 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
     {id:'result',label:'Hasil / catatan',render:row=><span className="pre-wrap">{row.result||'—'}</span>},
     {id:'files',label:'Lampiran',render:row=>row.files?.length?<div className="logbook-files">{row.files.map(file=><button type="button" className="table-link" key={file.id} onClick={()=>downloadLogFile(file)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
   ];
-  if(editable)table.push({id:'actions',label:'Tindakan',render:row=><div className="heading-actions logbook-actions">
-    <button className="icon-button" disabled={busy||!!form} aria-label={'Ubah '+row.activity} title="Ubah catatan" onClick={()=>{setError('');setForm(row)}}><Pencil size={15}/></button>
-    <button className="icon-button danger-text" disabled={busy||!!form} aria-label={'Hapus '+row.activity} title="Hapus catatan" onClick={()=>{setError('');setRemove(row)}}><NavIcon name="trash"/></button>
-  </div>});
+  if(editable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
+    <ActionMenu label={'Aksi '+row.activity} triggerLabel="Aksi" disabled={busy||!!form} items={[
+      {id:'edit',label:'Edit',icon:<NavIcon name="edit"/>,run:()=>{setError('');setForm(row)}},
+      {id:'delete',label:'Hapus',icon:<NavIcon name="trash"/>,danger:true,run:()=>{setError('');setRemove(row)}},
+    ]}/>});
   function add(){
     setError('');
     setForm({id:crypto.randomUUID(),date:weekDate??'',activity:'',owner:'',result:''});
