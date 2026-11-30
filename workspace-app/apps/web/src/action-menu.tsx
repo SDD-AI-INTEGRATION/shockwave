@@ -3,9 +3,9 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { FloatingPopover } from './floating-popover';
 
 export type MenuItem={id:string;label:string;icon:ReactNode;run:()=>void;disabled?:boolean;disabledReason?:string;danger?:boolean};
-export function ActionMenu({label,items,icon,compact=false,align='end',disabled=false,busy=false,triggerLabel,description}:{
+export function ActionMenu({label,items,icon,compact=false,align='end',disabled=false,busy=false,triggerLabel,description,describedBy}:{
   label:string;items:MenuItem[];icon?:ReactNode;compact?:boolean;align?:'start'|'end';disabled?:boolean;busy?:boolean;
-  triggerLabel?:string;description?:string;
+  triggerLabel?:string;description?:string;describedBy?:string;
 }){
   const id=useId();
   const anchor=useRef<HTMLButtonElement>(null);
@@ -29,7 +29,7 @@ export function ActionMenu({label,items,icon,compact=false,align='end',disabled=
   }
   return <div className="action-menu no-print">
     <button type="button" className={compact?'icon-button':'button'} ref={anchor} aria-label={label} title={compact?label:undefined}
-      aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded?id:undefined} aria-busy={busy||undefined} disabled={disabled||busy}
+      aria-describedby={describedBy} aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded?id:undefined} aria-busy={busy||undefined} disabled={disabled||busy}
       onClick={()=>setOpen(!open)} onKeyDown={event=>{
         if(event.key==='Escape'&&open){event.preventDefault();close(true);return}
         if(event.key==='ArrowDown'){event.preventDefault();if(expanded)list.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();else setOpen(true)}

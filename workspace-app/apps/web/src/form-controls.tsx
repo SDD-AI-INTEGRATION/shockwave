@@ -5,6 +5,10 @@ export const TextInput=forwardRef<HTMLInputElement,ComponentPropsWithoutRef<'inp
   function TextInput(props,ref){return <input {...props} ref={ref}/>},
 );
 
+export function Checkbox({children,...props}:Omit<ComponentPropsWithoutRef<'input'>,'type'|'children'>&{children:ReactNode}){
+  return <label className="design-checkbox"><input {...props} type="checkbox"/>{children}</label>;
+}
+
 type PasswordFieldProps=Omit<ComponentPropsWithoutRef<'input'>,'type'>&{label:string;hint?:string};
 
 export function PasswordField({label,hint,id,required,disabled,'aria-describedby':describedBy,...props}:PasswordFieldProps){

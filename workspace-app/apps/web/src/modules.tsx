@@ -3,8 +3,8 @@ import { NavIcon } from './nav-icon';
 import { ActionMenu } from './action-menu';
 import { FormatIcon } from './download-menu';
 import { FormField, TextInput, Textarea, Select } from './form-controls';
-import { Camera, FileUp, FilePlus2, FileText, FolderOpen, ImagePlus, Plus, RotateCcw, Save } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { Camera, ChevronDown, FileUp, FilePlus2, FileText, FolderOpen, ImagePlus, Plus, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { pillarOptions, resolvePillar, type ProjectRow } from '../../../packages/shared/domain';
 import type { MomFollowup as Follow } from '../../../packages/shared/mom-sample';
 import { ApiError, Button, api, ConfirmDialog, dateLabel, Dialog, Empty, ErrorBox, Heading, Pill, type User } from './ui';
@@ -19,7 +19,7 @@ import { defaultDocumentLogo, documentImage } from './document-logo';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { SearchableSelect } from './search-select';
 import { useProjectEditGuard } from './project-edit-guard';
-import { normalizeRiskImpacts, riskRowsChanged, RiskMap, RiskMapDocument, RiskRegister, riskTone, type Risk } from './risk-register';
+import { isRiskVisible, normalizeRiskImpacts, riskRowsChanged, RiskMap, RiskMapDocument, RiskRegister, riskTone, type Risk } from './risk-register';
 import { WeeklyReportDocument, WeeklyReportPreview, type Metrics } from './weekly-report';
 import { useWeeklyLogbook, WeeklyLogbook } from './weekly-logbook';
 
@@ -39,7 +39,7 @@ const settings: Record<Kind,{title:string; description:string; docTitle:string; 
 const today=()=>new Date().toISOString().slice(0,10);
 const classificationLabel=(value:string)=>value==='Small'?'Kecil':value==='Big'?'Besar':value;
 const assignmentFields:Input[] = [['projectName','Nama proyek'],['projectNo','Nomor proyek'],['customer','Pelanggan'],['classification','Klasifikasi','select:Small,Sedang,Big'],['pm','Nama manajer proyek'],['pmTitle','Jabatan PM'],['pmUnit','Unit PM'],['signer','Nama penanda tangan'],['signerTitle','Jabatan penanda tangan'],['signerUnit','Unit penanda tangan'],['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor surat'],['place','Tempat'],['date','Tanggal surat','date']];
-const riskHeaderFields:Input[]=[['projectName','Nama proyek'],['author','Disusun oleh'],['date','Tanggal','date']];
+const riskHeaderFields:Input[]=[['projectName','Nama proyek pada dokumen'],['author','Disusun oleh'],['date','Tanggal','date']];
 const documentExamples:Record<string,string>={
   projectName:'Pengembangan Portal Layanan',projectNo:'P014',customer:'PT Nusantara Digital',
   classification:'Sedang',pm:'Rani Pratama',pmTitle:'Manajer Proyek',pmUnit:'Software Development',
@@ -118,6 +118,7 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
   const photoRequest=useRef<{running:boolean;token:number}>({running:false,token:0});
   const [riskWorking,setRiskWorking]=useState<Risk[]|null>(null);
   const [riskConflict,setRiskConflict]=useState(false);
+  const [riskIdentityOpen,setRiskIdentityOpen]=useState(true);
   const [invalidRiskDate,setInvalidRiskDate]=useState(false);
   const [removeRisk,setRemoveRisk]=useState<Risk|null>(null);
   const [riskFilter,setRiskFilter]=useState<{severity:string;probability:string}|null>(null);
@@ -249,6 +250,7 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
     setDraft(saved?.data??initial(kind,user));setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
     setSavedAt(saved?.updated??'');setState(saved?'Tersimpan':'');setRiskWorking(null);setRemoveRisk(null);
     setRiskConflict(false);setInvalidRiskDate(false);setRiskFilter(null);setHighlightedRisk('');setRiskJump(null);setError('');setHistory(false);
+    if(kind==='risk')setRiskIdentityOpen(!saved?.data.fields.projectName);
     if(kind==='mom')focusMomEditor();
     if(!saved&&kind==='assignment'){notify('Draf penunjukan baru siap diisi.');requestAnimationFrame(()=>document.getElementById('assignment-project')?.focus())}
   }
@@ -333,12 +335,16 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
   const riskRows=[['No','Identifikasi','Dampak','Keparahan','Probabilitas','Respons'],...riskRowsInEditor.map((r,i)=>[String(i+1),r.description,normalizeRiskImpacts(r.impacts).join(', '),r.severity,r.probability,r.response])];
   const fileName=kind==='assignment'?'Penunjukan-PM-'+(f.projectNo||f.date||'Draf')
     :kind==='risk'?'Daftar-Risiko-'+(draft.projectId||f.date||'Draf'):'Notulen-'+(f.date||'Draf');
+  const riskDownloadHintId=useId();
+  const riskDownloadBlocked=kind==='risk'&&(rowDirty||riskBusy||riskConflict);
+  const riskDownloadHint=riskConflict?'Muat ulang versi tersimpan untuk mengunduh.':
+    riskBusy?'Tunggu hingga penyimpanan selesai untuk mengunduh.':'Terapkan perubahan untuk mengunduh.';
   const previewPane=<DocumentPreview key={documentId} paper={paper} showRefreshStatus={kind==='risk'} className={kind==='mom'?'mom-paper-stage':''}
     toolbar={<>{f.issued==='true'&&<Pill tone="green">Terbit</Pill>}
-      {kind==='risk'&&rowDirty&&<Pill tone="amber">Perubahan belum diterapkan</Pill>}</>}
-    actions={<>{kind==='assignment'&&<DocumentPrint paper={paper} name={fileName} onError={setError}/>}{kind==='risk'&&(rowDirty||riskBusy||riskConflict)?
-      <span className="muted">Terapkan perubahan untuk mengunduh dokumen.</span>:
-      <DocumentExport paper={paper} name={fileName} formats={kind==='mom'?['Word','PDF']:undefined} onError={setError}/>}</>}>
+      {riskDownloadBlocked&&<span className="muted document-download-hint" id={riskDownloadHintId}>{riskDownloadHint}</span>}</>}
+    actions={<>{kind==='assignment'&&<DocumentPrint paper={paper} name={fileName} onError={setError}/>}
+      <DocumentExport paper={paper} name={fileName} formats={kind==='mom'?['Word','PDF']:undefined} onError={setError}
+        disabled={riskDownloadBlocked} describedBy={riskDownloadBlocked?riskDownloadHintId:undefined}/></>}>
       <article ref={paper} className={'paper '+kind+'-paper'}>
         {kind==='mom'?<MomDocumentContents data={{...draft,logo:previewLogo}}/>:<header className="document-letterhead">
           <img className="paper-logo" src={previewLogo} alt="Logo dokumen"/>
@@ -434,8 +440,27 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
     {kind==='assignment'&&<Button className="button primary" disabled={state==='Menyimpan…'||Boolean(missing.length)}
       onClick={()=>setPublish(true)}>Terbitkan surat</Button>}
   </DocumentEditorFooter>;
-  const editorPane=<section className="panel padded no-print document-editor">
-    <h2 id={kind==='mom'?'mom-editor-title':undefined} tabIndex={kind==='mom'?-1:undefined}>{kind==='mom'?'Isi notulen':kind==='risk'?'Identitas daftar risiko':'Detail penunjukan'}</h2>
+  const projectLabel=kind==='risk'?'Proyek terkait':'Proyek';
+  const projectPicker=<div className="span-full field"><label htmlFor={kind==='assignment'?'assignment-project':'document-project'}>{projectLabel}</label>
+    <SearchableSelect id={kind==='assignment'?'assignment-project':'document-project'} label={projectLabel} value={draft.projectId}
+      emptyLabel={kind==='risk'?'Pilih proyek':'Pilih proyek atau isi manual'}
+      example={kind==='risk'?undefined:'Pengembangan Portal Layanan'}
+      options={available.map(p=>({id:p.id,label:p.id+' · '+p.detail.name}))} onChange={selectProject}/></div>;
+  const editorPane=kind==='risk'?<details className="panel padded no-print document-editor risk-identity" open={riskIdentityOpen}
+    onToggle={event=>setRiskIdentityOpen(event.currentTarget.open)}>
+    <summary className="risk-disclosure risk-identity-summary">
+      <ChevronDown className="risk-disclosure-icon" size={16} aria-hidden="true"/>
+      <h2>Identitas daftar risiko</h2>
+      {!riskIdentityOpen&&<span className="muted risk-disclosure-meta">
+        {f.projectName?.trim()||available.find(project=>project.id===draft.projectId)?.detail.name||'Proyek belum dipilih'}
+        {f.date&&' · '+dateLabel(f.date)}
+      </span>}
+    </summary>
+    <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">
+      {projectPicker}{renderFields(riskHeaderFields)}
+    </fieldset>
+  </details>:<section className="panel padded no-print document-editor">
+    <h2 id={kind==='mom'?'mom-editor-title':undefined} tabIndex={kind==='mom'?-1:undefined}>{kind==='mom'?'Isi notulen':'Detail penunjukan'}</h2>
     {kind==='mom'?<div className="mom-sections">
       {demoLoaded&&<div role="status"><Pill tone="amber">Data demo dimuat</Pill></div>}
       {steps.map((section,index)=><section className="mom-editor-section" key={section.title}
@@ -444,25 +469,22 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
         {momFields(index)}
       </section>)}
     </div>:<fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset">
-      <div className="span-full field"><label htmlFor={kind==='assignment'?'assignment-project':'document-project'}>Proyek</label><SearchableSelect id={kind==='assignment'?'assignment-project':'document-project'} label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi manual" example="Pengembangan Portal Layanan"
-          options={available.map(p=>({id:p.id,label:p.id+' · '+p.detail.name}))} onChange={selectProject}/></div>
-      {kind==='assignment'?<>
+      {projectPicker}
         <h3 className="span-full">Informasi proyek</h3>{renderFields(assignmentFields.slice(0,4))}
         <h3 className="span-full">Pihak yang menunjuk</h3>{renderFields(assignmentFields.slice(7,10))}
         <h3 className="span-full">Informasi Project Manager</h3>{renderFields(assignmentFields.slice(4,7))}
         <h3 className="span-full">Informasi surat</h3>{renderFields(assignmentFields.slice(10))}
-      </>:renderFields(riskHeaderFields)}
     </fieldset>}
-    {kind!=='risk'&&logoField}
+    {logoField}
   </section>;
   const riskPane=<RiskRegister key={documentId} risks={riskRowsInEditor} saved={draft.risks} canEdit={canEdit}
     filter={riskFilter} changeFilter={setRiskFilter} update={stageRisks} remove={setRemoveRisk}
     highlighted={highlightedRisk} jump={riskJump}
-    dirty={rowDirty} busy={riskBusy} conflict={riskConflict} beforeActions={logoField}
+    dirty={rowDirty} busy={riskBusy} conflict={riskConflict} logo={logoField} footer={documentActions} saveState={state}
     apply={()=>void persist(false,riskRowsInEditor)} cancel={()=>riskGuard.exit(()=>{
       discardRiskRows();requestAnimationFrame(focusRiskTable);
     })}/>;
-  return <div ref={workspace} className="print-scope"><div className="no-print"><Heading title={info.title} description={info.description} actions={<><Button className="button" onClick={()=>setHistory(true)}><FolderOpen size={16}/> Arsip dokumen{!listLoading&&!listError&&' ('+list.length+')'}</Button>{roleCanEdit&&<Button className="button" onClick={()=>requestDocument()}><FilePlus2 size={16}/> {info.add}</Button>}{kind==='risk'&&canEdit&&<Button className="button" onClick={requestSample}><NavIcon name="sample"/> Muat contoh</Button>}{kind==='mom'&&canEdit&&<Button type="button" className="button" onClick={requestSample}><NavIcon name="sample"/> Muat contoh</Button>}</>}/></div>
+  return <div ref={workspace} className="print-scope"><div className="no-print"><Heading title={info.title} description={info.description} actions={<><Button className="button" onClick={()=>setHistory(true)}><FolderOpen size={16}/> Arsip dokumen{!listLoading&&!listError&&' ('+list.length+')'}</Button>{roleCanEdit&&<Button className={kind==='risk'?'button primary':'button'} onClick={()=>requestDocument()}><FilePlus2 size={16}/> {info.add}</Button>}{kind==='risk'&&canEdit&&<Button className="button" onClick={requestSample}><NavIcon name="sample"/> Muat contoh</Button>}{kind==='mom'&&canEdit&&<Button type="button" className="button" onClick={requestSample}><NavIcon name="sample"/> Muat contoh</Button>}</>}/></div>
   {error&&<ErrorBox message={error}/>}
   {riskConflict&&<Button type="button" className="button" disabled={riskBusy}
     onClick={()=>riskGuard.exit(()=>void reloadRisk())}>Muat ulang versi tersimpan</Button>}
@@ -470,13 +492,13 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
   {!canEdit&&!version&&<p className="source-note">Buka dokumen yang tersimpan untuk meninjaunya.</p>}
   <DocumentWorkspace userId={user.id} preview={previewPane} key={kind==='mom'?documentId:kind}>
     {kind==='risk'?<div className="risk-document-editor">{editorPane}
-      <RiskMap risks={riskRowsInEditor} filter={riskFilter} highlight={setHighlightedRisk} openRisk={risk=>{
-        setRiskFilter({severity:risk.severity,probability:risk.probability});
+      <RiskMap risks={riskRowsInEditor} filter={riskFilter} changeFilter={setRiskFilter} highlight={setHighlightedRisk} openRisk={risk=>{
+        if(!isRiskVisible(risk,draft.risks.find(row=>row.id===risk.id),riskFilter,rowDirty))setRiskFilter(null);
         setRiskJump({id:risk.id});
       }}/>
       {riskPane}
     </div>:editorPane}
-    {documentActions}
+    {kind!=='risk'&&documentActions}
   </DocumentWorkspace>
   {photoPreview&&<Dialog title="Pratinjau foto" restoreFocus close={()=>setPhotoPreview(undefined)}><div className="dialog-content"><img className="mom-photo-large" src={photoPreview} alt="Foto lampiran notulen"/></div></Dialog>}
   {momGuard.confirming&&<ConfirmDialog title="Buang perubahan" object={f.purpose?.trim()||'Notulen'}
@@ -492,7 +514,7 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
     }
     setRemoveRisk(null);
   }}/>}
-  {history&&<Dialog title="Arsip dokumen" restoreFocus={kind==='mom'} close={()=>setHistory(false)}><div className="dialog-content fields">{listLoading||listError?<LoadingArea message="Memuat arsip dokumen…" error={listError} retry={retryList}/>:!list.length?<Empty>Belum ada dokumen tersimpan.</Empty>:list.map(doc=><div className="history-row" key={doc.id}><button className="table-link" onClick={()=>requestDocument(doc)}><FileText size={16}/> {doc.data.fields.projectName||doc.data.fields.purpose||info.docTitle}<small className="block muted">{doc.data.fields.issued==='true'?'Terbit · '+doc.data.fields.number:'Draf'} · {dateLabel(doc.updated,'short')}</small></button>{roleCanEdit&&doc.data.fields.issued!=='true'&&(user.role!=='PM'||kind==='mom')&&<button className="icon-button danger-text" type="button" disabled={riskBusy} onClick={()=>setRemove(doc)} aria-label="Hapus dokumen"><NavIcon name="trash"/></button>}</div>)}</div></Dialog>}
+  {history&&<Dialog title="Arsip dokumen" restoreFocus={kind==='mom'||kind==='risk'} close={()=>setHistory(false)}><div className="dialog-content fields">{listLoading||listError?<LoadingArea message="Memuat arsip dokumen…" error={listError} retry={retryList}/>:!list.length?<Empty>Belum ada dokumen tersimpan.</Empty>:list.map(doc=><div className="history-row" key={doc.id}><button className="table-link" onClick={()=>requestDocument(doc)}><FileText size={16}/> {doc.data.fields.projectName||doc.data.fields.purpose||info.docTitle}<small className="block muted">{doc.data.fields.issued==='true'?'Terbit · '+doc.data.fields.number:'Draf'} · {dateLabel(doc.updated,'short')}</small></button>{roleCanEdit&&doc.data.fields.issued!=='true'&&(user.role!=='PM'||kind==='mom')&&<button className="icon-button danger-text" type="button" disabled={riskBusy} onClick={()=>setRemove(doc)} aria-label="Hapus dokumen"><NavIcon name="trash"/></button>}</div>)}</div></Dialog>}
   {confirmSample&&<ConfirmDialog title="Muat data contoh" object={f.projectName||f.purpose||info.docTitle} consequence={kind==='mom'?'Tujuan, pihak internal, lokasi, waktu, peserta, dan hasil rapat saat ini akan diganti dengan data demo.':'Isian yang tercakup dalam templat akan diganti dengan data contoh.'} confirmLabel="Muat contoh" onConfirm={sample} onCancel={()=>setConfirmSample(false)}/>}
   {publish&&<ConfirmDialog title="Terbitkan surat penunjukan" object={f.projectName||info.docTitle} consequence="Surat terbit akan disimpan sebagai arsip dan dikunci dari perubahan." confirmLabel="Terbitkan surat" onConfirm={()=>{setPublish(false);void persist(true)}} onCancel={()=>setPublish(false)}/>}
   {remove&&<ConfirmDialog title="Hapus dokumen" object={remove.data.fields.projectName||remove.data.fields.purpose||info.docTitle} consequence="Dokumen ini akan dihapus dari arsip." confirmLabel="Hapus dokumen" deleteAction onConfirm={()=>deleteDoc(remove)} onCancel={()=>setRemove(null)}/>}
@@ -771,7 +793,8 @@ function Curve({metrics,select}:{metrics:Metrics;select:(week:number)=>void}){
   const spi=plan[week]?actual[week]/plan[week]:0;
   const status=!plan[week]?'Rencana belum diatur':spi<.9?'Terlambat':spi>1.05?'Lebih cepat':'Sesuai jadwal';
   return <section className="panel padded curve">
-    <div className="split curve-header"><h2>Kurva S</h2><Select aria-label="Minggu Kurva S" value={week} onChange={e=>select(+e.target.value)}>{dates.map((date,i)=><option value={i} key={i}>W{i} · {date}</option>)}</Select></div>
+    <div className="split curve-header"><h2>Kurva S</h2><SearchableSelect label="Minggu Kurva S" value={String(week)} emptyLabel="Pilih minggu" required searchable={false}
+      options={dates.map((date,i)=>({id:String(i),label:'W'+i+' · '+date}))} onChange={value=>select(Number(value))}/></div>
     <div className="heading-actions curve-legend space-top">
       {series.map(({key,name,color})=><button key={key} aria-pressed={visible[key]} onClick={()=>setVisible({...visible,[key]:!visible[key]})} className={'chip '+(visible[key]?'filter-selected':'')} style={{borderColor:visible[key]?color:undefined}}>{name}</button>)}
     </div>
