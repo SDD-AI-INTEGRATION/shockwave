@@ -61,15 +61,17 @@ async function approversFor(
   projectId: string,
   role: "project_manager" | "pmo",
 ) {
-  const r =
-    role === "project_manager"
-      ? await client.query(
-          "SELECT manager_id AS id FROM projects WHERE id=$1",
-          [projectId],
-        )
-      : await client.query(
-          "SELECT id FROM users WHERE role='admin' AND active",
-        );
+  const r = await client.query(
+    `SELECT u.id FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id
+     JOIN projects p ON p.id=$1 WHERE u.active AND (u.role='admin' OR (
+      u.role='pm' AND (
+        g.can_edit AND g.can_approve AND 'approvals'=ANY(g.menus) AND
+          (p.manager_id=u.id OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=u.id))
+        OR g.id IS NULL AND $2='project_manager' AND p.manager_id=u.id
+      )
+     ))`,
+    [projectId, role],
+  );
   return r.rows.map((x) => String(x.id));
 }
 
@@ -157,13 +159,25 @@ async function canDecide(
   if (steps.some((s) => s.decided_by === user.id)) return false;
   const step = steps.find((s) => s.step === approval.current_step);
   if (!step) return false;
-  if (step.approver_role === "pmo") return user.role === "admin";
+  if (user.role === "admin") return true;
+  if (user.role !== "pm") return false;
+  if (user.access_group) {
+    if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals"))
+      return false;
+    return !!(await db.query(
+      `SELECT 1 FROM projects p WHERE p.id=$1 AND (p.manager_id=$2 OR EXISTS(
+        SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2
+      ))`,
+      [approval.project_id, user.id],
+    )).rowCount;
+  }
+  if (step.approver_role === "pmo") return false;
   const project = (
     await db.query("SELECT manager_id FROM projects WHERE id=$1", [
       approval.project_id,
     ])
   ).rows[0];
-  return project?.manager_id === user.id || user.role === "admin";
+  return project?.manager_id === user.id;
 }
 
 const decisionSchema = z

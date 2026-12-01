@@ -5,6 +5,7 @@ import { api, labelDate, type Project } from "./client";
 import { PageHeading } from "./governance";
 import { Field } from "./ui";
 import { assistantFileReply, downloadAssistantFile, type AssistantFile } from "./assistant-files";
+import { readAssistantAttachment, type Attachment } from "./assistant-attachment";
 
 type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile };
 const suggestions = [
@@ -15,7 +16,7 @@ const suggestions = [
   "Dokumen apa yang masih menunggu verifikasi?",
 ];
 
-export function AssistantPage({ projects }: { projects: Project[] }) {
+export function AssistantPage({ projects, allowFinance = true }: { projects: Project[]; allowFinance?: boolean }) {
   const [projectId, setProjectId] = useState(""),
     [question, setQuestion] = useState(""),
     [turns, setTurns] = useState<Turn[]>([]),
@@ -24,6 +25,9 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
     [fallback, setFallback] = useState(''),
     [error, setError] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [reading, setReading] = useState(false);
+  const [shareAttachmentText, setShareAttachmentText] = useState(false);
   useEffect(() => {
     api("/assistant/status").then(setStatus).catch(() => setStatus(null));
   }, []);
@@ -32,25 +36,45 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
     void end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns]);
   async function ask(q = question) {
-    if (q.trim().length < 3) return;
+    if (q.trim().length < 3 || busy || reading) return;
     setBusy(true);
     setError("");
     try {
-      const result = await assistantFileReply(q, projectId);
+      const result = attachments.length ? null : await assistantFileReply(q, projectId, allowFinance);
       if (result) {
         setFallback("");
         setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
         setQuestion("");
         return;
       }
-      const r = await api("/assistant/ask", { method: "POST", body: JSON.stringify({ question: q, project_id: projectId || null }) });
+      const r = await api("/assistant/ask", {
+        method: "POST",
+        body: JSON.stringify({ question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
+      });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
       setQuestion("");
+      setShareAttachmentText(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+  async function attach(files: File[]) {
+    if (!files.length || busy || reading) return;
+    if (attachments.length + files.length > 3) { setError("Maksimal tiga lampiran per pertanyaan."); return; }
+    setReading(true);
+    setError("");
+    setShareAttachmentText(false);
+    try {
+      const next: Attachment[] = [];
+      for (const file of files) next.push(await readAssistantAttachment(file));
+      setAttachments([...attachments, ...next]);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setReading(false);
     }
   }
   return (
@@ -74,7 +98,7 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
           <summary>Contoh prompt</summary>
           <div className="pmo-suggestions">
             <button className="secondary" disabled={busy} onClick={() => setQuestion(`Ekspor proyek ${projects.find((project) => project.id === projectId)?.code || projects[0]?.code || "KODE-PROYEK"} minggu ke 3 dalam PDF`)}>Ekspor laporan mingguan</button>
-            <button className="secondary" disabled={busy} onClick={() => setQuestion("Buat summary revenue semua proyek infra dalam PDF")}>Ringkasan pendapatan infrastruktur</button>
+            {allowFinance && <button className="secondary" disabled={busy} onClick={() => setQuestion("Buat summary revenue semua proyek infra dalam PDF")}>Ringkasan pendapatan infrastruktur</button>}
             <button className="secondary" disabled={busy} onClick={() => ask("Buat contoh MOM dalam Word")}>Buat contoh MOM</button>
           </div>
         </details>
@@ -103,9 +127,37 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
           <div ref={end} />
         </div>
         {error && <div className="error" role="alert">{error}</div>}
+        <div className="pmo-toolbar">
+          <label className="secondary pmo-file">
+            {reading ? "Membaca lampiran…" : "Lampirkan file"}
+            <input type="file" aria-label="Lampiran Asisten" multiple accept=".pdf,.docx,.xlsx,.txt,.md,.csv"
+              disabled={busy || reading || attachments.length >= 3}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files || []);
+                event.currentTarget.value = "";
+                void attach(files);
+              }} />
+          </label>
+          <span className="pmo-hint">PDF, Word, Excel, TXT, MD, CSV · hingga 5 MB per file.</span>
+          {attachments.length > 0 && <button className="secondary" disabled={reading || busy}
+            onClick={() => ask("Ringkas lampiran dan tampilkan tindak lanjut")}>Ringkas lampiran</button>}
+        </div>
+        {attachments.length > 0 && <>
+          <ul className="pmo-attachment-links">{attachments.map((file, index) =>
+            <li key={index}>{file.name} <button type="button" className="text-button" disabled={reading || busy}
+              aria-label={`Lepas ${file.name}`} onClick={() => {
+                setAttachments(attachments.filter((_, item) => item !== index));
+                setShareAttachmentText(false);
+              }}>Lepas</button></li>,
+          )}</ul>
+          {status?.mode === "ai" && <label className="pmo-check">
+            <input type="checkbox" checked={shareAttachmentText} disabled={busy}
+              onChange={(event) => setShareAttachmentText(event.currentTarget.checked)} /> Kirim teks lampiran ke OpenAI untuk pertanyaan ini
+          </label>}
+        </>}
         <form className="pmo-chat-input" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
           <input aria-label="Pertanyaan" placeholder="Contoh: Apa blocker proyek BTN?" value={question} maxLength={1000} onChange={(e) => setQuestion(e.target.value)} />
-          <button className="primary" disabled={busy || question.trim().length < 3}><Send size={15} /> Tanya</button>
+          <button className="primary" disabled={busy || reading || question.trim().length < 3}><Send size={15} /> Tanya</button>
         </form>
       </section>
     </>

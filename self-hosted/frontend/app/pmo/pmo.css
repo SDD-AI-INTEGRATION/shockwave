@@ -1019,6 +1019,7 @@
 .pmo-turn .a small { color: var(--muted); font-size: 11px; }
 .pmo-chat-input { display: flex; gap: 10px; margin-top: 12px; }
 .pmo-chat-input input { flex: 1; min-width: 0; }
+.pmo-signin-methods { display: grid; gap: 8px; margin: 14px 0; }
 .pmo-lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 16px; }
 .pmo-lessons article { padding: 16px; display: grid; gap: 8px; align-content: start; }
 .pmo-lessons h3 { font-size: 15px; }

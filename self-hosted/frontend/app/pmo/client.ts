@@ -1,9 +1,11 @@
+import type { GroupPermissions } from "../../../backend/src/menu-access";
 export type User = {
   id: string;
   name: string;
   email: string;
   role: "admin" | "pm" | "viewer";
   must_change_password?: boolean;
+  access_group?: GroupPermissions | null;
 };
 export type Project = {
   id: string;
@@ -38,9 +40,9 @@ export async function api(path: string, options?: RequestInit) {
     });
   return result;
 }
-export async function uploadProjectDocument(projectId: string, file: File, rootId?: string | null) {
+export async function uploadProjectDocument(projectId: string, file: File, rootId?: string | null, purpose: "documents" | "logbook-file" = "documents") {
   const response = await fetch(
-    `/api/projects/${projectId}/documents${rootId ? `?root_id=${encodeURIComponent(rootId)}` : ""}`,
+    `/api/projects/${projectId}/${purpose}${rootId ? `?root_id=${encodeURIComponent(rootId)}` : ""}`,
     {
       method: "POST",
       headers: {

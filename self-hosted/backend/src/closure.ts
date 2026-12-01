@@ -173,8 +173,8 @@ export class ClosureController {
     const user = await currentUser(this.db, req);
     writeAccess(user);
     const project = await projectAccess(this.db, user, id);
-    if (user.role !== "admin" && project.manager_id !== user.id)
-      throw new ForbiddenException("Penutupan diajukan oleh manager proyek atau admin.");
+    if (user.role !== "admin" && project.manager_id !== user.id && !user.access_group?.approve)
+      throw new ForbiddenException("Penutupan diajukan oleh penanggung jawab atau Manajer PMO yang berwenang.");
     return transaction(this.db, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`closure:${id}`]);
       const c = (

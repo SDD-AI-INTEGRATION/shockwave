@@ -86,7 +86,7 @@ export class DocumentsController {
       ).rows,
     };
   }
-  @Post("projects/:id/documents") async upload(
+  @Post(["projects/:id/documents", "projects/:id/logbook-file"]) async upload(
     @Req() req: Request,
     @Param("id") projectId: string,
   ) {
@@ -201,6 +201,21 @@ export class DocumentsController {
     @Res() res: Response,
   ) {
     const { u, d } = await this.doc(req, id);
+    return this.sendFile(res, u.id, d);
+  }
+  @Get("projects/:id/logbook-file/:fileId") async downloadLogbook(
+    @Req() req: Request, @Param("id") projectId: string, @Param("fileId") fileId: string, @Res() res: Response,
+  ) {
+    const { u, d } = await this.doc(req, fileId);
+    const { rowCount } = await this.db.query(
+      `SELECT 1 FROM project_modules WHERE project_id=$1 AND kind='operations'
+       AND data->'logbook' @> jsonb_build_array(jsonb_build_object('attachments',jsonb_build_array(jsonb_build_object('id',$2::text))))`,
+      [validId(projectId), d.id],
+    );
+    if (d.project_id !== projectId || !rowCount) throw new ForbiddenException("Lampiran Log Book tidak ditemukan.");
+    return this.sendFile(res, u.id, d);
+  }
+  private async sendFile(res: Response, userId: string, d: { storage_key: string; checksum: string; id: string; name: string; mime_type: string }) {
     const bytes = await getObject(d.storage_key);
     if (createHash("sha256").update(bytes).digest("hex") !== d.checksum)
       throw new ConflictException(
@@ -208,7 +223,7 @@ export class DocumentsController {
       );
     await this.db.query(
       "INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'document.downloaded',$2)",
-      [u.id, id],
+      [userId, d.id],
     );
     res.setHeader("Content-Type", d.mime_type);
     res.setHeader(

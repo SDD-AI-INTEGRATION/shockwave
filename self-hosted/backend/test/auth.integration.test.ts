@@ -2,11 +2,10 @@ import 'dotenv/config';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import argon2 from 'argon2';
 import { createApp } from '../src/app.js';
+import { migrate } from '../src/migrate.js';
 
 test('real PostgreSQL: sessions, CSRF, RBAC, project ownership, progress, rate limits', {skip:!process.env.DATABASE_URL}, async ()=>{
   const schema=`test_${randomUUID().replaceAll('-','')}`;
@@ -15,9 +14,7 @@ test('real PostgreSQL: sessions, CSRF, RBAC, project ownership, progress, rate l
   const pool=new Pool({connectionString:process.env.DATABASE_URL,options:`-c search_path=${schema},public`});
   const app=await createApp(pool);
   try {
-    await pool.query(readFileSync(resolve('../database/001-core.sql'),'utf8').replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;',''));
-    await pool.query(readFileSync(resolve('../database/002-prototype-features.sql'),'utf8'));
-    await pool.query(readFileSync(resolve('../database/003-documents-and-administration.sql'),'utf8'));
+    await migrate(pool);
     const hash=await argon2.hash('correct-test-password',{memoryCost:65536,timeCost:3,parallelism:1});
     for(const role of ['admin','pm','viewer']) await pool.query('INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$2)',[`${role}@example.com`,role,hash]);
     await app.listen(0,'127.0.0.1'); const url=await app.getUrl();

@@ -25,6 +25,7 @@ import {
 import { audit, parse, transaction } from "./db.js";
 import { projectHealth } from "./insights.js";
 import type { User } from "./security.js";
+import { mayUse } from "./menu-access.js";
 
 const money = z.number().min(0).max(1e14);
 const optionalDate = z.union([z.iso.date(), z.null()]).default(null);
@@ -156,11 +157,13 @@ export async function applyVerifiedDocument(
   apply: { contract?: boolean; milestones?: boolean; milestone_id?: string | null },
 ) {
   const applied: string[] = [];
+  if ((apply.contract || apply.milestones || apply.milestone_id) && !mayUse(user.access_group, "finance"))
+    throw new ForbiddenException("Grup Anda tidak dapat menerapkan dokumen ke keuangan.");
   const project = await lockBilling(client, doc.project_id);
   if ((apply.contract || apply.milestones) && !["pks", "spk"].includes(category))
     throw new BadRequestException("Kontrak dan termin hanya dapat diterapkan dari PKS atau SPK.");
   if (apply.contract) {
-    if (user.role !== "admin" && project.manager_id !== user.id)
+    if (user.role !== "admin" && project.manager_id !== user.id && !user.access_group?.approve)
       throw new ForbiddenException("Kontrak hanya dapat diubah oleh admin atau manager proyek.");
     const value = fields.contract_value ? parseRupiah(fields.contract_value) : null;
     const number = (fields.contract_number || fields.document_number || "").trim().slice(0, 100);
@@ -278,7 +281,7 @@ export class FinanceController {
       z.object({ contract_number: z.string().trim().max(100), contract_value: money }),
       body,
     );
-    if (user.role !== "admin" && project.manager_id !== user.id)
+    if (user.role !== "admin" && project.manager_id !== user.id && !user.access_group?.approve)
       throw new ForbiddenException("Khusus admin atau manager proyek.");
     return transaction(this.db, async (client) => {
       const current = await lockBilling(client, id);

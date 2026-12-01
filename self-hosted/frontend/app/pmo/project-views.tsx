@@ -18,7 +18,8 @@ const useLoad = <T,>(path: string) => {
   return { data, error, setError, load };
 };
 const d10 = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
-const canManage = (user: User, project: Project) => user.role === "admin" || project.manager_id === user.id;
+const canManage = (user: User, project: Project) => user.role === "admin" ||
+  (user.access_group ? user.access_group.approve : project.manager_id === user.id);
 
 /* ------------------------------ Finance ------------------------------ */
 type Milestone = {
