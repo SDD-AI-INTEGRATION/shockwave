@@ -99,10 +99,10 @@ async function applyChange(client: PoolClient, crId: string, user: User) {
         (t) =>
           t.start + t.duration > weeks ||
           Object.keys(t.actual).some((k) => Number(k) >= weeks),
-      )
+      ) || ops?.logbook?.some((entry) => entry.week >= weeks)
     )
       throw new ConflictException(
-        "Tanggal selesai baru memotong jadwal/realisasi WBS. Sesuaikan WBS sebelum menyetujui.",
+        "Tanggal selesai baru memotong jadwal, realisasi, atau Log Book. Sesuaikan laporan sebelum menyetujui.",
       );
     await client.query("UPDATE projects SET end_date=$1 WHERE id=$2", [
       c.new_end_date,

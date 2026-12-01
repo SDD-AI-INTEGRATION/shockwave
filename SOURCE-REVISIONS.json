@@ -27,6 +27,16 @@
     "snapshot_sha256": "d5d81e58eb0b9a5b8afffb83e1e92cce1095aa76fcb1ede110e1362dd9e8af81",
     "snapshot_hash_method": "SHA-256 of sorted <file SHA-256><two spaces><relative path><LF> lines, before export sanitization",
     "files": 108,
+    "workspace_port": {
+      "release": 85,
+      "source_commit": "b05387ee4213a4ff2f47981a960624984cae77dd",
+      "features": [
+        "Weekly S-curve and Schedule Index, PostgreSQL Log Book and document attachments",
+        "Atomic Excel project import, risk map and saved-register export guard",
+        "Corporate meeting review status, compact structured minutes and Word/Excel/PDF export",
+        "Assistant-generated weekly, revenue and sample minutes documents"
+      ]
+    },
     "export_sanitization": [
       "docs/LAN.md: replaced internal LAN address with RFC 5737 example address"
     ]

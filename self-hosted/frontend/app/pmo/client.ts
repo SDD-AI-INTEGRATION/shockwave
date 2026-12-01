@@ -38,6 +38,23 @@ export async function api(path: string, options?: RequestInit) {
     });
   return result;
 }
+export async function uploadProjectDocument(projectId: string, file: File, rootId?: string | null) {
+  const response = await fetch(
+    `/api/projects/${projectId}/documents${rootId ? `?root_id=${encodeURIComponent(rootId)}` : ""}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type,
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      body: file,
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result)
+    throw new Error(result?.message || "Upload dokumen gagal.");
+  return result as { id: string; name: string };
+}
 export const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Bangkok",

@@ -1,8 +1,11 @@
 "use client";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X, Printer, Download } from "lucide-react";
 import { SDD_LOGO } from "./logo";
 import { printPaper, wordPaper, paperExcel, type Paper } from "./exports";
+import { downloadPaperPdf } from "./paper-pdf";
+import { paperBlocks } from "./paper-text";
+import { ProgressCurve } from "./progress-curve";
 export function Field({
   label,
   value,
@@ -130,36 +133,66 @@ export function Dialog({
 export function PaperView({
   paper,
   onError,
+  allowPrint = false,
+  formats = ["Word", "Excel", "PDF"],
+  blocked = "",
 }: {
   paper: Paper;
   onError: (s: string) => void;
+  allowPrint?: boolean;
+  formats?: ("Word" | "Excel" | "PDF")[];
+  blocked?: string;
 }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const working = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const hint = useId();
   const run = async (fn: () => unknown) => {
+    if (blocked || working.current) return;
+    working.current = true;
+    setBusy(true);
+    if (menu.current?.open) {
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus();
+    }
     try {
       await fn();
     } catch (e) {
       onError((e as Error).message);
+    } finally {
+      working.current = false;
+      setBusy(false);
     }
   };
+  const exporters = { Word: wordPaper, Excel: paperExcel, PDF: downloadPaperPdf };
   return (
     <section className="panel pmo-preview">
       <div className="pmo-toolbar">
         <strong>Pratinjau dokumen</strong>
-        <button
-          className="secondary"
-          onClick={() => run(() => printPaper(paper))}
-        >
-          <Printer size={15} /> Cetak / PDF
-        </button>
-        <button className="primary" onClick={() => run(() => wordPaper(paper))}>
-          <Download size={15} /> Word
-        </button>
-        <button
-          className="secondary"
-          onClick={() => run(() => paperExcel(paper))}
-        >
-          Excel
-        </button>
+        {blocked && <span className="pmo-hint" id={hint}>{blocked}</span>}
+        {allowPrint && (
+          <button className="secondary" disabled={busy || !!blocked} onClick={() => run(() => printPaper(paper))}>
+            <Printer size={15} /> Cetak
+          </button>
+        )}
+        {busy || blocked ? (
+          <button className="primary" disabled aria-describedby={blocked ? hint : undefined}>
+            <Download size={15} /> {busy ? "Menyiapkan…" : "Unduh"}
+          </button>
+        ) : (
+          <details className="pmo-download-menu" ref={menu} onKeyDown={(event) => {
+            if (event.key === "Escape" && menu.current?.open) {
+              event.stopPropagation();
+              menu.current.open = false;
+              menu.current.querySelector("summary")?.focus();
+            }
+          }}>
+            <summary className="primary"><Download size={15} /> Unduh <span aria-hidden="true">▾</span></summary>
+            <div>{formats.map((format) => (
+              <button key={format} type="button" onClick={() => run(() => exporters[format](paper))}>{format}</button>
+            ))}</div>
+          </details>
+        )}
       </div>
       <article className="pmo-paper">
         <header>
@@ -170,10 +203,19 @@ export function PaperView({
             <span className="status planning">{paper.status}</span>
           )}
         </header>
+        {paper.curve && <ProgressCurve {...paper.curve} />}
         {paper.sections.map((s, i) => (
           <section key={i}>
             <h3>{s.heading}</h3>
-            {s.text && <p>{s.text}</p>}
+            {s.text && (s.structured ? paperBlocks(s.text).map((block, index) => {
+              if ("items" in block) {
+                const List = block.kind === "numbered" ? "ol" : "ul";
+                return <List key={index}>{block.items.map((item, row) => <li key={row}>{item}</li>)}</List>;
+              }
+              if (block.kind === "heading") return <h4 key={index}>{block.text}</h4>;
+              if (block.kind === "subheading") return <h5 key={index}>{block.text}</h5>;
+              return <p key={index}>{block.text}</p>;
+            }) : <p>{s.text}</p>)}
             {s.rows && (
               <div className="table-scroll">
                 <table>
@@ -188,7 +230,7 @@ export function PaperView({
                     {s.rows.map((r, j) => (
                       <tr key={j}>
                         {r.map((c, k) => (
-                          <td key={k}>{c}</td>
+                          <td key={k}>{k === s.highlightColumn ? <span className="pmo-chip pending">{c}</span> : c}</td>
                         ))}
                       </tr>
                     ))}

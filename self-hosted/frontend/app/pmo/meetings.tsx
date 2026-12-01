@@ -23,7 +23,7 @@ type Meeting = {
 type Detail = Meeting & {
   projects: {
     project_id: string;
-    snapshot: Project;
+    snapshot: Project & { previous_review_health?: Review["health"] };
     previous_notes: string;
     review: Review;
   }[];
@@ -34,6 +34,17 @@ const emptyReview: Review = {
   summary: "",
   items: [],
   actions: [],
+};
+const reviewLabels: Record<Review["review"], string> = {
+  updated: "Diperbarui",
+  unchanged: "Sama / belum ada update",
+  pending: "Belum ditinjau",
+};
+const healthLabels: Record<Review["health"], string> = {
+  unrated: "Belum dinilai",
+  on_track: "Sesuai rencana",
+  attention: "Perlu perhatian",
+  critical: "Kritis",
 };
 function nextMonday(date: string) {
   const d = new Date(iso(date) + "T12:00:00");
@@ -144,7 +155,7 @@ export function CorporateMeetings({
                   <tr key={m.id}>
                     <td>
                       {labelDate(m.date)}
-                      <p>{m.notulis || "Notulis belum diisi"}</p>
+                      {m.notulis && <p>{m.notulis}</p>}
                     </td>
                     <td>
                       <strong>{m.title}</strong>
@@ -337,25 +348,18 @@ function MeetingFields({
             ["title", "Judul rapat"],
             ["date", "Tanggal rapat"],
             ["moderator", "Moderator"],
-            ["notulis", "Notulis"],
           ] as const
         ).map(([key, label]) => (
           <Field
             key={key}
             label={label}
             value={key === "date" ? iso(data[key]) : data[key]}
-            required={key === "title" || key === "date"}
+            required
             type={key === "date" ? "date" : "text"}
             onChange={(v) => setData({ ...data, [key]: v })}
           />
         ))}
       </div>
-      <Field
-        label="Peserta rapat"
-        type="textarea"
-        value={data.participants}
-        onChange={(v) => setData({ ...data, participants: v })}
-      />
       <Field
         label="Catatan umum"
         type="textarea"
@@ -427,39 +431,45 @@ function MeetingWorkspace({
   const locked = user.role === "viewer" || meeting.status === "final",
     project = meeting.projects.find((p) => p.project_id === selected),
     done = meeting.projects.filter((p) => p.review.review !== "pending").length;
+  const ready = done === meeting.projects.length && !!meeting.moderator.trim();
+  const previousHealth = project?.snapshot.previous_review_health;
+  const meetingNotes = [meeting.participants, meeting.notes].filter(Boolean).join("\n");
   const paper: Paper = {
     title:
       preview === "memo"
         ? "Memo Ringkasan Rapat Korporat"
         : "Summary & Memo — Corporate Meeting",
-    subtitle: `${meeting.title} · ${labelDate(meeting.date)} · Moderator: ${meeting.moderator} · Notulis: ${meeting.notulis}`,
+    subtitle: [meeting.title, labelDate(meeting.date), `Moderator: ${meeting.moderator}`,
+      meeting.notulis && `Notulis: ${meeting.notulis}`].filter(Boolean).join(" · "),
     status:
       meeting.status === "final" ? "FINAL / TERKUNCI" : "DRAF / BELUM FINAL",
     sections:
       preview === "memo"
         ? [
             {
-              heading: "Peserta & catatan",
-              text: `${meeting.participants}\n${meeting.notes}`,
+              heading: meeting.participants ? "Peserta & catatan" : "Catatan",
+              text: meetingNotes,
             },
             ...meeting.projects.map((p) => ({
               heading: p.snapshot.name,
-              text: reviewText(p.review) || "Tanpa perubahan.",
+              text: `${reviewLabels[p.review.review]} · ${healthLabels[p.review.health]}\n${reviewText(p.review)}`.trim(),
             })),
           ]
         : [
             {
-              heading: "Peserta & catatan",
-              text: `${meeting.participants}\n${meeting.notes}`,
+              heading: meeting.participants ? "Peserta & catatan" : "Catatan",
+              text: meetingNotes,
             },
             {
               heading: "Review proyek",
-              columns: ["Proyek", "Referensi rapat lalu", "Pembaruan saat ini"],
+              columns: ["Proyek", "Status tinjauan", "Referensi rapat lalu", "Pembaruan saat ini"],
+              highlightColumn: 1,
               rows: meeting.projects.map((p) => [
                 `${p.snapshot.code}\n${p.snapshot.name}\n${p.snapshot.customer}\nPM: ${p.snapshot.manager_name}`,
+                `${reviewLabels[p.review.review]}\n${healthLabels[p.review.health]}`,
                 p.previous_notes || "—",
                 p.review.review === "unchanged"
-                  ? "Dikonfirmasi tanpa perubahan."
+                  ? "Sama / belum ada update."
                   : reviewText(p.review) || "Belum direview.",
               ]),
             },
@@ -490,7 +500,7 @@ function MeetingWorkspace({
               ? "Final / terkunci"
               : dirty
                 ? "Ada perubahan belum disimpan"
-                : "Draf"}
+                : ready ? "Siap difinalkan" : "Draf"}
           </p>
         </div>
         <div className="pmo-actions">
@@ -527,7 +537,7 @@ function MeetingWorkspace({
           {!locked && (
             <button
               className="primary"
-              disabled={busy || dirty || done !== meeting.projects.length}
+              disabled={busy || dirty || !ready}
               onClick={() => {
                 if (confirm("Finalisasi dan kunci seluruh hasil rapat?"))
                   run(async () => {
@@ -608,13 +618,20 @@ function MeetingWorkspace({
                 >
                   <strong>{p.snapshot.name}</strong>
                   <span>
-                    {p.snapshot.code} · {p.review.review}
+                    {p.snapshot.code} · {reviewLabels[p.review.review]}
                   </span>
                 </button>
               ))}
           </aside>
           <section className="panel pmo-section">
             <h2>{project?.snapshot.name}</h2>
+            {project && <dl className="pmo-snapshot">
+              <div><dt>Proyek</dt><dd>{project.snapshot.code} · {project.snapshot.customer}</dd></div>
+              <div><dt>Project Manager</dt><dd>{project.snapshot.manager_name}</dd></div>
+              <div><dt>Periode</dt><dd>{labelDate(project.snapshot.start_date)} – {labelDate(project.snapshot.end_date)}</dd></div>
+            </dl>}
+            {previousHealth && previousHealth !== review.health && review.health !== "unrated" &&
+              <p className="pmo-chip pending" role="status">Kondisi berubah: {healthLabels[previousHealth]} → {healthLabels[review.health]}</p>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -635,7 +652,7 @@ function MeetingWorkspace({
                   options={[
                     ["pending", "Belum direview"],
                     ["updated", "Diperbarui"],
-                    ["unchanged", "Konfirmasi tanpa perubahan"],
+                    ["unchanged", reviewLabels.unchanged],
                   ]}
                   onChange={(v) =>
                     change({ ...review, review: v as Review["review"] })

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Download, Save } from "lucide-react";
+import { Download, Save, Upload } from "lucide-react";
 import {
   type Operations,
   type ModuleKind,
@@ -14,7 +14,7 @@ import { CorporateMeetings } from "./meetings";
 import { OperationsView } from "./operations";
 import { AssignmentsView, MomView, RisksView } from "./documents";
 import { Field } from "./ui";
-import { exportProjects } from "./exports";
+import { exportProjects, projectImportTemplate, readProjectWorkbook } from "./exports";
 import { ProjectAssistant } from "./assistant";
 import {DocumentCenter} from './document-center';
 import { ChangeRequestsView, ClosureView, FinanceView } from "./project-views";
@@ -148,6 +148,7 @@ function ProjectModule({
     [version, setVersion] = useState(0),
     [dirty, setDirty] = useState(false),
     [error, setError] = useState(""),
+    [conflict, setConflict] = useState(false),
     [message, setMessage] = useState(""),
     [saving, setSaving] = useState(false);
   const mark = (v: boolean) => {
@@ -204,12 +205,30 @@ function ProjectModule({
       });
       setSaved(result.data);
       setVersion(result.version);
+      setConflict(false);
       mark(false);
       setMessage("Perubahan tersimpan di server.");
       await onUpdated();
     } catch (e) {
+      if ((e as { status?: number }).status === 409) setConflict(true);
       setError((e as Error).message);
       throw e;
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function reload() {
+    setSaving(true);
+    try {
+      const result = await api(`/projects/${project.id}/modules/${kind}`);
+      setSaved(result.data);
+      setVersion(result.version);
+      setConflict(false);
+      setError("");
+      setMessage("Versi tersimpan telah dimuat.");
+      mark(false);
+    } catch (failure) {
+      setError((failure as Error).message);
     } finally {
       setSaving(false);
     }
@@ -253,7 +272,11 @@ function ProjectModule({
           data={data as RiskData}
           setData={setData}
           save={() => save()}
+          reload={reload}
           readonly={readonly}
+          dirty={dirty}
+          saving={saving}
+          conflict={conflict}
           onError={setError}
         />
       ) : kind === "assignments" ? (
@@ -284,8 +307,6 @@ export function PortfolioTools({
   user,
   pillar,
   onPillar,
-  revenueOnly,
-  onRevenueOnly,
   onUpdated,
 }: {
   projects: Project[];
@@ -293,13 +314,13 @@ export function PortfolioTools({
   user: User;
   pillar: string;
   onPillar: (v: string) => void;
-  revenueOnly: boolean;
-  onRevenueOnly: (v: boolean) => void;
   onUpdated: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [workbook, setWorkbook] = useState<Awaited<ReturnType<typeof readProjectWorkbook>>>([]),
+    [importMessage, setImportMessage] = useState("");
   const p = projects.find((p) => p.id === selected),
     forecast = projects.reduce(
       (s, p) => s + Number(p.revenue_forecast || 0),
@@ -334,14 +355,6 @@ export function PortfolioTools({
             ).map((v) => [v!, v!] as [string, string]),
           ]}
         />
-        <label className="pmo-check">
-          <input
-            type="checkbox"
-            checked={revenueOnly}
-            onChange={(e) => onRevenueOnly(e.target.checked)}
-          />{" "}
-          Memiliki realisasi pendapatan
-        </label>
         <button
           className="secondary"
           onClick={() =>
@@ -350,7 +363,58 @@ export function PortfolioTools({
         >
           <Download size={15} /> Ekspor Excel
         </button>
+        {user.role === "admin" && <>
+          <button className="secondary" onClick={() => projectImportTemplate().catch((failure) => setError(failure.message))}>
+            <Download size={15} /> Template impor
+          </button>
+          <label className="secondary pmo-file">
+            <Upload size={15} /> Buka workbook proyek
+            <input type="file" aria-label="Pilih workbook proyek" accept=".xlsx" disabled={busy}
+              onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (!file) return;
+                setError("");
+                setImportMessage("");
+                setWorkbook([]);
+                setBusy(true);
+                try {
+                  setWorkbook(await readProjectWorkbook(file));
+                } catch (failure) {
+                  setError((failure as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }} />
+          </label>
+        </>}
       </div>
+      {workbook.length > 0 && <section className="panel pmo-section">
+        <h2>Pratinjau impor proyek</h2>
+        <p>{workbook.length} baris siap diperiksa. Impor membuat proyek baru dengan akunmu sebagai PM awal.</p>
+        <ul className="pmo-plain-list">{workbook.slice(0, 10).map((row, index) =>
+          <li key={index}>{row.code || "Kode kosong"} · {row.name || "Nama kosong"}</li>,
+        )}</ul>
+        {workbook.length > 10 && <p className="pmo-hint">Menampilkan 10 dari {workbook.length} baris.</p>}
+        <div className="pmo-actions">
+          <button className="secondary" disabled={busy} onClick={() => setWorkbook([])}>Batal</button>
+          <button className="primary" disabled={busy} onClick={async () => {
+            setBusy(true);
+            setError("");
+            try {
+              const result = await api("/projects/import", { method: "POST", body: JSON.stringify({ projects: workbook }) });
+              setWorkbook([]);
+              setImportMessage(`${result.imported} proyek berhasil diimpor.`);
+              await onUpdated();
+            } catch (failure) {
+              setError((failure as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}>Impor {workbook.length} proyek</button>
+        </div>
+      </section>}
+      {importMessage && <p role="status">{importMessage}</p>}
       {user.role !== "viewer" && (
         <details className="panel pmo-section">
           <summary>Kelola pilar dan pendapatan proyek</summary>

@@ -140,41 +140,24 @@ export class PmoController {
     @Param("kind") kind: string,
     @Body() body: unknown,
   ) {
-    const user = await this.mutation(req),
-      project = await projectAccess(this.db, user, id),
-      key = kindOf(kind);
+    const user = await this.mutation(req);
+    await projectAccess(this.db, user, id);
+    const key = kindOf(kind);
     const input = parse(
       z.object({ version: versionSchema, data: z.unknown() }),
       body,
     );
     const data = parse(moduleSchemas[key] as z.ZodType, input.data);
-    if (Buffer.byteLength(JSON.stringify(data)) > 1500000)
-      throw new BadRequestException("Data modul maksimal 1,5 MB.");
-    if (key === "operations") {
-      const weeks =
-        Math.ceil(
-          (new Date(project.end_date).getTime() -
-            new Date(project.start_date).getTime()) /
-            604800000,
-        ) + 1;
-      const ops = data as Operations;
-      if (
-        ops.phases
-          .flatMap((p) => p.tasks)
-          .some(
-            (t) =>
-              t.start + t.duration > weeks ||
-              Object.keys(t.actual).some((k) => Number(k) >= weeks),
-          )
-      )
-        throw new BadRequestException(
-          "Jadwal/realisasi aktivitas melewati periode proyek.",
-        );
-    }
     return this.transaction(async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
         `${id}:${key}`,
       ]);
+      // Change requests lock the project before updating the operations row.
+      const project = key === "operations" ? (await client.query<{
+        start_date: string;
+        end_date: string;
+        progress: number;
+      }>("SELECT start_date,end_date,progress FROM projects WHERE id=$1 FOR UPDATE", [id])).rows[0] : undefined;
       const old = (
         await client.query(
           "SELECT version,data FROM project_modules WHERE project_id=$1 AND kind=$2 FOR UPDATE",
@@ -185,6 +168,28 @@ export class PmoController {
         throw new ConflictException(
           "Data telah berubah. Muat ulang; perubahan Anda belum ditimpa.",
         );
+      if (project) {
+        const operations = data as Operations;
+        if (!operations.logbook && old?.data.logbook) operations.logbook = old.data.logbook;
+        const entries = operations.logbook || [];
+        const weeks = Math.ceil((Date.parse(project.end_date) - Date.parse(project.start_date)) / 604800000) + 1;
+        if (operations.phases.flatMap((phase) => phase.tasks).some((task) =>
+          task.start + task.duration > weeks || Object.keys(task.actual).some((at) => Number(at) >= weeks),
+        ) || entries.some((entry) => entry.week >= weeks))
+          throw new BadRequestException("Jadwal, realisasi, atau Log Book melewati periode proyek.");
+        const ids = [...new Set(entries.flatMap((entry) => entry.attachments.map((file) => file.id)))];
+        if (ids.length) {
+          const { rows } = await client.query<{ id: string; name: string }>(
+            "SELECT id,name FROM documents WHERE project_id=$1 AND id=ANY($2::uuid[]) AND deleted_at IS NULL",
+            [id, ids],
+          );
+          if (rows.length !== ids.length)
+            throw new BadRequestException("Lampiran Log Book harus berasal dari dokumen aktif proyek ini.");
+          const names = new Map(rows.map((row) => [row.id, row.name]));
+          for (const entry of entries)
+            for (const file of entry.attachments) file.name = names.get(file.id)!;
+        }
+      }
       // A baseline is captured once and cannot be silently rewritten by later
       // imports; re-baselining goes through an approved change request.
       if (key === "operations" && old?.data.baseline)
@@ -201,6 +206,9 @@ export class PmoController {
           "Baseline awal",
         );
       }
+      const payload = JSON.stringify(data);
+      if (Buffer.byteLength(payload) > 1500000)
+        throw new BadRequestException("Data modul maksimal 1,5 MB.");
       if (key === "mom")
         for (const doc of (data as { documents: Mom[] }).documents)
           await syncActions(
@@ -214,9 +222,9 @@ export class PmoController {
           );
       await client.query(
         `INSERT INTO project_modules(project_id,kind,data,version,updated_by) VALUES($1,$2,$3,1,$4) ON CONFLICT(project_id,kind) DO UPDATE SET data=$3,version=project_modules.version+1,updated_by=$4,updated_at=now()`,
-        [id, key, JSON.stringify(data), user.id],
+        [id, key, payload, user.id],
       );
-      if (key === "operations") {
+      if (project) {
         const ops = data as Operations,
           tasks = ops.phases.flatMap((p) => p.tasks);
         const latest = Math.max(
@@ -309,8 +317,8 @@ export class PmoController {
             input.title,
             input.date,
             input.moderator,
-            input.notulis,
-            input.participants,
+            input.notulis ?? "",
+            input.participants ?? "",
             input.notes,
             input.previous_id,
             user.id,
@@ -347,7 +355,7 @@ export class PmoController {
                 (a.status as string) !== "cancelled",
             ),
         };
-        const snapshot = p;
+        const snapshot = { ...p, previous_review_health: previous?.health };
         await client.query(
           "INSERT INTO corporate_meeting_projects(meeting_id,project_id,snapshot,previous_notes,review) VALUES($1,$2,$3,$4,$5)",
           [
@@ -392,7 +400,7 @@ export class PmoController {
       }
       await client.query(
         "UPDATE corporate_meetings SET title=$1,date=$2,moderator=$3,notulis=$4,participants=$5,notes=$6,version=version+1 WHERE id=$7",
-        [p.title, p.date, p.moderator, p.notulis, p.participants, p.notes, id],
+        [p.title, p.date, p.moderator, p.notulis ?? old.notulis, p.participants ?? old.participants, p.notes, id],
       );
       await this.audit(client, user, "meeting.updated", id);
       return { version: input.version + 1 };
@@ -439,9 +447,9 @@ export class PmoController {
     const input = parse(z.object({ version: versionSchema }), body);
     return this.transaction(async (client) => {
       const m = await this.draft(client, id, input.version);
-      if (!m.moderator.trim() || !m.notulis.trim() || !m.participants.trim())
+      if (!m.moderator.trim())
         throw new BadRequestException(
-          "Moderator, notulis, dan peserta wajib diisi sebelum finalisasi.",
+          "Moderator wajib diisi sebelum finalisasi.",
         );
       const projects = await client.query(
         "SELECT project_id,review FROM corporate_meeting_projects WHERE meeting_id=$1",

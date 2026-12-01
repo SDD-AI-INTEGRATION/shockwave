@@ -17,7 +17,7 @@
 ## Yang bisa dikelola
 
 - **Portofolio proyek** — master proyek, pilar, progres, serta impor dan ekspor Excel.
-- **Operasional PMO** — WBS, linimasa, laporan mingguan, dan Log Book di aplikasi workspace.
+- **Operasional PMO** — WBS, linimasa, Kurva S, laporan mingguan, dan Log Book.
 - **Rapat dan dokumen** — Rapat Korporat, Penunjukan PM, Daftar Risiko, Notulen, serta templat BAST dan Lesson Learned di aplikasi workspace.
 - **Tata kelola self-hosted** — persetujuan, tindak lanjut, termin, pengelolaan dokumen dengan OCR, dan asisten PMO dengan integrasi OpenAI opsional.
 
@@ -30,7 +30,7 @@ Pilih folder sesuai cara menjalankan Shockwave. Keduanya dapat dijalankan secara
 | [`workspace-app/`](workspace-app/) | Menjalankan versi dari workspace Sites untuk uji UI/UX dan alur kerja dengan data demo. Setiap origin menyimpan sesi dan data sendiri di browser. | React, Vite, Service Worker, IndexedDB |
 | [`self-hosted/`](self-hosted/) | Memasang Shockwave di lingkungan sendiri. Paket ini mencakup web, API, migrasi database, dan worker OCR. Data proyek tersimpan di PostgreSQL. | Next.js, NestJS, PostgreSQL, Python, Docker Compose |
 
-Otomasi memeriksa revisi Sites setiap Senin–Jumat pukul 17.00 WIB dan mengajukan perubahan untuk `workspace-app/` melalui PR. `self-hosted/` punya siklus pengembangan sendiri. Aplikasi workspace menggunakan input manual dan impor Excel untuk proyek. Konektor SIMPRO aktif masih memerlukan integrasi.
+Otomasi memeriksa revisi Sites setiap Senin–Jumat pukul 17.00 WIB dan mengajukan perubahan untuk `workspace-app/` melalui PR. Pembaruan fitur untuk `self-hosted/` mengikuti implementasi dan pengujian server. Kedua paket mendukung input manual dan impor proyek dari Excel. Konektor SIMPRO aktif masih memerlukan integrasi.
 
 ## Mulai cepat
 
@@ -96,4 +96,4 @@ Untuk hosting, sajikan isi `dist/` dari root origin HTTPS, termasuk `review-api.
 
 ## Revisi sumber
 
-Paket self-hosted mengacu pada snapshot 18 November 2026, versi `0.1.0`. Aplikasi workspace mengacu pada Sites v85 (`b05387e`) dan menyertakan pembaruan Zod 4.6.7 serta bundel ExcelJS dengan UUID 11.1.1. Revisi lengkap, hash snapshot, dan catatan sanitasi tersedia di [SOURCE-REVISIONS.json](SOURCE-REVISIONS.json).
+Paket self-hosted dikembangkan dari snapshot 18 November 2026, versi `0.1.0`. Pembaruan dari workspace v85 mencakup Laporan Mingguan, Log Book, impor proyek, Rapat Korporat, Daftar Risiko, format Notulen, serta unduhan dari Asisten PMO. Aplikasi workspace mengacu pada Sites v85 (`b05387e`). Revisi lengkap, hash snapshot, dan catatan sanitasi tersedia di [SOURCE-REVISIONS.json](SOURCE-REVISIONS.json).

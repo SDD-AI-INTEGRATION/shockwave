@@ -405,8 +405,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     void load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moduleDirty, setModuleDirty] = useState(false),
-    [pillar, setPillar] = useState(""),
-    [revenueOnly, setRevenueOnly] = useState(false);
+    [pillar, setPillar] = useState("");
   function navigate(name: string) {
     if (
       moduleDirty &&
@@ -427,7 +426,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     (p) =>
       (filter === "all" || p.status === filter) &&
       (!pillar || p.pillar === pillar) &&
-      (!revenueOnly || Number(p.revenue_actual) > 0) &&
       `${p.name} ${p.code} ${p.customer} ${p.pillar || ""} ${p.sub_pillar || ""} ${p.manager_name}`
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -462,7 +460,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <span>Company workspace</span>
           </div>
         </div>
-        <nav className="sidebar-nav" aria-label="Navigasi utama">
+        <nav id="primary-navigation" className="sidebar-nav" aria-label="Navigasi utama">
           {navGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
@@ -492,10 +490,12 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             className="sidebar-collapse"
             title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
             aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="primary-navigation"
             onClick={toggleSidebar}
           >
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            <span>Ciutkan sidebar</span>
+            <span>{collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}</span>
           </button>
           <div className="account">
             <span className="avatar">
@@ -697,8 +697,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                   user={user}
                   pillar={pillar}
                   onPillar={setPillar}
-                  revenueOnly={revenueOnly}
-                  onRevenueOnly={setRevenueOnly}
                   onUpdated={load}
                 />
               )}

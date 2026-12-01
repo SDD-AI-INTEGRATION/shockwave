@@ -64,12 +64,28 @@ export const issueSchema = z.object({
   status: z.enum(["open", "in_progress", "closed"]),
   week,
 });
+export const logbookLimit = 300;
+export const logbookAttachmentLimit = 5;
+const logbookEntrySchema = z.object({
+  id,
+  week,
+  date: z.iso.date(),
+  activity: name,
+  owner: z.string().trim().max(150),
+  result: text,
+  attachments: z.array(z.object({ id: id.transform((value) => value.toLowerCase()), name })).max(logbookAttachmentLimit)
+    .refine((files) => new Set(files.map((file) => file.id)).size === files.length, {
+      message: "Lampiran Log Book tidak boleh duplikat.",
+    }),
+});
+export type LogbookEntry = z.infer<typeof logbookEntrySchema>;
 export const operationsSchema = z
   .object({
     phases: z
       .array(z.object({ id, name, tasks: z.array(taskSchema).max(200) }))
       .max(30),
     issues: z.array(issueSchema).max(300),
+    logbook: z.array(logbookEntrySchema).max(logbookLimit).optional(),
     reports: z.record(
       z.string().regex(/^(0|[1-9]\d{0,2})$/),
       z.object({ notes: text, done: text, todo: text, next: text }),
@@ -97,6 +113,8 @@ export const operationsSchema = z
       ctx.addIssue({ code: "custom", message: "Maksimal 200 subaktivitas." });
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({ code: "custom", message: "ID aktivitas harus unik." });
+    if (o.logbook && new Set(o.logbook.map((entry) => entry.id)).size !== o.logbook.length)
+      ctx.addIssue({ code: "custom", message: "ID catatan Log Book harus unik." });
     if (
       tasks.length &&
       Math.abs(tasks.reduce((s, t) => s + t.weight, 0) - 100) > 0.01
@@ -271,8 +289,8 @@ export const meetingInfoSchema = z.object({
   title: name,
   date: z.iso.date(),
   moderator: z.string().trim().max(150),
-  notulis: z.string().trim().max(150),
-  participants: text,
+  notulis: z.string().trim().max(150).optional(),
+  participants: text.optional(),
   notes: text,
 });
 export const meetingCreateSchema = meetingInfoSchema

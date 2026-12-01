@@ -182,7 +182,7 @@ export function AssignmentsView({
             )}
           </form>
         </section>
-        <PaperView paper={paper} onError={onError} />
+        <PaperView paper={paper} onError={onError} allowPrint />
       </div>
     </>
   );
@@ -192,17 +192,33 @@ export function RisksView({
   data,
   setData,
   save,
+  reload,
   readonly,
+  dirty,
+  saving,
+  conflict,
   onError,
 }: {
   project: Project;
   data: { prepared: string; date: string; risks: Risk[] };
   setData: (v: typeof data) => void;
   save: () => Promise<void>;
+  reload: () => Promise<void>;
   readonly: boolean;
+  dirty: boolean;
+  saving: boolean;
+  conflict: boolean;
   onError: (s: string) => void;
 }) {
   const [edit, setEdit] = useState<Risk | null>(null);
+  const [selected, setSelected] = useState<{ severity: Risk["severity"]; probability: Risk["probability"] } | null>(null);
+  const [identityOpen, setIdentityOpen] = useState(!data.prepared);
+  const blocked = conflict ? "Muat ulang register sebelum mengunduh." :
+    saving ? "Tunggu penyimpanan selesai." : dirty ? "Simpan register sebelum mengunduh." : "";
+  const risks = selected ? data.risks.filter((risk) =>
+    risk.severity === selected.severity && risk.probability === selected.probability) : data.risks;
+  const riskLabel: Record<Risk["severity"], string> = { high: "Tinggi", medium: "Sedang", low: "Rendah" };
+  const riskLevels: Risk["severity"][] = ["high", "medium", "low"];
   const paper: Paper = {
     title: "Risk Assessment — Risk Register",
     subtitle: project.name,
@@ -236,49 +252,58 @@ export function RisksView({
   };
   return (
     <>
-      <div className="panel pmo-toolbar">
+      <details className="panel pmo-section pmo-risk-identity" open={identityOpen}
+        onToggle={(event) => setIdentityOpen(event.currentTarget.open)}>
+        <summary>Identitas daftar risiko{!identityOpen && <small>{data.prepared || "Penyusun belum diisi"} · {labelDate(data.date)}</small>}</summary>
+        <div className="pmo-form-grid">
         <Field
           label="Prepared by"
           value={data.prepared}
-          disabled={readonly}
+          disabled={readonly || saving}
           onChange={(v) => setData({ ...data, prepared: v })}
         />
         <Field
           label="Tanggal register"
           type="date"
           value={data.date}
-          disabled={readonly}
+          disabled={readonly || saving}
           onChange={(v) => setData({ ...data, date: v })}
         />
-        {!readonly && (
-          <button
-            className="primary"
-            onClick={() => save().catch((e) => onError(e.message))}
-          >
-            Simpan register
-          </button>
-        )}
-      </div>
-      <div className="pmo-metrics">
-        {["high", "medium", "low"].map((l) => (
-          <div className="panel" key={l}>
-            <span>Severity {l}</span>
-            <strong>
-              {
-                data.risks.filter(
-                  (r) => r.severity === l && r.status !== "closed",
-                ).length
-              }
-            </strong>
-          </div>
-        ))}
-      </div>
+        </div>
+      </details>
+      <section className="panel pmo-section">
+        <div className="pmo-toolbar">
+          <h2>Peta Risiko</h2>
+          {selected && <button className="secondary" onClick={() => setSelected(null)}>Tampilkan semua risiko</button>}
+        </div>
+        <div className="table-scroll">
+          <table className="pmo-risk-map">
+            <thead><tr>
+              <th scope="col">Keparahan / Probabilitas</th>
+              {[...riskLevels].reverse().map((level) => <th key={level} scope="col">{riskLabel[level]}</th>)}
+            </tr></thead>
+            <tbody>{riskLevels.map((severity, row) => <tr key={severity}>
+              <th scope="row">{riskLabel[severity]}</th>
+              {[...riskLevels].reverse().map((probability, column) => {
+                const count = data.risks.filter((risk) => risk.severity === severity && risk.probability === probability).length;
+                const pressed = selected?.severity === severity && selected?.probability === probability;
+                return <td key={probability}>
+                  <button type="button" className={`pmo-risk-tag ${column - row >= 1 ? "high" : row - column >= 1 ? "low" : "medium"}`}
+                    aria-pressed={pressed} aria-label={`Keparahan ${riskLabel[severity]}, probabilitas ${riskLabel[probability]}: ${count} risiko`}
+                    onClick={() => setSelected(pressed ? null : { severity, probability })}>{count}</button>
+                </td>;
+              })}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </section>
       <section className="panel pmo-section">
         <div className="pmo-toolbar">
           <h2>Daftar risiko</h2>
           {!readonly && (
             <button
-              className="secondary"
+              className="primary"
+              disabled={saving}
               onClick={() =>
                 setEdit({
                   id: uid(),
@@ -308,14 +333,15 @@ export function RisksView({
               </tr>
             </thead>
             <tbody>
-              {data.risks.map((r) => (
+              {risks.map((r) => (
                 <tr key={r.id}>
                   <td>
                     <strong>{r.risk}</strong>
                     <p>{r.impact.join(", ")}</p>
                   </td>
                   <td>
-                    {r.severity} / {r.probability}
+                    <span className={`pmo-risk-tag ${r.severity}`}>{riskLabel[r.severity]}</span>{" / "}
+                    <span className={`pmo-risk-tag ${r.probability}`}>{riskLabel[r.probability]}</span>
                   </td>
                   <td>
                     {r.response}
@@ -324,10 +350,13 @@ export function RisksView({
                   <td>{r.status}</td>
                   <td>
                     {!readonly && (
-                      <>
-                        <button onClick={() => setEdit(r)}>Edit</button>
+                      <details className="pmo-action-menu">
+                        <summary>Aksi <span className="pmo-visually-hidden">{r.risk}</span></summary>
+                        <div>
+                        <button disabled={saving} onClick={() => setEdit(r)}>Edit</button>
                         <button
                           aria-label="Hapus risiko"
+                          disabled={saving}
                           onClick={() => {
                             if (
                               confirm(
@@ -342,7 +371,8 @@ export function RisksView({
                         >
                           <Trash2 size={15} />
                         </button>
-                      </>
+                        </div>
+                      </details>
                     )}
                   </td>
                 </tr>
@@ -350,14 +380,22 @@ export function RisksView({
             </tbody>
           </table>
         </div>
-        {!data.risks.length && (
+        {!risks.length && (
           <p className="pmo-empty">
-            Belum ada risiko. Tambahkan identifikasi dan rencana respons untuk
-            proyek ini.
+            {selected ? "Tidak ada risiko pada kombinasi ini." : "Belum ada risiko untuk proyek ini."}
           </p>
         )}
+        {!readonly && <div className="pmo-toolbar">
+          {conflict && <button className="secondary" disabled={saving} onClick={() => {
+            if (confirm("Ganti draf dengan versi register yang tersimpan?")) void reload();
+          }}>Muat ulang register</button>}
+          <button className="primary" disabled={saving || conflict}
+            onClick={() => save().catch((failure) => onError(failure.message))}>
+            {saving ? "Menyimpan…" : "Simpan register"}
+          </button>
+        </div>}
       </section>
-      <PaperView paper={paper} onError={onError} />
+      <PaperView paper={paper} onError={onError} blocked={blocked} />
       {edit && (
         <Dialog title="Risiko proyek" onClose={() => setEdit(null)}>
           <form
@@ -365,8 +403,12 @@ export function RisksView({
               e.preventDefault();
               setData({
                 ...data,
-                risks: data.risks.filter((r) => r.id !== edit.id).concat(edit),
+                risks: data.risks.some((risk) => risk.id === edit.id)
+                  ? data.risks.map((risk) => risk.id === edit.id ? edit : risk)
+                  : [...data.risks, edit],
               });
+              if (selected && (edit.severity !== selected.severity || edit.probability !== selected.probability))
+                setSelected(null);
               setEdit(null);
             }}
           >
@@ -683,8 +725,8 @@ export function MomView({
         heading: "Peserta",
         text: `Internal:\n${mom.internal}\nEksternal:\n${mom.external}`,
       },
-      { heading: "Hasil rapat sebelumnya", text: mom.previous },
-      { heading: "Hasil rapat saat ini", text: mom.results },
+      { heading: "Hasil rapat sebelumnya", text: mom.previous, structured: true },
+      { heading: "Hasil rapat saat ini", text: mom.results, structured: true },
       {
         heading: "Tindak lanjut",
         columns: ["Pihak", "Tindakan", "PIC", "Target", "Status"],
@@ -812,10 +854,19 @@ export function MomView({
                 />
               ))}
             </div>
+            <fieldset className="pmo-mom-participants">
+              <legend>Peserta</legend>
+              <p className="pmo-hint">Tulis satu peserta per baris.</p>
+              <div className="pmo-form-grid">
+                <Field label="Peserta internal" type="textarea" disabled={readonly}
+                  value={mom.internal} onChange={(value) => change("internal", value)} />
+                <Field label="Peserta eksternal" type="textarea" disabled={readonly}
+                  value={mom.external} onChange={(value) => change("external", value)} />
+              </div>
+            </fieldset>
+            <p className="pmo-hint">Format hasil rapat: <code># Judul</code>, <code>&gt; Subjudul</code>, <code>- Poin</code>, atau <code>1. Urutan</code>.</p>
             {(
               [
-                ["internal", "Peserta internal"],
-                ["external", "Peserta eksternal"],
                 ["previous", "Hasil rapat sebelumnya"],
                 ["results", "Hasil rapat saat ini"],
                 ["notes", "Catatan / penutup"],
@@ -900,7 +951,7 @@ export function MomView({
             )}
           </form>
         </section>
-        <PaperView paper={paper} onError={onError} />
+        <PaperView paper={paper} onError={onError} formats={["Word", "PDF"]} />
       </div>
     </>
   );

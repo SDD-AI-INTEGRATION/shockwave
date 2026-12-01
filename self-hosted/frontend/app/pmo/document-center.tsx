@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { api, type User, type Project, labelDate } from "./client";
+import { api, uploadProjectDocument, type User, type Project, labelDate } from "./client";
 import { Field } from "./ui";
 import { RequestApproval } from "./governance";
 type Doc = {
@@ -117,19 +117,7 @@ export function DocumentCenter({
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(
-        `/api/projects/${project.id}/documents${versionRoot.current ? `?root_id=${versionRoot.current}` : ""}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": f.type,
-            "X-File-Name": encodeURIComponent(f.name),
-          },
-          body: f,
-        },
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Upload gagal.");
+      const data = await uploadProjectDocument(project.id, f, versionRoot.current);
       await load();
       await open(data.id);
     } catch (e) {
