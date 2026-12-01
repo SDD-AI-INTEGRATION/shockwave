@@ -11,4 +11,9 @@ export const projectSchema = z.object({
   status: z.enum(['planning','active','at_risk','completed']).default('planning'),
   start_date: z.iso.date(), end_date: z.iso.date(), progress: z.number().int().min(0).max(100).default(0),
 }).refine(v => v.end_date >= v.start_date, { message: 'Tanggal selesai harus setelah tanggal mulai.', path: ['end_date'] });
+export const importedProjectSchema = projectSchema.safeExtend({
+  pillar: z.string().trim().max(150).default(""),
+  sub_pillar: z.string().trim().max(150).default(""),
+  revenue_forecast: z.number().min(0).max(1e14).default(0),
+});
 export type User = { id: string; email: string; name: string; role: 'admin' | 'pm' | 'viewer'; must_change_password?:boolean };

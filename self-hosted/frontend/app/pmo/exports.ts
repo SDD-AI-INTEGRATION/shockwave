@@ -5,6 +5,8 @@ import {
 } from "../../../backend/src/pmo-models";
 import { type Project, iso, weekCount } from "./client";
 import { SDD_LOGO } from "./logo";
+import { paperBlocks } from "./paper-text";
+import type { ProgressHistory } from "./progress-curve";
 export type Paper = {
   title: string;
   subtitle: string;
@@ -12,10 +14,13 @@ export type Paper = {
   sections: {
     heading: string;
     text?: string;
+    structured?: boolean;
     columns?: string[];
     rows?: string[][];
+    highlightColumn?: number;
   }[];
   photos?: string[];
+  curve?: { history: ProgressHistory; selected: number };
 };
 const escape = (value: string) =>
   String(value).replace(
@@ -80,9 +85,22 @@ export async function wordPaper(paper: Paper) {
     children.push(
       new D.Paragraph({ text: s.heading, heading: D.HeadingLevel.HEADING_2 }),
     );
-    if (s.text)
-      for (const line of s.text.split("\n"))
-        children.push(new D.Paragraph(line));
+    if (s.text && s.structured)
+      for (const block of paperBlocks(s.text)) {
+        if ("items" in block) {
+          block.items.forEach((value, i) => children.push(block.kind === "bullets"
+            ? new D.Paragraph({ text: value, bullet: { level: 0 } })
+            : new D.Paragraph({ text: `${i + 1}. ${value}`, indent: { left: 300 } })));
+        } else {
+          children.push(new D.Paragraph({
+            text: block.text,
+            heading: block.kind === "heading" ? D.HeadingLevel.HEADING_3 :
+              block.kind === "subheading" ? D.HeadingLevel.HEADING_4 : undefined,
+          }));
+        }
+      }
+    else if (s.text)
+      for (const line of s.text.split("\n")) children.push(new D.Paragraph(line));
     if (s.rows)
       children.push(
         new D.Table({
@@ -200,6 +218,53 @@ export async function exportProjects(projects: Project[]) {
     "Portofolio_Proyek.xlsx",
   );
 }
+const projectHeaders = [
+  "Kode", "Proyek", "Pelanggan", "Mulai", "Selesai", "Deskripsi",
+  "Status", "Progres", "Pilar", "Sub Pilar", "Prognosa",
+];
+export function projectImportTemplate() {
+  return writeWorkbook({
+    Projects: [projectHeaders],
+    Guide: [
+      ["Kolom", "Petunjuk"],
+      ["Kode, Proyek, Pelanggan", "Wajib. Kode unik, 2–30 karakter, gunakan huruf, angka, tanda hubung atau garis bawah."],
+      ["Mulai, Selesai", "Wajib. Format YYYY-MM-DD atau tanggal Excel. Selesai pada atau setelah Mulai."],
+      ["Status", "planning, active, at_risk, atau completed. Kosong berarti planning."],
+      ["Progres", "Angka 0–100 tanpa tanda persen. Kosong berarti 0."],
+      ["Deskripsi, Pilar, Sub Pilar, Prognosa", "Opsional. Prognosa dalam rupiah tanpa simbol. Realisasi dihitung dari pembayaran."],
+      ["Penerapan", "Maksimal 200 proyek baru. Kode yang sudah ada ditolak. Admin pengimpor menjadi PM awal dan bisa mengalihkan penugasan."],
+    ],
+  }, "Template_Impor_Proyek.xlsx");
+}
+export async function readProjectWorkbook(file: File) {
+  if (!/\.xlsx$/i.test(file.name) || file.size > 2 * 1024 * 1024)
+    throw new Error("Pilih workbook .xlsx berukuran maksimal 2 MB.");
+  const { default: readExcel } = await import("read-excel-file/browser");
+  const sheet = (await readExcel(file)).find((value) => value.sheet === "Projects");
+  if (!sheet) throw new Error("Sheet Projects wajib tersedia.");
+  const headers = (sheet.data[0] || []).map((cell) => String(cell ?? "").trim());
+  for (const column of projectHeaders.slice(0, 5))
+    if (!headers.includes(column)) throw new Error(`Kolom ${column} wajib tersedia.`);
+  const rows = sheet.data.slice(1).filter((row) => row.some((cell) => cell != null && String(cell).trim() !== ""));
+  if (!rows.length || rows.length > 200) throw new Error("Isi antara 1 dan 200 baris proyek.");
+  return rows.map((row) => {
+    const text = (column: string) => {
+      const value = row[headers.indexOf(column)];
+      return value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? "").trim();
+    };
+    const number = (column: string) => {
+      const value = Number(text(column));
+      if (!Number.isFinite(value)) throw new Error(`Proyek ${text("Kode")}: ${column} harus berupa angka.`);
+      return value;
+    };
+    return {
+      code: text("Kode"), name: text("Proyek"), customer: text("Pelanggan"),
+      start_date: text("Mulai"), end_date: text("Selesai"), description: text("Deskripsi"),
+      status: text("Status") || "planning", progress: number("Progres"),
+      pillar: text("Pilar"), sub_pillar: text("Sub Pilar"), revenue_forecast: number("Prognosa"),
+    };
+  });
+}
 export async function operationsExcel(
   project: Project,
   operations: Operations,
@@ -301,6 +366,16 @@ export async function operationsExcel(
     Object.entries(operations.reports).forEach(([k, r]) =>
       reports.push([Number(k), r.notes, r.done, r.todo, r.next]),
     );
+  const logbook: SheetRows = [
+    ["ID", "Week", "Tanggal", "Aktivitas", "PIC", "Hasil / catatan", "ID lampiran", "Nama lampiran"],
+  ];
+  if (!template)
+    for (const entry of operations.logbook || [])
+      logbook.push([
+        entry.id, entry.week, entry.date, entry.activity, entry.owner, entry.result,
+        entry.attachments.map((file) => file.id).join(";"),
+        entry.attachments.map((file) => file.name).join("\n"),
+      ]);
   await writeWorkbook(
     {
       Project: [
@@ -315,6 +390,7 @@ export async function operationsExcel(
       Actual: a,
       Issues: issues,
       Reports: reports,
+      "Log Book": logbook,
       Guide: [
         ["Panduan"],
         [
@@ -328,6 +404,9 @@ export async function operationsExcel(
         ],
         [
           "Code proyek harus sama dengan proyek aktif. Seluruh impor divalidasi sebelum disimpan.",
+        ],
+        [
+          "Log Book: pertahankan ID catatan dan ID lampiran untuk impor ulang ke proyek yang sama. Berkas asli disimpan di Dokumen & OCR.",
         ],
         [
           "Template kosong: isi WBS, Timeline, dan Actual. Jangan mengubah nama kolom.",
@@ -499,6 +578,23 @@ export async function importOperations(
         todo: String(row.Todo || ""),
         next: String(row.Next || ""),
       };
+  if (sheets.some((sheet) => sheet.sheet === "Log Book"))
+    result.logbook = rows("Log Book")
+      .filter((row) => [row.ID, row.Week, row.Tanggal, row.Aktivitas, row.PIC, row["Hasil / catatan"], row["ID lampiran"]].some((value) => value !== "" && value !== undefined))
+      .map((row) => {
+        if (row.Week === "" || row.Week === undefined)
+          throw new Error("Log Book: minggu wajib diisi.");
+        return {
+          id: key(row.ID),
+          week: n(row.Week),
+          date: String(row.Tanggal || ""),
+          activity: String(row.Aktivitas || ""),
+          owner: String(row.PIC || ""),
+          result: String(row["Hasil / catatan"] || ""),
+          attachments: String(row["ID lampiran"] || "").split(";").map((id) => id.trim()).filter(Boolean)
+            .map((id, index) => ({ id, name: String(row["Nama lampiran"] || "").split("\n")[index] || "Lampiran" })),
+        };
+      });
   if (!result.phases.some((p) => p.tasks.length))
     throw new Error(
       "Workbook harus memiliki Activity dan Sub Activity. Impor kosong tidak diterapkan.",

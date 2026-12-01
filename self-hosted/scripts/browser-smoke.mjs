@@ -67,10 +67,13 @@ try {
   }
   if (!ready) throw new Error("Frontend belum siap.");
   browser = await chromium.launch({
-    channel: process.env.BROWSER_CHANNEL || "chrome",
+    ...(process.env.BROWSER_EXECUTABLE_PATH
+      ? { executablePath: process.env.BROWSER_EXECUTABLE_PATH }
+      : { channel: process.env.BROWSER_CHANNEL || "chrome" }),
     headless: true,
   });
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (dialog) => dialog.accept());
   page.on("response", (response) => {
@@ -201,6 +204,9 @@ try {
     fullPage: true,
   });
   await page.getByRole("button", { name: "Laporan", exact: true }).click();
+  await page.getByRole("heading", { name: "Kurva S", exact: true }).waitFor();
+  if (!(await page.getByRole("region", { name: "Grafik Kurva S" }).locator("circle").count()))
+    throw new Error("Kurva S tidak menampilkan node.");
   await page.getByLabel("Realisasi Inisiasi", { exact: true }).fill("40");
   await page
     .getByLabel("Catatan laporan", { exact: true })
@@ -215,6 +221,16 @@ try {
   await page
     .getByRole("button", { name: "Terapkan kendala", exact: true })
     .click();
+  await page.getByRole("button", { name: "Tambah catatan", exact: true }).click();
+  const logbook = page.getByRole("dialog", { name: "Catatan Log Book" });
+  await logbook.getByLabel("Aktivitas", { exact: true }).fill("Pengecekan lampiran UAT");
+  await logbook.getByLabel("PIC", { exact: true }).fill("QA Manager");
+  await logbook.getByLabel("Unggah lampiran Log Book").setInputFiles({
+    name: "logbook-fixture.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\nSynthetic Log Book attachment"),
+  });
+  await logbook.getByText("logbook-fixture.pdf", { exact: true }).waitFor();
+  await logbook.getByRole("button", { name: "Terapkan catatan" }).click();
   await page
     .getByRole("button", { name: "Simpan operasi", exact: true })
     .click();
@@ -222,6 +238,19 @@ try {
     .getByRole("status")
     .filter({ hasText: "Perubahan tersimpan" })
     .waitFor();
+  const exportedLogbook = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor", exact: true }).click();
+  const logbookWorkbook = await exportedLogbook;
+  await logbookWorkbook.saveAs("artifacts/operations-logbook.xlsx");
+  const logbookSheet = (await readExcel(resolve("artifacts/operations-logbook.xlsx")))
+    .find((sheet) => sheet.sheet === "Log Book");
+  if (!logbookSheet?.data[1]?.includes("Pengecekan lampiran UAT"))
+    throw new Error("Log Book tidak ikut diekspor.");
+  await page.getByLabel("Impor Operations", { exact: true }).setInputFiles("artifacts/operations-logbook.xlsx");
+  await page.getByRole("status").filter({ hasText: "Perubahan belum disimpan" }).waitFor();
+  await page.getByRole("button", { name: "Simpan operasi", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Perubahan tersimpan" }).waitFor();
+  await page.getByRole("link", { name: "logbook-fixture.pdf", exact: true }).waitFor();
   await page
     .getByRole("button", { name: "Risk Register", exact: true })
     .click();
@@ -251,23 +280,20 @@ try {
     .getByRole("status")
     .filter({ hasText: "Keterlambatan persetujuan UAT" })
     .waitFor();
-  const printEvent = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Cetak / PDF", exact: true }).click();
-  const printPreview = await printEvent;
-  await printPreview
-    .getByRole("heading", {
-      name: "Risk Assessment — Risk Register",
-      exact: true,
-    })
-    .waitFor();
-  await printPreview.close();
-  const wordEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Word", exact: true }).click();
-  const word = await wordEvent;
+  const riskMenu = page.locator(".pmo-download-menu");
+  async function downloadDocument(format) {
+    await riskMenu.locator("summary").click();
+    const event = page.waitForEvent("download");
+    await riskMenu.getByRole("button", { name: format, exact: true }).click();
+    return event;
+  }
+  const pdfFile = await downloadDocument("PDF");
+  await pdfFile.saveAs("artifacts/risk-register.pdf");
+  if (!(await readFile("artifacts/risk-register.pdf")).subarray(0, 5).equals(Buffer.from("%PDF-")))
+    throw new Error("Unduh PDF gagal menghasilkan dokumen.");
+  const word = await downloadDocument("Word");
   await word.saveAs("artifacts/risk-register.docx");
-  const excelEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Excel", exact: true }).click();
-  const riskExcel = await excelEvent;
+  const riskExcel = await downloadDocument("Excel");
   await riskExcel.saveAs("artifacts/risk-register.xlsx");
   if (!(await readExcel(resolve("artifacts/risk-register.xlsx"))).length)
     throw new Error("Risk workbook is empty.");
@@ -293,7 +319,8 @@ try {
   await page.getByLabel("Diketahui oleh", { exact: true }).fill("Manager PMO");
   await page
     .getByLabel("Hasil rapat saat ini", { exact: true })
-    .fill("Rencana dan risiko telah direview.");
+    .fill("# Hasil evaluasi\n> Risiko\n- Risiko telah direview.\n\n1. Selesaikan UAT\n1. Konfirmasi jadwal");
+  await page.getByRole("heading", { name: "Hasil evaluasi", exact: true }).waitFor();
   await page
     .getByRole("button", { name: "Simpan notulen", exact: true })
     .click();
@@ -310,10 +337,6 @@ try {
     .fill("Review portofolio QA");
   await page.getByLabel("Tanggal rapat", { exact: true }).fill("2026-11-23");
   await page.getByLabel("Moderator", { exact: true }).fill("Manager PMO");
-  await page.getByLabel("Notulis", { exact: true }).fill("QA Manager");
-  await page
-    .getByLabel("Peserta rapat", { exact: true })
-    .fill("PMO dan Project Manager");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Buat rapat", exact: true })
@@ -350,6 +373,17 @@ try {
   await page.getByLabel('Pertanyaan',{exact:true}).fill('Ringkas progres minggu ini');
   await page.getByRole('button',{name:'Tanya',exact:true}).click();
   await page.locator('.pmo-turn .a').filter({hasText:'QA-001'}).waitFor();
+  await page.getByLabel("Pertanyaan", { exact: true }).fill("Ekspor proyek QA-001 minggu ke 3 dalam PDF");
+  await page.getByRole("button", { name: "Tanya", exact: true }).click();
+  await page.getByText("Laporan QA-001 minggu W3 siap diunduh.", { exact: true }).waitFor();
+  const weeklyPdf = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Unduh PDF", exact: true }).click();
+  await (await weeklyPdf).saveAs("artifacts/assistant-weekly.pdf");
+  await page.locator("summary").filter({ hasText: "Contoh prompt" }).click();
+  await page.getByRole("button", { name: "Buat contoh MOM", exact: true }).click();
+  const sampleMom = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Unduh Word", exact: true }).click();
+  await (await sampleMom).saveAs("artifacts/assistant-sample-mom.docx");
   await page.screenshot({path:'artifacts/assistant-desktop.png',fullPage:true});
   // Exercise AI and quota-error presentation without sending fixture data to a paid API.
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
@@ -404,7 +438,7 @@ try {
   await page.getByRole('heading',{name:'Dokumen & OCR',exact:true}).waitFor();
   await page.getByLabel('File dokumen',{exact:true}).setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\nSynthetic API browser upload fixture')});
   await page.getByRole('button',{name:'fixture.pdf',exact:true}).waitFor();
-  const docId=(await pool.query('SELECT id FROM documents LIMIT 1')).rows[0].id;
+  const docId=(await pool.query('SELECT id FROM documents WHERE name=$1', ['fixture.pdf'])).rows[0].id;
   await pool.query("UPDATE documents SET status='needs_review',revision=1,category='bast',raw_text='BAST Browser Fixture',extracted_data=$1 WHERE id=$2",[JSON.stringify({fields:{document_number:{value:'BAST-001',page:1,box:null,confidence:null}},lines:[{text:'Nomor BAST: BAST-001',page:1,confidence:null}]}),docId]);
   await page.getByRole('button',{name:'Muat ulang hasil',exact:true}).click();
   await page.getByLabel('document_number',{exact:true}).fill('BAST-001-VERIFIED');
@@ -414,6 +448,18 @@ try {
   await page.getByLabel('Cari nama atau isi dokumen',{exact:true}).fill('Browser Fixture');
   await page.getByRole('button',{name:'fixture.pdf',exact:true}).waitFor();
   await page.screenshot({path:'artifacts/document-center-desktop.png',fullPage:true});
+  await page.getByRole("button", { name: "Proyek", exact: true }).click();
+  const { default: writeExcel } = await import("write-excel-file/node");
+  await writeExcel([
+    { sheet: "Projects", data: [
+      ["Kode", "Proyek", "Pelanggan", "Mulai", "Selesai", "Pilar"],
+      ["QA-IMPORT-01", "Proyek impor QA", "Bank Mitra", "2026-11-17", "2026-12-17", "Infrastructure"],
+    ] },
+  ]).toFile("artifacts/project-import.xlsx");
+  await page.getByLabel("Pilih workbook proyek", { exact: true }).setInputFiles("artifacts/project-import.xlsx");
+  await page.getByRole("button", { name: "Impor 1 proyek", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "1 proyek berhasil diimpor." }).waitFor();
+  await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).waitFor();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -434,7 +480,7 @@ try {
   await page.getByRole("heading", { name: "Masuk ke workspace" }).waitFor();
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(
-    "Browser smoke passed: authentication, projects, WBS, dependencies, baseline, XLSX roundtrip, reports/issues, document exports, corporate finalization, PMO assistant, administration, project membership, forced password change, document upload/verification/search, mobile navigation and logout.",
+    "Browser smoke passed: authentication, project import, WBS, baseline, weekly S-curve and Log Book with attachments and XLSX roundtrip, document exports, corporate finalization, PMO assistant downloads, administration, document verification, mobile navigation and logout.",
   );
 } catch (error) {
   if (page) {

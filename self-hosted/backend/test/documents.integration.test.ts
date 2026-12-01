@@ -189,6 +189,29 @@ test(
       const firstResponse = await upload(pdf);
       assert.equal(firstResponse.status, 201);
       const first = (await firstResponse.json()) as { id: string };
+      const logbookPath = `/projects/${p.id}/modules/operations`;
+      const entry = {
+        id: randomUUID(),
+        week: 1,
+        date: "2026-11-20",
+        activity: "Review bukti UAT",
+        owner: "PM",
+        result: "Bukti dilampirkan.",
+        attachments: [{ id: first.id.toUpperCase(), name: "Nama dari workbook.pdf" }],
+      };
+      const draft = { phases: [], issues: [], reports: {}, logbook: [entry] };
+      const store = (data: typeof draft, version = 0, cookie = admin) =>
+        call(logbookPath, "PUT", { version, data }, cookie);
+      assert.equal((await store(draft, 0, viewer)).status, 403);
+      assert.equal((await store({ ...draft, logbook: [{ ...entry, week: 259 }] })).status, 400);
+      assert.equal((await store({ ...draft, logbook: [{ ...entry, attachments: [{ id: randomUUID(), name: "Tidak ada.pdf" }] }] })).status, 400);
+      const stored = await store(draft);
+      assert.equal(stored.status, 200, await stored.clone().text());
+      const canonical = await (await call(logbookPath, "GET", undefined, viewer)).json();
+      assert.deepEqual(canonical.data.logbook[0].attachments, [{ id: first.id, name: "test.pdf" }]);
+      assert.equal((await store(draft)).status, 409);
+      assert.equal((await call(`/documents/${first.id}`, "DELETE", undefined, admin)).status, 409);
+      assert.equal((await store({ ...draft, logbook: [] }, canonical.version)).status, 200);
       assert.equal(
         (await call(`/documents/${first.id}`, "GET", undefined, pm)).status,
         403,

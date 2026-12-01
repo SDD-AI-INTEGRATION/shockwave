@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Trash2, Download, Upload, Save, Flag } from "lucide-react";
 import {
   actualAt,
@@ -10,9 +10,12 @@ import {
 } from "../../../backend/src/pmo-models";
 import { type Project, type User, weekCount, iso, labelDate, today } from "./client";
 import { RequestApproval } from "./governance";
-import { importOperations, operationsExcel, type Paper } from "./exports";
+import { importOperations, operationsExcel } from "./exports";
 import { Dialog, Field, PaperView } from "./ui";
 import { schedule } from "../../../backend/src/scheduling";
+import { ProgressCurve, scheduleIndexLabel, weeklyProgress } from "./progress-curve";
+import { WeeklyLogbook } from "./weekly-logbook";
+import { weeklyPaper } from "./weekly-report";
 const patterns: [string, string][] = [
   ["even", "Rata"],
   ["custom", "Kustom"],
@@ -23,6 +26,12 @@ const levels: [string, string][] = [
   ["high", "High"],
 ];
 const uid = () => crypto.randomUUID();
+function pillarTemplate(pillar?: string) {
+  const label = pillar?.trim().toLowerCase() || "";
+  if (/infra/.test(label)) return "infrastructure";
+  if (/service|layanan/.test(label)) return "service";
+  return "application";
+}
 export function templateOperations(type: string, weeks: number): Operations {
   const groups =
     type === "service"
@@ -100,13 +109,17 @@ export function OperationsView({
   setError: (s: string) => void;
   saving: boolean;
 }) {
-  const [week, setWeek] = useState(() => Math.max(0, Math.min(weekCount(project) - 1, Math.floor((Date.parse(today()) - Date.parse(iso(project.start_date))) / 604800000)))),
-    [template, setTemplate] = useState("application"),
+  const [selectedWeek, setWeek] = useState(() => Math.max(0, Math.min(weekCount(project) - 1, Math.floor((Date.parse(today()) - Date.parse(iso(project.start_date))) / 604800000)))),
+    [template, setTemplate] = useState(() => pillarTemplate(project.pillar)),
     [issue, setIssue] = useState<Issue | null>(null),
     [preview, setPreview] = useState(false);
   const weeks = weekCount(project),
+    week = Math.min(selectedWeek, weeks - 1),
     tasks = data.phases.flatMap((p) => p.tasks),
     m = metrics(data, week);
+  const history = useMemo(() => weeklyProgress(data, weeks), [data, weeks]);
+  const index = history[week]?.index;
+  const logbook = data.logbook || [];
   let graph: ReturnType<typeof schedule> | null = null,
     graphError = "";
   try {
@@ -144,45 +157,7 @@ export function OperationsView({
     todo: "",
     next: "",
   };
-  const paper: Paper = {
-    title: "Laporan Mingguan Proyek",
-    subtitle: `${project.code} · ${project.name} · W${week}`,
-    sections: [
-      {
-        heading: "Ringkasan",
-        text: `Rencana ${m.plan}% · Realisasi ${m.actual}% · Deviasi ${m.deviation}%`,
-      },
-      {
-        heading: "Aktivitas WBS",
-        columns: ["Aktivitas", "Bobot", "Rencana", "Realisasi", "Deviasi"],
-        rows: tasks.map((t) => [
-          t.name,
-          `${t.weight}%`,
-          `${planAt(t, week).toFixed(1)}%`,
-          `${actualAt(t, week)}%`,
-          `${(actualAt(t, week) - planAt(t, week)).toFixed(1)}%`,
-        ]),
-      },
-      { heading: "Selesai / berjalan", text: report.done },
-      { heading: "Belum dikerjakan", text: report.todo },
-      { heading: "Target minggu depan", text: report.next },
-      {
-        heading: "Kendala",
-        columns: ["Kendala", "Dampak", "Tindakan", "PIC", "Target", "Status"],
-        rows: data.issues
-          .filter((i) => i.week <= week)
-          .map((i) => [
-            i.description,
-            i.impact,
-            i.action,
-            i.pic,
-            i.due,
-            i.status,
-          ]),
-      },
-      { heading: "Catatan", text: report.notes },
-    ],
-  };
+  const paper = preview ? weeklyPaper(project, data, week, history) : null;
   return (
     <div className="pmo-operations">
       <div className="panel pmo-toolbar operations-toolbar">
@@ -230,7 +205,9 @@ export function OperationsView({
                   )
                     run(async () => {
                       const next = await importOperations(f, project);
-                      setData(next);
+                      const imported = new Map(logbook.map((entry) => [entry.id, entry]));
+                      for (const entry of next.logbook || []) imported.set(entry.id, entry);
+                      setData({ ...next, logbook: [...imported.values()] });
                     });
                 }}
               />
@@ -258,7 +235,7 @@ export function OperationsView({
                   "Ganti operasi dengan template kosong realisasi? Perubahan baru berlaku setelah disimpan.",
                 )
               ) {
-                setData(templateOperations(template, weeks));
+                setData({ ...templateOperations(template, weeks), logbook });
                 setError("");
               }
             }}
@@ -341,7 +318,7 @@ export function OperationsView({
           )}
           {tab === "Laporan" && (
             <button className="secondary" onClick={() => setPreview(!preview)}>
-              Pratinjau laporan / ekspor Word & PDF
+              {preview ? "Tutup pratinjau laporan" : "Pratinjau laporan"}
             </button>
           )}
         </div>
@@ -718,6 +695,10 @@ export function OperationsView({
       )}
       {tab === "Laporan" && (
         <>
+          {tasks.length > 0 && <section className="panel pmo-section">
+            <div className="pmo-toolbar"><h2>Kurva S</h2><strong>{scheduleIndexLabel} · {index?.toFixed(3) ?? "—"}</strong></div>
+            <ProgressCurve history={history} selected={week} onSelect={setWeek} />
+          </section>}
           <section className="panel pmo-section">
             <h2>Realisasi kumulatif · W{week}</h2>
             <p>
@@ -831,7 +812,7 @@ export function OperationsView({
                     <th>PIC / TARGET</th>
                     <th>DAMPAK</th>
                     <th>STATUS</th>
-                    <th />
+                    <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -851,7 +832,9 @@ export function OperationsView({
                         <td>{x.status}</td>
                         <td>
                           {!readonly && (
-                            <>
+                            <details className="pmo-action-menu">
+                              <summary>Aksi <span className="pmo-visually-hidden">{x.description}</span></summary>
+                              <div>
                               <button onClick={() => setIssue(x)}>Edit</button>
                               <button
                                 aria-label="Hapus kendala"
@@ -867,7 +850,8 @@ export function OperationsView({
                               >
                                 <Trash2 size={15} />
                               </button>
-                            </>
+                              </div>
+                            </details>
                           )}
                         </td>
                       </tr>
@@ -876,7 +860,11 @@ export function OperationsView({
               </table>
             </div>
           </section>
-          {preview && <PaperView paper={paper} onError={setError} />}
+          {paper && <PaperView paper={paper} onError={setError} />}
+          <WeeklyLogbook key={week} entries={logbook} week={week} projectId={project.id}
+            readonly={readonly} saving={saving} onChange={(entries) => mutate((current) => {
+              current.logbook = entries;
+            })} />
         </>
       )}
       {issue && (

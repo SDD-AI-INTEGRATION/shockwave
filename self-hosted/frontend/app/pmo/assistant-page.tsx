@@ -4,8 +4,9 @@ import { Bell, BookOpen, Bot, Search, Send } from "lucide-react";
 import { api, labelDate, type Project } from "./client";
 import { PageHeading } from "./governance";
 import { Field } from "./ui";
+import { assistantFileReply, downloadAssistantFile, type AssistantFile } from "./assistant-files";
 
-type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[] };
+type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile };
 const suggestions = [
   "Proyek mana yang berisiko terlambat bulan ini?",
   "Apa blocker proyek yang paling kritis?",
@@ -35,6 +36,13 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
     setBusy(true);
     setError("");
     try {
+      const result = await assistantFileReply(q, projectId);
+      if (result) {
+        setFallback("");
+        setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
+        setQuestion("");
+        return;
+      }
       const r = await api("/assistant/ask", { method: "POST", body: JSON.stringify({ question: q, project_id: projectId || null }) });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
@@ -62,6 +70,14 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
         <div className="pmo-toolbar">
           <Field label="Cakupan" value={projectId} onChange={setProjectId} options={[["", "Seluruh portofolio saya"], ...projects.map((p) => [p.id, `${p.code} · ${p.name}`] as [string, string])]} />
         </div>
+        <details className="pmo-section">
+          <summary>Contoh prompt</summary>
+          <div className="pmo-suggestions">
+            <button className="secondary" disabled={busy} onClick={() => setQuestion(`Ekspor proyek ${projects.find((project) => project.id === projectId)?.code || projects[0]?.code || "KODE-PROYEK"} minggu ke 3 dalam PDF`)}>Ekspor laporan mingguan</button>
+            <button className="secondary" disabled={busy} onClick={() => setQuestion("Buat summary revenue semua proyek infra dalam PDF")}>Ringkasan pendapatan infrastruktur</button>
+            <button className="secondary" disabled={busy} onClick={() => ask("Buat contoh MOM dalam Word")}>Buat contoh MOM</button>
+          </div>
+        </details>
         <div className="pmo-chat-log" aria-live="polite">
           {!turns.length && (
             <div className="pmo-chat-empty">
@@ -77,7 +93,9 @@ export function AssistantPage({ projects }: { projects: Project[] }) {
               <p className="q">{t.question}</p>
               <div className="a">
                 <p>{t.answer}</p>
-                <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : "Aturan lokal"} · sumber: {t.sources.length ? t.sources.slice(0, 12).join(", ") + (t.sources.length > 12 ? ", …" : "") : "—"}</small>
+                {t.file && <button className="secondary" onClick={() =>
+                  downloadAssistantFile(t.file!).catch((failure) => setError(failure.message))}>Unduh {t.file.format}</button>}
+                <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} · sumber: {t.sources.length ? t.sources.slice(0, 12).join(", ") + (t.sources.length > 12 ? ", …" : "") : "—"}</small>
               </div>
             </div>
           ))}

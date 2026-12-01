@@ -324,6 +324,25 @@ test(
         await call("/meetings", "GET", undefined, pm)
       ).json()) as { meetings: unknown[] };
       assert.equal(hidden.meetings.length, 0);
+      const draft = {
+        code: "IMPORT-1",
+        name: "Imported project",
+        customer: "Customer",
+        start_date: "2026-11-17",
+        end_date: "2026-12-31",
+        pillar: "Infrastructure",
+        revenue_forecast: 1000000,
+      };
+      const submitImport = (projects: typeof draft[], cookie = admin) =>
+        call("/projects/import", "POST", { projects }, cookie);
+      assert.equal((await submitImport([draft], pm)).status, 403);
+      assert.equal((await submitImport([draft, { ...draft, code: "BAD-DATE", end_date: "2026-01-01" }])).status, 400);
+      assert.equal((await submitImport([draft, { ...draft, code: "PMO-1" }])).status, 409);
+      assert.equal((await pool.query("SELECT id FROM projects WHERE code=$1", [draft.code])).rowCount, 0);
+      assert.equal((await submitImport([draft])).status, 201);
+      const imported = (await pool.query("SELECT id,pillar FROM projects WHERE code=$1", [draft.code])).rows[0];
+      assert.equal(imported.pillar, "Infrastructure");
+      assert.equal((await pool.query("SELECT id FROM progress_updates WHERE project_id=$1", [imported.id])).rowCount, 1);
       assert.equal(
         (
           await pool.query(

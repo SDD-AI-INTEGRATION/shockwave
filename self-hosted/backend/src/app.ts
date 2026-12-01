@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { BadRequestException, Body, Controller, Get, Inject, Module, Param, Patch, Post, Req, Res, UnauthorizedException, ForbiddenException, ConflictException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import pg, { Pool } from 'pg';
+import pg, { Pool, type PoolClient } from 'pg';
 
 // DATE columns stay 'YYYY-MM-DD' strings. Parsing them as local-midnight Date
 // objects shifts calendar dates by a day whenever the server is not on UTC.
@@ -10,7 +10,7 @@ import type { Request, Response } from 'express';
 import argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { loginSchema, newToken, projectSchema, tokenHash, type User } from './security.js';
+import { importedProjectSchema, loginSchema, newToken, projectSchema, tokenHash, type User } from './security.js';
 import { z } from 'zod';
 import { PmoController } from './pmo-controller.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -81,6 +81,22 @@ class ApiController {
     if (req.cookies?.[COOKIE]) await this.db.query('DELETE FROM sessions WHERE token_hash=$1',[tokenHash(String(req.cookies[COOKIE]))]);
     res.clearCookie(COOKIE,cookieOptions()); return { success: true };
   }
+  private async insertProject(
+    client: PoolClient,
+    user: User,
+    project: z.output<typeof projectSchema> & Partial<z.output<typeof importedProjectSchema>>,
+  ) {
+    const { rows: [row] } = await client.query(
+      `INSERT INTO projects(code,name,customer,description,status,start_date,end_date,progress,manager_id,pillar,sub_pillar,revenue_forecast)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [project.code, project.name, project.customer, project.description, project.status,
+        project.start_date, project.end_date, project.progress, user.id,
+        project.pillar ?? "", project.sub_pillar ?? "", project.revenue_forecast ?? 0],
+    );
+    await client.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)', [row.id, project.progress, user.id]);
+    await client.query("INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'project.created',$2)", [user.id, row.id]);
+    return row;
+  }
   @Get('projects') async projects(@Req() req: Request) {
     const user = await this.user(req);
     const result = await this.db.query(`SELECT p.*,u.name AS manager_name FROM projects p JOIN users u ON u.id=p.manager_id WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
@@ -91,14 +107,45 @@ class ApiController {
     if (user.role === 'viewer') throw new ForbiddenException('Akses hanya baca.');
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map(i=>i.message).join(' '));
-    const p = parsed.data; const client = await this.db.connect();
+    const client = await this.db.connect();
     try {
       await client.query('BEGIN');
-      const result = await client.query(`INSERT INTO projects(code,name,customer,description,status,start_date,end_date,progress,manager_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,[p.code,p.name,p.customer,p.description,p.status,p.start_date,p.end_date,p.progress,user.id]);
-      await client.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)',[result.rows[0].id,p.progress,user.id]);
-      await client.query(`INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'project.created',$2)`,[user.id,result.rows[0].id]);
-      await client.query('COMMIT'); return result.rows[0];
+      const result = await this.insertProject(client, user, parsed.data);
+      await client.query('COMMIT'); return result;
     } catch(error) { await client.query('ROLLBACK'); if ((error as {code:string}).code==='23505') throw new ConflictException('Kode proyek sudah digunakan.'); throw error; } finally { client.release(); }
+  }
+  @Post('projects/import') async importProjects(@Req() req: Request, @Body() body: unknown) {
+    this.origin(req);
+    const user = await this.user(req);
+    if (user.role !== 'admin') throw new ForbiddenException('Hanya admin yang dapat mengimpor proyek.');
+    const input = z.object({ projects: z.array(importedProjectSchema).min(1).max(200) }).safeParse(body);
+    if (!input.success)
+      throw new BadRequestException(input.error.issues.map((issue) =>
+        typeof issue.path[1] === "number"
+          ? `Proyek ${issue.path[1] + 1}: ${issue.path.slice(2).join(".")} ${issue.message}`
+          : issue.message).join("\n"));
+    const projects = input.data.projects;
+    if (new Set(projects.map((project) => project.code)).size !== projects.length)
+      throw new BadRequestException("Kode proyek di workbook harus unik.");
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: conflicts } = await client.query<{ code: string }>(
+        "SELECT code FROM projects WHERE code=ANY($1::text[])",
+        [projects.map((project) => project.code)],
+      );
+      if (conflicts.length) throw new ConflictException(`Kode sudah digunakan: ${conflicts.map((row) => row.code).join(", ")}.`);
+      for (const project of projects) await this.insertProject(client, user, project);
+      await client.query('COMMIT');
+      return { imported: projects.length };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if ((error as { code?: string }).code === '23505')
+        throw new ConflictException('Kode proyek sudah digunakan. Tidak ada baris yang diimpor.');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
   @Patch('projects/:id/progress') async progress(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     this.origin(req); const user = await this.user(req);

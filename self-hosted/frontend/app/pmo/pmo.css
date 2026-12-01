@@ -275,15 +275,15 @@
   min-height: 35px;
 }
 .pmo-paper {
-  padding: 30px 25px;
+  padding: 22px 20px;
   background: white;
   font-size: 12px;
   line-height: 1.7;
 }
 .pmo-paper > header {
   border-bottom: 2px solid var(--brand-700);
-  padding-bottom: 20px;
-  margin-bottom: 20px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
 }
 .pmo-paper > header > img {
   width: 125px;
@@ -300,8 +300,10 @@
   padding: 8px 10px;
   color: var(--brand-800);
   background: var(--brand-50);
-  margin: 19px 0 9px;
+  margin: 14px 0 7px;
 }
+.pmo-paper h4, .pmo-paper h5 { margin: 7px 0 3px; }
+.pmo-paper ul, .pmo-paper ol { padding-left: 20px; }
 .pmo-paper p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -315,7 +317,7 @@
 .pmo-paper td,
 .pmo-paper th {
   font-size: 10px;
-  padding: 9px;
+  padding: 6px;
   vertical-align: top;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -1052,6 +1054,75 @@
 .pmo-apply { border: 1px dashed var(--strong); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 8px; }
 .pmo-apply legend { font-size: 12px; font-weight: 700; padding: 0 6px; color: var(--secondary); }
 .pmo-apply .pmo-field { margin-bottom: 0; }
+.pmo-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pmo-download-menu { position: relative; }
+.pmo-download-menu summary {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+}
+.pmo-download-menu summary::-webkit-details-marker { display: none; }
+.pmo-download-menu > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 4;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 4px 14px #000a5014;
+}
+.pmo-download-menu button, .pmo-action-menu button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 5px;
+  background: white;
+  color: var(--brand-800);
+  text-align: left;
+  padding: 6px 8px;
+}
+.pmo-download-menu button:hover, .pmo-action-menu button:hover { background: var(--brand-50); }
+.pmo-action-menu summary { color: var(--brand-800); cursor: pointer; font-weight: 650; }
+.pmo-action-menu > div { margin-top: 4px; min-width: 75px; }
+.pmo-preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pmo-attachment-links { padding-left: 16px; overflow-wrap: anywhere; }
+.pmo-attachment-links a { color: var(--brand-700); text-decoration: underline; }
+.pmo-progress-curve { margin: 0; min-width: 0; }
+.pmo-curve-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; margin-bottom: 8px; }
+.pmo-curve-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.pmo-curve-legend i { width: 11px; height: 3px; border-radius: 3px; }
+.pmo-curve-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.pmo-curve-scroll svg { display: block; }
+.pmo-curve-scroll text { font-size: 11px; font-weight: 600; }
+.pmo-curve-grid { stroke: var(--border); }
+.pmo-curve-selected { stroke: var(--brand-400); stroke-dasharray: 4 3; }
+.pmo-curve-point { cursor: pointer; }
+.pmo-risk-identity > summary { cursor: pointer; font-size: 15px; font-weight: 700; }
+.pmo-risk-identity > summary small { margin-left: 8px; color: var(--secondary); font-weight: 400; }
+.pmo-risk-identity > div { margin-top: 12px; }
+.pmo-risk-map { min-width: 310px; }
+.pmo-risk-map td, .pmo-risk-map th { text-align: center; padding: 6px; }
+.pmo-risk-tag { display: inline-flex; border: 0; border-radius: 8px; padding: 2px 8px; font-weight: 650; }
+.pmo-risk-tag.high { background: var(--danger-bg); color: var(--danger); }
+.pmo-risk-tag.medium { background: #fff1c7; color: #815400; }
+.pmo-risk-tag.low { background: var(--success-bg); color: var(--success); }
+.pmo-risk-map .pmo-risk-tag { justify-content: center; min-width: 42px; }
+.pmo-risk-map [aria-pressed="true"] { outline: 2px solid var(--brand-700); outline-offset: 2px; }
+.pmo-mom-participants { min-width: 0; padding: 8px 10px; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; }
+.pmo-mom-participants legend { padding: 0 4px; font-weight: 650; }
 @media (max-width: 800px) {
   .pmo-checklist-item { grid-template-columns: 1fr; }
   .pmo-turn .q, .pmo-turn .a { max-width: 100%; }

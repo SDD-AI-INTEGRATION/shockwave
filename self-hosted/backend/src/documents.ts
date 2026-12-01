@@ -328,13 +328,16 @@ export class DocumentsController {
     try {
       await c.query("BEGIN");
       await lockBilling(c, d.project_id);
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${d.project_id}:operations`]);
       const used = (await c.query(
         `SELECT EXISTS(SELECT 1 FROM billing_milestones WHERE bast_document_id=$1 OR invoice_document_id=$1)
           OR EXISTS(SELECT 1 FROM action_items WHERE evidence_document_id=$1)
-          OR EXISTS(SELECT 1 FROM approvals WHERE kind='document' AND resource_id=$1::text AND status IN ('pending','approved')) AS linked`,
-        [id],
+          OR EXISTS(SELECT 1 FROM approvals WHERE kind='document' AND resource_id=$1::text AND status IN ('pending','approved'))
+          OR EXISTS(SELECT 1 FROM project_modules WHERE project_id=$2 AND kind='operations'
+            AND data->'logbook' @> jsonb_build_array(jsonb_build_object('attachments',jsonb_build_array(jsonb_build_object('id',$1::text))))) AS linked`,
+        [id, d.project_id],
       )).rows[0].linked;
-      if (used) throw new ConflictException("Dokumen masih dipakai oleh termin, persetujuan, atau bukti tindak lanjut. Lepaskan tautan yang dapat diubah atau unggah versi baru.");
+      if (used) throw new ConflictException("Dokumen masih dipakai oleh termin, persetujuan, bukti tindak lanjut, atau Log Book. Lepaskan tautan yang dapat diubah atau unggah versi baru.");
       await c.query(
         "UPDATE documents SET deleted_at=now(),lease_token=NULL,revision=revision+1 WHERE id=$1",
         [id],
