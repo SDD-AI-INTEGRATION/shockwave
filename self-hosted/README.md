@@ -45,7 +45,7 @@ Secara default deployment membuka port web pada loopback `127.0.0.1`. Opsi `-Lan
 | Navigasi | Sidebar desktop dapat diciutkan; preferensinya disimpan di browser. Data bisnis tetap di PostgreSQL. Navigasi mobile tetap tersedia. |
 | Dokumen & OCR | Upload PDF/PNG/JPEG, versi original, antrean dan retry OCR, klasifikasi SPK/PKS/BAST/invoice/MOM/surat/laporan, ekstraksi kandidat field (nomor dokumen/kontrak/invoice, nilai, tanggal, jatuh tempo, pelanggan, termin_N) dengan bukti sumber, koreksi/verifikasi manual, serta pencarian isi dokumen. Saat pengesahan, hasil dapat diterapkan ke kontrak/termin proyek atau ditautkan sebagai BAST/invoice termin; tidak ada yang diterapkan sebelum diverifikasi manusia. Dokumen terverifikasi dapat diajukan untuk persetujuan. Belum ada workflow tanda tangan digital. |
 | Administrasi | Pembuatan/nonaktivasi pengguna, role, reset password oleh admin, wajib ganti password sementara, penggantian password sendiri, anggota/manager proyek, arsip/pulihkan proyek, audit dan status antrean dokumen. |
-| SIMPRO | Prototype berisi simulasi/konfigurasi klien. Tidak dibuat sinkronisasi palsu; konektor nyata memerlukan API dan konfigurasi layanan. |
+| SIMPRO | Konektor HTTPS untuk pratinjau dan sinkronisasi proyek oleh Admin. Endpoint, autentikasi, dan struktur data ditetapkan oleh Infra. |
 
 ### Konfigurasi opsional
 
@@ -121,7 +121,7 @@ Dokumentasi library Excel: [write-excel-file](https://github.com/catamphetamine/
 
 Login memverifikasi hash Argon2id. Token sesi acak 256-bit hanya disimpan sebagai SHA-256 di database; browser mendapat cookie HttpOnly, SameSite Strict, berumur 8 jam. Cookie memakai Secure pada production, dengan pengecualian eksplisit untuk Docker localhost di atas. Logout, perubahan akses, dan perubahan password mencabut sesi server. Mutasi memeriksa Origin; Next.js mem-proxy API agar browser memakai origin yang sama. Lima percobaan per kombinasi IP/email selama 15 menit sebelum pembatasan. Pesan kredensial salah tidak mengungkap keberadaan akun.
 
-Role `admin` melihat semua proyek; `pm` dapat membuat proyek dan mengubah operasi/dokumen proyek yang dapat diakses; `viewer` hanya membaca. Pengaturan master/anggota dan pengarsipan dibatasi kepada admin atau manager proyek; penggantian manager khusus admin. Administrator mengelola pengguna dan reset password lewat UI. Pengguna baru atau yang direset wajib mengganti password sebelum mengakses data. Minimal satu admin aktif dipertahankan. Tidak ada registrasi publik, pemulihan melalui email, atau SSO.
+Admin mengelola akun dan grup. Staff PMO dan Manajer PMO memakai grup yang menentukan menu dan tindakan, di samping penugasan proyek. Pengguna baru atau yang direset wajib mengganti kata sandi sementara. Google SSO mendukung akun Google Workspace terverifikasi, dan pengguna dapat mendaftarkan passkey dari pengaturan. [Matriks akses dan konfigurasi integrasi](docs/ACCESS-AND-INTEGRATIONS.md)
 
 Perubahan progres dan pembuatan proyek menyimpan histori serta audit dalam satu transaksi. Data bisnis dan autentikasi disimpan di PostgreSQL. Database baru dimulai kosong; data uji dapat ditambahkan secara eksplisit melalui `scripts/seed-demo.ps1`. Panduan proyek contoh, akun dummy, dan skenario pengujian ada di [docs/DEMO.md](docs/DEMO.md).
 
@@ -133,7 +133,7 @@ Docker lokal menjalankan worker secara otomatis. Model PP-OCRv6 small diunduh sa
 
 PDF teks, PNG scan, dan PDF scan sintetis sudah diuji melalui upload → worker asli → review → verifikasi → pencarian/download. Akurasi pada dokumen perusahaan belum diukur karena sampel belum tersedia. Adaptor S3 opsional sudah tersedia untuk backend/worker; deployment yang diuji memakai volume lokal, bukan layanan S3 eksternal. Backup yang disediakan mencakup database dan volume lokal tersebut.
 
-SIMPRO, SSO, pemulihan password melalui email, serta tanda tangan digital memerlukan layanan/kebutuhan tersendiri dan tidak disimulasikan. MOM mendukung maksimal tiga foto, 300 KB PNG per gambar dan 1,5 MB total JSON per modul; gambar tanda tangan bukan tanda tangan digital. Server perusahaan dengan HTTPS dan penerimaan bisnis berada di luar target Docker localhost yang dipilih saat ini.
+Koneksi produksi SIMPRO dan Google SSO memerlukan konfigurasi layanan perusahaan. MOM mendukung maksimal tiga foto, 300 KB PNG per gambar dan 1,5 MB total JSON per modul. Untuk server perusahaan, gunakan terminasi HTTPS dan lakukan penerimaan bisnis sebelum memakai data operasional.
 
 ## Pemeriksaan
 

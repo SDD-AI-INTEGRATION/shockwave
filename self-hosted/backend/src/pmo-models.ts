@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { schedule } from "./scheduling.ts";
+import { bastSchema } from "./bast-model.ts";
 const text = z.string().trim().max(10000);
 const name = z.string().trim().min(1).max(250);
 const pct = z.number().min(0).max(100);
@@ -191,6 +192,7 @@ const unique = (rows: { id: string }[]) =>
   new Set(rows.map((v) => v.id)).size === rows.length;
 export const moduleSchemas = {
   operations: operationsSchema,
+  bast: bastSchema,
   risks: z
     .object({
       prepared: name,

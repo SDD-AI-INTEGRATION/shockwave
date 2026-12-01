@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import type { GroupPermissions } from "./menu-access.js";
 export const tokenHash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
 export const loginSchema = z.object({ email: z.email().max(254).transform(v => v.toLowerCase()), password: z.string().min(1).max(128) });
@@ -16,4 +17,4 @@ export const importedProjectSchema = projectSchema.safeExtend({
   sub_pillar: z.string().trim().max(150).default(""),
   revenue_forecast: z.number().min(0).max(1e14).default(0),
 });
-export type User = { id: string; email: string; name: string; role: 'admin' | 'pm' | 'viewer'; must_change_password?:boolean };
+export type User = { id: string; email: string; name: string; role: 'admin' | 'pm' | 'viewer'; must_change_password?:boolean; access_group?: GroupPermissions | null };

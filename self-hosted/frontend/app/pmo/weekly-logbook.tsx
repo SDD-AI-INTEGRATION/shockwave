@@ -40,7 +40,7 @@ export function WeeklyLogbook({
     setError("");
     setUploading(true);
     try {
-      const attachment = await uploadProjectDocument(projectId, file);
+      const attachment = await uploadProjectDocument(projectId, file, null, "logbook-file");
       setDraft((entry) => entry && { ...entry, attachments: [...entry.attachments, attachment] });
     } catch (failure) {
       setError((failure as Error).message);
@@ -71,7 +71,7 @@ export function WeeklyLogbook({
               <td className="pmo-preserve-lines">{entry.result || "—"}</td>
               <td>{entry.attachments.length ? <ul className="pmo-attachment-links">
                 {entry.attachments.map((file) => (
-                  <li key={file.id}><a href={`/api/documents/${file.id}/file`}>{file.name}</a></li>
+                  <li key={file.id}><a href={`/api/projects/${projectId}/logbook-file/${file.id}`}>{file.name}</a></li>
                 ))}
               </ul> : "—"}</td>
               {!readonly && <td>

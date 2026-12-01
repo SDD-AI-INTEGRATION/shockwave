@@ -22,7 +22,7 @@ const formatOf = (query: string, fallback: AssistantFile["format"]) =>
   /\b(?:word|docx)\b/.test(query) ? "Word" : /\b(?:xlsx|excel)\b/.test(query) ? "Excel" :
     /\bpdf\b/.test(query) ? "PDF" : fallback;
 
-export async function assistantFileReply(question: string, selectedProject: string): Promise<FileReply | null> {
+export async function assistantFileReply(question: string, selectedProject: string, allowFinance: boolean): Promise<FileReply | null> {
   const query = normalize(question);
   if (!requestFile.test(query)) return null;
 
@@ -49,6 +49,7 @@ export async function assistantFileReply(question: string, selectedProject: stri
   const requestedWeek = /\b(?:minggu|pekan|week) (?:ke )?(\d+)\b|\bw(\d+)\b/.exec(query);
   const revenue = /\b(?:revenue|pendapatan|omzet|omset)\b/.test(query);
   if (!requestedWeek && !revenue) return null;
+  if (revenue && !allowFinance) return { answer: "Grup Anda tidak memiliki akses ke ekspor keuangan.", sources: [] };
   const { projects } = await api("/projects") as { projects: Project[] };
   const scope = selectedProject ? projects.filter((project) => project.id === selectedProject) : projects;
   if (revenue) {

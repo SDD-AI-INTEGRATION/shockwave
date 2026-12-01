@@ -39,6 +39,7 @@ import {
 import type { User } from "./security.js";
 import { syncActions, trackerStatus } from "./actions.js";
 import { recordBaseline } from "./changes.js";
+import { mayUse } from "./menu-access.js";
 function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success)
@@ -195,6 +196,8 @@ export class PmoController {
       if (key === "operations" && old?.data.baseline)
         (data as Operations).baseline = old.data.baseline;
       else if (key === "operations" && (data as Operations).baseline) {
+        if (user.access_group && !user.access_group.approve)
+          throw new ForbiddenException("Baseline ditetapkan oleh Manajer PMO yang berwenang.");
         (data as Operations).baseline = structuredClone(
           (data as Operations).phases,
         );
@@ -259,15 +262,18 @@ export class PmoController {
       z.object({
         pillar: z.string().trim().max(100),
         sub_pillar: z.string().trim().max(100),
-        revenue_forecast: z.number().min(0).max(1e14),
-        revenue_actual: z.number().min(0).max(1e14),
+        revenue_forecast: z.number().min(0).max(1e14).optional(),
+        revenue_actual: z.number().min(0).max(1e14).optional(),
       }),
       body,
     );
+    const financial = mayUse(user.access_group, "finance");
+    if (!financial && (p.revenue_forecast !== undefined || p.revenue_actual !== undefined))
+      throw new ForbiddenException("Grup Anda tidak memiliki akses untuk mengubah pendapatan.");
     return this.transaction(async (client) => {
       await client.query(
-        "UPDATE projects SET pillar=$1,sub_pillar=$2,revenue_forecast=$3,revenue_actual=$4 WHERE id=$5",
-        [p.pillar, p.sub_pillar, p.revenue_forecast, p.revenue_actual, id],
+        "UPDATE projects SET pillar=$1,sub_pillar=$2,revenue_forecast=COALESCE($3,revenue_forecast),revenue_actual=COALESCE($4,revenue_actual) WHERE id=$5",
+        [p.pillar, p.sub_pillar, p.revenue_forecast ?? null, p.revenue_actual ?? null, id],
       );
       await this.audit(client, user, "project.metadata_updated", id);
       return { success: true };
@@ -290,7 +296,11 @@ export class PmoController {
       "SELECT project_id,snapshot,previous_notes,review FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY snapshot->>'name'",
       [id],
     );
-    return { ...m, projects: rows.rows };
+    if (mayUse(user.access_group, "finance")) return { ...m, projects: rows.rows };
+    return { ...m, projects: rows.rows.map((row) => {
+      const { revenue_forecast, revenue_actual, contract_number, contract_value, ...snapshot } = row.snapshot;
+      return { ...row, snapshot };
+    }) };
   }
   @Post("meetings")
   async createMeeting(@Req() req: Request, @Body() body: unknown) {

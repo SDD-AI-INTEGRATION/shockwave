@@ -8,6 +8,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { tokenHash, type User } from "./security.js";
 import { allowedOrigins } from './network.js';
+import { groupAllows } from "./menu-access.js";
 export function validId(id: string) {
   if (!z.uuid().safeParse(id).success)
     throw new BadRequestException("ID tidak valid.");
@@ -22,7 +23,12 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   if (typeof token !== "string" || token.length > 100)
     throw new UnauthorizedException("Silakan masuk kembali.");
   const result = await db.query(
-    "SELECT u.id,u.name,u.email,u.role,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active",
+    `SELECT u.id,u.name,u.email,u.role,u.must_change_password,
+      CASE WHEN g.id IS NOT NULL AND u.role<>'admin' THEN
+        jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve)
+      END AS access_group
+      FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN access_groups g ON g.id=u.access_group_id
+      WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active`,
     [tokenHash(token)],
   );
   if (!result.rowCount)
@@ -36,10 +42,16 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
     throw new ForbiddenException(
       "Ganti password sementara sebelum mengakses workspace.",
     );
-  return result.rows[0];
+  const user: User = result.rows[0];
+  const route = typeof req.route?.path === "string" ? req.route.path : req.path;
+  const kind = req.params?.kind;
+  if (user.access_group && !groupAllows(user.access_group, route, req.method, typeof kind === "string" ? kind : undefined))
+    throw new ForbiddenException("Grup Anda tidak memiliki akses ke tindakan atau menu ini.");
+  return user;
 }
 export function writeAccess(user: User) {
-  if (user.role === "viewer") throw new ForbiddenException("Akses hanya baca.");
+  if (user.role === "viewer" || user.access_group?.edit === false)
+    throw new ForbiddenException("Akses hanya baca.");
 }
 export type AccessibleProject = {
   id: string;

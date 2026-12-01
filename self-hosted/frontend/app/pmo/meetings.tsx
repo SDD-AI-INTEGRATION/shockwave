@@ -432,6 +432,7 @@ function MeetingWorkspace({
     project = meeting.projects.find((p) => p.project_id === selected),
     done = meeting.projects.filter((p) => p.review.review !== "pending").length;
   const ready = done === meeting.projects.length && !!meeting.moderator.trim();
+  const canFinalize = !user.access_group || user.access_group.approve;
   const previousHealth = project?.snapshot.previous_review_health;
   const meetingNotes = [meeting.participants, meeting.notes].filter(Boolean).join("\n");
   const paper: Paper = {
@@ -534,7 +535,7 @@ function MeetingWorkspace({
           >
             Pratinjau dokumen
           </button>
-          {!locked && (
+          {!locked && canFinalize && (
             <button
               className="primary"
               disabled={busy || dirty || !ready}

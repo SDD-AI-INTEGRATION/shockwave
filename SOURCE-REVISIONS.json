@@ -34,7 +34,10 @@
         "Weekly S-curve and Schedule Index, PostgreSQL Log Book and document attachments",
         "Atomic Excel project import, risk map and saved-register export guard",
         "Corporate meeting review status, compact structured minutes and Word/Excel/PDF export",
-        "Assistant-generated weekly, revenue and sample minutes documents"
+        "Assistant-generated weekly, revenue and sample minutes documents",
+        "Google Workspace SSO and server-side WebAuthn passkeys",
+        "Custom menu access and approval permissions with Staff PMO and Manajer PMO presets",
+        "Three project BAST templates, assistant attachments and a configurable SIMPRO adapter"
       ]
     },
     "export_sanitization": [

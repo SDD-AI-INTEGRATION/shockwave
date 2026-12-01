@@ -81,7 +81,7 @@ export class AdministrationController {
     return {
       users: (
         await this.db.query(
-          "SELECT id,email,name,role,active,must_change_password,capacity,created_at FROM users ORDER BY name",
+          "SELECT id,email,name,role,active,must_change_password,capacity,created_at,access_group_id FROM users ORDER BY name",
         )
       ).rows,
     };
@@ -135,7 +135,7 @@ export class AdministrationController {
           "Minimal satu administrator aktif harus dipertahankan.",
         );
       await c.query(
-        "UPDATE users SET email=$1,name=$2,role=$3,active=$4 WHERE id=$5",
+        "UPDATE users SET email=$1,name=$2,role=$3,active=$4,google_subject=CASE WHEN email<>$1 THEN NULL ELSE google_subject END WHERE id=$5",
         [p.email, p.name, p.role, p.active, id],
       );
       await c.query("DELETE FROM sessions WHERE user_id=$1", [id]);

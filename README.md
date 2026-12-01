@@ -90,6 +90,7 @@ Untuk hosting, sajikan isi `dist/` dari root origin HTTPS, termasuk `review-api.
 | --- | --- |
 | Deployment, backup, dan restore | [Operasi self-hosted](self-hosted/docs/OPERATIONS.md) |
 | Asisten PMO | [Konfigurasi OpenAI](self-hosted/docs/OPENAI.md) |
+| Grup PMO, SSO, passkey, BAST, dan SIMPRO | [Hak akses dan integrasi](self-hosted/docs/ACCESS-AND-INTEGRATIONS.md) |
 | Basis data | [Migrasi PostgreSQL](self-hosted/database/) |
 | Review UI dan akses workspace | [Sistem visual](workspace-app/docs/visual-system.md) · [Autentikasi aplikasi](workspace-app/docs/login-preview.md) |
 | Impor proyek di workspace | [Templat dan validasi Excel](workspace-app/docs/project-module.md) |

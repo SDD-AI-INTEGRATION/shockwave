@@ -328,6 +328,22 @@ try {
     .getByRole("status")
     .filter({ hasText: "Perubahan tersimpan" })
     .waitFor();
+  await page.getByRole("button", { name: "BAST", exact: true }).click();
+  for (const [kind, title] of [
+    ["pekerjaan", "Berita Acara Serah Terima Pekerjaan"],
+    ["monitoring", "Laporan Monitoring Capaian PDN"],
+    ["verifikasi", "Pernyataan Verifikasi Akhir PDN"],
+  ]) {
+    await page.getByLabel("Templat BAST", { exact: true }).selectOption(kind);
+    await page.getByRole("button", { name: "Muat contoh", exact: true }).click();
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+  }
+  await page.getByLabel("PDN hasil verifikasi (%)", { exact: true }).fill("82,5");
+  await page.getByText(/Capaian 2,5 poin persentase di atas komitmen/).waitFor();
+  await page.getByRole("button", { name: "Simpan draf BAST", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Perubahan tersimpan" }).waitFor();
+  const bast = (await pool.query("SELECT data FROM project_modules WHERE kind='bast'")).rows[0].data;
+  if (bast.documents.length !== 3) throw new Error("Tiga draf BAST tidak tersimpan.");
   await page
     .getByRole("button", { name: "Corporate Meeting", exact: true })
     .click();
@@ -384,6 +400,13 @@ try {
   const sampleMom = page.waitForEvent("download");
   await page.getByRole("button", { name: "Unduh Word", exact: true }).click();
   await (await sampleMom).saveAs("artifacts/assistant-sample-mom.docx");
+  await page.getByLabel("Lampiran Asisten", { exact: true }).setInputFiles([
+    "artifacts/assistant-weekly.pdf", "artifacts/assistant-sample-mom.docx", "artifacts/operations-logbook.xlsx",
+  ]);
+  await page.getByRole("button", { name: "Ringkas lampiran", exact: true }).click();
+  const excerpts = page.locator(".pmo-turn .a").filter({ hasText: "Kutipan lampiran yang relevan" });
+  for (const filename of ["assistant-weekly.pdf", "assistant-sample-mom.docx", "operations-logbook.xlsx"])
+    await excerpts.getByText(filename, { exact: false }).first().waitFor();
   await page.screenshot({path:'artifacts/assistant-desktop.png',fullPage:true});
   // Exercise AI and quota-error presentation without sending fixture data to a paid API.
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
@@ -403,6 +426,9 @@ try {
   await page.screenshot({path:'artifacts/openai-quota-fallback.png',fullPage:true});
   await page.unroute('**/api/assistant/status');await page.unroute('**/api/assistant/ask');
   await page.getByRole('button',{name:'Administrasi',exact:true}).click();
+  await page.getByRole("heading", { name: "Grup hak akses", exact: true }).waitFor();
+  await page.getByText("Staff PMO", { exact: true }).first().waitFor();
+  await page.getByText("Manajer PMO", { exact: true }).first().waitFor();
   await page.getByRole('heading',{name:'Status layanan',exact:true}).waitFor();
   await page.getByRole('button',{name:'Pengguna baru',exact:true}).click();
   const tempPassword=randomUUID()+randomUUID(),newPassword=randomUUID()+randomUUID();
@@ -462,6 +488,22 @@ try {
   await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).waitFor();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
 
+  const webauthn = await page.context().newCDPSession(page);
+  await webauthn.send("WebAuthn.enable");
+  await webauthn.send("WebAuthn.addVirtualAuthenticator", { options: {
+    protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+    isUserVerified: true, automaticPresenceSimulation: true,
+  } });
+  await page.getByRole("button", { name: "Password", exact: true }).click();
+  await page.getByRole("button", { name: "Tambah passkey", exact: true }).click();
+  await page.getByLabel("Nama perangkat", { exact: true }).fill("Chromium virtual");
+  await page.getByLabel("Konfirmasi password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Daftar", exact: true }).click();
+  await page.getByRole("button", { name: "Hapus Chromium virtual", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Keluar", exact: true }).click();
+  await page.getByRole("button", { name: "Masuk dengan passkey", exact: true }).click();
+  await page.getByRole("heading", { name: "Setiap proyek, dalam kendali." }).waitFor();
+  await webauthn.detach();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Buka navigasi" }).click();
   await page.getByRole("button", { name: "Dashboard", exact: true }).click();
@@ -480,7 +522,7 @@ try {
   await page.getByRole("heading", { name: "Masuk ke workspace" }).waitFor();
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(
-    "Browser smoke passed: authentication, project import, WBS, baseline, weekly S-curve and Log Book with attachments and XLSX roundtrip, document exports, corporate finalization, PMO assistant downloads, administration, document verification, mobile navigation and logout.",
+    "Browser smoke passed: password and passkey login, project import, WBS and Log Book, three BAST templates, document exports, corporate meetings, assistant files and downloads, group administration, document verification and mobile navigation.",
   );
 } catch (error) {
   if (page) {

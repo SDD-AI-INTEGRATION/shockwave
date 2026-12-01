@@ -244,7 +244,7 @@ export function OperationsView({
           </button>
           <button
             className="secondary"
-            disabled={!!data.baseline || saving}
+            disabled={!!data.baseline || saving || user?.access_group?.approve === false}
             onClick={() => {
               if (confirm("Simpan jadwal sekarang sebagai baseline tetap?"))
                 run(() =>

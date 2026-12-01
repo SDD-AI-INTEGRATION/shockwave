@@ -18,6 +18,9 @@ import { exportProjects, projectImportTemplate, readProjectWorkbook } from "./ex
 import { ProjectAssistant } from "./assistant";
 import {DocumentCenter} from './document-center';
 import { ChangeRequestsView, ClosureView, FinanceView } from "./project-views";
+import { BastView } from "./bast";
+import type { BastData } from "../../../backend/src/bast-model";
+import { mayUse } from "../../../backend/src/menu-access";
 const projectPages: Record<string, string> = {
   "Change Request": "Perubahan scope, timeline, biaya, dan PIC beserta riwayat baseline.",
   "Keuangan & Termin": "Nilai kontrak, termin penagihan, BAST, invoice, dan pembayaran.",
@@ -31,12 +34,13 @@ export const pmoPages = [
   "Timeline WBS",
   "Laporan",
   "MOM",
+  "BAST",
   "Dokumen & OCR",
   ...Object.keys(projectPages),
 ];
 type RiskData = { prepared: string; date: string; risks: Risk[] };
 type ModuleData =
-  Operations | RiskData | { letters: Assignment[] } | { documents: Mom[] };
+  Operations | RiskData | { letters: Assignment[] } | { documents: Mom[] } | BastData;
 export function PmoSuite({
   page,
   projects,
@@ -67,7 +71,7 @@ export function PmoSuite({
       ? "risks"
       : page === "PM Assignment"
         ? "assignments"
-        : "mom";
+        : page === "BAST" ? "bast" : "mom";
   return (
     <>
       <div className="page-heading">
@@ -112,7 +116,8 @@ export function PmoSuite({
             <ChangeRequestsView key={project.id} project={project} user={user} />
           ) : page === "Penutupan Proyek" ? (
             <ClosureView key={project.id} project={project} user={user} onUpdated={onUpdated} />
-          ) : page==='Dokumen & OCR'?<DocumentCenter key={project.id} project={project} user={user}/>:<><ProjectAssistant key={project.id} project={project} />
+          ) : page==='Dokumen & OCR'?<DocumentCenter key={project.id} project={project} user={user}/>:<>
+          {(!user.access_group || user.access_group.menus.includes("assistant")) && kind !== "bast" && <ProjectAssistant key={project.id} project={project} />}
           <ProjectModule
             key={`${project.id}:${kind}`}
             project={project}
@@ -288,6 +293,9 @@ function ProjectModule({
           onError={setError}
           markDirty={() => mark(true)}
         />
+      ) : kind === "bast" ? (
+        <BastView project={project} data={data as BastData} setData={setData} save={() => save()}
+          readonly={readonly} saving={saving} onError={setError} />
       ) : (
         <MomView
           project={project}
@@ -321,6 +329,7 @@ export function PortfolioTools({
     [busy, setBusy] = useState(false),
     [workbook, setWorkbook] = useState<Awaited<ReturnType<typeof readProjectWorkbook>>>([]),
     [importMessage, setImportMessage] = useState("");
+  const financial = mayUse(user.access_group, "finance");
   const p = projects.find((p) => p.id === selected),
     forecast = projects.reduce(
       (s, p) => s + Number(p.revenue_forecast || 0),
@@ -329,7 +338,7 @@ export function PortfolioTools({
     actual = projects.reduce((s, p) => s + Number(p.revenue_actual || 0), 0);
   return (
     <div className="pmo-portfolio">
-      <div className="pmo-metrics">
+      {financial && <div className="pmo-metrics">
         <div className="panel">
           <span>Prognosa pendapatan</span>
           <strong>{money(forecast)}</strong>
@@ -342,7 +351,7 @@ export function PortfolioTools({
             prognosa
           </small>
         </div>
-      </div>
+      </div>}
       <div className="panel pmo-toolbar">
         <Field
           label="Filter pilar"
@@ -417,7 +426,7 @@ export function PortfolioTools({
       {importMessage && <p role="status">{importMessage}</p>}
       {user.role !== "viewer" && (
         <details className="panel pmo-section">
-          <summary>Kelola pilar dan pendapatan proyek</summary>
+          <summary>{financial ? "Kelola pilar dan pendapatan proyek" : "Kelola pilar proyek"}</summary>
           <p>Data dimasukkan oleh PMO. Integrasi SIMPRO belum dikonfigurasi.</p>
           <Field
             label="Proyek untuk metadata"
@@ -432,6 +441,7 @@ export function PortfolioTools({
             <MetadataEditor
               key={p.id + String(p.revenue_actual) + p.pillar}
               project={p}
+              financial={financial}
               busy={busy}
               onSave={async (data) => {
                 setBusy(true);
@@ -464,10 +474,12 @@ function MetadataEditor({
   project: p,
   onSave,
   busy,
+  financial,
 }: {
   project: Project;
   onSave: (data: unknown) => Promise<void>;
   busy: boolean;
+  financial: boolean;
 }) {
   const [data, setData] = useState({
     pillar: p.pillar || "",
@@ -479,7 +491,7 @@ function MetadataEditor({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(data);
+        void onSave(financial ? data : { pillar: data.pillar, sub_pillar: data.sub_pillar });
       }}
     >
       <div className="pmo-form-grid">
@@ -495,7 +507,7 @@ function MetadataEditor({
           maxLength={100}
           onChange={(v) => setData({ ...data, sub_pillar: v })}
         />
-        <Field
+        {financial && <><Field
           label="Prognosa (Rp)"
           type="number"
           value={data.revenue_forecast}
@@ -506,7 +518,7 @@ function MetadataEditor({
           type="number"
           value={data.revenue_actual}
           onChange={(v) => setData({ ...data, revenue_actual: Number(v) })}
-        />
+        /></>}
       </div>
       <button className="primary" disabled={busy}>
         <Save size={15} /> Simpan metadata

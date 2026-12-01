@@ -14,6 +14,7 @@ import type { Pool } from "pg";
 import { checkOrigin, currentUser } from "./access.js";
 import { notify } from "./db.js";
 import { projectHealth, todayIso } from "./insights.js";
+import { mayUse } from "./menu-access.js";
 
 const LOCK = 736492020;
 
@@ -139,15 +140,17 @@ export class NotificationsController {
 
   @Get("notifications") async list(@Req() req: Request, @Query("unread") unread?: string) {
     const user = await currentUser(this.db, req);
+    const visibility = "($2::boolean OR coalesce(n.dedupe_key,'') !~ '^warn:[^:]+:(bast_|billing_|invoice_|milestone_)')";
+    const values = [user.id, mayUse(user.access_group, "finance")];
     const [rows, count] = await Promise.all([
       this.db.query(
         `SELECT n.*,p.code AS project_code FROM notifications n LEFT JOIN projects p ON p.id=n.project_id
-         WHERE n.user_id=$1 ${unread === "1" ? "AND n.read_at IS NULL" : ""} ORDER BY n.created_at DESC LIMIT 60`,
-        [user.id],
+         WHERE n.user_id=$1 AND ${visibility} ${unread === "1" ? "AND n.read_at IS NULL" : ""} ORDER BY n.created_at DESC LIMIT 60`,
+        values,
       ),
       this.db.query(
-        "SELECT count(*)::int AS unread FROM notifications WHERE user_id=$1 AND read_at IS NULL",
-        [user.id],
+        `SELECT count(*)::int AS unread FROM notifications n WHERE n.user_id=$1 AND ${visibility} AND n.read_at IS NULL`,
+        values,
       ),
     ]);
     return { notifications: rows.rows, unread: count.rows[0].unread };

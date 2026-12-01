@@ -7,6 +7,8 @@ import { AdminPanel, ProjectManagement, PasswordPanel } from "./pmo/management";
 import { ActionItemsPage, ApprovalsPage } from "./pmo/governance";
 import { PortfolioHealthPage, WarningsPanel, WorkloadPage } from "./pmo/insights";
 import { AssistantPage, KnowledgePage, NotificationBell } from "./pmo/assistant-page";
+import { loginWithPasskey, passkeySupported, PasskeySettings } from "./pmo/auth-methods";
+import { mayUse, type Menu as MenuKey } from "../../backend/src/menu-access";
 import {
   Activity,
   Archive,
@@ -131,6 +133,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { name: "PM Assignment", icon: UserCheck },
       { name: "Risk Register", icon: TriangleAlert },
       { name: "MOM", icon: NotebookPen },
+      { name: "BAST", icon: FileChartColumn },
       { name: "Change Request", icon: GitPullRequestArrow },
     ],
   },
@@ -154,6 +157,19 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     ],
   },
 ];
+const pageMenus: Record<string, MenuKey> = {
+  Dashboard: "projects", Proyek: "projects", Timeline: "projects", "Pengaturan proyek": "projects",
+  "Portfolio Health": "portfolio", "Kapasitas Resource": "portfolio", "Asisten PMO": "assistant",
+  "Knowledge Base": "closure", Persetujuan: "approvals", "Corporate Meeting": "meetings",
+  "Action Items": "actions", "PM Assignment": "assignments", "Risk Register": "risks",
+  MOM: "mom", BAST: "bast", "Change Request": "changes",
+  WBS: "operations", "Timeline WBS": "operations", Laporan: "operations",
+  "Keuangan & Termin": "finance", "Dokumen & OCR": "documents", "Penutupan Proyek": "closure",
+};
+function mayOpen(user: User, page: string) {
+  return user.role === "admin" || page === "Password" ||
+    page !== "Administrasi" && (!user.access_group || user.access_group.menus.includes(pageMenus[page]));
+}
 const date = (v: string) =>
   new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
@@ -198,7 +214,7 @@ export default function Home() {
     );
   if(user?.must_change_password)return <PasswordPanel required onDone={()=>setUser(null)}/>;
   return user ? (
-    <Workspace user={user} onLogout={() => setUser(null)} />
+    <Workspace user={user.access_group?.edit === false ? { ...user, role: "viewer" } : user} onLogout={() => setUser(null)} />
   ) : (
     <Login onLogin={setUser} initialError={initialError} />
   );
@@ -213,6 +229,34 @@ function Login({
   const [show, setShow] = useState(false),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState({ google: false, passkey: false });
+  useEffect(() => {
+    api("/auth/methods").then(setMethods).catch(() => {});
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("auth") === "google_error") {
+      setError("Google SSO gagal. Periksa akun perusahaan atau hubungi administrator.");
+      url.searchParams.delete("auth");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+  async function alternate(method: "google" | "passkey") {
+    setBusy(true);
+    setError("");
+    try {
+      if (method === "google") {
+        const { url } = await api("/auth/google/start", { method: "POST" });
+        window.location.assign(url);
+      } else {
+        if (!passkeySupported()) throw new Error("Browser ini tidak mendukung passkey pada alamat aplikasi.");
+        const { user } = await loginWithPasskey();
+        onLogin(user);
+      }
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
@@ -340,6 +384,10 @@ function Login({
               {busy ? <span className="spinner" /> : <ArrowRight size={18} />}
             </button>
           </form>
+          {(methods.google || methods.passkey) && <div className="pmo-signin-methods">
+            {methods.google && <button className="secondary" disabled={busy} onClick={() => alternate("google")}>Masuk dengan Google</button>}
+            {methods.passkey && <button className="secondary" disabled={busy} onClick={() => alternate("passkey")}>Masuk dengan passkey</button>}
+          </div>}
           <div className="login-security">
             <ShieldCheck size={17} />
             <span>Sesi aman. Akses sesuai peran Anda.</span>
@@ -378,7 +426,8 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       return !v;
     });
   }
-  const [page, setPage] = useState("Dashboard"),
+  const [page, setPage] = useState(() => navGroups.flatMap((group) => group.items)
+    .find((item) => mayOpen(user, item.name))?.name || "Password"),
     [projects, setProjects] = useState<Project[]>([]),
     [activity, setActivity] = useState<ActivityEvent[]>([]),
     [error, setError] = useState(""),
@@ -407,6 +456,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [moduleDirty, setModuleDirty] = useState(false),
     [pillar, setPillar] = useState("");
   function navigate(name: string) {
+    if (!mayOpen(user, name)) return;
     if (
       moduleDirty &&
       !confirm("Tinggalkan perubahan modul yang belum disimpan?")
@@ -465,7 +515,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
               {group.items
-                .filter((item) => !item.adminOnly || user.role === "admin")
+                .filter((item) => mayOpen(user, item.name))
                 .map(({ name, icon: Icon }) => (
                   <button
                     key={name}
@@ -504,11 +554,11 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <div>
               <strong>{user.name}</strong>
               <span>
-                {user.role === "admin"
+                {user.access_group?.name || (user.role === "admin"
                   ? "Administrator"
                   : user.role === "pm"
                     ? "Project Manager"
-                    : "Viewer"}
+                    : "Viewer")}
               </span>
             </div>
             <button title="Keluar" aria-label="Keluar" onClick={logout}>
@@ -555,14 +605,14 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
           ) : page === "Kapasitas Resource" ? (
             <WorkloadPage user={user} />
           ) : page === "Asisten PMO" ? (
-            <AssistantPage projects={projects} />
+            <AssistantPage projects={projects} allowFinance={mayUse(user.access_group, "finance")} />
           ) : page === "Knowledge Base" ? (
             <KnowledgePage />
           ) : page === "Persetujuan" ? (
             <ApprovalsPage user={user} />
           ) : page === "Action Items" ? (
             <ActionItemsPage projects={projects} user={user} />
-          ) : page==="Administrasi"&&user.role==="admin"?<AdminPanel/>:page==="Password"?<PasswordPanel onDone={onLogout}/>:page==="Pengaturan proyek"?<ProjectManagement projects={projects} user={user} onUpdated={load}/>:pmoPages.includes(page) ? (
+          ) : page==="Administrasi"&&user.role==="admin"?<AdminPanel/>:page==="Password"?<><PasswordPanel onDone={onLogout}/><PasskeySettings/></>:page==="Pengaturan proyek"?<ProjectManagement projects={projects} user={user} onUpdated={load}/>:pmoPages.includes(page) ? (
             <PmoSuite
               page={page}
               projects={projects}
@@ -687,7 +737,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                       </article>
                     ))}
                   </section>
-                  <WarningsPanel />
+                  {mayUse(user.access_group, "portfolio") && <WarningsPanel />}
                 </>
               )}
               {page === "Proyek" && (
@@ -849,10 +899,10 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                                     </td>
                                     <td>{p.manager_name}</td>
                                     <td>
-                                      {money(p.revenue_actual)}
-                                      <p>
-                                        Prognosa {money(p.revenue_forecast)}
-                                      </p>
+                                      {mayUse(user.access_group, "finance") ? <>
+                                        {money(p.revenue_actual)}
+                                        <p>Prognosa {money(p.revenue_forecast)}</p>
+                                      </> : "—"}
                                     </td>
                                   </>
                                 )}

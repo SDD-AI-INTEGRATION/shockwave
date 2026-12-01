@@ -200,7 +200,7 @@ function ApprovalDialog({ id, user, onClose }: { id: string; user: User; onClose
           <ol className="pmo-steps">
             {a.steps?.map((s) => (
               <li key={s.step} className={s.decision}>
-                <strong>Tahap {s.step} · {s.approver_role === "pmo" ? "PMO (admin)" : "Project manager"}</strong>
+                <strong>Tahap {s.step} · {s.approver_role === "pmo" ? "Manajer PMO / Admin" : "Peninjau proyek"}</strong>
                 <span>{decisionText[s.decision]}{s.decided_by_name ? ` oleh ${s.decided_by_name}` : ""} · {when(s.decided_at)}</span>
                 {s.note && <p>{s.note}</p>}
               </li>

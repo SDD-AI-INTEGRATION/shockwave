@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { api, uploadProjectDocument, type User, type Project, labelDate } from "./client";
 import { Field } from "./ui";
 import { RequestApproval } from "./governance";
+import { mayUse } from "../../../backend/src/menu-access";
 type Doc = {
   id: string;
   name: string;
@@ -61,17 +62,19 @@ export function DocumentCenter({
     [apply, setApply] = useState({ contract: false, milestones: false, milestone_id: "" }),
     [milestones, setMilestones] = useState<{ id: string; name: string; bast_document_id: string | null; invoice_date: string | null }[]>([]),
     [applied, setApplied] = useState("");
+  const canReview = user.role !== "viewer" && user.access_group?.approve !== false;
+  const financial = mayUse(user.access_group, "finance");
   useEffect(() => {
-    if (selected?.status === "needs_review")
+    if (selected?.status === "needs_review" && canReview && financial)
       api(`/projects/${project.id}/finance`).then((r) => setMilestones(r.milestones)).catch(() => setMilestones([]));
     setApply({ contract: false, milestones: false, milestone_id: "" });
-  }, [selected?.id, selected?.status, project.id]);
+  }, [selected?.id, selected?.status, project.id, canReview, financial]);
   useEffect(() => {
     setApply({ contract: false, milestones: false, milestone_id: "" });
   }, [category]);
   const hasTerms = Object.keys(fields).some((k) => /^termin_\d+$/.test(k));
   const contractDocument = ["spk", "pks"].includes(category);
-  const canManageContract = user.role === "admin" || project.manager_id === user.id;
+  const canManageContract = financial && (user.role === "admin" || project.manager_id === user.id || user.access_group?.approve);
   const versionRoot = useRef<string | null>(null),
     file = useRef<HTMLInputElement>(null);
   async function load() {
@@ -293,7 +296,7 @@ export function DocumentCenter({
                 value={category}
                 onChange={setCategory}
                 disabled={
-                  selected.status !== "needs_review" || user.role === "viewer"
+                  selected.status !== "needs_review" || !canReview
                 }
                 options={categories}
               />
@@ -310,7 +313,7 @@ export function DocumentCenter({
                           onChange={(v) => setFields({ ...fields, [key]: v })}
                           disabled={
                             selected.status !== "needs_review" ||
-                            user.role === "viewer"
+                            !canReview
                           }
                         />
                         {selected.extracted_data?.fields?.[key] && (
@@ -330,7 +333,7 @@ export function DocumentCenter({
                       </div>
                     ))}
                   {selected.status === "needs_review" &&
-                    user.role !== "viewer" && (
+                    canReview && (
                       <>
                         <div className="pmo-toolbar">
                           <Field
@@ -356,7 +359,7 @@ export function DocumentCenter({
                           required
                           onChange={setNote}
                         />
-                        <fieldset className="pmo-apply">
+                        {financial && <fieldset className="pmo-apply">
                           <legend>Terapkan ke data proyek setelah disahkan (opsional)</legend>
                           {contractDocument && canManageContract && (
                             <label className="pmo-check">
@@ -379,7 +382,7 @@ export function DocumentCenter({
                             />
                           )}
                           {!["spk", "pks", "bast", "invoice"].includes(category) && <p className="pmo-hint">Tidak ada data keuangan yang dapat diterapkan untuk jenis dokumen ini.</p>}
-                        </fieldset>
+                        </fieldset>}
                         <button
                           className="primary"
                           disabled={busy || !note.trim()}
@@ -403,8 +406,8 @@ export function DocumentCenter({
                                   notes: note,
                                   apply: {
                                     contract: contractDocument && canManageContract && apply.contract,
-                                    milestones: contractDocument && hasTerms && apply.milestones,
-                                    milestone_id: ["bast", "invoice"].includes(category) && apply.milestone_id ? apply.milestone_id : null,
+                                    milestones: financial && contractDocument && hasTerms && apply.milestones,
+                                    milestone_id: financial && ["bast", "invoice"].includes(category) && apply.milestone_id ? apply.milestone_id : null,
                                   },
                                 }),
                               });

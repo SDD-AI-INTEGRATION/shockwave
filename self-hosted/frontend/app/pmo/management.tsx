@@ -2,7 +2,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type Project, type User, iso } from "./client";
 import { Field, Dialog } from "./ui";
-type Person = User & { active: boolean; must_change_password?: boolean };
+import { GroupSettings } from "./group-settings";
+import { SimproSettings } from "./simpro-settings";
+type Person = User & { active: boolean; must_change_password?: boolean; access_group_id?: string | null };
 export function PasswordPanel({
   onDone,
   required = false,
@@ -163,6 +165,8 @@ export function AdminPanel() {
           {error}
         </div>
       )}
+      <GroupSettings users={users} onUpdated={load} />
+      <SimproSettings onUpdated={load} />
       <section className="panel pmo-section">
         <h2>Status layanan</h2>
         <p>
