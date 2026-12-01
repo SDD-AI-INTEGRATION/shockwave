@@ -861,7 +861,7 @@ export function OperationsView({
             </div>
           </section>
           {paper && <PaperView paper={paper} onError={setError} />}
-          <WeeklyLogbook key={week} entries={logbook} week={week} projectId={project.id}
+          <WeeklyLogbook key={week} entries={logbook} week={week} projectId={project.id} projectCode={project.code}
             readonly={readonly} saving={saving} onChange={(entries) => mutate((current) => {
               current.logbook = entries;
             })} />

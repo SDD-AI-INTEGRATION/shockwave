@@ -81,24 +81,24 @@ try {
       errors.push(`API ${response.status()} ${response.url()}`);
   });
   await page.goto(webOrigin);
-  await page.getByRole("heading", { name: "Masuk ke workspace" }).waitFor();
+  await page.getByRole("heading", { name: "Masuk" }).waitFor();
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({
     path: "artifacts/login-desktop.png",
     fullPage: true,
   });
-  await page.getByLabel("Email perusahaan").fill("qa@example.test");
-  await page.getByLabel("Password", { exact: true }).fill("incorrect-password");
+  await page.getByLabel("Email").fill("qa@example.test");
+  await page.getByLabel("Kata sandi", { exact: true }).fill("incorrect-password");
   await page
-    .getByRole("button", { name: "Masuk ke workspace", exact: true })
+    .getByRole("button", { name: "Masuk", exact: true })
     .click();
   await page
     .getByRole("alert")
     .filter({ hasText: "Email atau password salah." })
     .waitFor();
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page
-    .getByRole("button", { name: "Masuk ke workspace", exact: true })
+    .getByRole("button", { name: "Masuk", exact: true })
     .click();
   await page
     .getByRole("heading", { name: "Setiap proyek, dalam kendali." })
@@ -238,6 +238,20 @@ try {
     .getByRole("status")
     .filter({ hasText: "Perubahan tersimpan" })
     .waitFor();
+  const portableDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor Log Book", exact: true }).click();
+  await (await portableDownload).saveAs("artifacts/logbook-portable.xlsx");
+  const portable = (await readExcel(resolve("artifacts/logbook-portable.xlsx"))).find((sheet) => sheet.sheet === "Lampiran");
+  if (Buffer.from(portable.data[1][4], "base64").toString() !== "%PDF-1.4\nSynthetic Log Book attachment")
+    throw new Error("Isi file lampiran hilang dari workbook.");
+  await page.getByLabel("Impor Log Book", { exact: true }).setInputFiles("artifacts/logbook-portable.xlsx");
+  await page.getByRole("status").filter({ hasText: "Perubahan belum disimpan" }).waitFor();
+  await page.getByRole("button", { name: "Simpan operasi", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Perubahan tersimpan" }).waitFor();
+  const importedFile = await page.getByRole("link", { name: "logbook-fixture.pdf", exact: true }).getAttribute("href");
+  const importedResponse = await page.request.get(new URL(importedFile, webOrigin).href);
+  if (!importedResponse.ok() || (await importedResponse.text()) !== "%PDF-1.4\nSynthetic Log Book attachment")
+    throw new Error("File lampiran impor tidak dapat dibuka.");
   const exportedLogbook = page.waitForEvent("download");
   await page.getByRole("button", { name: "Ekspor", exact: true }).click();
   const logbookWorkbook = await exportedLogbook;
@@ -306,11 +320,24 @@ try {
     .click();
   await page.getByLabel("Penandatangan", { exact: true }).fill("Manager PMO");
   await page.getByLabel("Unit PM", { exact: true }).fill("Delivery");
-  await page.getByRole("button", { name: "Simpan surat", exact: true }).click();
+  await page.getByRole("button", { name: "Simpan draf", exact: true }).click();
   await page
     .getByRole("status")
     .filter({ hasText: "Perubahan tersimpan" })
     .waitFor();
+  await page.getByRole("button", { name: "Terbitkan surat", exact: true }).click();
+  await page.locator(".pmo-paper").getByText("TERBIT", { exact: true }).waitFor();
+  if (!(await page.getByLabel("Nama PM", { exact: true }).isDisabled()))
+    throw new Error("Surat terbit masih bisa diedit.");
+  await page.getByRole("button", { name: "Lesson Learned", exact: true }).click();
+  await page.getByRole("button", { name: "Lesson Learned baru", exact: true }).click();
+  await page.getByLabel("Deskripsi pembelajaran", { exact: true }).fill("Lakukan peninjauan kesiapan akses UAT sebelum kickoff.");
+  await page.getByRole("button", { name: "Simpan draf", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Draf tersimpan" }).waitFor();
+  await page.getByRole("button", { name: "Kembali ke arsip", exact: true }).click();
+  await page.getByRole("button", { name: "Buka", exact: true }).click();
+  if (!(await page.getByLabel("Deskripsi pembelajaran").inputValue()).includes("akses UAT"))
+    throw new Error("Draf Lesson Learned hilang setelah membuka arsip.");
   await page.getByRole("button", { name: "MOM", exact: true }).click();
   await page
     .getByLabel("Tujuan rapat", { exact: true })
@@ -381,6 +408,10 @@ try {
     path: "artifacts/corporate-meeting-desktop.png",
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Memo Eksekutif", exact: true }).click();
+  await page.getByRole("button", { name: "Buat Memo Eksekutif", exact: true }).click();
+  await page.getByRole("heading", { name: "Memo Eksekutif Rapat Korporat", exact: true }).waitFor();
+  await page.locator(".pmo-paper").getByText(/Implementasi telah direview/).waitFor();
   await page.getByRole("button", { name: "Dashboard", exact: true }).click();
 
   await page.getByRole('button',{name:'Asisten PMO',exact:true}).click();
@@ -445,18 +476,18 @@ try {
   await page.getByText('QA Additional PM · pm',{exact:true}).first().waitFor();
   const other=await browser.newContext(),otherPage=await other.newPage();
   await otherPage.goto(webOrigin);
-  await otherPage.getByLabel('Email perusahaan').fill('newpm@example.test');
-  await otherPage.getByLabel('Password',{exact:true}).fill(tempPassword);
-  await otherPage.getByRole('button',{name:'Masuk ke workspace',exact:true}).click();
+  await otherPage.getByLabel('Email').fill('newpm@example.test');
+  await otherPage.getByLabel('Kata sandi',{exact:true}).fill(tempPassword);
+  await otherPage.getByRole('button',{name:'Masuk',exact:true}).click();
   await otherPage.getByRole('heading',{name:'Ganti password',exact:true}).waitFor();
   await otherPage.getByLabel('Password saat ini',{exact:true}).fill(tempPassword);
   await otherPage.getByLabel('Password baru',{exact:true}).fill(newPassword);
   await otherPage.getByLabel('Konfirmasi password baru',{exact:true}).fill(newPassword);
   await otherPage.getByRole('button',{name:'Simpan password dan masuk kembali',exact:true}).click();
-  await otherPage.getByRole('heading',{name:'Masuk ke workspace'}).waitFor();
-  await otherPage.getByLabel('Email perusahaan').fill('newpm@example.test');
-  await otherPage.getByLabel('Password',{exact:true}).fill(newPassword);
-  await otherPage.getByRole('button',{name:'Masuk ke workspace',exact:true}).click();
+  await otherPage.getByRole('heading',{name:'Masuk'}).waitFor();
+  await otherPage.getByLabel('Email').fill('newpm@example.test');
+  await otherPage.getByLabel('Kata sandi',{exact:true}).fill(newPassword);
+  await otherPage.getByRole('button',{name:'Masuk',exact:true}).click();
   await otherPage.getByRole('heading',{name:'Setiap proyek, dalam kendali.'}).waitFor();
   if(await otherPage.getByRole('button',{name:'Administrasi',exact:true}).count())throw Error('PM can see admin navigation');
   await other.close();
@@ -486,6 +517,16 @@ try {
   await page.getByRole("button", { name: "Impor 1 proyek", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "1 proyek berhasil diimpor." }).waitFor();
   await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).waitFor();
+  await page.getByRole("group", { name: "Filter pilar" }).getByRole("button", { name: "Infrastructure", exact: true }).click();
+  await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reset filter", exact: true }).click();
+  await page.getByLabel("Urutkan proyek").selectOption("customer");
+  await page.getByRole("button", { name: "Menaik", exact: true }).click();
+  await page.getByRole("button", { name: "Menurun", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).click();
+  await page.getByRole("dialog").getByText("Sumber data", { exact: true }).waitFor();
+  await page.getByRole("dialog").getByText("Excel", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tutup", exact: true }).click();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
 
   const webauthn = await page.context().newCDPSession(page);
@@ -494,7 +535,12 @@ try {
     protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
     isUserVerified: true, automaticPresenceSimulation: true,
   } });
-  await page.getByRole("button", { name: "Password", exact: true }).click();
+  await page.getByRole("button", { name: "Pengaturan akun", exact: true }).click();
+  await page.getByRole("button", { name: "Gelap", exact: true }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  await page.getByRole("button", { name: "Ungu", exact: true }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.accent === "violet");
+  await page.getByText("Sesi ini", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Tambah passkey", exact: true }).click();
   await page.getByLabel("Nama perangkat", { exact: true }).fill("Chromium virtual");
   await page.getByLabel("Konfirmasi password", { exact: true }).fill(password);
@@ -516,13 +562,13 @@ try {
   });
   await page.getByRole("button", { name: "Buka navigasi" }).click();
   await page.getByRole("button", { name: "Keluar", exact: true }).click();
-  await page.getByRole("heading", { name: "Masuk ke workspace" }).waitFor();
+  await page.getByRole("heading", { name: "Masuk" }).waitFor();
   await page.screenshot({ path: "artifacts/login-mobile.png", fullPage: true });
   await page.reload();
-  await page.getByRole("heading", { name: "Masuk ke workspace" }).waitFor();
+  await page.getByRole("heading", { name: "Masuk" }).waitFor();
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(
-    "Browser smoke passed: password and passkey login, project import, WBS and Log Book, three BAST templates, document exports, corporate meetings, assistant files and downloads, group administration, document verification and mobile navigation.",
+    "Browser smoke passed: password and passkey login, project import, portable Log Book, BAST, assignment archive, Lesson Learned, executive memo, theme preferences, document exports, assistant, group administration, OCR verification and mobile navigation.",
   );
 } catch (error) {
   if (page) {

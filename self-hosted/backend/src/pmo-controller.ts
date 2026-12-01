@@ -32,13 +32,17 @@ import {
   reviewSchema,
   reviewText,
   type ModuleKind,
+  type Assignment,
   type Mom,
   type Operations,
   type Review,
 } from "./pmo-models.js";
-import type { User } from "./security.js";
+import { projectMetadataFields, type User } from "./security.js";
 import { syncActions, trackerStatus } from "./actions.js";
 import { recordBaseline } from "./changes.js";
+import { sessionLogo } from "./document-branding.js";
+import { createExecutiveMemo } from "./executive-memo.js";
+import { updateAssignmentArchive } from "./assignment-archive.js";
 import { mayUse } from "./menu-access.js";
 function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
@@ -134,6 +138,16 @@ export class PmoController {
     ).rows[0];
     return row || { data: emptyModule(key), version: 0, updated_at: null };
   }
+  @Get("projects/:id/modules/:kind/:letterId/logo")
+  async archivedLogo(@Req() req: Request, @Param("id") id: string, @Param("kind") kind: string, @Param("letterId") letterId: string) {
+    await projectAccess(this.db, await currentUser(this.db, req), id);
+    if (kind !== "assignments") throw new BadRequestException("Arsip logo hanya tersedia untuk surat terbit.");
+    const { rows: [row] } = await this.db.query<{ logo: string }>(
+      "SELECT logo FROM issued_assignment_numbers WHERE project_id=$1 AND letter_id=$2",
+      [id, validId(letterId)],
+    );
+    return { logo: row?.logo ?? "" };
+  }
   @Put("projects/:id/modules/:kind")
   async saveModule(
     @Req() req: Request,
@@ -142,10 +156,10 @@ export class PmoController {
     @Body() body: unknown,
   ) {
     const user = await this.mutation(req);
-    await projectAccess(this.db, user, id);
+    const accessibleProject = await projectAccess(this.db, user, id);
     const key = kindOf(kind);
     const input = parse(
-      z.object({ version: versionSchema, data: z.unknown() }),
+      z.object({ version: versionSchema, data: z.unknown(), publish: z.string().max(150).optional() }),
       body,
     );
     const data = parse(moduleSchemas[key] as z.ZodType, input.data);
@@ -209,6 +223,13 @@ export class PmoController {
           "Baseline awal",
         );
       }
+      if (key === "assignments") {
+        const assignments = data as { letters: Assignment[] };
+        assignments.letters = await updateAssignmentArchive(
+          client, user, accessibleProject, assignments.letters, old?.data.letters ?? [], input.publish, input.publish ? await sessionLogo(client, req, "assignments") : "",
+        );
+        if (input.publish) await this.audit(client, user, "assignment.issued", id);
+      }
       const payload = JSON.stringify(data);
       if (Buffer.byteLength(payload) > 1500000)
         throw new BadRequestException("Data modul maksimal 1,5 MB.");
@@ -260,6 +281,7 @@ export class PmoController {
     await projectAccess(this.db, user, id);
     const p = parse(
       z.object({
+        ...projectMetadataFields,
         pillar: z.string().trim().max(100),
         sub_pillar: z.string().trim().max(100),
         revenue_forecast: z.number().min(0).max(1e14).optional(),
@@ -268,12 +290,16 @@ export class PmoController {
       body,
     );
     const financial = mayUse(user.access_group, "finance");
-    if (!financial && (p.revenue_forecast !== undefined || p.revenue_actual !== undefined))
-      throw new ForbiddenException("Grup Anda tidak memiliki akses untuk mengubah pendapatan.");
+    if (!financial && (p.revenue_forecast !== undefined || p.revenue_actual !== undefined ||
+      p.billing_terms !== undefined || p.contract_notes !== undefined))
+      throw new ForbiddenException("Grup Anda tidak memiliki akses untuk mengubah pendapatan atau informasi kontrak.");
     return this.transaction(async (client) => {
       await client.query(
-        "UPDATE projects SET pillar=$1,sub_pillar=$2,revenue_forecast=COALESCE($3,revenue_forecast),revenue_actual=COALESCE($4,revenue_actual) WHERE id=$5",
-        [p.pillar, p.sub_pillar, p.revenue_forecast ?? null, p.revenue_actual ?? null, id],
+        `UPDATE projects SET pillar=$1,sub_pillar=$2,revenue_forecast=COALESCE($3,revenue_forecast),revenue_actual=COALESCE($4,revenue_actual),
+          sales_contact=COALESCE($5,sales_contact),resource_count=CASE WHEN $6::boolean THEN $7 ELSE resource_count END,
+          billing_terms=COALESCE($8,billing_terms),contract_notes=COALESCE($9,contract_notes) WHERE id=$10`,
+        [p.pillar, p.sub_pillar, p.revenue_forecast ?? null, p.revenue_actual ?? null, p.sales_contact ?? null,
+          p.resource_count !== undefined, p.resource_count ?? null, p.billing_terms ?? null, p.contract_notes ?? null, id],
       );
       await this.audit(client, user, "project.metadata_updated", id);
       return { success: true };
@@ -298,9 +324,36 @@ export class PmoController {
     );
     if (mayUse(user.access_group, "finance")) return { ...m, projects: rows.rows };
     return { ...m, projects: rows.rows.map((row) => {
-      const { revenue_forecast, revenue_actual, contract_number, contract_value, ...snapshot } = row.snapshot;
+      const { revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...snapshot } = row.snapshot;
       return { ...row, snapshot };
     }) };
+  }
+  @Get("meetings/:id/executive-memo")
+  async executiveMemo(@Req() req: Request, @Param("id") id: string) {
+    const meeting = await this.meetingAccess(await currentUser(this.db, req), id);
+    const { rows: [saved] } = await this.db.query(
+      "SELECT memo FROM meeting_executive_memos WHERE meeting_id=$1 AND source_version=$2",
+      [id, meeting.version],
+    );
+    return { memo: saved?.memo ?? null };
+  }
+
+  @Post("meetings/:id/executive-memo")
+  async saveExecutiveMemo(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    const meeting = await this.meetingAccess(await this.mutation(req), id);
+    const { version } = parse(z.object({ version: versionSchema }), body);
+    if (meeting.status !== "final" || meeting.version !== version)
+      throw new ConflictException("Memo memerlukan versi terbaru rapat yang sudah final.");
+    const { rows } = await this.db.query(
+      "SELECT project_id,snapshot,review FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY snapshot->>'name',project_id",
+      [id],
+    );
+    const generated = createExecutiveMemo(version, rows);
+    await this.db.query(
+      `INSERT INTO meeting_executive_memos(meeting_id,source_version,memo) VALUES($1,$2,$3)
+       ON CONFLICT(meeting_id) DO NOTHING`, [id, version, generated],
+    );
+    return this.executiveMemo(req, id);
   }
   @Post("meetings")
   async createMeeting(@Req() req: Request, @Body() body: unknown) {

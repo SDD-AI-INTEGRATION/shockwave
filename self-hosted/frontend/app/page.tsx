@@ -1,6 +1,9 @@
 "use client";
+import { canEdit } from "./pmo/client";
 import { useEffect, useState, type FormEvent } from "react";
 import { PmoSuite, PortfolioTools, pmoPages } from "./pmo/suite";
+import { LessonsPage } from "./pmo/lessons";
+import { AccountSettings, useAppearance } from "./pmo/account-settings";
 import { SDD_LOGO } from "./pmo/logo";
 import { api, money, type Project, type User } from "./pmo/client";
 import { AdminPanel, ProjectManagement, PasswordPanel } from "./pmo/management";
@@ -27,8 +30,8 @@ import {
   CalendarRange,
   ChartGantt,
   Check,
+  ChevronLeft,
   ChevronRight,
-  CircleHelp,
   Clock3,
   Eye,
   EyeOff,
@@ -37,7 +40,6 @@ import {
   KeyRound,
   LayoutDashboard,
   ListTree,
-  LockKeyhole,
   LogOut,
   Menu,
   NotebookPen,
@@ -105,6 +107,14 @@ const activityLabels: Record<string, string> = {
   "project.closed": "Menutup proyek",
   "assistant.asked": "Bertanya ke Asisten PMO",
 };
+const sortColumns = {
+  name: "Nama proyek", pillar: "Pilar", customer: "Pelanggan", manager_name: "PM",
+  end_date: "Target selesai", revenue_actual: "Realisasi pendapatan", status: "Status",
+} as const;
+type SortColumn = keyof typeof sortColumns;
+const projectPageSize = 25;
+const projectCompare = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
+
 type NavItem = { name: string; icon: LucideIcon; adminOnly?: boolean };
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
@@ -122,6 +132,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { name: "Kapasitas Resource", icon: UsersRound },
       { name: "Asisten PMO", icon: Bot },
       { name: "Knowledge Base", icon: BookOpen },
+      { name: "Lesson Learned", icon: NotebookPen },
     ],
   },
   {
@@ -152,7 +163,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Pengaturan",
     items: [
       { name: "Pengaturan proyek", icon: Settings2 },
-      { name: "Password", icon: KeyRound },
+      { name: "Pengaturan akun", icon: KeyRound },
       { name: "Administrasi", icon: UserCog, adminOnly: true },
     ],
   },
@@ -160,14 +171,14 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 const pageMenus: Record<string, MenuKey> = {
   Dashboard: "projects", Proyek: "projects", Timeline: "projects", "Pengaturan proyek": "projects",
   "Portfolio Health": "portfolio", "Kapasitas Resource": "portfolio", "Asisten PMO": "assistant",
-  "Knowledge Base": "closure", Persetujuan: "approvals", "Corporate Meeting": "meetings",
+  "Knowledge Base": "closure", "Lesson Learned": "closure", Persetujuan: "approvals", "Corporate Meeting": "meetings",
   "Action Items": "actions", "PM Assignment": "assignments", "Risk Register": "risks",
   MOM: "mom", BAST: "bast", "Change Request": "changes",
   WBS: "operations", "Timeline WBS": "operations", Laporan: "operations",
   "Keuangan & Termin": "finance", "Dokumen & OCR": "documents", "Penutupan Proyek": "closure",
 };
 function mayOpen(user: User, page: string) {
-  return user.role === "admin" || page === "Password" ||
+  return user.role === "admin" || page === "Pengaturan akun" ||
     page !== "Administrasi" && (!user.access_group || user.access_group.menus.includes(pageMenus[page]));
 }
 const date = (v: string) =>
@@ -229,6 +240,7 @@ function Login({
   const [show, setShow] = useState(false),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
+  const [caps, setCaps] = useState(false);
   const [methods, setMethods] = useState({ google: false, passkey: false });
   useEffect(() => {
     api("/auth/methods").then(setMethods).catch(() => {});
@@ -278,135 +290,46 @@ function Login({
     }
   }
   return (
-    <main className="login-page">
-      <section className="login-story">
-        <Brand light />
-        <div className="story-main">
-          <div className="eyebrow">
-            <span className="live-dot" /> ONE WORKSPACE. EVERY PROJECT.
-          </div>
-          <h1>
-            Proyek terarah.
-            <br />
-            Tim selaras.
-            <br />
-            <span>Hasil berdampak.</span>
-          </h1>
-          <p>
-            Satukan rencana, pantau setiap progres, dan wujudkan keberhasilan
-            proyek bersama.
-          </p>
-          <div className="story-preview">
-            <div className="preview-top">
-              <span>
-                <span className="live-dot" /> PORTFOLIO OVERVIEW
-              </span>
-              <TrendingUp size={18} />
-            </div>
-            <div className="preview-bars">
-              {[32, 46, 40, 62, 55, 74, 68, 88, 79, 96, 89, 100].map((v, i) => (
-                <i key={i} style={{ height: `${v}%` }} />
-              ))}
-            </div>
-            <div className="preview-bottom">
-              <span>Dari rencana menuju realisasi</span>
-              <ArrowUpRight size={18} />
-            </div>
-          </div>
-          <div className="story-points">
-            <span>
-              <Check size={15} /> Monitoring terpusat
-            </span>
-            <span>
-              <Check size={15} /> Kolaborasi terarah
-            </span>
-          </div>
-        </div>
-        <footer>
-          PT Swadharma Duta Data <span>Internal workspace</span>
-        </footer>
+    <main className="login-screen">
+      <section className="login-brand">
+        <img src="/brand/shockwave-dark.png" width="360" height="131" alt="Shockwave" />
+        <p>Project Management Office</p>
       </section>
-      <section className="login-form-side">
-        <span className="login-top">
-          <img src={SDD_LOGO} alt="SDD Make IT real" className="company-logo" />
-          <ShieldCheck size={15} /> Akses internal perusahaan
-        </span>
-        <div className="login-form-wrap">
-          <div className="welcome-icon">
-            <LockKeyhole size={24} />
-          </div>
-          <div className="eyebrow blue">SELAMAT DATANG KEMBALI</div>
-          <h2>Masuk ke workspace</h2>
-          <p>Kelola proyek dan langkah berikutnya, dari sini.</p>
-          <form onSubmit={submit}>
-            <label htmlFor="email">Email perusahaan</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              placeholder="nama@perusahaan.co.id"
-              autoComplete="username"
-              maxLength={254}
-              required
-            />
-            <div className="label-row">
-              <label htmlFor="password">Password</label>
-              <span className="field-hint">Akun dikelola administrator</span>
-            </div>
+      <section className="login-form-pane" aria-label="Autentikasi">
+        <form className="login-form" onSubmit={submit}>
+          <header><h1>Masuk</h1><p>Gunakan akun Anda untuk melanjutkan.</p></header>
+          <label htmlFor="email">Email
+            <input id="email" name="email" type="email" placeholder="nama@perusahaan.com"
+              autoComplete="username" maxLength={254} required />
+          </label>
+          <div>
+            <label htmlFor="password">Kata sandi</label>
             <div className="password-field">
-              <input
-                id="password"
-                name="password"
-                type={show ? "text" : "password"}
-                placeholder="Masukkan password Anda"
-                autoComplete="current-password"
-                maxLength={128}
-                required
-              />
-              <button
-                type="button"
-                aria-label={
-                  show ? "Sembunyikan password" : "Tampilkan password"
-                }
-                onClick={() => setShow(!show)}
-              >
+              <input id="password" name="password" type={show ? "text" : "password"}
+                placeholder="Masukkan kata sandi Anda" autoComplete="current-password" maxLength={128} required
+                onKeyDown={(event) => setCaps(event.getModifierState("CapsLock"))}
+                onKeyUp={(event) => setCaps(event.getModifierState("CapsLock"))} onBlur={() => setCaps(false)} />
+              <button type="button" aria-label={show ? "Sembunyikan password" : "Tampilkan password"} onClick={() => setShow(!show)}>
                 {show ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
-            {error && (
-              <div className="error" role="alert">
-                <TriangleAlert size={16} />
-                {error}
-              </div>
-            )}
-            <button className="primary login-submit" disabled={busy}>
-              {busy ? "Memverifikasi…" : "Masuk ke workspace"}
-              {busy ? <span className="spinner" /> : <ArrowRight size={18} />}
-            </button>
-          </form>
-          {(methods.google || methods.passkey) && <div className="pmo-signin-methods">
-            {methods.google && <button className="secondary" disabled={busy} onClick={() => alternate("google")}>Masuk dengan Google</button>}
-            {methods.passkey && <button className="secondary" disabled={busy} onClick={() => alternate("passkey")}>Masuk dengan passkey</button>}
-          </div>}
-          <div className="login-security">
-            <ShieldCheck size={17} />
-            <span>Sesi aman. Akses sesuai peran Anda.</span>
           </div>
-          <div className="help-box">
-            <CircleHelp size={19} />
-            <div>
-              <strong>Belum memiliki akses?</strong>
-              <span>
-                Hubungi administrator PMO untuk pembuatan akun
-                <br />
-                atau bantuan pemulihan password.
-              </span>
-            </div>
-          </div>
-        </div>
-        <footer>
-          SHOCKWAVE <span>Project Management Office</span>
-        </footer>
+          {caps && <small role="status">Caps Lock menyala.</small>}
+          <details className="login-recovery"><summary>Lupa kata sandi?</summary>
+            <p>Hubungi administrator PMO untuk mereset kata sandi akun Anda.</p>
+          </details>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>{busy ? "Memverifikasi…" : "Masuk"}</button>
+          <div className="login-divider" aria-hidden="true">atau</div>
+          <button type="button" className="secondary" disabled={busy}
+            onClick={() => methods.google ? alternate("google") : setError("Google SSO belum dikonfigurasi. Hubungi administrator PMO.")}>
+            <img src="/brand/google-g.png" width="18" height="18" alt="" /> Masuk dengan Google
+          </button>
+          <button type="button" className="secondary" disabled={busy}
+            onClick={() => methods.passkey ? alternate("passkey") : setError("Passkey memerlukan domain HTTPS yang dikonfigurasi.")}>
+            <KeyRound size={17} /> Masuk dengan passkey
+          </button>
+        </form>
       </section>
     </main>
   );
@@ -426,8 +349,9 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       return !v;
     });
   }
+  const [appearance, setAppearance] = useAppearance(user.id);
   const [page, setPage] = useState(() => navGroups.flatMap((group) => group.items)
-    .find((item) => mayOpen(user, item.name))?.name || "Password"),
+    .find((item) => mayOpen(user, item.name))?.name || "Pengaturan akun"),
     [projects, setProjects] = useState<Project[]>([]),
     [activity, setActivity] = useState<ActivityEvent[]>([]),
     [error, setError] = useState(""),
@@ -454,7 +378,15 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     void load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moduleDirty, setModuleDirty] = useState(false),
-    [pillar, setPillar] = useState("");
+    [pillars, setPillars] = useState<string[]>([]),
+    [sort, setSort] = useState<{ key: SortColumn; descending: boolean }>({ key: "name", descending: false }),
+    [projectPage, setProjectPage] = useState(1);
+  useEffect(() => {
+    if (!moduleDirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [moduleDirty]);
   function navigate(name: string) {
     if (!mayOpen(user, name)) return;
     if (
@@ -475,11 +407,26 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   const filtered = projects.filter(
     (p) =>
       (filter === "all" || p.status === filter) &&
-      (!pillar || p.pillar === pillar) &&
+      (pillars.length === 0 || pillars.includes(p.pillar || "")) &&
       `${p.name} ${p.code} ${p.customer} ${p.pillar || ""} ${p.sub_pillar || ""} ${p.manager_name}`
         .toLowerCase()
-        .includes(query.toLowerCase()),
+        .includes(query.trim().toLowerCase()),
   );
+  if (page === "Proyek") filtered.sort((a, b) => {
+    const order = sort.key === "revenue_actual"
+      ? Number(a.revenue_actual || 0) - Number(b.revenue_actual || 0)
+      : projectCompare.compare(String(a[sort.key] || ""), String(b[sort.key] || ""));
+    return (sort.descending ? -order : order) || projectCompare.compare(a.code, b.code);
+  });
+  const lastProjectPage = Math.max(1, Math.ceil(filtered.length / projectPageSize));
+  const currentProjectPage = Math.min(projectPage, lastProjectPage);
+  const tableProjects = page === "Dashboard" ? filtered.slice(0, 5)
+    : filtered.slice((currentProjectPage - 1) * projectPageSize, currentProjectPage * projectPageSize);
+  const selectedIndex = filtered.findIndex((project) => project.id === selected?.id);
+  const selectSort = (key: SortColumn) => {
+    setSort((value) => ({ key, descending: value.key === key && !value.descending }));
+    setProjectPage(1);
+  };
   async function logout() {
     try {
       await api("/auth/logout", { method: "POST" });
@@ -608,11 +555,13 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <AssistantPage projects={projects} allowFinance={mayUse(user.access_group, "finance")} />
           ) : page === "Knowledge Base" ? (
             <KnowledgePage />
+          ) : page === "Lesson Learned" ? (
+            <LessonsPage user={user} onDirty={setModuleDirty} />
           ) : page === "Persetujuan" ? (
             <ApprovalsPage user={user} />
           ) : page === "Action Items" ? (
             <ActionItemsPage projects={projects} user={user} />
-          ) : page==="Administrasi"&&user.role==="admin"?<AdminPanel/>:page==="Password"?<><PasswordPanel onDone={onLogout}/><PasskeySettings/></>:page==="Pengaturan proyek"?<ProjectManagement projects={projects} user={user} onUpdated={load}/>:pmoPages.includes(page) ? (
+          ) : page==="Administrasi"&&user.role==="admin"?<AdminPanel/>:page==="Pengaturan akun"?<><AccountSettings user={user} appearance={appearance} onAppearance={setAppearance}/><PasswordPanel onDone={onLogout}/><PasskeySettings/></>:page==="Pengaturan proyek"?<ProjectManagement projects={projects} user={user} onUpdated={load}/>:pmoPages.includes(page) ? (
             <PmoSuite
               page={page}
               projects={projects}
@@ -640,7 +589,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                         : "Pantau rentang waktu dan jadwal penyelesaian setiap proyek."}
                   </p>
                 </div>
-                {user.role !== "viewer" && (
+                {canEdit(user) && (
                   <button className="primary" onClick={() => setModal(true)}>
                     <Plus size={17} /> Proyek baru
                   </button>
@@ -745,8 +694,8 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                   projects={projects}
                   filtered={filtered}
                   user={user}
-                  pillar={pillar}
-                  onPillar={setPillar}
+                  pillars={pillars}
+                  onPillars={(value) => { setPillars(value); setProjectPage(1); }}
                   onUpdated={load}
                 />
               )}
@@ -779,11 +728,14 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                         { value: "all", label: "Semua proyek" },
                         { value: "active", label: "Berjalan" },
                         { value: "at_risk", label: "Perhatian" },
+                        { value: "planning", label: "Perencanaan" },
+                        { value: "completed", label: "Selesai" },
                       ].map((f) => (
                         <button
                           key={f.value}
                           className={filter === f.value ? "active" : ""}
-                          onClick={() => setFilter(f.value)}
+                          aria-pressed={filter === f.value}
+                          onClick={() => { setFilter(f.value); setProjectPage(1); }}
                         >
                           {f.label}
                         </button>
@@ -795,10 +747,24 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                         aria-label="Cari proyek"
                         placeholder="Cari proyek…"
                         value={query}
-                        onChange={(e) => setQuery(e.target.value)}
+                        onChange={(e) => { setQuery(e.target.value); setProjectPage(1); }}
                       />
                     </div>
                   </div>
+                  {page === "Proyek" && <div className="table-toolbar project-list-controls">
+                    <label>Urutkan
+                      <select aria-label="Urutkan proyek" value={sort.key} onChange={(event) => {
+                        setSort({ key: event.target.value as SortColumn, descending: false }); setProjectPage(1);
+                      }}>
+                        {Object.entries(sortColumns).filter(([key]) => key !== "revenue_actual" || mayUse(user.access_group, "finance"))
+                          .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+                      </select>
+                    </label>
+                    <button className="secondary" onClick={() => selectSort(sort.key)}>{sort.descending ? "Menurun" : "Menaik"}</button>
+                    {(pillars.length > 0 || query || filter !== "all") && <button className="secondary" onClick={() => {
+                      setPillars([]); setQuery(""); setFilter("all"); setProjectPage(1);
+                    }}>Reset filter</button>}
+                  </div>}
                   {busy ? (
                     <div className="empty">
                       <span className="spinner" />
@@ -819,7 +785,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                           ? "Coba kata kunci atau filter lainnya."
                           : "Buat proyek pertama untuk mulai memantau progres tim."}
                       </p>
-                      {!projects.length && user.role !== "viewer" && (
+                      {!projects.length && canEdit(user) && (
                         <button
                           className="primary"
                           onClick={() => setModal(true)}
@@ -871,9 +837,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                           </tr>
                         </thead>
                         <tbody>
-                          {filtered
-                            .slice(0, page === "Dashboard" ? 5 : undefined)
-                            .map((p) => (
+                          {tableProjects.map((p) => (
                               <tr key={p.id}>
                                 <td>
                                   <button
@@ -942,6 +906,13 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                     <span>
                       <ShieldCheck size={13} /> Sesuai akses proyek Anda
                     </span>
+                    {page === "Proyek" && lastProjectPage > 1 && <div className="project-pagination" aria-label="Halaman daftar proyek">
+                      <button className="icon-button" aria-label="Halaman sebelumnya" disabled={currentProjectPage === 1}
+                        onClick={() => setProjectPage(currentProjectPage - 1)}><ChevronLeft size={16} /></button>
+                      <span>Halaman {currentProjectPage} dari {lastProjectPage}</span>
+                      <button className="icon-button" aria-label="Halaman berikutnya" disabled={currentProjectPage === lastProjectPage}
+                        onClick={() => setProjectPage(currentProjectPage + 1)}><ChevronRight size={16} /></button>
+                    </div>}
                     <span>{filtered.length} proyek</span>
                   </div>
                 </section>
@@ -1006,6 +977,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       </div>
       {modal && (
         <ProjectModal
+          financial={mayUse(user.access_group, "finance")}
           onClose={() => setModal(false)}
           onSave={async () => {
             setModal(false);
@@ -1015,7 +987,11 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       )}
       {selected && (
         <ProjectDetail
+          key={selected.id}
           project={selected}
+          previous={selectedIndex > 0 ? filtered[selectedIndex - 1] : undefined}
+          next={selectedIndex >= 0 ? filtered[selectedIndex + 1] : undefined}
+          onBrowse={setSelected}
           user={user}
           onClose={() => setSelected(null)}
           onSave={async () => {
@@ -1062,9 +1038,11 @@ function useDialog(onClose: () => void) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 function ProjectModal({
+  financial,
   onClose,
   onSave,
 }: {
+  financial: boolean;
   onClose: () => void;
   onSave: () => Promise<void>;
 }) {
@@ -1079,7 +1057,7 @@ function ProjectModal({
     try {
       await api("/projects", {
         method: "POST",
-        body: JSON.stringify({ ...data, progress: 0 }),
+        body: JSON.stringify({ ...data, progress: 0, resource_count: data.resource_count ? Number(data.resource_count) : null }),
       });
       await onSave();
     } catch (e) {
@@ -1169,6 +1147,18 @@ function ProjectModal({
             rows={3}
             placeholder="Tujuan dan ruang lingkup proyek…"
           />
+          <div className="form-grid">
+            <label>Pilar<input name="pillar" maxLength={100} list="project-intake-pillars" /></label>
+            <datalist id="project-intake-pillars">
+              <option value="IT Infrastructure" /><option value="Managed Services" /><option value="Software Development" />
+            </datalist>
+            <label>Sales<input name="sales_contact" maxLength={150} /></label>
+            <label>Jumlah sumber daya<input name="resource_count" type="number" min="0" max="1000000" step="1" /></label>
+            {financial && <>
+              <label>Ketentuan penagihan<textarea name="billing_terms" maxLength={2000} rows={2} /></label>
+              <label>Catatan SPK/PKS<textarea name="contract_notes" maxLength={2000} rows={2} /></label>
+            </>}
+          </div>
           {error && (
             <div className="error" role="alert">
               {error}
@@ -1191,11 +1181,17 @@ function ProjectModal({
 function ProjectDetail({
   project: p,
   user,
+  previous,
+  next,
+  onBrowse,
   onClose,
   onSave,
 }: {
   project: Project;
   user: User;
+  previous?: Project;
+  next?: Project;
+  onBrowse: (project: Project) => void;
   onClose: () => void;
   onSave: () => Promise<void>;
 }) {
@@ -1235,6 +1231,14 @@ function ProjectDetail({
             <X size={20} />
           </button>
         </div>
+        <div className="pmo-toolbar">
+          <button className="secondary" disabled={!previous || busy} onClick={() => {
+            if (previous && (progress === p.progress || confirm("Tinggalkan perubahan progres?"))) onBrowse(previous);
+          }}><ChevronLeft size={16} /> Proyek sebelumnya</button>
+          <button className="secondary" disabled={!next || busy} onClick={() => {
+            if (next && (progress === p.progress || confirm("Tinggalkan perubahan progres?"))) onBrowse(next);
+          }}>Proyek berikutnya <ChevronRight size={16} /></button>
+        </div>
         <span className={`status ${p.status}`}>{statuses[p.status]}</span>
         <p className="detail-description">
           {p.description || "Belum ada deskripsi proyek."}
@@ -1256,6 +1260,11 @@ function ProjectDetail({
             <dt>Target selesai</dt>
             <dd>{date(p.end_date)}</dd>
           </div>
+          {p.source && <div><dt>Sumber data</dt><dd>{{ manual: "Manual", excel: "Excel", simpro: "SIMPRO" }[p.source]}</dd></div>}
+          {p.sales_contact && <div><dt>Sales</dt><dd>{p.sales_contact}</dd></div>}
+          {p.resource_count != null && <div><dt>Jumlah sumber daya</dt><dd>{p.resource_count}</dd></div>}
+          {p.billing_terms && <div><dt>Ketentuan penagihan</dt><dd>{p.billing_terms}</dd></div>}
+          {p.contract_notes && <div><dt>Catatan SPK/PKS</dt><dd>{p.contract_notes}</dd></div>}
         </dl>
         <form onSubmit={save}>
           <label htmlFor="progress">
@@ -1267,7 +1276,7 @@ function ProjectDetail({
             min={0}
             max={100}
             value={progress}
-            disabled={user.role === "viewer"}
+            disabled={!canEdit(user)}
             onChange={(e) => setProgress(Number(e.target.value))}
           />
           <p className="field-hint">
@@ -1278,7 +1287,7 @@ function ProjectDetail({
               {error}
             </div>
           )}
-          {user.role !== "viewer" && (
+          {canEdit(user) && (
             <div className="modal-actions">
               <button
                 className="primary"

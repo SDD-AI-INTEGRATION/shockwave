@@ -62,10 +62,10 @@ try {
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(base);
-    await page.getByLabel("Email perusahaan").fill(`lan-${id}@example.test`);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Email").fill(`lan-${id}@example.test`);
+    await page.getByLabel("Kata sandi", { exact: true }).fill(password);
     await page
-      .getByRole("button", { name: "Masuk ke workspace", exact: true })
+      .getByRole("button", { name: "Masuk", exact: true })
       .click();
     await page
       .getByRole("heading", { name: "Setiap proyek, dalam kendali." })

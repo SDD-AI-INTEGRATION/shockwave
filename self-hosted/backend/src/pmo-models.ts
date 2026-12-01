@@ -67,7 +67,7 @@ export const issueSchema = z.object({
 });
 export const logbookLimit = 300;
 export const logbookAttachmentLimit = 5;
-const logbookEntrySchema = z.object({
+export const logbookEntrySchema = z.object({
   id,
   week,
   date: z.iso.date(),
@@ -147,6 +147,9 @@ export const riskSchema = z.object({
 });
 export const assignmentSchema = z.object({
   id,
+  number_mode: z.enum(["auto", "manual"]).optional(),
+  issued_at: z.iso.datetime().optional(),
+  project_snapshot: z.object({ name, code: name, customer: name }).optional(),
   number: name,
   date: z.iso.date(),
   place: name,

@@ -1,17 +1,19 @@
 "use client";
 import { useState } from "react";
-import { Paperclip, Plus } from "lucide-react";
+import { Download, Paperclip, Plus, Upload } from "lucide-react";
 import {
   logbookAttachmentLimit,
   logbookLimit,
   type LogbookEntry,
 } from "../../../backend/src/pmo-models";
 import { labelDate, today, uploadProjectDocument } from "./client";
+import { exportLogbook, importLogbook } from "./logbook-workbook";
 import { Dialog, Field } from "./ui";
 
 export function WeeklyLogbook({
   entries,
   projectId,
+  projectCode,
   week,
   readonly,
   saving,
@@ -19,6 +21,7 @@ export function WeeklyLogbook({
 }: {
   entries: LogbookEntry[];
   projectId: string;
+  projectCode: string;
   week: number;
   readonly: boolean;
   saving: boolean;
@@ -28,6 +31,8 @@ export function WeeklyLogbook({
   const [remove, setRemove] = useState<LogbookEntry | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [workbookBusy, setWorkbookBusy] = useState(false);
+  const scope = { projectId, projectCode, week };
   const rows = entries.filter((entry) => entry.week === week)
     .sort((a, b) => b.date.localeCompare(a.date));
   const start = (entry: LogbookEntry) => {
@@ -48,17 +53,39 @@ export function WeeklyLogbook({
       setUploading(false);
     }
   }
+  async function workbook(action: () => Promise<void>) {
+    setError("");
+    setWorkbookBusy(true);
+    try { await action(); }
+    catch (failure) { setError((failure as Error).message); }
+    finally { setWorkbookBusy(false); }
+  }
   return (
     <section className="panel pmo-section">
       <div className="pmo-toolbar">
         <h2>Log Book · W{week}</h2>
+        <div className="pmo-actions">
+          <button className="secondary" disabled={saving || workbookBusy}
+            onClick={() => workbook(() => exportLogbook(scope, rows))}><Download size={15} /> Ekspor Log Book</button>
+          {!readonly && <label className="secondary pmo-file">
+            <Upload size={15} /> Impor Log Book
+            <input type="file" aria-label="Impor Log Book" accept=".xlsx" disabled={saving || workbookBusy}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void workbook(async () => onChange(await importLogbook(file, scope, entries)));
+              }} />
+          </label>}
+        </div>
         {!readonly && (
-          <button className="primary" disabled={saving || entries.length >= logbookLimit}
+          <button className="primary" disabled={saving || workbookBusy || entries.length >= logbookLimit}
             onClick={() => start({ id: crypto.randomUUID(), week, date: today(), activity: "", owner: "", result: "", attachments: [] })}>
             <Plus size={15} /> Tambah catatan
           </button>
         )}
       </div>
+      {workbookBusy && <p role="status">Memproses workbook Log Book…</p>}
+      {error && !draft && <p className="error" role="alert">{error}</p>}
       {rows.length ? <div className="table-scroll">
         <table>
           <thead><tr>

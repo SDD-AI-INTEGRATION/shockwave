@@ -1,4 +1,5 @@
 "use client";
+import { canEdit } from "./client";
 import { useEffect, useState, useRef } from "react";
 import { api, uploadProjectDocument, type User, type Project, labelDate } from "./client";
 import { Field } from "./ui";
@@ -62,7 +63,7 @@ export function DocumentCenter({
     [apply, setApply] = useState({ contract: false, milestones: false, milestone_id: "" }),
     [milestones, setMilestones] = useState<{ id: string; name: string; bast_document_id: string | null; invoice_date: string | null }[]>([]),
     [applied, setApplied] = useState("");
-  const canReview = user.role !== "viewer" && user.access_group?.approve !== false;
+  const canReview = canEdit(user) && user.access_group?.approve !== false;
   const financial = mayUse(user.access_group, "finance");
   useEffect(() => {
     if (selected?.status === "needs_review" && canReview && financial)
@@ -153,7 +154,7 @@ export function DocumentCenter({
           value={query}
           onChange={setQuery}
         />
-        {user.role !== "viewer" && (
+        {canEdit(user) && (
           <button
             className="primary"
             disabled={busy}
@@ -226,7 +227,7 @@ export function DocumentCenter({
                     >
                       Unduh asli
                     </a>
-                    {user.role !== "viewer" && (
+                    {canEdit(user) && (
                       <button
                         className="text-button"
                         onClick={() => {
@@ -274,7 +275,7 @@ export function DocumentCenter({
               />
             </div>
           )}
-          {selected.status === "failed" && user.role !== "viewer" && (
+          {selected.status === "failed" && canEdit(user) && (
             <button
               className="primary"
               disabled={busy}
@@ -458,7 +459,7 @@ export function DocumentCenter({
               </div>
             </>
           )}
-          {user.role !== "viewer" && (
+          {canEdit(user) && (
             <button
               className="text-button"
               disabled={busy}

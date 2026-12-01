@@ -61,7 +61,11 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       }
       const adminCookie = await login(admin.email), staffCookie = await login(staff.email), managerCookie = await login(manager.email);
       const projectInput = { code: "PARITY-1", name: "Parity project", customer: "Customer", start_date: "2026-11-01", end_date: "2026-12-31" };
-      const project = await (await call("/projects", "POST", projectInput, adminCookie)).json();
+      const project = await (await call("/projects", "POST", { ...projectInput, sales_contact: "Sales QA", resource_count: 4,
+        billing_terms: "Bulanan", contract_notes: "Catatan kontrak QA." }, adminCookie)).json();
+      assert.equal(project.source, "manual");
+      assert.equal(project.sales_contact, "Sales QA");
+      assert.equal(project.resource_count, 4);
       const modulePath = `/projects/${project.id}/modules/bast`;
       assert.equal((await call(modulePath, "GET", undefined, managerCookie)).status, 403);
       await pool.query("INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)", [project.id, staff.id, manager.id]);
@@ -70,6 +74,14 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       assert.equal((await call(`/projects/${project.id}/finance`, "GET", undefined, managerCookie)).status, 200);
       const projectList = await (await call("/projects", "GET", undefined, staffCookie)).json();
       assert.ok(!Object.hasOwn(projectList.projects[0], "contract_value"));
+      assert.ok(!Object.hasOwn(projectList.projects[0], "billing_terms"));
+      assert.ok(!Object.hasOwn(projectList.projects[0], "contract_notes"));
+      assert.equal((await call(`/projects/${project.id}/metadata`, "PATCH", {
+        pillar: "", sub_pillar: "", sales_contact: "Sales pembaruan", resource_count: 6,
+      }, staffCookie)).status, 200);
+      assert.equal((await call(`/projects/${project.id}/metadata`, "PATCH", {
+        pillar: "", sub_pillar: "", billing_terms: "Edit tanpa akses keuangan",
+      }, staffCookie)).status, 403);
       assert.equal((await call(`/projects/${project.id}/metadata`, "PATCH",
         { pillar: "Infrastructure", sub_pillar: "", revenue_actual: 1 }, staffCookie)).status, 403);
       const operations = `/projects/${project.id}/modules/operations`;
@@ -96,6 +108,81 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         review: { review: "unchanged", health: "unrated", summary: "", items: [], actions: [] } }, staffCookie)).status, 200);
       assert.equal((await call(`/meetings/${meeting.id}/finalize`, "POST", { version: 2 }, staffCookie)).status, 403);
       assert.equal((await call(`/meetings/${meeting.id}/finalize`, "POST", { version: 2 }, managerCookie)).status, 201);
+      await t.test("executive memo requires a final version and persists a single archive", async () => {
+        const detail = await (await call(`/meetings/${meeting.id}`, "GET", undefined, managerCookie)).json();
+        const url = `/meetings/${meeting.id}/executive-memo`;
+        assert.equal((await call(url, "POST", { version: detail.version - 1 }, managerCookie)).status, 409);
+        const memo = await (await call(url, "POST", { version: detail.version }, managerCookie)).json();
+        assert.equal(memo.memo.coverage.unchanged, 1);
+        assert.deepEqual(await (await call(url, "GET", undefined, staffCookie)).json(), memo);
+        assert.deepEqual(await (await call(url, "POST", { version: detail.version }, managerCookie)).json(), memo);
+      });
+
+      await t.test("assignment issuance is authorized, sequential and immutable", async () => {
+        const path = `/projects/${project.id}/modules/assignments`;
+        const letter = {
+          id: randomUUID(), number: "DRAF", number_mode: "auto", date: "2026-11-24", place: "Jakarta",
+          signer: "Manajer PMO", signer_position: "Manajer", signer_unit: "PMO",
+          pm: "Staff", pm_position: "Project Manager", pm_unit: "Delivery", classification: "Medium",
+        };
+        const data = { letters: [letter] };
+        const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+        assert.equal((await call("/auth/document-branding/global", "PATCH", { logo: png }, staffCookie)).status, 403);
+        assert.equal((await call("/auth/document-branding/assignments", "PATCH", { logo: "data:image/svg+xml;base64,PHN2Zz4=" }, managerCookie)).status, 400);
+        assert.equal((await call("/auth/document-branding/assignments", "PATCH", { logo: png }, managerCookie)).status, 200);
+        assert.equal((await call(path, "PUT", { version: 0, data, publish: letter.id }, staffCookie)).status, 403);
+        const response = await call(path, "PUT", { version: 0, data, publish: letter.id }, managerCookie);
+        assert.equal(response.status, 200, await response.clone().text());
+        const issued = (await response.json()).data.letters[0];
+        assert.equal(issued.number, "001/PM/PMO-SDD/XI/2026");
+        assert.equal(issued.project_snapshot.name, "Parity project");
+        assert.equal((await call("/auth/document-branding/assignments", "PATCH", { logo: "" }, managerCookie)).status, 200);
+        assert.equal((await (await call(path + "/" + letter.id + "/logo", "GET", undefined, staffCookie)).json()).logo, png);
+        assert.equal((await call(path, "PUT", { version: 1, data: { letters: [] } }, staffCookie)).status, 409);
+        const changed = await call(path, "PUT", { version: 1, data: { letters: [{ ...issued, pm: "Edited" }] } }, staffCookie);
+        assert.equal((await changed.json()).data.letters[0].pm, letter.pm);
+      });
+
+      await t.test("lesson archives are project-scoped, versioned and locked on finalization", async () => {
+        const path = `/lessons/${randomUUID()}`;
+        const draft = {
+          expectedVersion: 0, requestId: randomUUID(), status: "DRAFT",
+          data: {
+            projectId: project.id, projectName: "Parity project", preparedByName: "Staff", projectManagerName: "Staff",
+            documentDate: "2026-11-24", categories: [{ id: randomUUID(), name: "Delivery",
+              items: [{ id: randomUUID(), prompt: "Apakah baseline disetujui?", answer: "YES" }] }], description: "Contoh.",
+          },
+        };
+        const other = await (await call("/projects", "POST", { ...projectInput, code: "PARITY-OTHER" }, adminCookie)).json();
+        assert.equal((await call(path, "PUT", { ...draft, data: { ...draft.data, projectId: other.id } }, staffCookie)).status, 403);
+        const initial = await call(path, "PUT", draft, staffCookie);
+        assert.equal(initial.status, 200, await initial.clone().text());
+        assert.equal((await call(path, "PUT", draft, staffCookie)).status, 200);
+        const final = { ...draft, expectedVersion: 1, requestId: randomUUID(), status: "FINAL" };
+        assert.equal((await call(path, "PUT", final, staffCookie)).status, 403);
+        assert.equal((await call(path, "PUT", final, managerCookie)).status, 200);
+        assert.equal((await call(path, "PUT", { ...draft, expectedVersion: 2 }, managerCookie)).status, 409);
+        assert.equal((await (await call(path, "GET", undefined, staffCookie)).json()).status, "FINAL");
+        assert.equal((await (await call("/lessons", "GET", undefined, staffCookie)).json()).records.length, 1);
+      });
+
+      await t.test("appearance is validated and users can revoke only their other sessions", async () => {
+        const preferences = "/auth/preferences";
+        const appearance = { theme: "dark", accent: "teal" };
+        assert.equal((await call(preferences, "PATCH", appearance, staffCookie)).status, 200);
+        assert.deepEqual(await (await call(preferences, "GET", undefined, staffCookie)).json(), appearance);
+        assert.equal((await call(preferences, "PATCH", { theme: "other", accent: "teal" }, staffCookie)).status, 400);
+        const otherCookie = await login(staff.email);
+        const { sessions } = await (await call("/auth/sessions", "GET", undefined, staffCookie)).json();
+        assert.equal(sessions.length, 2);
+        const session = sessions.find((row: { current: boolean }) => !row.current);
+        assert.ok(!Object.hasOwn(session, "token_hash"));
+        const path = "/auth/sessions/" + session.id;
+        assert.equal((await call(path, "DELETE", undefined, managerCookie)).status, 404);
+        assert.equal((await call(path, "DELETE", undefined, staffCookie)).status, 200);
+        assert.equal((await call("/auth/me", "GET", undefined, otherCookie)).status, 401);
+      });
+
       const reply = await (await call("/assistant/ask", "POST", {
         question: "Ringkas keputusan", attachments: [{ name: "fixture.txt", text: "Keputusan: mulai UAT setelah verifikasi." }],
       }, staffCookie)).json();

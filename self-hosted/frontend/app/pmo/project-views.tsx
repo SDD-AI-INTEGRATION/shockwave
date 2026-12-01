@@ -1,4 +1,5 @@
 "use client";
+import { canEdit } from "./client";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
 import type { Operations } from "../../../backend/src/pmo-models";
@@ -73,7 +74,7 @@ export function FinanceView({ project, user }: { project: Project; user: User })
   useEffect(() => {
     if (data) setContract({ contract_number: data.contract.contract_number, contract_value: String(Number(data.contract.contract_value) || "") });
   }, [data]);
-  const writable = user.role !== "viewer";
+  const writable = canEdit(user);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
     setError("");
@@ -237,7 +238,7 @@ export function ChangeRequestsView({ project, user }: { project: Project; user: 
     if (canManage(user, project))
       api(`/projects/${project.id}/member-options`).then((r) => setManagers(r.users.filter((u: { role: string }) => u.role !== "viewer").map((u: { id: string; name: string }) => [u.id, u.name]))).catch(() => setManagers([]));
   }, [project, user]);
-  const writable = user.role !== "viewer";
+  const writable = canEdit(user);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
     list.setError("");
@@ -404,7 +405,7 @@ export function ClosureView({ project, user, onUpdated }: { project: Project; us
     if (data) setC(structuredClone(data.closure));
   }, [data]);
   if (!data || !c) return <div className="panel pmo-empty">{error || "Memuat penutupan proyek…"}</div>;
-  const editable = user.role !== "viewer" && c.status === "open";
+  const editable = canEdit(user) && c.status === "open";
   const r = data.readiness;
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true);

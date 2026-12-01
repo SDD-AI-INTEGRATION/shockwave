@@ -5,6 +5,7 @@ import { SDD_LOGO } from "./logo";
 import { printPaper, wordPaper, paperExcel, type Paper } from "./exports";
 import { downloadPaperPdf } from "./paper-pdf";
 import { paperBlocks } from "./paper-text";
+import { useDocumentLogo } from "./document-branding";
 import { ProgressCurve } from "./progress-curve";
 export function Field({
   label,
@@ -131,7 +132,7 @@ export function Dialog({
   );
 }
 export function PaperView({
-  paper,
+  paper: documentPaper,
   onError,
   allowPrint = false,
   formats = ["Word", "Excel", "PDF"],
@@ -143,6 +144,8 @@ export function PaperView({
   formats?: ("Word" | "Excel" | "PDF")[];
   blocked?: string;
 }) {
+  const logo = useDocumentLogo();
+  const paper = { ...documentPaper, logo: documentPaper.logo ?? logo };
   const menu = useRef<HTMLDetailsElement>(null);
   const working = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -196,7 +199,7 @@ export function PaperView({
       </div>
       <article className="pmo-paper">
         <header>
-          <img src={SDD_LOGO} alt="Logo SDD" />
+          <img src={paper.logo || SDD_LOGO} alt="Logo dokumen" />
           <h2>{paper.title}</h2>
           <p>{paper.subtitle}</p>
           {paper.status && (

@@ -148,7 +148,7 @@ export class SimproController {
         const summary = { created: 0, linked: 0, updated: 0 };
         for (const { action, project, current, changes } of rows) {
           if (action === "create") {
-            const created = await insertProject(client, user, project);
+            const created = await insertProject(client, user, project, "simpro");
             await client.query("INSERT INTO simpro_project_links(source_code,project_id) VALUES($1,$2)", [project.code, created.id]);
             summary.created++;
           } else if (action === "link" && current) {

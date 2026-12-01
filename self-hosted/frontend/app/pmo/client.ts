@@ -7,6 +7,7 @@ export type User = {
   must_change_password?: boolean;
   access_group?: GroupPermissions | null;
 };
+export const canEdit = (user: User) => user.role !== "viewer" && user.access_group?.edit !== false;
 export type Project = {
   id: string;
   code: string;
@@ -20,6 +21,12 @@ export type Project = {
   manager_name: string;
   manager_id: string;
   pillar?: string;
+  source?: "manual" | "excel" | "simpro" | null;
+  sales_contact?: string;
+  resource_count?: number | null;
+  billing_terms?: string;
+  contract_notes?: string;
+
   sub_pillar?: string;
   revenue_forecast?: number | string;
   revenue_actual?: number | string;

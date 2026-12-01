@@ -27,6 +27,9 @@ import { AssistantController } from './assistant.js';
 import { GroupsController } from "./groups.js";
 import { attemptNumber, cookieOptions, sessionCookie as COOKIE, startSession } from "./sessions.js";
 import { AuthMethodsController } from "./auth-methods.js";
+import { AccountSettingsController } from "./account-settings.js";
+import { DocumentBrandingController } from "./document-branding.js";
+import { LessonsController } from "./lessons.js";
 import { SimproController } from "./simpro.js";
 import { insertProject } from "./project-create.js";
 import { mayUse } from "./menu-access.js";
@@ -76,13 +79,15 @@ class ApiController {
     const user = await this.user(req);
     const result = await this.db.query(`SELECT p.*,u.name AS manager_name FROM projects p JOIN users u ON u.id=p.manager_id WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
     if (mayUse(user.access_group, "finance")) return { projects: result.rows };
-    return { projects: result.rows.map(({ revenue_forecast, revenue_actual, contract_number, contract_value, ...project }) => project) };
+    return { projects: result.rows.map(({ revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...project }) => project) };
   }
   @Post('projects') async createProject(@Req() req: Request, @Body() body: unknown) {
     this.origin(req); const user = await this.user(req);
     if (user.role === 'viewer') throw new ForbiddenException('Akses hanya baca.');
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map(i=>i.message).join(' '));
+    if (!mayUse(user.access_group, "finance") && (parsed.data.billing_terms || parsed.data.contract_notes))
+      throw new ForbiddenException('Grup Anda tidak memiliki akses ke informasi kontrak.');
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
@@ -111,7 +116,7 @@ class ApiController {
         [projects.map((project) => project.code)],
       );
       if (conflicts.length) throw new ConflictException(`Kode sudah digunakan: ${conflicts.map((row) => row.code).join(", ")}.`);
-      for (const project of projects) await insertProject(client, user, project);
+      for (const project of projects) await insertProject(client, user, project, "excel");
       await client.query('COMMIT');
       return { imported: projects.length };
     } catch (error) {
@@ -146,7 +151,7 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
   app.useBodyParser('json',{limit:'2mb'});
   app.use(helmet()); app.use(cookieParser());

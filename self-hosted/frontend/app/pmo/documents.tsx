@@ -7,7 +7,7 @@ import type {
   Mom,
   Action,
 } from "../../../backend/src/pmo-models";
-import { type Project, today, labelDate } from "./client";
+import { api, type Project, today, labelDate } from "./client";
 import { Field, Dialog, PaperView } from "./ui";
 import type { Paper } from "./exports";
 const levels: [string, string][] = [
@@ -23,37 +23,68 @@ export function AssignmentsView({
   data,
   save,
   readonly,
+  canIssue,
+  saving,
+  dirty,
   onError,
   markDirty,
 }: {
   project: Project;
   data: { letters: Assignment[] };
-  save: (v: { letters: Assignment[] }) => Promise<void>;
+  save: (v: { letters: Assignment[] }, publish?: string) => Promise<{ letters: Assignment[] }>;
   readonly: boolean;
+  canIssue: boolean;
+  saving: boolean;
+  dirty: boolean;
   onError: (s: string) => void;
-  markDirty: () => void;
+  markDirty: (value: boolean) => void;
 }) {
-  const blank = (): Assignment => ({
-    id: uid(),
-    number: number("PM", data.letters.length),
-    date: today(),
-    place: "Jakarta",
-    signer: "",
-    signer_position: "Manager",
-    signer_unit: "PMO",
-    pm: project.manager_name,
-    pm_position: "Project Manager",
-    pm_unit: "",
-    classification: "Medium",
-  });
+  const blank = (): Assignment => {
+    const id = uid();
+    return {
+      id,
+      number: `DRAF-${id}`,
+      number_mode: "auto",
+      date: today(),
+      place: "Jakarta",
+      signer: "",
+      signer_position: "Manager",
+      signer_unit: "PMO",
+      pm: project.manager_name,
+      pm_position: "Project Manager",
+      pm_unit: "",
+      classification: "Medium",
+    };
+  };
   const [letter, setLetter] = useState<Assignment>(data.letters[0] || blank());
   const change = (key: keyof Assignment, value: string) => {
     setLetter({ ...letter, [key]: value });
-    markDirty();
+    markDirty(true);
+  };
+  const archived = Boolean(letter.issued_at);
+  const [savedLogo, setSavedLogo] = useState<{ id: string; logo: string }>();
+  useEffect(() => {
+    let active = true;
+    if (archived) api(`/projects/${project.id}/modules/assignments/${letter.id}/logo`)
+      .then(({ logo }) => { if (active) setSavedLogo({ id: letter.id, logo }); })
+      .catch((failure) => { if (active) onError(failure.message); });
+    return () => { active = false; };
+  }, [archived, letter.id, project.id, onError]);
+  const archiveLoading = archived && savedLogo?.id !== letter.id;
+  const locked = readonly || archived || saving;
+  const details = letter.project_snapshot ?? project;
+  const autoNumber = letter.number_mode === "auto" && !archived;
+  const open = (draft: Assignment) => {
+    if (!dirty || confirm("Tinggalkan perubahan surat yang belum disimpan?")) {
+      setLetter(draft);
+      markDirty(false);
+    }
   };
   const paper: Paper = {
     title: "Surat Penunjukan & Penetapan Project Manager",
-    subtitle: `Nomor ${letter.number} · ${project.code}`,
+    subtitle: `Nomor ${autoNumber ? "ditetapkan saat terbit" : letter.number} · ${details.code}`,
+    status: archived ? "TERBIT" : "DRAF",
+    logo: archived ? archiveLoading ? "" : savedLogo?.logo : undefined,
     sections: [
       {
         heading: "Yang bertandatangan di bawah ini",
@@ -65,7 +96,7 @@ export function AssignmentsView({
       },
       {
         heading: "Sebagai Project Manager untuk",
-        text: `Nama proyek: ${project.name}\nNomor proyek: ${project.code}\nPelanggan: ${project.customer}\nKlasifikasi: ${letter.classification}`,
+        text: `Nama proyek: ${details.name}\nNomor proyek: ${details.code}\nPelanggan: ${details.customer}\nKlasifikasi: ${letter.classification}`,
       },
       {
         heading: "Penetapan",
@@ -79,27 +110,18 @@ export function AssignmentsView({
         <Field
           label="Surat tersimpan"
           value={data.letters.some((l) => l.id === letter.id) ? letter.id : ""}
-          onChange={(v) => {
-            const l = data.letters.find((l) => l.id === v);
-            if (
-              l &&
-              confirm(
-                "Buka surat tersimpan? Isian yang belum disimpan akan diganti.",
-              )
-            )
-              setLetter(l);
-          }}
+          disabled={saving}
+          onChange={(v) => open(data.letters.find((l) => l.id === v) ?? blank())}
           options={[
             ["", "Surat baru"],
-            ...data.letters.map((l) => [l.id, l.number] as [string, string]),
+            ...data.letters.map((l) => [l.id, l.issued_at ? l.number + " · Terbit" : l.pm + " · Draf"] as [string, string]),
           ]}
         />
         {!readonly && (
           <button
             className="secondary"
-            onClick={() => {
-              if (confirm("Buat surat baru?")) setLetter(blank());
-            }}
+            disabled={saving}
+            onClick={() => open(blank())}
           >
             <Plus size={15} /> Surat baru
           </button>
@@ -111,21 +133,28 @@ export function AssignmentsView({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (locked) return;
+              const publish = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish";
+              if (publish && !confirm("Terbitkan dan kunci surat ini sebagai arsip?")) return;
               try {
-                await save({
+                const updated = await save({
                   letters: data.letters
                     .filter((l) => l.id !== letter.id)
                     .concat(letter),
-                });
+                }, publish ? letter.id : undefined);
+                setLetter(updated.letters.find((entry) => entry.id === letter.id)!);
               } catch (error) {
                 onError((error as Error).message);
               }
             }}
           >
             <div className="pmo-form-grid">
+              <Field label="Penomoran" value={letter.number_mode ?? "manual"} disabled={locked}
+                onChange={(value) => change("number_mode", value)} options={[["auto", "Otomatis"], ["manual", "Manual"]]} />
+              {!autoNumber && <Field label="Nomor surat" value={letter.number} onChange={(value) => change("number", value)} disabled={locked} required />}
+
               {(
                 [
-                  ["number", "Nomor surat"],
                   ["date", "Tanggal"],
                   ["place", "Tempat"],
                   ["signer", "Penandatangan"],
@@ -142,25 +171,27 @@ export function AssignmentsView({
                   value={letter[key]}
                   type={key === "date" ? "date" : "text"}
                   required
-                  disabled={readonly}
+                  disabled={locked}
                   onChange={(v) => change(key, v)}
                 />
               ))}
               <Field
                 label="Klasifikasi proyek"
                 value={letter.classification}
-                disabled={readonly}
+                disabled={locked}
                 options={["Small", "Medium", "Big"].map((v) => [v, v])}
                 onChange={(v) => change("classification", v)}
               />
             </div>
-            {!readonly && (
+            {!readonly && !archived && (
               <div className="pmo-actions">
-                <button className="primary">Simpan surat</button>
+                <button className="secondary" disabled={saving}>Simpan draf</button>
+                {canIssue && <button className="primary" value="publish" disabled={saving}>Terbitkan surat</button>}
                 {data.letters.some((l) => l.id === letter.id) && (
                   <button
                     type="button"
                     className="secondary"
+                    disabled={saving}
                     onClick={async () => {
                       if (confirm("Hapus surat tersimpan?"))
                         try {
@@ -182,7 +213,7 @@ export function AssignmentsView({
             )}
           </form>
         </section>
-        <PaperView paper={paper} onError={onError} allowPrint />
+        <PaperView paper={paper} onError={onError} allowPrint blocked={archiveLoading ? "Memuat logo arsip…" : ""} />
       </div>
     </>
   );

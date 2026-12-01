@@ -11,6 +11,7 @@ export type Paper = {
   title: string;
   subtitle: string;
   status?: string;
+  logo?: string;
   sections: {
     heading: string;
     text?: string;
@@ -48,7 +49,7 @@ export function printPaper(paper: Paper) {
     )
     .join("");
   w.document.write(
-    `<!doctype html><html lang="id"><head><title>${escape(paper.title)}</title><style>@page{size:A4;margin:16mm}body{font:11pt/1.5 Arial,sans-serif;color:#1C2940;max-width:1000px;margin:30px auto}header{border-bottom:3px solid #2031A7;padding-bottom:15px}img.logo{width:135px}h1{font-size:20pt;color:#000A50}h2{font-size:12pt;color:#132583;background:#F2F5FF;padding:8px}p,td{white-space:normal;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border:1px solid #C5D0E2;padding:7px;text-align:left;vertical-align:top}th{background:#E8EEFF}tr{break-inside:avoid}footer{margin-top:24px;font-size:9pt;color:#526079}.photos img{width:45%;margin:2%}@media print{body{margin:0}button{display:none}}</style></head><body><header><img class="logo" src="${SDD_LOGO}" alt="SDD"><h1>${escape(paper.title)}</h1><p>${escape(paper.subtitle)}</p><strong>${escape(paper.status || "")}</strong></header>${html}<div class="photos">${(paper.photos || []).map((src) => `<img src="${src}" alt="Dokumentasi">`).join("")}</div><footer>PT Swadharma Duta Data · PMO</footer></body></html>`,
+    `<!doctype html><html lang="id"><head><title>${escape(paper.title)}</title><style>@page{size:A4;margin:16mm}body{font:11pt/1.5 Arial,sans-serif;color:#1C2940;max-width:1000px;margin:30px auto}header{border-bottom:3px solid #2031A7;padding-bottom:15px}img.logo{width:135px}h1{font-size:20pt;color:#000A50}h2{font-size:12pt;color:#132583;background:#F2F5FF;padding:8px}p,td{white-space:normal;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border:1px solid #C5D0E2;padding:7px;text-align:left;vertical-align:top}th{background:#E8EEFF}tr{break-inside:avoid}footer{margin-top:24px;font-size:9pt;color:#526079}.photos img{width:45%;margin:2%}@media print{body{margin:0}button{display:none}}</style></head><body><header><img class="logo" src="${escape(paper.logo || SDD_LOGO)}" alt="SDD"><h1>${escape(paper.title)}</h1><p>${escape(paper.subtitle)}</p><strong>${escape(paper.status || "")}</strong></header>${html}<div class="photos">${(paper.photos || []).map((src) => `<img src="${src}" alt="Dokumentasi">`).join("")}</div><footer>PT Swadharma Duta Data · PMO</footer></body></html>`,
   );
   w.document.close();
   Promise.all(
@@ -76,7 +77,7 @@ export async function wordPaper(paper: Paper) {
       ],
     });
   children.push(
-    image(SDD_LOGO, 145, 64),
+    image(paper.logo || SDD_LOGO, 145, 64),
     new D.Paragraph({ text: paper.title, heading: D.HeadingLevel.TITLE }),
     new D.Paragraph(paper.subtitle),
     new D.Paragraph(paper.status || ""),
@@ -128,7 +129,7 @@ export async function wordPaper(paper: Paper) {
   );
 }
 type SheetRows = (string | number | null)[][];
-async function writeWorkbook(
+export async function writeWorkbook(
   sheets: Record<string, SheetRows>,
   fileName: string,
 ) {
@@ -197,7 +198,7 @@ export async function exportProjects(projects: Project[]) {
           "Progres",
           "Status",
           "Prognosa",
-          "Realisasi",
+          "Realisasi", "Sales", "Jumlah sumber daya", "Ketentuan penagihan", "Catatan SPK/PKS", "Sumber",
         ],
         ...projects.map((p) => [
           p.code,
@@ -210,8 +211,9 @@ export async function exportProjects(projects: Project[]) {
           iso(p.end_date),
           p.progress,
           p.status,
-          Number(p.revenue_forecast) || 0,
-          Number(p.revenue_actual) || 0,
+          p.revenue_forecast == null ? null : Number(p.revenue_forecast),
+          p.revenue_actual == null ? null : Number(p.revenue_actual),
+          p.sales_contact ?? "", p.resource_count ?? null, p.billing_terms ?? "", p.contract_notes ?? "", p.source ?? "",
         ]),
       ],
     },
@@ -220,7 +222,7 @@ export async function exportProjects(projects: Project[]) {
 }
 const projectHeaders = [
   "Kode", "Proyek", "Pelanggan", "Mulai", "Selesai", "Deskripsi",
-  "Status", "Progres", "Pilar", "Sub Pilar", "Prognosa",
+  "Status", "Progres", "Pilar", "Sub Pilar", "Prognosa", "Sales", "Jumlah sumber daya", "Ketentuan penagihan", "Catatan SPK/PKS",
 ];
 export function projectImportTemplate() {
   return writeWorkbook({
@@ -232,6 +234,7 @@ export function projectImportTemplate() {
       ["Status", "planning, active, at_risk, atau completed. Kosong berarti planning."],
       ["Progres", "Angka 0–100 tanpa tanda persen. Kosong berarti 0."],
       ["Deskripsi, Pilar, Sub Pilar, Prognosa", "Opsional. Prognosa dalam rupiah tanpa simbol. Realisasi dihitung dari pembayaran."],
+      ["Sales, Jumlah sumber daya, Ketentuan penagihan, Catatan SPK/PKS", "Opsional. Jumlah sumber daya harus bilangan bulat nonnegatif."],
       ["Penerapan", "Maksimal 200 proyek baru. Kode yang sudah ada ditolak. Admin pengimpor menjadi PM awal dan bisa mengalihkan penugasan."],
     ],
   }, "Template_Impor_Proyek.xlsx");
@@ -262,6 +265,8 @@ export async function readProjectWorkbook(file: File) {
       start_date: text("Mulai"), end_date: text("Selesai"), description: text("Deskripsi"),
       status: text("Status") || "planning", progress: number("Progres"),
       pillar: text("Pilar"), sub_pillar: text("Sub Pilar"), revenue_forecast: number("Prognosa"),
+      sales_contact: text("Sales"), resource_count: text("Jumlah sumber daya") ? number("Jumlah sumber daya") : null,
+      billing_terms: text("Ketentuan penagihan"), contract_notes: text("Catatan SPK/PKS"),
     };
   });
 }

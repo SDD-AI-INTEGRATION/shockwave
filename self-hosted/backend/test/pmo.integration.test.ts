@@ -25,7 +25,7 @@ test(
       await migrate(pool);
       assert.equal(
         (await pool.query("SELECT * FROM schema_migrations")).rowCount,
-        5,
+        6,
       );
       const hash = await argon2.hash("correct-pmo-test-password", {
         memoryCost: 65536,
