@@ -36,7 +36,7 @@ export async function downloadPaperPdf(paper: Paper) {
     paragraph(value, { size: 11, bold: true, indent: 2 });
     y += 2;
   }
-  pdf.addImage(SDD_LOGO, "PNG", margin, y, 30, 13);
+  pdf.addImage(paper.logo || SDD_LOGO, "PNG", margin, y, 30, 13);
   y += 17;
   paragraph(paper.title, { size: 19, bold: true });
   paragraph(paper.subtitle);

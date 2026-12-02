@@ -89,7 +89,7 @@
 .pmo-section input:disabled,
 .pmo-section select:disabled,
 .pmo-section textarea:disabled {
-  background: #f8fafd;
+  background:var(--surface-alt);
   color: #67748b;
   cursor: default;
 }
@@ -205,7 +205,7 @@
   text-align: left;
   position: sticky;
   left: 0;
-  background: white;
+  background:var(--surface);
   z-index: 1;
 }
 .pmo-gantt thead th:first-child {
@@ -276,7 +276,7 @@
 }
 .pmo-paper {
   padding: 22px 20px;
-  background: white;
+  background:var(--surface);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -359,7 +359,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   margin-bottom: 15px;
-  background: #f8fafd;
+  background:var(--surface-alt);
 }
 .pmo-actions-editor > .pmo-toolbar {
   padding: 0;
@@ -419,7 +419,7 @@
   height: 110px;
   border: 1px dashed var(--strong);
   border-radius: 10px;
-  background: white;
+  background:var(--surface);
   margin: 8px 0;
 }
 .pmo-signature small {
@@ -724,7 +724,7 @@
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  background: white;
+  background:var(--surface);
   border-radius: 8px;
 }
 .sidebar .workspace-switch > div {
@@ -987,7 +987,7 @@
 .pmo-warning-list li.red { background: var(--danger-bg); color: var(--danger); }
 .pmo-warning-list li.more { background: var(--canvas); color: var(--muted); }
 .pmo-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.pmo-tiles > * { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; text-align: left; justify-content: stretch; }
+.pmo-tiles > * { background:var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; text-align: left; justify-content: stretch; }
 .pmo-tiles span { font-size: 12px; color: var(--secondary); }
 .pmo-tiles strong { font-size: 26px; letter-spacing: -0.03em; }
 .pmo-tiles strong.small { font-size: 16px; }
@@ -1030,8 +1030,8 @@
 .pmo-bell { position: relative; }
 .pmo-bell > .icon-button { position: relative; padding: 7px; }
 .pmo-bell-count { position: absolute; top: 0; right: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--danger); color: white; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
-.pmo-bell-menu { position: absolute; right: 0; top: calc(100% + 8px); width: min(380px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; background: white; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px #000a5020; z-index: 40; }
-.pmo-bell-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: white; }
+.pmo-bell-menu { position: absolute; right: 0; top: calc(100% + 8px); width: min(380px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; background:var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px #000a5020; z-index: 40; }
+.pmo-bell-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background:var(--surface); }
 .pmo-bell-menu ul { list-style: none; margin: 0; padding: 0; }
 .pmo-bell-menu li { display: grid; gap: 3px; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 12px; cursor: pointer; border-left: 3px solid transparent; }
 .pmo-bell-menu li.unread { background: var(--brand-50); }
@@ -1051,7 +1051,7 @@
 .pmo-required { color: var(--danger); font-size: 11px; font-weight: 700; }
 .pmo-lesson-edit { border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 .pmo-lesson-edit .pmo-toolbar { padding: 0; margin: 0; }
-.pmo-sticky-actions { position: sticky; bottom: 12px; justify-content: flex-end; background: white; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 24px #000a5014; margin-bottom: 20px; }
+.pmo-sticky-actions { position: sticky; bottom: 12px; justify-content: flex-end; background:var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 24px #000a5014; margin-bottom: 20px; }
 .pmo-apply { border: 1px dashed var(--strong); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 8px; }
 .pmo-apply legend { font-size: 12px; font-weight: 700; padding: 0 6px; color: var(--secondary); }
 .pmo-apply .pmo-field { margin-bottom: 0; }
@@ -1082,7 +1082,7 @@
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: white;
+  background:var(--surface);
   box-shadow: 0 4px 14px #000a5014;
 }
 .pmo-download-menu button, .pmo-action-menu button {
@@ -1090,7 +1090,7 @@
   width: 100%;
   border: 0;
   border-radius: 5px;
-  background: white;
+  background:var(--surface);
   color: var(--brand-800);
   text-align: left;
   padding: 6px 8px;

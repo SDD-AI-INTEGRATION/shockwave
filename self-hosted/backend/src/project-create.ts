@@ -5,13 +5,15 @@ import type { importedProjectSchema, projectSchema, User } from "./security.js";
 
 type ProjectInput = z.output<typeof projectSchema> & Partial<z.output<typeof importedProjectSchema>>;
 
-export async function insertProject(client: PoolClient, user: User, project: ProjectInput) {
+export async function insertProject(client: PoolClient, user: User, project: ProjectInput, source: "manual" | "excel" | "simpro" = "manual") {
   const { rows: [row] } = await client.query(
-    `INSERT INTO projects(code,name,customer,description,status,start_date,end_date,progress,manager_id,pillar,sub_pillar,revenue_forecast)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    `INSERT INTO projects(code,name,customer,description,status,start_date,end_date,progress,manager_id,pillar,sub_pillar,revenue_forecast,
+                          source,sales_contact,resource_count,billing_terms,contract_notes)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
     [project.code, project.name, project.customer, project.description, project.status,
       project.start_date, project.end_date, project.progress, user.id,
-      project.pillar ?? "", project.sub_pillar ?? "", project.revenue_forecast ?? 0],
+      project.pillar ?? "", project.sub_pillar ?? "", project.revenue_forecast ?? 0,
+      source, project.sales_contact ?? "", project.resource_count ?? null, project.billing_terms ?? "", project.contract_notes ?? ""],
   );
   await client.query("INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)", [row.id, project.progress, user.id]);
   await audit(client, user, "project.created", row.id);

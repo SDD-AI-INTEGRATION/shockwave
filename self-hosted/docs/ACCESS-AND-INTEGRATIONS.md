@@ -11,11 +11,12 @@ Pilih grup pengguna dari **Administrasi → Grup hak akses**. Admin memakai role
 | Proyek dan dashboard | Semua proyek | Buat proyek dan kelola data proyek yang ditugaskan | Kelola proyek yang ditugaskan dan tinjau kesehatan portofolionya |
 | WBS, timeline, laporan mingguan, Log Book | Semua proyek | Isi progres, laporan, kendala, dan lampiran | Tinjau, kelola data, dan tetapkan baseline proyek yang ditugaskan |
 | Rapat Korporat | Kelola dan finalisasi | Buat draf dan isi tinjauan | Tinjau dan finalisasi rapat dalam lingkup proyek |
-| Risiko, penunjukan PM, Notulen, templat BAST | Kelola semua proyek | Buat dan perbarui draf proyek | Tinjau, perbarui, dan unduh dokumen proyek |
+| Risiko, penunjukan PM, Notulen, templat BAST | Kelola semua proyek | Buat dan perbarui draf proyek | Tinjau dan kelola dokumen proyek, termasuk menerbitkan surat PM |
 | Dokumen dan OCR | Unggah dan verifikasi | Unggah serta baca dokumen proyek | Tinjau dan verifikasi hasil OCR proyek |
 | Persetujuan, Change Request, penutupan | Kelola dan ambil keputusan | Siapkan draf, checklist, dan ajukan persetujuan yang tersedia | Putuskan persetujuan dan ajukan penutupan proyek dalam lingkupnya |
 | Keuangan, termin, invoice, pembayaran | Kelola seluruh portofolio | — | Kelola keuangan proyek yang ditugaskan sesuai alur persetujuan |
-| Asisten PMO, ekspor, Lesson Learned | Gunakan sesuai cakupan akses | Gunakan sesuai cakupan akses | Gunakan sesuai cakupan akses |
+| Asisten PMO dan ekspor | Gunakan sesuai hak menu | Gunakan sesuai hak menu dan proyek | Gunakan sesuai hak menu dan proyek |
+| Dokumen Lesson Learned | Kelola dan finalisasi | Siapkan draf di proyek yang ditugaskan | Kelola dan finalisasi di proyek yang ditugaskan |
 | Google SSO dan passkey | Atur integrasi dan kelola passkey sendiri | Masuk dan kelola passkey sendiri | Masuk dan kelola passkey sendiri |
 
 Grup kustom menentukan menu, izin kelola, serta izin persetujuan. Role dasar dan penugasan proyek juga diperiksa oleh API. Izin pengajuan dan keputusan berbeda. Pengaju tidak bisa menyetujui pengajuannya sendiri dan satu orang tidak bisa memutuskan kedua tahap.

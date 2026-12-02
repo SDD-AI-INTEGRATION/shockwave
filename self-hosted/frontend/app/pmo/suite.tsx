@@ -1,4 +1,5 @@
 "use client";
+import { canEdit } from "./client";
 import { useEffect, useState } from "react";
 import { Download, Save, Upload } from "lucide-react";
 import {
@@ -10,6 +11,7 @@ import {
   operationsSchema,
 } from "../../../backend/src/pmo-models";
 import { api, type Project, type User, money } from "./client";
+import { BrandingPanel } from "./document-branding";
 import { CorporateMeetings } from "./meetings";
 import { OperationsView } from "./operations";
 import { AssignmentsView, MomView, RisksView } from "./documents";
@@ -118,6 +120,7 @@ export function PmoSuite({
             <ClosureView key={project.id} project={project} user={user} onUpdated={onUpdated} />
           ) : page==='Dokumen & OCR'?<DocumentCenter key={project.id} project={project} user={user}/>:<>
           {(!user.access_group || user.access_group.menus.includes("assistant")) && kind !== "bast" && <ProjectAssistant key={project.id} project={project} />}
+          <BrandingPanel key={kind} scope={kind} editable={canEdit(user)}>
           <ProjectModule
             key={`${project.id}:${kind}`}
             project={project}
@@ -127,6 +130,7 @@ export function PmoSuite({
             onUpdated={onUpdated}
             onDirty={mark}
           />
+          </BrandingPanel>
           </>}
         </>
       )}
@@ -178,16 +182,6 @@ function ProjectModule({
     };
   }, [project.id, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  useEffect(() => {
     onDirty(dirty);
   }, [page, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const setData = (value: ModuleData) => {
@@ -195,7 +189,7 @@ function ProjectModule({
     mark(true);
     setMessage("");
   };
-  async function save(value: ModuleData = data!) {
+  async function save(value: ModuleData = data!, publish?: string) {
     setSaving(true);
     setError("");
     try {
@@ -206,7 +200,7 @@ function ProjectModule({
       }
       const result = await api(`/projects/${project.id}/modules/${kind}`, {
         method: "PUT",
-        body: JSON.stringify({ version, data: value }),
+        body: JSON.stringify({ version, data: value, publish }),
       });
       setSaved(result.data);
       setVersion(result.version);
@@ -214,6 +208,7 @@ function ProjectModule({
       mark(false);
       setMessage("Perubahan tersimpan di server.");
       await onUpdated();
+      return result.data;
     } catch (e) {
       if ((e as { status?: number }).status === 409) setConflict(true);
       setError((e as Error).message);
@@ -242,7 +237,7 @@ function ProjectModule({
     return (
       <div className="panel pmo-empty">{error || "Memuat data proyek…"}</div>
     );
-  const readonly = user.role === "viewer";
+  const readonly = !canEdit(user);
   return (
     <>
       <div className="pmo-save-status" role="status">
@@ -290,8 +285,11 @@ function ProjectModule({
           data={data as { letters: Assignment[] }}
           save={save}
           readonly={readonly}
+          canIssue={user.access_group?.approve !== false}
+          saving={saving}
+          dirty={dirty}
           onError={setError}
-          markDirty={() => mark(true)}
+          markDirty={mark}
         />
       ) : kind === "bast" ? (
         <BastView project={project} data={data as BastData} setData={setData} save={() => save()}
@@ -313,15 +311,15 @@ export function PortfolioTools({
   projects,
   filtered,
   user,
-  pillar,
-  onPillar,
+  pillars,
+  onPillars,
   onUpdated,
 }: {
   projects: Project[];
   filtered: Project[];
   user: User;
-  pillar: string;
-  onPillar: (v: string) => void;
+  pillars: string[];
+  onPillars: (values: string[]) => void;
   onUpdated: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState(""),
@@ -353,17 +351,12 @@ export function PortfolioTools({
         </div>
       </div>}
       <div className="panel pmo-toolbar">
-        <Field
-          label="Filter pilar"
-          value={pillar}
-          onChange={onPillar}
-          options={[
-            ["", "Semua pilar"],
-            ...Array.from(
-              new Set(projects.map((p) => p.pillar).filter(Boolean)),
-            ).map((v) => [v!, v!] as [string, string]),
-          ]}
-        />
+        <div className="pmo-actions" role="group" aria-label="Filter pilar">
+          {Array.from(new Set(projects.map((project) => project.pillar).filter((value): value is string => Boolean(value))))
+            .sort((a, b) => a.localeCompare(b, "id"))
+            .map((value) => <button className="secondary project-pillar-chip" key={value} aria-pressed={pillars.includes(value)}
+              onClick={() => onPillars(pillars.includes(value) ? pillars.filter((item) => item !== value) : [...pillars, value])}>{value}</button>)}
+        </div>
         <button
           className="secondary"
           onClick={() =>
@@ -424,7 +417,7 @@ export function PortfolioTools({
         </div>
       </section>}
       {importMessage && <p role="status">{importMessage}</p>}
-      {user.role !== "viewer" && (
+      {canEdit(user) && (
         <details className="panel pmo-section">
           <summary>{financial ? "Kelola pilar dan pendapatan proyek" : "Kelola pilar proyek"}</summary>
           <p>Data dimasukkan oleh PMO. Integrasi SIMPRO belum dikonfigurasi.</p>
@@ -486,12 +479,18 @@ function MetadataEditor({
     sub_pillar: p.sub_pillar || "",
     revenue_forecast: Number(p.revenue_forecast) || 0,
     revenue_actual: Number(p.revenue_actual) || 0,
+    sales_contact: p.sales_contact ?? "",
+    resource_count: p.resource_count == null ? "" : String(p.resource_count),
+    billing_terms: p.billing_terms ?? "",
+    contract_notes: p.contract_notes ?? "",
   });
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(financial ? data : { pillar: data.pillar, sub_pillar: data.sub_pillar });
+        const { pillar, sub_pillar, sales_contact, resource_count, ...finance } = data;
+        const common = { pillar, sub_pillar, sales_contact, resource_count: resource_count ? Number(resource_count) : null };
+        void onSave(financial ? { ...common, ...finance } : common);
       }}
     >
       <div className="pmo-form-grid">
@@ -507,7 +506,12 @@ function MetadataEditor({
           maxLength={100}
           onChange={(v) => setData({ ...data, sub_pillar: v })}
         />
-        {financial && <><Field
+        <Field label="Sales" value={data.sales_contact} maxLength={150} onChange={(sales_contact) => setData({ ...data, sales_contact })} />
+        <Field label="Jumlah sumber daya" type="number" value={data.resource_count} onChange={(resource_count) => setData({ ...data, resource_count })} />
+        {financial && <>
+        <Field label="Ketentuan penagihan" value={data.billing_terms} type="textarea" maxLength={2000} onChange={(billing_terms) => setData({ ...data, billing_terms })} />
+        <Field label="Catatan SPK/PKS" value={data.contract_notes} type="textarea" maxLength={2000} onChange={(contract_notes) => setData({ ...data, contract_notes })} />
+        <Field
           label="Prognosa (Rp)"
           type="number"
           value={data.revenue_forecast}

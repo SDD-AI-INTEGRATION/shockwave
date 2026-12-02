@@ -21,7 +21,7 @@ const projectRoutes: Record<string, Menu> = {
 };
 const routes: Record<string, Menu> = {
   meetings: "meetings", documents: "documents", milestones: "finance",
-  "change-requests": "changes", knowledge: "closure", "action-items": "actions",
+  "change-requests": "changes", lessons: "closure", knowledge: "closure", "action-items": "actions",
   approvals: "approvals", portfolio: "portfolio", resources: "portfolio", assistant: "assistant",
 };
 

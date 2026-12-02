@@ -37,7 +37,11 @@
         "Assistant-generated weekly, revenue and sample minutes documents",
         "Google Workspace SSO and server-side WebAuthn passkeys",
         "Custom menu access and approval permissions with Staff PMO and Manajer PMO presets",
-        "Three project BAST templates, assistant attachments and a configurable SIMPRO adapter"
+        "Three project BAST templates, assistant attachments and a configurable SIMPRO adapter",
+        "Assignment issuance archive, final meeting executive memo and project-scoped Lesson Learned documents",
+        "Workspace login layout, account appearance, session revocation and document branding",
+        "Portable weekly Log Book workbooks with embedded attachments",
+        "Project list filters and paging, project intake fields and source tracking"
       ]
     },
     "export_sanitization": [

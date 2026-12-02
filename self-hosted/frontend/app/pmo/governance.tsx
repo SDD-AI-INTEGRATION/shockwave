@@ -1,4 +1,5 @@
 "use client";
+import { canEdit } from "./client";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, Send, X } from "lucide-react";
 import { api, labelDate, type Project, type User } from "./client";
@@ -98,7 +99,7 @@ export function RequestApproval({
     void load();
   }, [load]);
   const canRequest =
-    user.role !== "viewer" && !disabled && (!latest || ["rejected", "cancelled"].includes(latest.status));
+    canEdit(user) && !disabled && (!latest || ["rejected", "cancelled"].includes(latest.status));
   return (
     <span className="pmo-approval-inline">
       {latest && <small className="pmo-hint">Persetujuan:</small>}
@@ -382,7 +383,7 @@ export function ActionItemsPage({ projects, user }: { projects: Project[]; user:
       .catch((e) => setError(e.message));
   }, [status, projectId, mine]);
   useEffect(load, [load]);
-  const writable = user.role !== "viewer";
+  const writable = canEdit(user);
   return (
     <>
       <PageHeading eyebrow="PMO / GOVERNANCE" title="Action Items" text="Keputusan rapat dan MOM menjadi tugas dengan PIC, target, status, dan bukti penyelesaian. Tugas terbuka terbawa ke rapat berikutnya.">

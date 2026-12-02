@@ -1,10 +1,12 @@
 "use client";
+import { canEdit } from "./client";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Plus, Trash2, LockKeyhole } from "lucide-react";
 import { type Review, reviewText } from "../../../backend/src/pmo-models";
 import { api, type Project, type User, today, iso, labelDate } from "./client";
 import { Field, Dialog, PaperView } from "./ui";
 import { ActionsEditor } from "./documents";
+import { ExecutiveMemoView } from "./executive-memo";
 import type { Paper } from "./exports";
 type Meeting = {
   id: string;
@@ -109,7 +111,7 @@ export function CorporateMeetings({
             sebelumnya.
           </p>
         </div>
-        {user.role !== "viewer" && (
+        {canEdit(user) && (
           <button
             className="primary"
             disabled={!projects.length}
@@ -181,7 +183,7 @@ export function CorporateMeetings({
                           ? "Lihat rapat"
                           : "Lanjutkan rapat"}
                       </button>
-                      {m.status === "draft" && user.role !== "viewer" && (
+                      {m.status === "draft" && canEdit(user) && (
                         <button
                           aria-label={`Hapus rapat ${m.title}`}
                           className="icon-button"
@@ -428,7 +430,7 @@ function MeetingWorkspace({
         <button onClick={onBack}>Kembali</button>
       </div>
     );
-  const locked = user.role === "viewer" || meeting.status === "final",
+  const locked = !canEdit(user) || meeting.status === "final",
     project = meeting.projects.find((p) => p.project_id === selected),
     done = meeting.projects.filter((p) => p.review.review !== "pending").length;
   const ready = done === meeting.projects.length && !!meeting.moderator.trim();
@@ -569,8 +571,11 @@ function MeetingWorkspace({
             <button className="secondary" onClick={() => setPreview("memo")}>
               Memo
             </button>
+            {meeting.status === "final" && <button className="secondary" onClick={() => setPreview("executive")}>Memo Eksekutif</button>}
           </div>
-          <PaperView paper={paper} onError={setError} />
+          {preview === "executive" ? <ExecutiveMemoView id={id} title={meeting.title} version={meeting.version}
+            editable={canEdit(user)} /> :
+            <PaperView paper={paper} onError={setError} />}
         </>
       ) : (
         <div className="pmo-meeting-grid">
