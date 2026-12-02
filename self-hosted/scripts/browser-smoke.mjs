@@ -100,9 +100,7 @@ try {
   await page
     .getByRole("button", { name: "Masuk", exact: true })
     .click();
-  await page
-    .getByRole("heading", { name: "Setiap proyek, dalam kendali." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Proyek", exact: true }).waitFor();
   await page
     .getByRole("button", { name: "Ciutkan sidebar", exact: true })
     .click();
@@ -113,7 +111,7 @@ try {
   await page
     .getByRole("button", { name: "Perluas sidebar", exact: true })
     .click();
-  await page.getByRole("button", { name: "Proyek baru", exact: true }).click();
+  await page.getByRole("button", { name: "Tambah proyek", exact: true }).click();
   await page.getByLabel("Nama proyek").fill("Implementasi Core Banking");
   await page.getByLabel("Kode proyek").fill("QA-001");
   await page.getByLabel("Pelanggan", { exact: true }).fill("Bank Mitra");
@@ -129,8 +127,10 @@ try {
     .click();
   await page.getByRole("slider").fill("45");
   await page.getByRole("button", { name: "Simpan progres" }).click();
-  await page.getByText("45%", { exact: true }).first().waitFor();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.reload();
+  await page.getByRole("heading", { name: "Proyek", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
   await page
     .getByRole("heading", { name: "Setiap proyek, dalam kendali." })
     .waitFor();
@@ -203,7 +203,7 @@ try {
     path: "artifacts/wbs-timeline-desktop.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Laporan", exact: true }).click();
+  await page.getByRole("button", { name: "Operasional", exact: true }).click();
   await page.getByRole("heading", { name: "Kurva S", exact: true }).waitFor();
   if (!(await page.getByRole("region", { name: "Grafik Kurva S" }).locator("circle").count()))
     throw new Error("Kurva S tidak menampilkan node.");
@@ -266,7 +266,7 @@ try {
   await page.getByRole("status").filter({ hasText: "Perubahan tersimpan" }).waitFor();
   await page.getByRole("link", { name: "logbook-fixture.pdf", exact: true }).waitFor();
   await page
-    .getByRole("button", { name: "Risk Register", exact: true })
+    .getByRole("button", { name: "Daftar risiko", exact: true })
     .click();
   await page.getByLabel("Prepared by", { exact: true }).fill("QA Manager");
   await page.getByLabel("Tanggal register", { exact: true }).fill("2026-11-17");
@@ -327,7 +327,7 @@ try {
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "PM Assignment", exact: true })
+    .getByRole("button", { name: "Penunjukan PM", exact: true })
     .click();
   await page.getByLabel("Penandatangan", { exact: true }).fill("Manager PMO");
   await page.getByLabel("Unit PM", { exact: true }).fill("Delivery");
@@ -349,7 +349,7 @@ try {
   await page.getByRole("button", { name: "Buka", exact: true }).click();
   if (!(await page.getByLabel("Deskripsi pembelajaran").inputValue()).includes("akses UAT"))
     throw new Error("Draf Lesson Learned hilang setelah membuka arsip.");
-  await page.getByRole("button", { name: "MOM", exact: true }).click();
+  await page.getByRole("button", { name: "Notulen (MOM)", exact: true }).click();
   await page
     .getByLabel("Tujuan rapat", { exact: true })
     .fill("Review implementasi");
@@ -383,7 +383,7 @@ try {
   const bast = (await pool.query("SELECT data FROM project_modules WHERE kind='bast'")).rows[0].data;
   if (bast.documents.length !== 3) throw new Error("Tiga draf BAST tidak tersimpan.");
   await page
-    .getByRole("button", { name: "Corporate Meeting", exact: true })
+    .getByRole("button", { name: "Rapat korporat", exact: true })
     .click();
   await page.getByRole("button", { name: "Buat rapat", exact: true }).click();
   await page
@@ -499,7 +499,7 @@ try {
   await otherPage.getByLabel('Email').fill('newpm@example.test');
   await otherPage.getByLabel('Kata sandi',{exact:true}).fill(newPassword);
   await otherPage.getByRole('button',{name:'Masuk',exact:true}).click();
-  await otherPage.getByRole('heading',{name:'Setiap proyek, dalam kendali.'}).waitFor();
+  await otherPage.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
   if(await otherPage.getByRole('button',{name:'Administrasi',exact:true}).count())throw Error('PM can see admin navigation');
   await other.close();
   await page.getByRole('button',{name:'Dokumen & OCR',exact:true}).click();
@@ -524,6 +524,7 @@ try {
       ["QA-IMPORT-01", "Proyek impor QA", "Bank Mitra", "2026-11-17", "2026-12-17", "Infrastructure"],
     ] },
   ]).toFile("artifacts/project-import.xlsx");
+  await page.getByRole("button", { name: "Impor Excel", exact: true }).click();
   await page.getByLabel("Pilih workbook proyek", { exact: true }).setInputFiles("artifacts/project-import.xlsx");
   await page.getByRole("button", { name: "Impor 1 proyek", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "1 proyek berhasil diimpor." }).waitFor();
@@ -531,9 +532,11 @@ try {
   await page.getByRole("group", { name: "Filter pilar" }).getByRole("button", { name: "Infrastructure", exact: true }).click();
   await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).waitFor();
   await page.getByRole("button", { name: "Reset filter", exact: true }).click();
-  await page.getByLabel("Urutkan proyek").selectOption("customer");
-  await page.getByRole("button", { name: "Menaik", exact: true }).click();
-  await page.getByRole("button", { name: "Menurun", exact: true }).waitFor();
+  const customerColumn = page.getByRole("columnheader", { name: "Pelanggan", exact: true });
+  await customerColumn.getByRole("button").click();
+  await customerColumn.getByRole("button").click();
+  if (await customerColumn.getAttribute("aria-sort") !== "descending")
+    throw new Error("Pengurutan kolom proyek gagal.");
   await page.getByRole("button", { name: "Detail Proyek impor QA", exact: true }).click();
   await page.getByRole("dialog").getByText("Sumber data", { exact: true }).waitFor();
   await page.getByRole("dialog").getByText("Excel", { exact: true }).waitFor();
@@ -559,7 +562,15 @@ try {
   await page.getByRole("button", { name: "Hapus Chromium virtual", exact: true }).waitFor();
   await page.getByRole("button", { name: "Keluar", exact: true }).click();
   await page.getByRole("button", { name: "Masuk dengan passkey", exact: true }).click();
-  await page.getByRole("heading", { name: "Setiap proyek, dalam kendali." }).waitFor();
+  await page.getByRole("heading", { name: "Proyek", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Ringkasan portofolio" }).waitFor();
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "Cari proyek atau halaman" });
+  await search.getByRole("searchbox").fill("QA-IMPORT-01");
+  await search.getByRole("button", { name: /Proyek impor QA/ }).click();
+  await page.getByRole("dialog", { name: "Proyek impor QA" }).waitFor();
+  await page.getByRole("button", { name: "Tutup", exact: true }).click();
+  await page.screenshot({ path: "artifacts/project-workspace-dark.png" });
   await webauthn.detach();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Buka navigasi" }).click();
@@ -572,7 +583,7 @@ try {
     fullPage: true,
   });
   await page.getByRole("button", { name: "Buka navigasi" }).click();
-  await page.getByRole("button", { name: "PM Assignment", exact: true }).click();
+  await page.getByRole("button", { name: "Penunjukan PM", exact: true }).click();
   const tabs = page.getByRole("group", { name: "Tampilan dokumen" });
   await tabs.getByRole("button", { name: "Pratinjau", exact: true }).click();
   await page.locator(".pmo-paper").waitFor();

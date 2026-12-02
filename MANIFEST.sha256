@@ -85,8 +85,8 @@ e8460f2119fdbd7c974a2a490676429564e642f08fb8cc834492eb3856b02469  ./self-hosted/
 70a2c123b9a73148ed33b580729206d31acbe0413e119ec7c1a3741211089681  ./self-hosted/docs/UAT.md
 1319a53aab0078c6387d23169fa9701d84afaf778bf36cc8b9fc0c10806ef1c9  ./self-hosted/docs/VALIDATION.md
 a456974e8eb3a5f8f391dc441e432037ebe7fa2b563884e93b563828a559fa07  ./self-hosted/frontend/app/globals.css
-d8ac311654e37131941a83f7a0dc9c964497e7a54d7abe4861b4a56840163a7f  ./self-hosted/frontend/app/layout.tsx
-4f88ea1e0d46c1394da94fe733c8927d6f7a055462fa062d17cd0690bcb0012c  ./self-hosted/frontend/app/page.tsx
+31cfe623e95990cd4907de686f1429e054846a996a9aaf6287786b5dc3b10b50  ./self-hosted/frontend/app/layout.tsx
+ee0ec52da8c257d349b29a8319eeb09e33db219ed2f91602fc39c907fa1ad527  ./self-hosted/frontend/app/page.tsx
 8775351d38f020dd2aafd0347a39c698498fe0483cf22a72afd5643a9f55bb54  ./self-hosted/frontend/app/pmo/account-settings.tsx
 5c2e4f87de1c2074b0b1561092a1ec51b900a85e39a6dd9b2214865df8939e30  ./self-hosted/frontend/app/pmo/assistant-attachment.ts
 609eeb7a31a7fb79e96a36bee0c8728d7c6e7a160edc64210578ee86d1d97cd0  ./self-hosted/frontend/app/pmo/assistant-files.ts
@@ -117,8 +117,10 @@ a16817eeea662193f8c54f2533714c7e71a10f06bdaacf8db923ad1258d8830b  ./self-hosted/
 a454db8b9b508513612465201f94e4125c4c70a71711c4031d8003c1844f8fae  ./self-hosted/frontend/app/pmo/pmo.css
 43d30fd06c19211f07da57bfa4eca8d63c07e4132dbff34d49d44a779cb5dc33  ./self-hosted/frontend/app/pmo/progress-curve.tsx
 23bbf942de23cfff627152ea80369565fba71d806142bd2e66b0f633b61dee77  ./self-hosted/frontend/app/pmo/project-views.tsx
+73ca1eeca7c01db6527193abde4e9eb990d84bfacfe629cfaf5a9bd1588b408e  ./self-hosted/frontend/app/pmo/project-workspace.css
+e01cbcd0d3deeee86e0467e1197889960a42f70969ae17caa9e9832b64827ea5  ./self-hosted/frontend/app/pmo/project-workspace.tsx
 fb01baa3ce05ff6bc3b8b24016ae5494f841ae2afcd2419f7b18ee0af65a7d7b  ./self-hosted/frontend/app/pmo/simpro-settings.tsx
-4f4b69c0ae64c0f90e711edb4eb8350b7626a47b3601dcfe1c03ee8090f9f0e7  ./self-hosted/frontend/app/pmo/suite.tsx
+0907d9943798c0fb8ecc56d5d434fd2ae1bf03332ae38f7a7bc86d15cd253cd7  ./self-hosted/frontend/app/pmo/suite.tsx
 1fb4f22bb0171f4e652df74e20856124fa1dec5c1ced49b34953f652222fc2c8  ./self-hosted/frontend/app/pmo/ui.tsx
 b0bbf58d52dcb2796c99059a5032fe5b8ce3d1fd945455b7f82d193da5ea7461  ./self-hosted/frontend/app/pmo/weekly-logbook.tsx
 156edb8c74c8585c0cad7fabefb60f2294dddaab6041f4b1603daa38fe9bb6e0  ./self-hosted/frontend/app/pmo/weekly-report.ts
@@ -129,6 +131,7 @@ ada39ccbd38863346abb57913a8e522570f89ee89259ea3f18562f96c445d26e  ./self-hosted/
 d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a  ./self-hosted/frontend/public/brand/google-g.png
 4ed48a415a988efebe42c979eb55d579d9a8b733f84fbd504902b1d3ac72d685  ./self-hosted/frontend/public/brand/sdd.png
 dd5aae807a55160e43e3ad3c96b23fafd10b3004ea6da9bc41a3cd2b139289e4  ./self-hosted/frontend/public/brand/shockwave-dark.png
+4f9f0c8f1418759f6788f905599c03ac6ac5230e8b3e6af118e529ff7e538342  ./self-hosted/frontend/public/brand/shockwave-mark.png
 376bef9ca1db15f41d353b5ace660aa539ef9f09877519ece121a2c92a74d01d  ./self-hosted/frontend/tsconfig.json
 c226a70dd786340b6e5fdde9853366dbe2758666197e155c6b19b0fafcbff506  ./self-hosted/ocr/Dockerfile
 9594323a430bbda2d5e35effd1502aafc05b31f6d2ac20340c94d1f00f2d93cc  ./self-hosted/ocr/extraction.py
@@ -139,7 +142,7 @@ b783757ba8254711e2fea54384118ee5366daf2077efadf6343a7c918d929875  ./self-hosted/
 76dab06b4ee2286502bd2be8a5c627cbff0ead0e4ccb56b9ebf1608d25742f9f  ./self-hosted/package-lock.json
 c53f5c240fc3984823a657aaa60b6876e8baf45a841214f005181ceb8b3ae899  ./self-hosted/package.json
 d208aa78c68f3b973f331e2d33e9d3735b7533b39c5d668efd4cafaa705ac100  ./self-hosted/scripts/backup.mjs
-274d63e5f732021c804a1512304ce8e09fdb4e9e211f73d69cfaa8f5c0222999  ./self-hosted/scripts/browser-smoke.mjs
+064d3cc3901c630f1dd34e64bfa7c0b145c77e2c55fb582b2fdebe42c9f3a49a  ./self-hosted/scripts/browser-smoke.mjs
 5b9b4639f7efb1b122fc1303ecd50f3ca48435102eab09f0e9d837e0beab98f3  ./self-hosted/scripts/check-dependencies.mjs
 bcd79002b39d464457f7894baae2da9c344f3a3fdfaaab2a5d05ab32bb7d8f13  ./self-hosted/scripts/check-dependencies.test.mjs
 b2b01b2d48ae1d1552fb7bf75f7271cb9f508792fe0269be75dd217b8af4923b  ./self-hosted/scripts/configure-openai.ps1
