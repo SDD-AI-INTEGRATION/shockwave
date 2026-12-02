@@ -111,15 +111,15 @@ const activityLabels: Record<string, string> = {
 const projectPageSize = 25;
 const projectCompare = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 
-type NavItem = { name: string; icon: LucideIcon; adminOnly?: boolean };
+type NavItem = { name: string; icon: LucideIcon; siteIcon?: string; adminOnly?: boolean };
 const navGroups: { label: string; items: NavItem[] }[] = [
   { label: "Korporat", items: [
-    { name: "Proyek", icon: FolderKanban }, { name: "Corporate Meeting", icon: Presentation },
+    { name: "Proyek", icon: FolderKanban, siteIcon: "projects" }, { name: "Corporate Meeting", icon: Presentation, siteIcon: "meetings" },
   ] },
   { label: "PMO", items: [
-    { name: "PM Assignment", icon: UserCheck }, { name: "Risk Register", icon: TriangleAlert },
-    { name: "Laporan", icon: FileChartColumn }, { name: "MOM", icon: NotebookPen },
-    { name: "BAST", icon: FileChartColumn }, { name: "Lesson Learned", icon: BookOpen },
+    { name: "PM Assignment", icon: UserCheck, siteIcon: "assignment" }, { name: "Risk Register", icon: TriangleAlert, siteIcon: "risk" },
+    { name: "Laporan", icon: FileChartColumn, siteIcon: "operations" }, { name: "MOM", icon: NotebookPen, siteIcon: "mom" },
+    { name: "BAST", siteIcon: "bast", icon: FileChartColumn }, { name: "Lesson Learned", icon: BookOpen, siteIcon: "lesson-learned" },
   ] },
   { label: "Operasional", items: [
     { name: "WBS", icon: ListTree }, { name: "Timeline WBS", icon: ChartGantt },
@@ -347,6 +347,16 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     [modal, setModal] = useState(false),
     [selected, setSelected] = useState<Project | null>(null),
     [menu, setMenu] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState(0);
+  useEffect(() => {
+    if (!mayOpen(user, "Corporate Meeting")) return;
+    let current = true;
+    api("/meetings").then(({ meetings }) => {
+      const draft = meetings.find((item: { status: string }) => item.status === "draft");
+      if (current) setPendingReviews(draft ? Math.max(0, draft.total - draft.reviewed) : 0);
+    }).catch(() => { if (current) setPendingReviews(0); });
+    return () => { current = false; };
+  }, [page, user]);
   async function load() {
     setError("");
     try {
@@ -440,7 +450,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             .filter((group) => group.items.length > 0).map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
-              {group.items.map(({ name, icon: Icon }) => (
+              {group.items.map(({ name, icon: Icon, siteIcon }) => (
                   <button
                     key={name}
                     title={displayPage[name] ?? name}
@@ -449,14 +459,21 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                     className={page === name ? "selected" : ""}
                     onClick={() => navigate(name)}
                   >
-                    <Icon size={18} />
+                    {siteIcon ? <span aria-hidden="true" className="sw-nav-icon" style={{ maskImage: `url(/icons/nav-${siteIcon}.svg)` }} /> : <Icon size={18} />}
                     <span className="nav-text">{displayPage[name] ?? name}</span>
+                    {name === "Corporate Meeting" && pendingReviews > 0 && <span className="nav-count" title={pendingReviews + " proyek belum ditinjau"}>{pendingReviews}</span>}
                   </button>
                 ))}
             </div>
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <div className="sw-settings-row">
+            <button className="sidebar-collapse sw-settings" onClick={() => navigate("Pengaturan akun")} title="Pengaturan">
+              <span aria-hidden="true" className="sw-nav-icon sw-settings-icon" /><span>Pengaturan</span>
+            </button>
+            <NotificationBell />
+          </div>
           <button
             className="sidebar-collapse"
             title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
@@ -514,7 +531,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             {mayOpen(user, "Asisten PMO") && <button className="primary sw-assistant-button" onClick={() => navigate("Asisten PMO")}>
               <Sparkles size={16} /> Tanya asisten
             </button>}
-            <NotificationBell />
           </div>
         </header>
         <main className="workspace-main">

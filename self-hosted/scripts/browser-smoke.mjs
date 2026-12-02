@@ -570,6 +570,7 @@ try {
   await search.getByRole("button", { name: /Proyek impor QA/ }).click();
   await page.getByRole("dialog", { name: "Proyek impor QA" }).waitFor();
   await page.getByRole("button", { name: "Tutup", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 676 });
   await page.screenshot({ path: "artifacts/project-workspace-dark.png" });
   await webauthn.detach();
   await page.setViewportSize({ width: 390, height: 844 });

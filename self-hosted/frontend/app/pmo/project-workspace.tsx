@@ -12,7 +12,7 @@ const columns = [
   ["manager_name", "PM"], ["end_date", "Berakhir"], ["revenue_actual", "Pendapatan"], ["status", "Status"],
 ] as const;
 export type ProjectSort = typeof columns[number][0];
-const colors = ["#37b8a4", "#916aeb", "#6279f4", "#dba859", "#d071a0"];
+const colors = ["#138b82", "#8054e9", "#3156e4", "#dba859", "#d071a0"];
 const month = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
 
 function amount(value: Project["revenue_actual"]) {

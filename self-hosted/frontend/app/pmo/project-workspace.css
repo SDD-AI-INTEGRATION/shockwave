@@ -3,12 +3,14 @@
   --portfolio-accent: color-mix(in srgb, #8064e7 72%, var(--text));
 }
 :root[data-theme="dark"], :root[data-theme="system"] {
-  --workspace-dark-canvas: #121729;
-  --workspace-dark-surface: #1b2135;
-  --workspace-dark-border: #2a334b;
+  --workspace-dark-canvas: #111528;
+  --workspace-dark-surface: #1a2036;
+  --workspace-dark-border: #343d57;
 }
 :root[data-theme="dark"] .sw-workspace-shell {
-  --canvas: var(--workspace-dark-canvas);
+  --project-action: #a9b9ff;
+    --project-on-action: #10183c;
+    --canvas: var(--workspace-dark-canvas);
   --surface: var(--workspace-dark-surface);
   --surface-alt: #20283d;
   --row-border: var(--workspace-dark-border);
@@ -17,6 +19,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .sw-workspace-shell {
+    --project-action: #a9b9ff;
+    --project-on-action: #10183c;
     --canvas: var(--workspace-dark-canvas);
     --surface: var(--workspace-dark-surface);
     --surface-alt: #20283d;
@@ -103,3 +107,66 @@
   .sw-project-search { margin-inline-start: 0; width: 100%; }
   .sw-project-metric { padding-inline: 7px; }
 }
+
+@font-face {
+  font-family: "Figtree"; font-style: normal; font-weight: 300 900; font-display: swap;
+  src: url("/fonts/figtree/figtree-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("/fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+}
+.sw-workspace-shell { font-family: Figtree, sans-serif; }
+.sw-project-page :is(h1,h2), .sw-workspace-shell .brand, .sw-project-revenue > strong,
+.sw-project-metric > strong { font-family: "Bricolage Grotesque", sans-serif; }
+.sw-workspace-shell .sidebar .nav-label { text-transform: none; letter-spacing: normal; font-size: 12px; }
+.sw-workspace-shell .sidebar-nav { scrollbar-color: var(--strong) transparent; mask-image: none; }
+.sw-settings-row { display: flex; align-items: center; }
+.sw-settings-row .pmo-bell-menu { position: fixed; inset: auto auto 90px 16px; }
+.sw-workspace-shell .sidebar .account { border-top: 1px solid var(--border); margin-top: 10px; padding-block: 14px; }
+.sw-workspace-shell .sidebar .nav-count { background: #493725; color: #ffd086; }
+.sw-project-page .panel { border-radius: 10px; box-shadow: none; }
+.sw-project-page .sw-project-heading .primary {
+  background: var(--project-action, var(--brand-700)); color: var(--project-on-action, white);
+}
+.sw-project-page .sw-project-percent { color: var(--project-action, var(--brand-700)); }
+.sw-project-page :is(.primary,.secondary), .sw-workspace-shell .top-actions button { border-radius: 7px; }
+.sw-project-list td { vertical-align: middle; font-size: 14px; border-inline: none; }
+.sw-project-list th { border-inline: none; background: var(--surface-alt); }
+.sw-project-revenue p { margin: 0; }
+.sw-project-legend { justify-content: space-between; }
+.sw-project-heading .pmo-actions { gap: 8px; }
+@media (min-width: 961px) {
+  .sw-workspace-shell:not(.sidebar-collapsed) { --sidebar-w: 232px; }
+  .sw-workspace-shell.sidebar-collapsed .sw-settings-row { flex-direction: column; }
+  .sw-workspace-shell .sidebar { padding-top: 24px; }
+  .sw-workspace-shell .topbar { height: 70px; padding-inline: 28px; }
+  .sw-workspace-shell .workspace-main:has(.sw-project-page) { padding: 28px 28px 0; }
+  .sw-project-page { gap: 24px; }
+  .sw-project-heading { align-items: flex-end; }
+  .sw-project-heading h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+  .sw-project-heading p { margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
+  .sw-project-overview { min-height: 184px; padding: 20px 23px; }
+  .sw-project-overview:not(.sw-project-overview-counts) { grid-template-columns: 54% 46%; }
+  .sw-project-list-header { min-height: 170px; }
+  .sw-project-list-header :is(h2,p) { margin: 0; }
+  .sw-project-filters [role="group"] + [role="group"] { border-left: 1px solid var(--border); padding-left: 12px; }
+  .sw-project-search { flex: 0 1 235px; }
+  .sw-project-list .sw-project-name { font-size: 14px; }
+}
+@media (max-width: 960px) {
+  .sw-workspace-shell .sidebar .sw-settings { display: flex; }
+}
+.sw-nav-icon {
+  display: inline-block; flex: 0 0 18px; height: 18px; background: currentColor;
+  mask-size: contain; mask-position: center; mask-repeat: no-repeat;
+}
+.sw-settings-icon { mask-image: url("/icons/nav-settings.svg"); }
+.sw-workspace-shell .selected .sw-nav-icon { color: var(--portfolio-accent); }
+.sw-project-metrics button.sw-project-metric { justify-content: stretch; }
+.sw-project-list th { border-block: 1px solid var(--border); padding-block: 7px; }
+.sw-project-heading .pmo-actions button { min-height: 38px; padding: 7px 14px; font-size: 14px; font-weight: 650; }
+.sw-project-heading .secondary { background: var(--surface); }
+.sw-project-filters .sw-project-chips button { gap: 4px; }
+.sw-workspace-shell .sidebar-nav { padding-top: 9px; }
+.sw-workspace-shell .sidebar .sidebar-bottom { padding-bottom: 4px; }
