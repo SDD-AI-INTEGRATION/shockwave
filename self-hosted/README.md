@@ -2,6 +2,10 @@
 
 Implementasi PMO dengan login, administrasi pengguna, akses berdasarkan role/proyek, portofolio, Corporate Meeting, PM Assignment, Risk Register, WBS, dependency jadwal, laporan/issues, MOM, serta pengelolaan dokumen dan OCR. Fitur dipetakan dari `Fase 1.html` yang diberikan pengguna. Palet Perso SDD V62 tetap dipakai. Logo SDD asli dipasang di UI dan dokumen tanpa perubahan warna atau bentuk.
 
+## Deploy ke server Debian 13
+
+Ikuti [panduan instalasi dan update terjadwal](deploy/debian13/README.md) untuk clone dari GitHub, menjalankan Docker Compose dengan HTTPS, dan mengaktifkan timer Jumat.
+
 ## Docker lokal — penggunaan utama
 
 ```powershell
