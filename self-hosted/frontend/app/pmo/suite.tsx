@@ -1,7 +1,7 @@
 "use client";
 import { canEdit } from "./client";
 import { useEffect, useState } from "react";
-import { Download, Save, Upload } from "lucide-react";
+import { Download, Plus, Save, Upload } from "lucide-react";
 import {
   type Operations,
   type ModuleKind,
@@ -10,7 +10,7 @@ import {
   type Mom,
   operationsSchema,
 } from "../../../backend/src/pmo-models";
-import { api, type Project, type User, money } from "./client";
+import { api, type Project, type User } from "./client";
 import { BrandingPanel } from "./document-branding";
 import { CorporateMeetings } from "./meetings";
 import { OperationsView } from "./operations";
@@ -311,61 +311,40 @@ export function PortfolioTools({
   projects,
   filtered,
   user,
-  pillars,
-  onPillars,
+  children,
+  onCreate,
   onUpdated,
 }: {
   projects: Project[];
   filtered: Project[];
   user: User;
-  pillars: string[];
-  onPillars: (values: string[]) => void;
+  children: React.ReactNode;
+  onCreate: () => void;
   onUpdated: () => Promise<void>;
 }) {
+  const [importOpen, setImportOpen] = useState(false);
   const [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [workbook, setWorkbook] = useState<Awaited<ReturnType<typeof readProjectWorkbook>>>([]),
     [importMessage, setImportMessage] = useState("");
   const financial = mayUse(user.access_group, "finance");
-  const p = projects.find((p) => p.id === selected),
-    forecast = projects.reduce(
-      (s, p) => s + Number(p.revenue_forecast || 0),
-      0,
-    ),
-    actual = projects.reduce((s, p) => s + Number(p.revenue_actual || 0), 0);
+  const p = projects.find((p) => p.id === selected);
   return (
-    <div className="pmo-portfolio">
-      {financial && <div className="pmo-metrics">
-        <div className="panel">
-          <span>Prognosa pendapatan</span>
-          <strong>{money(forecast)}</strong>
+    <div className="pmo-portfolio sw-project-page">
+      <div className="page-heading sw-project-heading">
+        <div><h1>Proyek</h1><p>Pantau portofolio proyek, realisasi pendapatan, dan status kontrak.</p></div>
+        <div className="pmo-actions">
+          <button className="secondary" onClick={() => exportProjects(filtered).catch((error) => setError(error.message))}>
+            <Download size={16} /> Ekspor Excel
+          </button>
+          {user.role === "admin" && <button className="secondary" aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
+            <Upload size={16} /> Impor Excel
+          </button>}
+          {canEdit(user) && <button className="primary" onClick={onCreate}><Plus size={16} /> Tambah proyek</button>}
         </div>
-        <div className="panel">
-          <span>Realisasi pendapatan</span>
-          <strong>{money(actual)}</strong>
-          <small>
-            {forecast ? ((actual / forecast) * 100).toFixed(1) : 0}% dari
-            prognosa
-          </small>
-        </div>
-      </div>}
-      <div className="panel pmo-toolbar">
-        <div className="pmo-actions" role="group" aria-label="Filter pilar">
-          {Array.from(new Set(projects.map((project) => project.pillar).filter((value): value is string => Boolean(value))))
-            .sort((a, b) => a.localeCompare(b, "id"))
-            .map((value) => <button className="secondary project-pillar-chip" key={value} aria-pressed={pillars.includes(value)}
-              onClick={() => onPillars(pillars.includes(value) ? pillars.filter((item) => item !== value) : [...pillars, value])}>{value}</button>)}
-        </div>
-        <button
-          className="secondary"
-          onClick={() =>
-            exportProjects(filtered).catch((e) => setError(e.message))
-          }
-        >
-          <Download size={15} /> Ekspor Excel
-        </button>
-        {user.role === "admin" && <>
+      </div>
+      {user.role === "admin" && importOpen && <div className="panel pmo-toolbar">
           <button className="secondary" onClick={() => projectImportTemplate().catch((failure) => setError(failure.message))}>
             <Download size={15} /> Template impor
           </button>
@@ -389,8 +368,7 @@ export function PortfolioTools({
                 }
               }} />
           </label>
-        </>}
-      </div>
+      </div>}
       {workbook.length > 0 && <section className="panel pmo-section">
         <h2>Pratinjau impor proyek</h2>
         <p>{workbook.length} baris siap diperiksa. Impor membuat proyek baru dengan akunmu sebagai PM awal.</p>
@@ -417,6 +395,7 @@ export function PortfolioTools({
         </div>
       </section>}
       {importMessage && <p role="status">{importMessage}</p>}
+      {children}
       {canEdit(user) && (
         <details className="panel pmo-section">
           <summary>{financial ? "Kelola pilar dan pendapatan proyek" : "Kelola pilar proyek"}</summary>

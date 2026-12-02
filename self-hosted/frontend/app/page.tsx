@@ -1,11 +1,12 @@
 "use client";
 import { canEdit } from "./pmo/client";
 import { useEffect, useState, type FormEvent } from "react";
+import { ProjectWorkspace, type ProjectSort } from "./pmo/project-workspace";
+import { Dialog } from "./pmo/ui";
 import { PmoSuite, PortfolioTools, pmoPages } from "./pmo/suite";
 import { LessonsPage } from "./pmo/lessons";
 import { AccountSettings, useAppearance } from "./pmo/account-settings";
-import { SDD_LOGO } from "./pmo/logo";
-import { api, money, type Project, type User } from "./pmo/client";
+import { api, type Project, type User } from "./pmo/client";
 import { AdminPanel, ProjectManagement, PasswordPanel } from "./pmo/management";
 import { ActionItemsPage, ApprovalsPage } from "./pmo/governance";
 import { PortfolioHealthPage, WarningsPanel, WorkloadPage } from "./pmo/insights";
@@ -55,7 +56,7 @@ import {
   TriangleAlert,
   UserCheck,
   UserCog,
-  Waves,
+  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -107,67 +108,39 @@ const activityLabels: Record<string, string> = {
   "project.closed": "Menutup proyek",
   "assistant.asked": "Bertanya ke Asisten PMO",
 };
-const sortColumns = {
-  name: "Nama proyek", pillar: "Pilar", customer: "Pelanggan", manager_name: "PM",
-  end_date: "Target selesai", revenue_actual: "Realisasi pendapatan", status: "Status",
-} as const;
-type SortColumn = keyof typeof sortColumns;
 const projectPageSize = 25;
 const projectCompare = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 
-type NavItem = { name: string; icon: LucideIcon; adminOnly?: boolean };
+type NavItem = { name: string; icon: LucideIcon; siteIcon?: string; adminOnly?: boolean };
 const navGroups: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Ringkasan",
-    items: [
-      { name: "Dashboard", icon: LayoutDashboard },
-      { name: "Proyek", icon: FolderKanban },
-      { name: "Timeline", icon: CalendarRange },
-    ],
-  },
-  {
-    label: "Insight",
-    items: [
-      { name: "Portfolio Health", icon: Gauge },
-      { name: "Kapasitas Resource", icon: UsersRound },
-      { name: "Asisten PMO", icon: Bot },
-      { name: "Knowledge Base", icon: BookOpen },
-      { name: "Lesson Learned", icon: NotebookPen },
-    ],
-  },
-  {
-    label: "Governance",
-    items: [
-      { name: "Persetujuan", icon: Stamp },
-      { name: "Corporate Meeting", icon: Presentation },
-      { name: "Action Items", icon: ListChecks },
-      { name: "PM Assignment", icon: UserCheck },
-      { name: "Risk Register", icon: TriangleAlert },
-      { name: "MOM", icon: NotebookPen },
-      { name: "BAST", icon: FileChartColumn },
-      { name: "Change Request", icon: GitPullRequestArrow },
-    ],
-  },
-  {
-    label: "Operasional",
-    items: [
-      { name: "WBS", icon: ListTree },
-      { name: "Timeline WBS", icon: ChartGantt },
-      { name: "Laporan", icon: FileChartColumn },
-      { name: "Keuangan & Termin", icon: Wallet },
-      { name: "Dokumen & OCR", icon: ScanText },
-      { name: "Penutupan Proyek", icon: Archive },
-    ],
-  },
-  {
-    label: "Pengaturan",
-    items: [
-      { name: "Pengaturan proyek", icon: Settings2 },
-      { name: "Pengaturan akun", icon: KeyRound },
-      { name: "Administrasi", icon: UserCog, adminOnly: true },
-    ],
-  },
+  { label: "Korporat", items: [
+    { name: "Proyek", icon: FolderKanban, siteIcon: "projects" }, { name: "Corporate Meeting", icon: Presentation, siteIcon: "meetings" },
+  ] },
+  { label: "PMO", items: [
+    { name: "PM Assignment", icon: UserCheck, siteIcon: "assignment" }, { name: "Risk Register", icon: TriangleAlert, siteIcon: "risk" },
+    { name: "Laporan", icon: FileChartColumn, siteIcon: "operations" }, { name: "MOM", icon: NotebookPen, siteIcon: "mom" },
+    { name: "BAST", siteIcon: "bast", icon: FileChartColumn }, { name: "Lesson Learned", icon: BookOpen, siteIcon: "lesson-learned" },
+  ] },
+  { label: "Operasional", items: [
+    { name: "WBS", icon: ListTree }, { name: "Timeline WBS", icon: ChartGantt },
+    { name: "Keuangan & Termin", icon: Wallet }, { name: "Dokumen & OCR", icon: ScanText },
+    { name: "Penutupan Proyek", icon: Archive }, { name: "Change Request", icon: GitPullRequestArrow },
+  ] },
+  { label: "Ringkasan dan insight", items: [
+    { name: "Dashboard", icon: LayoutDashboard }, { name: "Timeline", icon: CalendarRange },
+    { name: "Portfolio Health", icon: Gauge }, { name: "Kapasitas Resource", icon: UsersRound },
+    { name: "Asisten PMO", icon: Bot }, { name: "Knowledge Base", icon: BookOpen },
+    { name: "Persetujuan", icon: Stamp }, { name: "Action Items", icon: ListChecks },
+  ] },
+  { label: "Pengaturan", items: [
+    { name: "Pengaturan akun", icon: KeyRound }, { name: "Pengaturan proyek", icon: Settings2 },
+    { name: "Administrasi", icon: UserCog, adminOnly: true },
+  ] },
 ];
+const displayPage: Record<string, string> = {
+  "Corporate Meeting": "Rapat korporat", "PM Assignment": "Penunjukan PM", "Risk Register": "Daftar risiko",
+  "MOM": "Notulen (MOM)", "Laporan": "Operasional",
+};
 const pageMenus: Record<string, MenuKey> = {
   Dashboard: "projects", Proyek: "projects", Timeline: "projects", "Pengaturan proyek": "projects",
   "Portfolio Health": "portfolio", "Kapasitas Resource": "portfolio", "Asisten PMO": "assistant",
@@ -191,10 +164,10 @@ function Brand({ light = false }: { light?: boolean }) {
   return (
     <div className={`brand ${light ? "light" : ""}`}>
       <span className="brand-icon">
-        <Waves size={25} />
+        <img src="/brand/shockwave-mark.png" width="36" height="36" alt="" />
       </span>
       <div>
-        shockwave<span>PROJECT MANAGEMENT OFFICE</span>
+        Shockwave<span>SDD Project Management Office</span>
       </div>
     </div>
   );
@@ -350,7 +323,20 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     });
   }
   const [appearance, setAppearance] = useAppearance(user.id);
-  const [page, setPage] = useState(() => navGroups.flatMap((group) => group.items)
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
+  useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setQuickQuery("");
+        setQuickOpen(true);
+      }
+    };
+    window.addEventListener("keydown", open);
+    return () => window.removeEventListener("keydown", open);
+  }, []);
+  const [page, setPage] = useState(() => mayOpen(user, "Proyek") ? "Proyek" : navGroups.flatMap((group) => group.items)
     .find((item) => mayOpen(user, item.name))?.name || "Pengaturan akun"),
     [projects, setProjects] = useState<Project[]>([]),
     [activity, setActivity] = useState<ActivityEvent[]>([]),
@@ -361,6 +347,16 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     [modal, setModal] = useState(false),
     [selected, setSelected] = useState<Project | null>(null),
     [menu, setMenu] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState(0);
+  useEffect(() => {
+    if (!mayOpen(user, "Corporate Meeting")) return;
+    let current = true;
+    api("/meetings").then(({ meetings }) => {
+      const draft = meetings.find((item: { status: string }) => item.status === "draft");
+      if (current) setPendingReviews(draft ? Math.max(0, draft.total - draft.reviewed) : 0);
+    }).catch(() => { if (current) setPendingReviews(0); });
+    return () => { current = false; };
+  }, [page, user]);
   async function load() {
     setError("");
     try {
@@ -379,7 +375,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moduleDirty, setModuleDirty] = useState(false),
     [pillars, setPillars] = useState<string[]>([]),
-    [sort, setSort] = useState<{ key: SortColumn; descending: boolean }>({ key: "name", descending: false }),
+    [sort, setSort] = useState<{ key: ProjectSort; descending: boolean }>({ key: "name", descending: false }),
     [projectPage, setProjectPage] = useState(1);
   useEffect(() => {
     if (!moduleDirty) return;
@@ -397,6 +393,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     setPage(name);
     setMenu(false);
     setModuleDirty(false);
+    return true;
   }
   const active = projects.filter((p) => p.status === "active").length,
     risk = projects.filter((p) => p.status === "at_risk").length,
@@ -407,7 +404,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   const filtered = projects.filter(
     (p) =>
       (filter === "all" || p.status === filter) &&
-      (pillars.length === 0 || pillars.includes(p.pillar || "")) &&
+      (pillars.length === 0 || pillars.includes(p.pillar?.trim() || "")) &&
       `${p.name} ${p.code} ${p.customer} ${p.pillar || ""} ${p.sub_pillar || ""} ${p.manager_name}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -423,7 +420,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   const tableProjects = page === "Dashboard" ? filtered.slice(0, 5)
     : filtered.slice((currentProjectPage - 1) * projectPageSize, currentProjectPage * projectPageSize);
   const selectedIndex = filtered.findIndex((project) => project.id === selected?.id);
-  const selectSort = (key: SortColumn) => {
+  const selectSort = (key: ProjectSort) => {
     setSort((value) => ({ key, descending: value.key === key && !value.descending }));
     setProjectPage(1);
   };
@@ -436,7 +433,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     }
   }
   return (
-    <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
+    <div className={`app-shell sw-workspace-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <aside className={`sidebar ${menu ? "open" : ""}`}>
         <div className="sidebar-head">
           <Brand />
@@ -448,41 +445,35 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <X size={18} />
           </button>
         </div>
-        <div className="workspace-switch">
-          <span className="workspace-avatar">
-            <img src={SDD_LOGO} alt="SDD" className="workspace-logo" />
-          </span>
-          <div>
-            <strong>Swadharma Duta Data</strong>
-            <span>Company workspace</span>
-          </div>
-        </div>
         <nav id="primary-navigation" className="sidebar-nav" aria-label="Navigasi utama">
-          {navGroups.map((group) => (
+          {navGroups.map((group) => ({ ...group, items: group.items.filter((item) => mayOpen(user, item.name)) }))
+            .filter((group) => group.items.length > 0).map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
-              {group.items
-                .filter((item) => mayOpen(user, item.name))
-                .map(({ name, icon: Icon }) => (
+              {group.items.map(({ name, icon: Icon, siteIcon }) => (
                   <button
                     key={name}
-                    title={name}
-                    aria-label={name}
+                    title={displayPage[name] ?? name}
+                    aria-label={displayPage[name] ?? name}
                     aria-current={page === name ? "page" : undefined}
                     className={page === name ? "selected" : ""}
                     onClick={() => navigate(name)}
                   >
-                    <Icon size={18} />
-                    <span className="nav-text">{name}</span>
-                    {name === "Proyek" && (
-                      <span className="nav-count">{projects.length}</span>
-                    )}
+                    {siteIcon ? <span aria-hidden="true" className="sw-nav-icon" style={{ maskImage: `url(/icons/nav-${siteIcon}.svg)` }} /> : <Icon size={18} />}
+                    <span className="nav-text">{displayPage[name] ?? name}</span>
+                    {name === "Corporate Meeting" && pendingReviews > 0 && <span className="nav-count" title={pendingReviews + " proyek belum ditinjau"}>{pendingReviews}</span>}
                   </button>
                 ))}
             </div>
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <div className="sw-settings-row">
+            <button className="sidebar-collapse sw-settings" onClick={() => navigate("Pengaturan akun")} title="Pengaturan">
+              <span aria-hidden="true" className="sw-nav-icon sw-settings-icon" /><span>Pengaturan</span>
+            </button>
+            <NotificationBell />
+          </div>
           <button
             className="sidebar-collapse"
             title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
@@ -531,19 +522,15 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             >
               <Menu size={20} />
             </button>
-            <span>Workspace</span>
-            <ChevronRight size={14} />
-            <strong>{page}</strong>
+            <strong className="sw-mobile-page">{displayPage[page] ?? page}</strong>
           </div>
           <div className="top-actions">
-            <span className="internal-badge">
-              <span className="live-dot" /> Internal workspace
-            </span>
-            <NotificationBell />
-            <span className="divider" />
-            <span className="avatar small">
-              {user.name.slice(0, 2).toUpperCase()}
-            </span>
+            <button className="secondary sw-quick-button" aria-label="Cari proyek atau halaman" onClick={() => { setQuickQuery(""); setQuickOpen(true); }}>
+              <Search size={17} /><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd>
+            </button>
+            {mayOpen(user, "Asisten PMO") && <button className="primary sw-assistant-button" onClick={() => navigate("Asisten PMO")}>
+              <Sparkles size={16} /> Tanya asisten
+            </button>}
           </div>
         </header>
         <main className="workspace-main">
@@ -569,6 +556,20 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
               onUpdated={load}
               onDirty={setModuleDirty}
             />
+          ) : page === "Proyek" ? (
+            <>
+              {error && <div className="error" role="alert">{error}<button onClick={load}>Coba lagi</button></div>}
+              <PortfolioTools projects={projects} filtered={filtered} user={user} onUpdated={load} onCreate={() => setModal(true)}>
+                <ProjectWorkspace projects={projects} rows={tableProjects} resultCount={filtered.length}
+                  page={currentProjectPage} lastPage={lastProjectPage} onPage={setProjectPage}
+                  financial={mayUse(user.access_group, "finance")} filter={filter}
+                  onFilter={(value) => { setFilter(value); setProjectPage(1); }}
+                  pillars={pillars} onPillars={(value) => { setPillars(value); setProjectPage(1); }}
+                  query={query} onQuery={(value) => { setQuery(value); setProjectPage(1); }}
+                  sort={sort} onSort={selectSort} onOpen={setSelected} loading={busy}
+                  onReset={() => { setPillars([]); setQuery(""); setFilter("all"); setProjectPage(1); }} />
+              </PortfolioTools>
+            </>
           ) : (
             <>
               <div className="page-heading">
@@ -577,16 +578,12 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                   <h1>
                     {page === "Dashboard"
                       ? "Setiap proyek, dalam kendali."
-                      : page === "Proyek"
-                        ? "Portofolio proyek"
-                        : "Timeline proyek"}
+                      : "Timeline proyek"}
                   </h1>
                   <p>
                     {page === "Dashboard"
                       ? `Halo, ${user.name.split(" ")[0]}. Berikut ringkasan perjalanan proyek Anda.`
-                      : page === "Proyek"
-                        ? "Satu tempat untuk rencana, progres, dan kolaborasi proyek."
-                        : "Pantau rentang waktu dan jadwal penyelesaian setiap proyek."}
+                      : "Pantau rentang waktu dan jadwal penyelesaian setiap proyek."}
                   </p>
                 </div>
                 {canEdit(user) && (
@@ -689,16 +686,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                   {mayUse(user.access_group, "portfolio") && <WarningsPanel />}
                 </>
               )}
-              {page === "Proyek" && (
-                <PortfolioTools
-                  projects={projects}
-                  filtered={filtered}
-                  user={user}
-                  pillars={pillars}
-                  onPillars={(value) => { setPillars(value); setProjectPage(1); }}
-                  onUpdated={load}
-                />
-              )}
               <div className={page === "Dashboard" ? "content-grid" : ""}>
                 <section className="panel project-panel">
                   <div className="panel-heading">
@@ -751,20 +738,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                       />
                     </div>
                   </div>
-                  {page === "Proyek" && <div className="table-toolbar project-list-controls">
-                    <label>Urutkan
-                      <select aria-label="Urutkan proyek" value={sort.key} onChange={(event) => {
-                        setSort({ key: event.target.value as SortColumn, descending: false }); setProjectPage(1);
-                      }}>
-                        {Object.entries(sortColumns).filter(([key]) => key !== "revenue_actual" || mayUse(user.access_group, "finance"))
-                          .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-                      </select>
-                    </label>
-                    <button className="secondary" onClick={() => selectSort(sort.key)}>{sort.descending ? "Menurun" : "Menaik"}</button>
-                    {(pillars.length > 0 || query || filter !== "all") && <button className="secondary" onClick={() => {
-                      setPillars([]); setQuery(""); setFilter("all"); setProjectPage(1);
-                    }}>Reset filter</button>}
-                  </div>}
                   {busy ? (
                     <div className="empty">
                       <span className="spinner" />
@@ -823,13 +796,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                         <thead>
                           <tr>
                             <th>NAMA PROYEK</th>
-                            {page === "Proyek" && (
-                              <>
-                                <th>PILAR / SUB PILAR</th>
-                                <th>PM</th>
-                                <th>PENDAPATAN</th>
-                              </>
-                            )}
                             <th>STATUS</th>
                             <th>PROGRES</th>
                             <th>TARGET SELESAI</th>
@@ -855,21 +821,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                                     </span>
                                   </button>
                                 </td>
-                                {page === "Proyek" && (
-                                  <>
-                                    <td>
-                                      {p.pillar || "—"}
-                                      <p>{p.sub_pillar}</p>
-                                    </td>
-                                    <td>{p.manager_name}</td>
-                                    <td>
-                                      {mayUse(user.access_group, "finance") ? <>
-                                        {money(p.revenue_actual)}
-                                        <p>Prognosa {money(p.revenue_forecast)}</p>
-                                      </> : "—"}
-                                    </td>
-                                  </>
-                                )}
                                 <td>
                                   <span className={`status ${p.status}`}>
                                     <i />
@@ -906,13 +857,6 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
                     <span>
                       <ShieldCheck size={13} /> Sesuai akses proyek Anda
                     </span>
-                    {page === "Proyek" && lastProjectPage > 1 && <div className="project-pagination" aria-label="Halaman daftar proyek">
-                      <button className="icon-button" aria-label="Halaman sebelumnya" disabled={currentProjectPage === 1}
-                        onClick={() => setProjectPage(currentProjectPage - 1)}><ChevronLeft size={16} /></button>
-                      <span>Halaman {currentProjectPage} dari {lastProjectPage}</span>
-                      <button className="icon-button" aria-label="Halaman berikutnya" disabled={currentProjectPage === lastProjectPage}
-                        onClick={() => setProjectPage(currentProjectPage + 1)}><ChevronRight size={16} /></button>
-                    </div>}
                     <span>{filtered.length} proyek</span>
                   </div>
                 </section>
@@ -975,6 +919,23 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
           </footer>
         </main>
       </div>
+      {quickOpen && <Dialog title="Cari proyek atau halaman" onClose={() => setQuickOpen(false)}>
+        <input type="search" aria-label="Cari proyek atau halaman" placeholder="Cari nama proyek atau halaman…"
+          value={quickQuery} onChange={(event) => setQuickQuery(event.target.value)} />
+        <div className="sw-quick-results">
+          {navGroups.flatMap((group) => group.items).filter(({ name }) =>
+            mayOpen(user, name) && `${name} ${displayPage[name] ?? ""}`.toLowerCase().includes(quickQuery.trim().toLowerCase()))
+            .slice(0, 8).map(({ name }) =>
+              <button key={name} onClick={() => { if (navigate(name)) setQuickOpen(false); }}>
+                {displayPage[name] ?? name}
+              </button>)}
+          {mayOpen(user, "Proyek") && quickQuery.trim() && projects.filter((project) =>
+            `${project.code} ${project.name}`.toLowerCase().includes(quickQuery.trim().toLowerCase())).slice(0, 8)
+            .map((project) => <button key={project.id} onClick={() => {
+              if (navigate("Proyek")) { setQuickOpen(false); setSelected(project); }
+            }}>{project.name}<small>{project.code}</small></button>)}
+        </div>
+      </Dialog>}
       {modal && (
         <ProjectModal
           financial={mayUse(user.access_group, "finance")}
