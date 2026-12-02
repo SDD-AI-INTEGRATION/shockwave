@@ -21,7 +21,8 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     [question, setQuestion] = useState(""),
     [turns, setTurns] = useState<Turn[]>([]),
     [busy, setBusy] = useState(false),
-    [status, setStatus] = useState<{ mode: string; model: string | null } | null>(null),
+    [status, setStatus] = useState<{ mode: string; model: string | null; models?: string[] } | null>(null),
+    [model, setModel] = useState(""),
     [fallback, setFallback] = useState(''),
     [error, setError] = useState("");
   const end = useRef<HTMLDivElement>(null);
@@ -49,7 +50,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
       }
       const r = await api("/assistant/ask", {
         method: "POST",
-        body: JSON.stringify({ question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
+        body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
       });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
@@ -92,6 +93,8 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
         {status?.mode === 'ai' && <p className="pmo-hint">Mode AI mengirim ringkasan proyek yang boleh Anda akses ke OpenAI untuk menjawab pertanyaan.</p>}
         {fallback && <p className="pmo-hint" role="status">Jawaban lokal digunakan karena {fallback}. Hubungi administrator untuk memeriksa konfigurasi atau saldo API.</p>}
         <div className="pmo-toolbar">
+          {status?.mode === "ai" && !!status.models?.length && <Field label="Model GPT" value={model || status.model || "auto"} onChange={setModel}
+            options={status.models.map(id => [id, id === "auto" ? "Otomatis" : id])} />}
           <Field label="Cakupan" value={projectId} onChange={setProjectId} options={[["", "Seluruh portofolio saya"], ...projects.map((p) => [p.id, `${p.code} · ${p.name}`] as [string, string])]} />
         </div>
         <details className="pmo-section">

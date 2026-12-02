@@ -74,7 +74,7 @@ export function PasskeySettings({notify}: {notify:(message:string)=>void}) {
   }
 
   return <section className="panel padded">
-    <SettingsSectionHeading topic="passkey" description="Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk. Pendaftaran Preview berlaku di browser ini."/>
+    <SettingsSectionHeading topic="passkey" description={import.meta.env.MODE==='self-hosted'?'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk.':'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk. Pendaftaran Preview berlaku di browser ini.'}/>
     {loadError&&<ErrorBox message={loadError}/>}
     {keys.map(key=><div className="history-row" key={key.id}><span><Fingerprint size={16}/> {key.label}<small className="block muted">{dateLabel(key.createdAt,'short')}</small></span><button className="icon-button danger-text" type="button" aria-label={'Hapus '+key.label} onClick={()=>open(key)}><NavIcon name="trash"/></button></div>)}
     <Button className="button space-top" type="button" disabled={!supported} onClick={()=>open('register')}><Plus size={16}/> Tambah passkey</Button>

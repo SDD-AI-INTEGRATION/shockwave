@@ -1,5 +1,5 @@
 param(
- [string]$Model='gpt-6-luna',
+ [string]$Model='auto',
  [switch]$FromEnvironment,
  [switch]$Restart
 )

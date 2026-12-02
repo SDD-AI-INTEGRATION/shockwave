@@ -21,11 +21,11 @@ import { LessonLearned } from './lesson-learned';
 import { Account, Admin, Login } from './account';
 import { acceptedAssistantFiles, extractAssistantFile } from './assistant-files';
 import type { AssistantAttachment, AssistantStatus } from '../../../packages/shared/assistant-knowledge';
-import type { MomData } from '../../../packages/shared/mom-sample';
+import { sampleMomReply, type MomData } from '../../../packages/shared/mom-sample';
 import { AssistantMomFile } from './mom-document';
 import { AssistantPrompts, type PromptOption } from './assistant-prompts';
 import { AssistantRevenueExport, AssistantWeeklyExport } from './assistant-reports';
-import type { AssistantReportReply } from '../../../packages/shared/assistant-reports';
+import { assistantReportReply, type AssistantReportReply } from '../../../packages/shared/assistant-reports';
 
 import type { ProjectCatalog } from '../../../packages/shared/project-entry';
 
@@ -370,7 +370,7 @@ function App() {
         {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&currentPage==='account'&&<Account passkeyAvailable={passkeyAvailable&&user.workspaceAdmin!==false} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
+        {ready&&currentPage==='account'&&<Account passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
       </main></ShellBackTarget.Provider>
     </div>
@@ -417,13 +417,15 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 }
 
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
-type Reply=AssistantReportReply & {projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
+type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
 function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
   width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
 }) {
   const [query,setQuery]=useState('');
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
   const [busy,setBusy]=useState(false);
+  const [model,setModel]=useState('');
+  const [shareText,setShareText]=useState(false);
   const [assistantStatus,setAssistantStatus]=useState<AssistantStatus>({gateway:false,proposalPrompts:[]});
   const [promptsOpen,setPromptsOpen]=useState(true);
   const panel=useRef<HTMLElement>(null);
@@ -445,7 +447,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       const extracted=await Promise.all(Array.from(list).map(async file=>({
         ...await extractAssistantFile(file),fileType:file.name.split('.').pop()?.toUpperCase()||'File',
       })));
-      setFiles(items=>[...items,...extracted]);
+      setFiles(items=>[...items,...extracted]);setShareText(false);
     }catch(error){setFileError((error as Error).message)}
     finally{setFileBusy(false)}
   }
@@ -455,8 +457,16 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     setPromptsOpen(false);
     setMessages(m=>[...m,{mine:true,text,files:attachments.map(file=>file.name)}]);setQuery('');setUseAttachments(true);setBusy(true);
     try{
-      const result=await api<Reply>('/assistant/chat','POST',{message:text,attachments:attachments.map(({name,text})=>({name,text}))});
-      setMessages(m=>[...m,{mine:false,...result}]);
+      let documentReply:Reply|null=null;
+      if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
+        const mom=sampleMomReply(text);
+        if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
+        documentReply=mom??assistantReportReply(text,projects);
+        if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
+        if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
+      }
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,model:model||undefined,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
     }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
@@ -502,6 +512,8 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       <h2>Tanya asisten</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
+        {assistantStatus.gateway && !!assistantStatus.models?.length && <label>Model GPT <select disabled={busy} value={model || assistantStatus.model} onChange={event=>setModel(event.target.value)}>
+          {assistantStatus.models.map(id=><option key={id} value={id}>{id==='auto'?'Otomatis':id}</option>)}</select></label>}
         <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>
         <Button className="button" type="button" disabled={busy||fileBusy||!messages.length&&!query&&!files.length}
           onClick={()=>{setMessages([]);setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
@@ -510,7 +522,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
     <AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} open={promptsOpen} setOpen={setPromptsOpen} disabled={busy||fileBusy} select={selectPrompt}/>
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
-    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
+    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
@@ -518,6 +530,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     {busy&&<p className="muted space-top" role="status">Memproses…</p>}</div><form className="assistant-form assistant-compose" onSubmit={(e:FormEvent)=>{e.preventDefault();void send(query.trim()||(activeAttachments.length?'Ringkas lampiran':''))}}>
       {fileError&&<ErrorBox message={fileError}/>}
       {files.length>0&&<ul className="assistant-attachments" aria-label="File terlampir">{files.map((file,i)=><li key={file.name+i}><span>{file.name}</span><small>{file.fileType}</small><button type="button" className="icon-button" onClick={()=>setFiles(items=>items.filter((_,index)=>index!==i))} aria-label={'Lepas '+file.name}><X size={14}/></button></li>)}</ul>}
+      {assistantStatus.gateway&&activeAttachments.length>0&&<label><input type="checkbox" checked={shareText} onChange={e=>setShareText(e.target.checked)}/> Kirim teks lampiran ke OpenAI</label>}
       {!useAttachments&&files.length>0&&<small className="muted">Lampiran tersedia untuk pertanyaan berikutnya.</small>}
       <div className="assistant-input-row">
         <label className={'button assistant-upload '+(fileBusy?'disabled':'')} title="Lampirkan file pendukung"><Paperclip size={16}/><span className="visually-hidden">Lampirkan file</span><input ref={uploadInput} type="file" accept={acceptedAssistantFiles} multiple disabled={fileBusy||busy||files.length>=3} onChange={event=>{if(event.currentTarget.files?.length)setUseAttachments(true);void attach(event.currentTarget.files);event.currentTarget.value=''}}/></label>
@@ -531,4 +544,5 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
 import { prepareReview } from './review-ready';
 const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
-prepareReview().then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
+const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
+startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));

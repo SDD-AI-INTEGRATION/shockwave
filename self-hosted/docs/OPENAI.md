@@ -1,6 +1,6 @@
 # OpenAI untuk Asisten PMO
 
-Asisten PMO memakai OpenAI Responses API di backend. SDK dikunci pada `openai` **7.57.0** (diperiksa dari registry npm, 17 November 2026). Model default **gpt-6-luna**, sesuai [katalog model resmi](https://developers.openai.com/api/docs/models/gpt-6-luna). Provider Claude sebelumnya telah diganti; kredensial Anthropic tidak digunakan lagi.
+Asisten PMO memakai OpenAI Responses API di backend. SDK dikunci pada `openai` **7.57.0** (diperiksa dari registry npm, 17 November 2026). Mode default **auto** memilih model pada server sebelum setiap permintaan. Provider Claude sebelumnya telah diganti; kredensial Anthropic tidak digunakan lagi.
 
 ## Menyimpan atau mengganti API key
 
@@ -21,8 +21,12 @@ Untuk menyimpan tanpa restart, hilangkan `-Restart`. Untuk memilih model lain ya
 | Variabel | Kegunaan |
 |---|---|
 | `OPENAI_API_KEY` | Kunci backend. Kosong = aturan lokal. |
-| `OPENAI_MODEL` | Default `gpt-6-luna`; pilih model yang tersedia untuk proyek API Anda. |
+| `OPENAI_MODEL` | `auto` mengaktifkan pemilihan per permintaan. Isi satu ID model untuk selalu memakai model tersebut. |
+| `OPENAI_STANDARD_MODEL` | Model untuk pertanyaan biasa, default `gpt-6-luna`. |
+| `OPENAI_ANALYSIS_MODEL` | Model untuk lampiran yang diizinkan dikirim, atau pertanyaan analisis dan perbandingan, default `gpt-6.1-sol`. |
 | `ASSISTANT_AI` | `off` memaksa aturan lokal; `on` memakai OpenAI bila kunci tersedia. |
+
+Dengan mode `auto`, pengguna dapat memilih Otomatis atau salah satu model terkonfigurasi pada Tanya asisten. Pemilihan manual berlaku untuk pesan berikutnya. Model tetap membatasi pilihan ke model tersebut.
 
 Buka **Insight → Asisten PMO** pada `http://localhost:3000` atau `http://localhost:8080`, lalu refresh setelah restart. Badge menampilkan provider/model. Setiap jawaban menunjukkan apakah berasal dari OpenAI atau aturan lokal beserta kode proyek sumbernya.
 

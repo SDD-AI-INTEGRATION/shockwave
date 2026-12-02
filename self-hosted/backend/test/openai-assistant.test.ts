@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import OpenAI from 'openai';
-import {askOpenAI,createOpenAIClient,openAIEnabled,openAIModel,openAIFailure,DEFAULT_OPENAI_MODEL} from '../src/openai-assistant.js';
+import {askOpenAI,createOpenAIClient,openAIEnabled,openAIModel,selectResponseModel,selectableModels,openAIFailure,DEFAULT_OPENAI_MODEL} from '../src/openai-assistant.js';
 
 const completion=(text:string,status='completed')=>({id:'resp_test',object:'response',status,output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text,annotations:[]}]}]});
 const client=(body:unknown,onRequest?:(request:Request)=>Promise<void>)=>new OpenAI({apiKey:'sk-test-not-a-real-secret',baseURL:'https://api.openai.com/v1',maxRetries:0,fetch:async(input,init)=>{await onRequest?.(new Request(input,init));return Response.json(body);}});
@@ -32,14 +32,21 @@ test('provider failure messages redact secrets and distinguish insufficient quot
  for(const error of [invalid,quota,rate,new Error(secret)])assert.ok(!openAIFailure(error).includes(secret));
 });
 test('only OpenAI credentials enable AI and the client cannot inherit a different API host',()=>{
- const names=['OPENAI_API_KEY','OPENAI_MODEL','OPENAI_BASE_URL','ASSISTANT_AI','ANTHROPIC_API_KEY'] as const;
+ const names=['OPENAI_API_KEY','OPENAI_MODEL','OPENAI_STANDARD_MODEL','OPENAI_ANALYSIS_MODEL','OPENAI_BASE_URL','ASSISTANT_AI','ANTHROPIC_API_KEY'] as const;
  const saved=Object.fromEntries(names.map(name=>[name,process.env[name]]));
  try{
   for(const name of names)delete process.env[name];
   process.env.ANTHROPIC_API_KEY='unused-legacy-provider';assert.equal(openAIEnabled(),false);
-  process.env.OPENAI_API_KEY='sk-test-not-a-real-secret';assert.equal(openAIEnabled(),true);assert.equal(openAIModel(),DEFAULT_OPENAI_MODEL);
+  process.env.OPENAI_API_KEY='sk-test-not-a-real-secret';assert.equal(openAIEnabled(),true);assert.equal(openAIModel(),'auto');
   process.env.OPENAI_BASE_URL='https://untrusted.example/v1';assert.equal(createOpenAIClient().baseURL,'https://api.openai.com/v1');
-  process.env.OPENAI_MODEL='gpt-6.1-sol';assert.equal(openAIModel(),'gpt-6.1-sol');
+  process.env.OPENAI_STANDARD_MODEL='standard-test';process.env.OPENAI_ANALYSIS_MODEL='analysis-test';
+  assert.deepEqual(selectableModels(),['auto','standard-test','analysis-test']);
+  assert.equal(selectResponseModel('Ringkas progres',false,'analysis-test'),'analysis-test');
+  assert.equal(selectResponseModel('Bandingkan biaya',false,'standard-test'),'standard-test');
+  assert.equal(selectResponseModel('Ringkas progres',false),'standard-test');
+  assert.equal(selectResponseModel('Bandingkan risiko dua proyek',false),'analysis-test');
+  assert.equal(selectResponseModel('Ringkas',true),'analysis-test');
+  process.env.OPENAI_MODEL='gpt-6.1-sol';assert.equal(selectResponseModel('Ringkas',false),'gpt-6.1-sol');assert.equal(openAIModel(),'gpt-6.1-sol');
   process.env.ASSISTANT_AI='off';assert.equal(openAIEnabled(),false);
  }finally{for(const name of names){if(saved[name]===undefined)delete process.env[name];else process.env[name]=saved[name];}}
 });

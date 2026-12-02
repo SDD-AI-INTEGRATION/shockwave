@@ -5,7 +5,7 @@ const attachmentSchema=z.object({name:z.string().trim().min(1).max(180),text:z.s
 export const assistantQuestionSchema=z.object({message:z.string().trim().min(1).max(2000),attachments:z.array(attachmentSchema).max(3).default([])});
 export type AssistantAttachment=z.infer<typeof attachmentSchema>;
 export type ProposalPrompt={label:string;prompt:string};
-export type AssistantStatus={gateway:boolean;proposalPrompts:ProposalPrompt[]};
+export type AssistantStatus={gateway:boolean;model?:string;models?:string[];proposalPrompts:ProposalPrompt[]};
 
 type Reference={title:string;text:string;projectId?:string;attachment?:boolean};
 const ignored=new Set(['yang','dari','untuk','pada','dengan','tentang','sebutkan','jelaskan','bagaimana','apakah','tolong','saya','kami','apa','mana','ini','itu','ada','status','proyek','rapat','bisa','mohon','ringkas','ringkasan','rangkuman','rangkumnya','dokumen','file','lampiran','hasil','berikan','saat','dalam','perlu','akan','sudah','belum','lebih']);

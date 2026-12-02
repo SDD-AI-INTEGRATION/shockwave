@@ -14,7 +14,22 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch('/api/v1' + path, {
+  const serverAssistant = import.meta.env.MODE === 'self-hosted' &&
+    (path === '/assistant/status' || path === '/assistant/chat');
+  let url = '/api/v1' + path;
+  if (serverAssistant) {
+    url = path === '/assistant/status' ? '/api/assistant/status' : '/api/assistant/ask';
+    if (path === '/assistant/chat') {
+      const {message, ...options} = body as {message:string};
+      body = {question:message, ...options};
+    }
+  }
+  const response = import.meta.env.MODE === 'self-hosted' && path.startsWith('/auth/')
+    ? await (await import('./server-auth')).serverAuth(path,method,body)
+    : import.meta.env.MODE === 'self-hosted' && (path === '/me/preferences' ||
+      (method === 'GET' && ['/projects','/projects/catalog','/meetings'].includes(path)))
+    ? await (await import('./server-workspace')).serverWorkspace(path,method,body)
+    : await fetch(url, {
     method,
     headers: {'X-Shockwave-Request':'1', ...(body === undefined ? {} : {'Content-Type':'application/json'})},
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -24,7 +39,12 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     const error = await response.json().catch(() => null);
     throw new ApiError(error?.message || 'Layanan tidak dapat dihubungi. Coba lagi.',response.status);
   }
-  return response.json();
+  const data = await response.json();
+  if (serverAssistant && path === '/assistant/status')
+    return {...data, gateway:data.mode === 'ai', proposalPrompts:[]};
+  if (serverAssistant && path === '/assistant/chat')
+    return {text:data.answer, references:data.sources, model:data.mode === 'ai' ? data.model : undefined} as T;
+  return data;
 }
 
 export const dateLabel = (date: string | null, mode: 'full' | 'short' | 'month' = 'full') => {

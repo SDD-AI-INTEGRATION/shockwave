@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build-browser.mjs"
+    "build": "node scripts/build-browser.mjs",
+    "build:self-hosted": "node scripts/build-browser.mjs --self-hosted"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.2.0",

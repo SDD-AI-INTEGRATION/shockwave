@@ -452,13 +452,14 @@ try {
   await page.screenshot({path:'artifacts/assistant-desktop.png',fullPage:true});
   // Exercise AI and quota-error presentation without sending fixture data to a paid API.
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
-  await page.route('**/api/assistant/status',route=>route.fulfill({json:{mode:'ai',provider:'openai',model:'gpt-6-luna'}}));
-  await page.route('**/api/assistant/ask',route=>route.fulfill({json:{answer:'QA-001: ringkasan sintetis.',mode:'ai',provider:'openai',model:'gpt-6-luna',sources:['QA-001']}}));
+  await page.route('**/api/assistant/status',route=>route.fulfill({json:{mode:'ai',provider:'openai',model:'auto',models:['auto','gpt-6-luna','gpt-6.1-sol']}}));
+  await page.route('**/api/assistant/ask',route=>route.fulfill({json:{answer:'QA-001: ringkasan sintetis.',mode:'ai',provider:'openai',model:route.request().postDataJSON().model,sources:['QA-001']}}));
   await page.getByRole('button',{name:'Asisten PMO',exact:true}).click();
-  await page.getByText('AI · OpenAI · gpt-6-luna',{exact:true}).waitFor();
+  await page.getByText('AI · OpenAI · auto',{exact:true}).waitFor();
+  await page.getByLabel('Model GPT').selectOption('gpt-6.1-sol');
   await page.getByLabel('Pertanyaan',{exact:true}).fill('Ringkas progres minggu ini');
   await page.getByRole('button',{name:'Tanya',exact:true}).click();
-  await page.getByText(/Dijawab OpenAI · gpt-6-luna/).waitFor();
+  await page.getByText(/Dijawab OpenAI · gpt-6.1-sol/).waitFor();
   await page.unroute('**/api/assistant/ask');
   await page.route('**/api/assistant/ask',route=>route.fulfill({json:{answer:'Ringkasan lokal sintetis.',mode:'rules',provider:'openai',fallback_reason:'saldo atau kuota OpenAI API tidak mencukupi',sources:['QA-001']}}));
   await page.getByLabel('Pertanyaan',{exact:true}).fill('Ringkas progres minggu ini');

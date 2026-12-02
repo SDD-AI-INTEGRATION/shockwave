@@ -171,6 +171,11 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         const appearance = { theme: "dark", accent: "teal" };
         assert.equal((await call(preferences, "PATCH", appearance, staffCookie)).status, 200);
         assert.deepEqual(await (await call(preferences, "GET", undefined, staffCookie)).json(), appearance);
+        const workspacePreferences="/auth/workspace-preferences";
+        assert.equal((await call(workspacePreferences,"PATCH",{collapsed:true},staffCookie)).status,200);
+        assert.deepEqual(await (await call(workspacePreferences,"GET",undefined,staffCookie)).json(),{...appearance,collapsed:true});
+        assert.equal((await (await call(workspacePreferences,"GET",undefined,managerCookie)).json()).collapsed,false);
+        assert.deepEqual(await (await call(preferences,"GET",undefined,staffCookie)).json(),appearance);
         assert.equal((await call(preferences, "PATCH", { theme: "other", accent: "teal" }, staffCookie)).status, 400);
         const otherCookie = await login(staff.email);
         const { sessions } = await (await call("/auth/sessions", "GET", undefined, staffCookie)).json();
