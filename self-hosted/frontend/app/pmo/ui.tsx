@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { X, Printer, Download } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { X, Printer, Download, Maximize } from "lucide-react";
 import { SDD_LOGO } from "./logo";
 import { printPaper, wordPaper, paperExcel, type Paper } from "./exports";
+import { PaperPdfPreview } from "./paper-pdf-preview";
 import { downloadPaperPdf } from "./paper-pdf";
 import { paperBlocks } from "./paper-text";
 import { useDocumentLogo } from "./document-branding";
@@ -145,7 +146,10 @@ export function PaperView({
   blocked?: string;
 }) {
   const logo = useDocumentLogo();
-  const paper = { ...documentPaper, logo: documentPaper.logo ?? logo };
+  const paper = useMemo(() => ({ ...documentPaper, logo: documentPaper.logo ?? logo }), [documentPaper, logo]);
+  const panel = useRef<HTMLElement>(null);
+  const article = useRef<HTMLElement>(null);
+  const [pdfView, setPdfView] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   const working = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -169,12 +173,20 @@ export function PaperView({
   };
   const exporters = { Word: wordPaper, Excel: paperExcel, PDF: downloadPaperPdf };
   return (
-    <section className="panel pmo-preview">
+    <section className="panel pmo-preview" ref={panel}>
       <div className="pmo-toolbar">
         <strong>Pratinjau dokumen</strong>
         {blocked && <span className="pmo-hint" id={hint}>{blocked}</span>}
+        {formats.includes("PDF") && <button type="button" className="secondary" aria-pressed={pdfView} onClick={() => setPdfView(!pdfView)}>
+          {pdfView ? "Tampilan dokumen" : "Tampilan PDF"}
+        </button>}
+        {typeof document !== "undefined" && document.fullscreenEnabled && <button type="button" className="secondary"
+          aria-label="Ubah mode layar penuh" onClick={() => {
+            const action = document.fullscreenElement === panel.current ? document.exitFullscreen() : panel.current?.requestFullscreen();
+            void action?.catch(() => onError("Mode layar penuh tidak tersedia."));
+          }}><Maximize size={16} /></button>}
         {allowPrint && (
-          <button className="secondary" disabled={busy || !!blocked} onClick={() => run(() => printPaper(paper))}>
+          <button className="secondary" disabled={busy || !!blocked} onClick={() => run(() => article.current && printPaper(article.current, paper.title))}>
             <Printer size={15} /> Cetak
           </button>
         )}
@@ -197,7 +209,9 @@ export function PaperView({
           </details>
         )}
       </div>
-      <article className="pmo-paper">
+      <div className="pmo-paper-stage">
+      {pdfView && <PaperPdfPreview paper={paper} />}
+      <article className="pmo-paper" ref={article} hidden={pdfView}>
         <header>
           <img src={paper.logo || SDD_LOGO} alt="Logo dokumen" />
           <h2>{paper.title}</h2>
@@ -233,7 +247,7 @@ export function PaperView({
                     {s.rows.map((r, j) => (
                       <tr key={j}>
                         {r.map((c, k) => (
-                          <td key={k}>{k === s.highlightColumn ? <span className="pmo-chip pending">{c}</span> : c}</td>
+                          <td key={k} className={k === s.highlightColumn ? "pmo-paper-highlight" : undefined}>{c}</td>
                         ))}
                       </tr>
                     ))}
@@ -248,7 +262,9 @@ export function PaperView({
             <img src={p} key={i} alt={`Dokumentasi ${i + 1}`} />
           ))}
         </div>
+        <footer className="pmo-paper-footer">PT Swadharma Duta Data · PMO</footer>
       </article>
+      </div>
     </section>
   );
 }

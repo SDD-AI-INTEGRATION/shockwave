@@ -41,7 +41,8 @@
         "Assignment issuance archive, final meeting executive memo and project-scoped Lesson Learned documents",
         "Workspace login layout, account appearance, session revocation and document branding",
         "Portable weekly Log Book workbooks with embedded attachments",
-        "Project list filters and paging, project intake fields and source tracking"
+        "Project list filters and paging, project intake fields and source tracking",
+        "Responsive document editor and preview, paginated PDF preview and aligned Word, Excel and PDF formatting"
       ]
     },
     "export_sanitization": [

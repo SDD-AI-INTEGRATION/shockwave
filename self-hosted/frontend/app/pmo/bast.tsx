@@ -1,4 +1,5 @@
 "use client";
+import { DocumentWorkspace } from "./document-workspace";
 import { useState } from "react";
 import {
   bastDocumentSchema, bastKinds, bastTemplates, terbilang, type BastDocument, type BastData,
@@ -143,7 +144,7 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
             onClick={() => save().catch((failure) => onError(failure.message))}>Simpan draf BAST</button>
         </>}
       </div>
-      <div className="pmo-document-grid">
+      <DocumentWorkspace editor={
         <section className="panel pmo-section">
           <h2>Isi dokumen</h2>
           <div className="pmo-form-grid">
@@ -179,8 +180,9 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
               })}>Tambah rincian</button>}
           </div>}
         </section>
+      } preview={
         <PaperView paper={bastPaper(draft, project)} onError={onError} />
-      </div>
+      } />
     </>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { DocumentWorkspace } from "./document-workspace";
 import { useRef, useState, useEffect } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type {
@@ -127,7 +128,7 @@ export function AssignmentsView({
           </button>
         )}
       </div>
-      <div className="pmo-document-grid">
+      <DocumentWorkspace editor={
         <section className="panel pmo-section">
           <h2>Form penunjukan PM</h2>
           <form
@@ -213,8 +214,9 @@ export function AssignmentsView({
             )}
           </form>
         </section>
+      } preview={
         <PaperView paper={paper} onError={onError} allowPrint blocked={archiveLoading ? "Memuat logo arsip…" : ""} />
-      </div>
+      } />
     </>
   );
 }
@@ -835,7 +837,7 @@ export function MomView({
           </button>
         )}
       </div>
-      <div className="pmo-document-grid">
+      <DocumentWorkspace editor={
         <section className="panel pmo-section">
           <form
             onSubmit={async (e) => {
@@ -982,8 +984,9 @@ export function MomView({
             )}
           </form>
         </section>
+      } preview={
         <PaperView paper={paper} onError={onError} formats={["Word", "PDF"]} />
-      </div>
+      } />
     </>
   );
 }
