@@ -174,7 +174,7 @@ fc7824cb329f2758f3dc47fb9a5c23100b211e46dee263e79c658cb26065cfe7  ./self-hosted/
 9c99eb4d127b22f25d89a53191b9fea037d79d231b296cf0952c301db72961b3  ./self-hosted/scripts/start-local.ps1
 789b368a020148dc7d410f2778148e9e7eb8a8275cb7fda8eb4f0a51015e19f2  ./self-hosted/scripts/start-production.ps1
 762d7de2d14fe4359afba39ff3944233d89ccc7f60d699cfbbdd75975b7a98f5  ./self-hosted/scripts/verify-demo.mjs
-3cc234ff0f7c8b48af0123994aeccc7c0d168c7291f142bc4c1827581d62be2e  ./workspace-app/.gitignore
+df067e7238e0e7122512558d1b4ec3a0516468c710a0b3dce9d6c7d22c24cb72  ./workspace-app/.gitignore
 80032a59182d6c572bd996efbef8034d32c97690326a8491c4f92aed6169193e  ./workspace-app/.openai/hosting.json
 e320dfc00806769d475d5c92d1793326f3e6df51523f22ec263d66b3980e9c24  ./workspace-app/AGENTS.md
 f43d6ee38061447b21646b31de2bfc32cae36e3c0d2969ba685d3ac31d89a816  ./workspace-app/apps/web/fase-1/operations.html
@@ -247,7 +247,7 @@ b43de671eec3e54b92b778da3eb1f6df567065519190d96901944b51a26c5826  ./workspace-ap
 890a0636e91aa3291f4344636bd4c57d44727799ace8be9b2042caa4448559c7  ./workspace-app/apps/web/src/lesson-learned.tsx
 2e151e87c4691630bf5bd75f76b1cafc578126a88362c20fe4fb39cf4460bf93  ./workspace-app/apps/web/src/loading-list.tsx
 f661f7055ef927a968f45a3eacce2f713d47faf317ebe47522c8dfb092581a77  ./workspace-app/apps/web/src/logbook-workbook.ts
-b85ec5066ab2dfe034e8d4f72af0449a0fa9e315007119d44909e23e1c43b7f5  ./workspace-app/apps/web/src/main.tsx
+e524069cacc7cec1c37d1cb8c3d91e0221ce5261b0a7c375aaebed375f78a902  ./workspace-app/apps/web/src/main.tsx
 0cceed34a5c2026f48029ae95827db51f2762852f73db05060c32d6f154e3660  ./workspace-app/apps/web/src/meetings.tsx
 59101c18904bbdd28f84f81191c06289cfc13767e3c6232dddeb42f04b8e072b  ./workspace-app/apps/web/src/modules.tsx
 0b0a4da074dbf9cccb019a147ec5e4573e51c90e7bcbedf77549b13a25b29380  ./workspace-app/apps/web/src/mom-document.tsx
@@ -280,7 +280,7 @@ a04c68bb22acfcf0b4fc6ce4510961baf2d080dd7c7fb96acc9fe9c3061d64b6  ./workspace-ap
 36583cdf9881e94d9aea832bb9415cb561ad2394bf4cb014daa194b6c8dd7ae4  ./workspace-app/docs/project-module.md
 215c716d02598d0fc8cc4a400f3ed3ffe4234122065dd771d01ad84e4a5e51a7  ./workspace-app/docs/visual-system.md
 9975df37f67e44ff8bc7f67365c4de09a9ad6b9d55116dd5b4ade788981a99ec  ./workspace-app/package-lock.json
-8227268deccbbdc20b46232a4146c36b06bb1c3feac2a13bb534171eadf48280  ./workspace-app/package.json
+2e4c48c64f252e1f4f601118e991e9b55a5a4b936b99e3b6ac19db365474de79  ./workspace-app/package.json
 66f38e9e25ba58fabcdd300f9df85ee68697409683742558c58f16b3e7c3e1bb  ./workspace-app/packages/shared/assignment.ts
 137601cf38d91aec9bfc6e44c9d90b63b9691d30877914290e4170435446b65f  ./workspace-app/packages/shared/assistant-knowledge.ts
 45ca333a129a12de65b11df20ad7d9bd3953f3eb589ee07466f8ea85ed9fd46a  ./workspace-app/packages/shared/assistant-reports.ts
@@ -300,6 +300,6 @@ db3f9654ddc23958dd5d4644d9cc10e43c91edfeae6d308460a48f19b058d46e  ./workspace-ap
 2d1806a26bbbe16c919fd157eb08d6519950642f88c18285f9be613fe32ecf9b  ./workspace-app/packages/shared/risk-register.ts
 06147fd512ca2d9678fabdca89553f680bdb434e0bcfa11eec8f9be8104816aa  ./workspace-app/packages/shared/seed.json
 570a7ceff1474f75cfdd8a4e65e89f50b62ff0fc40ad535b78ef4eaa83ace4bd  ./workspace-app/packages/shared/workspace-admin.ts
-3555d0963ef4bce54de88b9205011e840ef9cabaeb6f9784a291abb77cb6d39c  ./workspace-app/scripts/build-browser.mjs
+829142b2c9d0bdbf15767b2d08fe3f1bf445b9dd9efd9c7887012c7952f9c1f5  ./workspace-app/scripts/build-browser.mjs
 a8f7827e95a27c2b8420e4028640f1fba63719e3fc84cadbd4846f1f067bb15c  ./workspace-app/tests/lesson-learned-review.cjs
 999eb84cfb0bc5841227eb2c99d907af9264c25d9e4e7fe5dc70c73d50f1d332  ./workspace-app/vite.config.ts

@@ -531,4 +531,5 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
 import { prepareReview } from './review-ready';
 const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
-prepareReview().then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
+const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
+startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));

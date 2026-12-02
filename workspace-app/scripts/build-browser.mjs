@@ -36,13 +36,20 @@ await build({
   ],
 });
 
-await buildSite();
-await build({
-  entryPoints: ['apps/web/review-api.ts'],
-  outfile: 'dist/review-api.js',
-  alias: { exceljs },
-  bundle: true,
-  minify: true,
-  platform: 'browser',
-  target: 'es2022',
+// Both deployments render the same pages. Only Sites uses the browser-local API.
+const selfHosted = process.argv.includes('--self-hosted');
+await buildSite({
+  mode: selfHosted ? 'self-hosted' : 'production',
+  build: { outDir: resolve(selfHosted ? 'dist-self-hosted' : 'dist') },
 });
+if (!selfHosted) {
+  await build({
+    entryPoints: ['apps/web/review-api.ts'],
+    outfile: 'dist/review-api.js',
+    alias: { exceljs },
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    target: 'es2022',
+  });
+}
