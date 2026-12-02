@@ -6,7 +6,7 @@ c110b1779f65241466409d1095521242ce4abffee2b13a408dda972424b4ef3a  ./self-hosted/
 aa0f4a6feba0bf8712178507e499d5e4033fa6091de12b2ca9f11d3a288a216b  ./self-hosted/.env.example
 0cae036a2e5ab6aaa1164485ac65b7419b2ad410007992d698b553d6eac52760  ./self-hosted/.gitignore
 20d2add851bf39edcc6b5e830930f962db7e19dffa2cab8610eed551eda6c302  ./self-hosted/.nvmrc
-a9717fc662159f77d2ce7b9cee8708c88cabd1de910db45827806c52eba84088  ./self-hosted/README.md
+9197f03a03221d8fb953fe4ab8957647d05c81b991a9d387bdc975914848c0cd  ./self-hosted/README.md
 013e6b26b7459a8bcd66191a9de0e1d9bd39e6818708dfafe9f2d032e1972109  ./self-hosted/backend/.env.example
 49f755e85f4ba1eb81438c337ece4afef95be15ee97c01a29a0d90d5de7f756c  ./self-hosted/backend/package.json
 052c09c825f6e8e5d21debb5c4eee1bcb54edee0ebd0f442d6e709ca15aaee71  ./self-hosted/backend/src/access.ts
@@ -70,6 +70,12 @@ fbe23d3ba49092215993258753ef7e7e286be395b8a8e218af1aba143a596a58  ./self-hosted/
 302e303bbc596cc0f659795a7ac5ea2f0a9f9ed628f870ccf2d5915f3b9735fe  ./self-hosted/database/006-workspace-documents.sql
 37103d21163c83b6f18e0f061511e4ae8bea8fa5c44a9def2155e1e9f990a991  ./self-hosted/deploy/Dockerfile
 419453433dbcfbc3445f366633946ac06a0b71026f3ab10049fc4d97d7c7229c  ./self-hosted/deploy/compose.restore.yaml
+2b8df2d669546971db5b7f7f6a52c14102cca0d9eac0c1cee5ca576fecf378a7  ./self-hosted/deploy/debian13/README.md
+59dcc67324c6f63a44f16ffe615430341328383060efebc9d30d504e342f4e57  ./self-hosted/deploy/debian13/compose.https.yaml
+d7b7b3b67248c7f9d4bc81c239aea5c82e4288d1ae78e51bf9f9fdcfbb7d77c5  ./self-hosted/deploy/debian13/nginx-shockwave.conf
+f5a5c34a0ffffeb87c73e750b63aa21caa635cae955638d667184e9c9617039e  ./self-hosted/deploy/debian13/shockwave-update
+03e0e93ae4b77a4b6d3bec95fcc7fff550890118856b28dbe96ed031afad0e15  ./self-hosted/deploy/debian13/shockwave-update.service
+d77d42cceabc0d2c99a59ffeccad4edbd2c192c34335f48cd4195856ba4bbb09  ./self-hosted/deploy/debian13/shockwave-update.timer
 9815d92bf6b964f0e0ce0100385522b67695bd75430e778abbb9a3b2f532f512  ./self-hosted/deploy/production.env.example
 332731188f7f47fdb0ad03824f407e3f0a88feabb133d7c703dfef8a4d88c9ad  ./self-hosted/docs/ACCESS-AND-INTEGRATIONS.md
 8c865ae1baf4aa9098ce39d0bbf1dda4d13366a987dede99a66c9921a5eb5412  ./self-hosted/docs/DEMO.md
