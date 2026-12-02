@@ -1,4 +1,5 @@
 "use client";
+import { DocumentWorkspace } from "./document-workspace";
 import { useEffect, useState } from "react";
 import {
   lessonAnswers, lessonCode, lessonCounts, lessonFinalErrors, lessonSeed, lessonToday, moveLessonEntry, moveLessonQuestion,
@@ -83,11 +84,12 @@ export function LessonsPage({ user, onDirty }: { user: User; onDirty: (value: bo
         <span className="pmo-chip">{final ? "Final" : "Draf"}</span>
         {canEdit && !final && <button className="secondary" disabled={busy} aria-pressed={structure} onClick={() => setStructure(!structure)}>Ubah struktur checklist</button>}
       </div>
-      <div className="pmo-document-grid">
+      <DocumentWorkspace editor={
         <LessonEditor data={editor.data} disabled={Boolean(locked)} structure={structure} projects={index?.projects ?? []}
           saved={Boolean(editor.record)} update={update} />
+      } preview={
         <PaperView paper={lessonPaper(editor.data, Boolean(final))} onError={setError} allowPrint />
-      </div>
+      } />
       {canEdit && !final && <div className="panel pmo-section lesson-actions">
         {lessonFinalErrors(editor.data).length > 0 && <ul>{lessonFinalErrors(editor.data).map((message) => <li key={message}>{message}</li>)}</ul>}
         <div className="pmo-actions">

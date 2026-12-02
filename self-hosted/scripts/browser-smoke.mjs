@@ -301,16 +301,27 @@ try {
     await riskMenu.getByRole("button", { name: format, exact: true }).click();
     return event;
   }
+  await page.getByRole("button", { name: "Tampilan PDF", exact: true }).click();
+  await page.locator(".pmo-pdf-preview canvas").waitFor();
+  const pagination = page.getByRole("navigation", { name: "Halaman PDF" });
+  await pagination.getByRole("status").filter({ hasText: /Halaman 1 dari/ }).waitFor();
+  await page.screenshot({ path: "artifacts/risk-pdf-preview.png" });
   const pdfFile = await downloadDocument("PDF");
   await pdfFile.saveAs("artifacts/risk-register.pdf");
   if (!(await readFile("artifacts/risk-register.pdf")).subarray(0, 5).equals(Buffer.from("%PDF-")))
     throw new Error("Unduh PDF gagal menghasilkan dokumen.");
+  await page.getByRole("button", { name: "Tampilan dokumen", exact: true }).click();
   const word = await downloadDocument("Word");
   await word.saveAs("artifacts/risk-register.docx");
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const docx = unzipSync(await readFile("artifacts/risk-register.docx"));
+  if (!strFromU8(docx["word/document.xml"]).includes("Keterlambatan persetujuan UAT"))
+    throw new Error("Konten daftar risiko hilang dari Word.");
   const riskExcel = await downloadDocument("Excel");
   await riskExcel.saveAs("artifacts/risk-register.xlsx");
-  if (!(await readExcel(resolve("artifacts/risk-register.xlsx"))).length)
-    throw new Error("Risk workbook is empty.");
+  const riskSheets = await readExcel(resolve("artifacts/risk-register.xlsx"));
+  if (!riskSheets.some((sheet) => sheet.data.flat().includes("Keterlambatan persetujuan UAT")))
+    throw new Error("Konten daftar risiko hilang dari Excel.");
   await page.screenshot({
     path: "artifacts/risk-register-desktop.png",
     fullPage: true,
@@ -560,6 +571,13 @@ try {
     path: "artifacts/dashboard-mobile.png",
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Buka navigasi" }).click();
+  await page.getByRole("button", { name: "PM Assignment", exact: true }).click();
+  const tabs = page.getByRole("group", { name: "Tampilan dokumen" });
+  await tabs.getByRole("button", { name: "Pratinjau", exact: true }).click();
+  await page.locator(".pmo-paper").waitFor();
+  if (await page.getByLabel("Nama PM", { exact: true }).isVisible())
+    throw new Error("Panel input masih terlihat di mode pratinjau mobile.");
   await page.getByRole("button", { name: "Buka navigasi" }).click();
   await page.getByRole("button", { name: "Keluar", exact: true }).click();
   await page.getByRole("heading", { name: "Masuk" }).waitFor();

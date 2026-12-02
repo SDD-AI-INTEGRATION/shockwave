@@ -23,14 +23,6 @@ export type Paper = {
   photos?: string[];
   curve?: { history: ProgressHistory; selected: number };
 };
-const escape = (value: string) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ]!,
-  );
 export function download(blob: Blob, name: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -38,25 +30,30 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-export function printPaper(paper: Paper) {
-  const w = window.open("", "_blank", "width=1100,height=800");
-  if (!w) throw new Error("Izinkan pop-up untuk cetak/PDF.");
-  w.opener = null;
-  const html = paper.sections
-    .map(
-      (s) =>
-        `<section><h2>${escape(s.heading)}</h2>${s.text ? `<p>${escape(s.text).replaceAll("\n", "<br>")}</p>` : ""}${s.rows ? `<table><thead><tr>${s.columns!.map((c) => `<th>${escape(c)}</th>`).join("")}</tr></thead><tbody>${s.rows.map((row) => `<tr>${row.map((c) => `<td>${escape(c).replaceAll("\n", "<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}</section>`,
-    )
-    .join("");
-  w.document.write(
-    `<!doctype html><html lang="id"><head><title>${escape(paper.title)}</title><style>@page{size:A4;margin:16mm}body{font:11pt/1.5 Arial,sans-serif;color:#1C2940;max-width:1000px;margin:30px auto}header{border-bottom:3px solid #2031A7;padding-bottom:15px}img.logo{width:135px}h1{font-size:20pt;color:#000A50}h2{font-size:12pt;color:#132583;background:#F2F5FF;padding:8px}p,td{white-space:normal;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border:1px solid #C5D0E2;padding:7px;text-align:left;vertical-align:top}th{background:#E8EEFF}tr{break-inside:avoid}footer{margin-top:24px;font-size:9pt;color:#526079}.photos img{width:45%;margin:2%}@media print{body{margin:0}button{display:none}}</style></head><body><header><img class="logo" src="${escape(paper.logo || SDD_LOGO)}" alt="SDD"><h1>${escape(paper.title)}</h1><p>${escape(paper.subtitle)}</p><strong>${escape(paper.status || "")}</strong></header>${html}<div class="photos">${(paper.photos || []).map((src) => `<img src="${src}" alt="Dokumentasi">`).join("")}</div><footer>PT Swadharma Duta Data · PMO</footer></body></html>`,
-  );
-  w.document.close();
-  Promise.all(
-    Array.from(w.document.images).map((img) => img.decode().catch(() => {})),
-  ).then(() => {
-    w.focus();
-    w.print();
+export function printPaper(article: HTMLElement, title: string) {
+  const popup = window.open("", "_blank", "width=1100,height=800");
+  if (!popup) throw new Error("Izinkan pop-up untuk mencetak dokumen.");
+  popup.opener = null;
+  popup.document.title = title;
+  popup.document.documentElement.lang = "id";
+  popup.document.documentElement.className = "pmo-print-page";
+  popup.document.body.className = "pmo-print-page";
+  const styles = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  const ready = styles.map((style) => new Promise<void>((resolve) => {
+    const link = popup.document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = style.href;
+    link.onload = link.onerror = () => resolve();
+    popup.document.head.append(link);
+  }));
+  const copy = popup.document.importNode(article, true);
+  copy.hidden = false;
+  popup.document.body.append(copy);
+  const images = Array.from(popup.document.images).map((image) => image.decode().catch(() => {}));
+  void Promise.all([...ready, ...images]).then(() => {
+    if (popup.closed) return;
+    popup.focus();
+    popup.print();
   });
 }
 export async function wordPaper(paper: Paper) {
@@ -64,27 +61,34 @@ export async function wordPaper(paper: Paper) {
   const children: (
     InstanceType<typeof D.Paragraph> | InstanceType<typeof D.Table>
   )[] = [];
-  const image = (src: string, width: number, height: number) =>
-    new D.Paragraph({
-      children: [
-        new D.ImageRun({
-          type: "png",
-          data: Uint8Array.from(atob(src.split(",")[1]), (c) =>
-            c.charCodeAt(0),
-          ),
-          transformation: { width, height },
-        }),
-      ],
+  function image(src: string, width: number, height: number) {
+    const data = Uint8Array.from(atob(src.split(",")[1]), (c) => c.charCodeAt(0));
+    const png = new DataView(data.buffer);
+    const sourceWidth = png.getUint32(16), sourceHeight = png.getUint32(20);
+    const scale = Math.min(width / sourceWidth, height / sourceHeight);
+    return new D.Paragraph({
+      spacing: { after: 100 },
+      children: [new D.ImageRun({
+        type: "png", data, transformation: {
+          width: Math.round(sourceWidth * scale), height: Math.round(sourceHeight * scale),
+        },
+      })],
     });
+  }
   children.push(
-    image(paper.logo || SDD_LOGO, 145, 64),
-    new D.Paragraph({ text: paper.title, heading: D.HeadingLevel.TITLE }),
-    new D.Paragraph(paper.subtitle),
-    new D.Paragraph(paper.status || ""),
+    image(paper.logo || SDD_LOGO, 100, 48),
+    new D.Paragraph({ text: paper.title, heading: D.HeadingLevel.TITLE, keepNext: true }),
+    new D.Paragraph({ text: paper.subtitle, keepNext: !!paper.status }),
   );
+  if (paper.status) children.push(new D.Paragraph({
+    children: [new D.TextRun({ text: paper.status, bold: true })],
+  }));
   for (const s of paper.sections) {
     children.push(
-      new D.Paragraph({ text: s.heading, heading: D.HeadingLevel.HEADING_2 }),
+      new D.Paragraph({
+        text: s.heading, heading: D.HeadingLevel.HEADING_2, keepNext: true,
+        border: { top: { style: D.BorderStyle.SINGLE, size: 4, color: "E7EAF2", space: 4 } },
+      }),
     );
     if (s.text && s.structured)
       for (const block of paperBlocks(s.text)) {
@@ -106,15 +110,20 @@ export async function wordPaper(paper: Paper) {
       children.push(
         new D.Table({
           width: { size: 100, type: D.WidthType.PERCENTAGE },
+          margins: { top: 65, bottom: 65, left: 85, right: 85 },
           rows: [s.columns!, ...s.rows].map(
             (row, i) =>
               new D.TableRow({
                 tableHeader: i === 0,
+                cantSplit: true,
                 children: row.map(
-                  (text) =>
+                  (text, column) =>
                     new D.TableCell({
-                      shading: i === 0 ? { fill: "E8EEFF" } : undefined,
-                      children: text.split("\n").map((v) => new D.Paragraph(v)),
+                      shading: i === 0 ? { fill: "EAF0FC" } : column === s.highlightColumn ? { fill: "FFF1C7" } : undefined,
+                      children: text.split("\n").map((text) => new D.Paragraph({
+                        spacing: { after: 0 },
+                        children: [new D.TextRun({ text, size: 18, bold: i === 0 })],
+                      })),
                     }),
                 ),
               }),
@@ -124,7 +133,21 @@ export async function wordPaper(paper: Paper) {
   }
   for (const photo of paper.photos || []) children.push(image(photo, 380, 250));
   download(
-    await D.Packer.toBlob(new D.Document({ sections: [{ children }] })),
+    await D.Packer.toBlob(new D.Document({
+      title: paper.title,
+      styles: { default: {
+        document: { run: { font: "Arial", size: 20, color: "14224B" }, paragraph: { spacing: { after: 90 } } },
+        title: { run: { bold: true, size: 34, color: "0E1B4D" }, paragraph: { spacing: { after: 120 } } },
+        heading2: { run: { bold: true, size: 22, color: "14224B" }, paragraph: { spacing: { before: 160, after: 75 } } },
+      } },
+      sections: [{
+        properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 800, bottom: 800, left: 800, right: 800 } } },
+        footers: { default: new D.Footer({ children: [new D.Paragraph({
+          children: [new D.TextRun({ text: "PT Swadharma Duta Data · PMO", size: 16, color: "596987" })],
+        })] }) },
+        children,
+      }],
+    })),
     `${paper.title.replace(/[^a-z0-9 -]/gi, "_")}.docx`,
   );
 }
@@ -157,30 +180,53 @@ export async function writeWorkbook(
   download(await writeExcel(data).toBlob(), fileName);
 }
 export async function paperExcel(paper: Paper) {
-  const sheets: Record<string, SheetRows> = {
-    Document: [
-      ["Document", "Value"],
-      ["Title", paper.title],
-      ["Subtitle", paper.subtitle],
-      ["Status", paper.status || ""],
+  const { default: writeExcel } = await import("write-excel-file/browser");
+  function cell(value: string, style: "title" | "header" | "body" | "highlight" = "body") {
+    return {
+      value,
+      type: String,
+      wrap: true,
+      alignVertical: "top" as const,
+      fontFamily: "Arial",
+      fontSize: style === "title" ? 15 : 11,
+      fontWeight: style === "body" ? undefined : "bold" as const,
+      textColor: "#14224B",
+      backgroundColor: style === "header" ? "#EAF0FC" : style === "highlight" ? "#FFF1C7" : undefined,
+    };
+  }
+  const cover = {
+    sheet: "Document",
+    data: [
+      [{ ...cell(paper.title, "title"), columnSpan: 2, height: 30 }],
+      [{ ...cell(paper.subtitle), columnSpan: 2, height: 32 }],
+      ...(paper.status ? [[cell("Status", "header"), cell(paper.status, "highlight")]] : []),
+      [],
+      [cell("Bagian dokumen", "header"), cell("Lembar", "header")],
+      ...paper.sections.map(({ heading }, i) => [cell(heading), cell(String(i + 1))]),
     ],
+    columns: [{ width: 40 }, { width: 40 }],
   };
-  paper.sections.forEach((s, i) => {
-    sheets[
-      (String(i + 1) + " " + s.heading)
-        .replace(/[\\/?*\[\]:]/g, " ")
-        .slice(0, 31)
-    ] = s.rows
-      ? [s.columns!, ...s.rows]
-      : [
-          ["Section", "Content"],
-          [s.heading, s.text || ""],
-        ];
+  const sections = paper.sections.map((section, i) => {
+    const columnCount = Math.max(1, section.columns?.length ?? 0);
+    const heading = { ...cell(section.heading, "title"), columnSpan: columnCount, height: 30 };
+    const body = section.text && section.structured ? paperBlocks(section.text).flatMap((block) =>
+      "items" in block ? block.items.map((item, index) => [cell(`${block.kind === "numbered" ? `${index + 1}.` : "•"} ${item}`)])
+        : [[cell(block.text, block.kind === "paragraph" ? "body" : "header")]]) :
+      (section.text ? section.text.split("\n").map((line) => [cell(line)]) : []);
+    return {
+      sheet: (`${i + 1} ${section.heading}`).replace(/[\\/?*\[\]:]/g, " ").slice(0, 31),
+      data: [[heading], ...body.map(([value]) => [{ ...value, columnSpan: columnCount }]),
+        ...(section.columns ? [section.columns.map((name) => cell(name, "header"))] : []),
+        ...(section.rows ?? []).map((row) => row.map((value, column) => cell(value, column === section.highlightColumn ? "highlight" : "body"))),
+      ],
+      columns: Array.from({ length: columnCount }, (_, column) => ({
+        width: columnCount === 1 ? 90 : Math.min(56, Math.max(14, (section.columns?.[column]?.length ?? 0) + 3,
+          ...(section.rows ?? []).slice(0, 40).map((row) => Math.min(44, row[column]?.length ?? 0)))),
+      })),
+      stickyRowsCount: 1,
+    };
   });
-  await writeWorkbook(
-    sheets,
-    paper.title.replace(/[^a-z0-9 -]/gi, "_") + ".xlsx",
-  );
+  download(await writeExcel([cover, ...sections]).toBlob(), paper.title.replace(/[^a-z0-9 -]/gi, "_") + ".xlsx");
 }
 export async function exportProjects(projects: Project[]) {
   await writeWorkbook(

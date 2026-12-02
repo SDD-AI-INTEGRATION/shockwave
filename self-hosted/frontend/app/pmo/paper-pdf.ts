@@ -2,10 +2,10 @@ import type { Paper } from "./exports";
 import { SDD_LOGO } from "./logo";
 import { paperBlocks } from "./paper-text";
 
-export async function downloadPaperPdf(paper: Paper) {
+export async function buildPaperPdf(paper: Paper) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  const margin = 13;
+  const margin = 14;
   const width = pdf.internal.pageSize.getWidth() - margin * 2;
   const bottom = pdf.internal.pageSize.getHeight() - margin;
   let y = margin;
@@ -18,7 +18,7 @@ export async function downloadPaperPdf(paper: Paper) {
   function paragraph(value: string, { size = 10, bold = false, indent = 0 } = {}) {
     pdf.setFont("helvetica", bold ? "bold" : "normal");
     pdf.setFontSize(size);
-    pdf.setTextColor("#1c2940");
+    pdf.setTextColor("#14224b");
     const lineHeight = size * 0.44;
     const lines: string[] = pdf.splitTextToSize(value, width - indent);
     for (const line of lines) {
@@ -30,20 +30,20 @@ export async function downloadPaperPdf(paper: Paper) {
   }
   function heading(value: string) {
     room(14);
-    pdf.setFillColor("#f2f5ff");
-    pdf.rect(margin, y, width, 7, "F");
-    y += 1;
-    paragraph(value, { size: 11, bold: true, indent: 2 });
+    pdf.setDrawColor("#e7eaf2");
+    pdf.line(margin, y, margin + width, y);
     y += 2;
+    paragraph(value, { size: 11, bold: true });
   }
-  pdf.addImage(paper.logo || SDD_LOGO, "PNG", margin, y, 30, 13);
-  y += 17;
-  paragraph(paper.title, { size: 19, bold: true });
+  const logo = paper.logo || SDD_LOGO;
+  const dimensions = pdf.getImageProperties(logo);
+  const scale = Math.min(26 / dimensions.width, 12 / dimensions.height);
+  pdf.addImage(logo, "PNG", margin, y, dimensions.width * scale, dimensions.height * scale);
+  y += dimensions.height * scale + 3;
+  paragraph(paper.title, { size: 17, bold: true });
   paragraph(paper.subtitle);
-  if (paper.status) paragraph(paper.status, { bold: true });
-  pdf.setDrawColor("#2031a7");
-  pdf.line(margin, y, margin + width, y);
-  y += 4;
+  if (paper.status) paragraph(paper.status, { bold: true, size: 9 });
+  y += 3;
 
   if (paper.curve) {
     const { history, selected } = paper.curve;
@@ -79,7 +79,7 @@ export async function downloadPaperPdf(paper: Paper) {
           pdf.text(`${Number(point.toFixed(1))}%`, x(i), chartY(point) + offset, { align: "center" });
         });
       }
-      pdf.setTextColor("#1c2940");
+      pdf.setTextColor("#14224b");
       y += 52;
     }
   }
@@ -102,8 +102,8 @@ export async function downloadPaperPdf(paper: Paper) {
         margin: { left: margin, right: margin, top: margin, bottom: margin + 2 },
         theme: "grid",
         rowPageBreak: "avoid",
-        styles: { fontSize: 8.5, cellPadding: 1.7, overflow: "linebreak", textColor: "#1c2940" },
-        headStyles: { fillColor: "#e8eeff", textColor: "#132583" },
+        styles: { fontSize: 8.5, cellPadding: 1.6, overflow: "linebreak", textColor: "#14224b", lineColor: "#dce0ea", lineWidth: 0.2 },
+        headStyles: { fillColor: "#eaf0fc", textColor: "#14224b" },
         didParseCell: ({ cell, column, section: part }) => {
           if (part === "body" && column.index === section.highlightColumn)
             cell.styles.fillColor = "#fff1c7";
@@ -129,5 +129,10 @@ export async function downloadPaperPdf(paper: Paper) {
     pdf.text("PT Swadharma Duta Data · PMO", margin, bottom + 6);
     pdf.text(`${page} / ${pages}`, margin + width, bottom + 6, { align: "right" });
   }
+  return pdf;
+}
+
+export async function downloadPaperPdf(paper: Paper) {
+  const pdf = await buildPaperPdf(paper);
   pdf.save(`${paper.title.replace(/[^a-z0-9 -]/gi, "_")}.pdf`);
 }
