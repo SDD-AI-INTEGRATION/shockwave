@@ -2,7 +2,27 @@ import OpenAI from 'openai';
 
 export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna';
 export function openAIModel() {
-  return process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+  return process.env.OPENAI_MODEL?.trim() || 'auto';
+}
+
+function candidate(value: string | undefined, fallback: string) {
+  const id = value?.trim();
+  return id && id !== 'auto' ? id : fallback;
+}
+function standardModel() { return candidate(process.env.OPENAI_STANDARD_MODEL, DEFAULT_OPENAI_MODEL); }
+function analysisModel() { return candidate(process.env.OPENAI_ANALYSIS_MODEL, 'gpt-6.1-sol'); }
+export function selectableModels() {
+  const configured = openAIModel();
+  return configured === 'auto' ? [...new Set(['auto', standardModel(), analysisModel()])] : [configured];
+}
+
+export function selectResponseModel(question: string, hasAttachments: boolean, selection?: string) {
+  if (selection && selection !== 'auto' && selectableModels().includes(selection)) return selection;
+  const configured = openAIModel();
+  if (configured !== 'auto') return configured;
+  const analysisRequest = /\b(analis(?:is|a)|bandingkan|perbandingan|evaluasi|akar masalah|compare|comparison|analy[sz]e|root cause)\b/i.test(question);
+  return hasAttachments || analysisRequest
+    ? analysisModel() : standardModel();
 }
 export function openAIEnabled() {
   return process.env.ASSISTANT_AI !== 'off' && !!process.env.OPENAI_API_KEY?.trim();
@@ -22,9 +42,10 @@ export async function askOpenAI(
   context: unknown[],
   instructions: string,
   client: Pick<OpenAI, 'responses'> = createOpenAIClient(),
+  model = selectResponseModel(question, false),
 ) {
   const response = await client.responses.create({
-    model: openAIModel(),
+    model,
     instructions,
     input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
     reasoning: { effort: 'low' },

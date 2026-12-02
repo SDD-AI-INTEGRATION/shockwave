@@ -195,7 +195,13 @@ export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable
         <div className="login-divider" aria-hidden="true"><span>atau</span></div>
         <div className="login-alternatives">
           {googleAvailable
-            ?<a className="button" href="/api/v1/auth/google/start" aria-disabled={busy||undefined} tabIndex={busy?-1:undefined} onClick={e=>{if(busy)e.preventDefault()}}>{googleLabel}</a>
+            ?import.meta.env.MODE==='self-hosted'
+              ?<Button className="button" type="button" disabled={busy} onClick={async()=>{
+                setPending('google');
+                try{const {url}=await api<{url:string}>('/auth/google/start','POST');location.assign(url)}
+                catch(error){setPending(null);showFeedback('google',(error as Error).message)}
+              }}>{googleLabel}</Button>
+              :<a className="button" href="/api/v1/auth/google/start"  aria-disabled={busy||undefined} tabIndex={busy?-1:undefined} onClick={e=>{if(busy)e.preventDefault()}}>{googleLabel}</a>
             :<Button type="button" className="button" disabled={busy} onClick={()=>showFeedback('google','Google Sign-In belum dikonfigurasi di Preview.')}>{googleLabel}</Button>}
           {feedback?.action==='google'&&<ErrorBox message={feedback.message}/>}
           <PendingButton type="button" className="button" disabled={busy&&pending!=='passkey'} pending={pending==='passkey'?status:undefined} onClick={usePasskey}>
