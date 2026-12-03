@@ -9,7 +9,7 @@ type MemoState =
   | {status:'failed';message:string;during:'open'|'generate'};
 
 async function requestMemo(meeting:Meeting,method:'GET'|'POST',signal?:AbortSignal):Promise<MemoState> {
-  const response=await fetch('/api/v1/meetings/'+encodeURIComponent(meeting.id)+'/executive-memo',{
+  const response=await fetch((import.meta.env.MODE==='self-hosted'?'/api/meetings/':'/api/v1/meetings/')+encodeURIComponent(meeting.id)+'/executive-memo',{
     method,signal,cache:'no-store',
     headers:{Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json','X-Shockwave-Request':'1'}:{})},
     body:method==='POST'?JSON.stringify({version:meeting.version}):undefined,
@@ -21,7 +21,8 @@ async function requestMemo(meeting:Meeting,method:'GET'|'POST',signal?:AbortSign
     message:typeof data?.message==='string'?data.message:'Memo tidak dapat diakses.',
   };
   if(data?.memo===null&&method==='GET')return {status:'empty'};
-  const memo=data?.memo;
+  let memo=data?.memo;
+  if(memo&&import.meta.env.MODE==='self-hosted')memo={...memo,meetingId:meeting.id,mode:'prototype',coverage:{...memo.coverage,source:0},actions:memo.actions.map((a,i)=>({...a,ref:String(i+1)}))};
   if(!memo||memo.mode!=='prototype'||memo.meetingId!==meeting.id||memo.sourceVersion!==meeting.version){
     return {status:'failed',message:'Memo tidak sesuai dengan versi arsip rapat. Muat ulang status.',during:'open'};
   }

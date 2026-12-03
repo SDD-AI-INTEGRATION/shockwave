@@ -65,6 +65,24 @@ install -m 0644 shockwave-update.service shockwave-update.timer /etc/systemd/sys
 install -m 0644 compose.https.yaml /etc/shockwave/compose.https.yaml
 ```
 
+### Upgrade updater pada server yang sudah berjalan
+
+Setelah PR versi Sites masuk ke `main`, jalankan sekali sebagai root. Updater ini mengambil `workspace-app` dan `self-hosted` pada commit yang sama. Docker memakai Compose v2.17 atau lebih baru dengan BuildKit untuk membangun aset Sites dari source tersebut.
+
+```bash
+(
+  set -eu
+  git -C /opt/shockwave/repo fetch --no-tags origin refs/heads/main
+  sw_script=$(mktemp)
+  trap 'rm -f "$sw_script"' EXIT
+  git -C /opt/shockwave/repo show FETCH_HEAD:self-hosted/deploy/debian13/shockwave-update > "$sw_script"
+  bash -n "$sw_script"
+  install -m 0755 "$sw_script" /usr/local/sbin/shockwave-update
+)
+systemctl start shockwave-update.service
+journalctl -u shockwave-update.service -n 80 --no-pager
+```
+
 ## 4. Buat konfigurasi produksi dan jalankan aplikasi
 
 Langkah ini untuk instalasi pertama. Pertahankan password database yang ada jika server sudah punya data.

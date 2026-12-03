@@ -33,6 +33,9 @@ try{
   if([regex]::IsMatch($taskContent,$taskPattern)){$taskContent=[regex]::Replace($taskContent,$taskPattern,"$Key=$Value")}else{$taskContent=$taskContent.TrimEnd()+"`n$Key=$Value`n"}
   Set-Content -LiteralPath '.env' -Value $taskContent -NoNewline
  }
+ $taskSites=Join-Path (Split-Path $taskSource -Parent) 'workspace-app'
+ if(-not(Test-Path -LiteralPath (Join-Path $taskSites 'vite.config.ts'))){throw 'Jalankan launcher dari checkout GitHub yang berisi self-hosted dan workspace-app.'}
+ Set-RuntimeSetting 'SHOCKWAVE_SITES_SOURCE' ($taskSites.Replace('\','/'))
  $taskPortLine=Get-Content '.env' | Where-Object {$_ -match '^WEB_PORT=\d+$'} | Select-Object -Last 1
  $taskPort=if($env:WEB_PORT){[int]$env:WEB_PORT}elseif($taskPortLine){[int]($taskPortLine -split '=',2)[1]}else{8080}
  if($taskPort -lt 1024 -or $taskPort -gt 65535){throw 'WEB_PORT harus antara 1024 dan 65535.'}

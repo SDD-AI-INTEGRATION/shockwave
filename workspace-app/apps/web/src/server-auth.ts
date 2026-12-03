@@ -34,6 +34,7 @@ export async function serverAuth(path:string,method:string,body:unknown):Promise
     const user=session.ok?sessionUser((await session.json()).user):null;
     return Response.json({user,demoEnabled:false,resetAvailable:false,googleAvailable:google,passkeyAvailable:passkey});
   }
+  if(path==='/auth/mfa/setup')return Response.json({message:'Pengaturan MFA belum tersedia.'},{status:403});
   if(path==='/auth/login')body={email:input?.id,password:input?.password};
   if(path==='/auth/password'){method='POST';body={current_password:input?.old,password:input?.password};}
   if(path==='/auth/security')target='/auth/sessions';

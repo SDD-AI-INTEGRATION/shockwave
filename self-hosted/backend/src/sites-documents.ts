@@ -1,0 +1,81 @@
+import {BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Put, Req} from '@nestjs/common';
+import {z} from 'zod';
+import type {Pool} from 'pg';
+import type {Request} from 'express';
+import {currentUser,checkOrigin,validId,writeAccess,projectAccess} from './access.js';
+import {audit,parse,transaction,visibleProjects} from './db.js';
+import {prepareAssignment} from './assignment.js';
+import {riskRegisterSchema} from './risk-register.js';
+import {logbookSchema,logbookScope} from './sites-logbook.js';
+import {effectiveDocumentLogo} from './sites-branding.js';
+import {sessionCookie} from './sessions.js';
+import {tokenHash} from './security.js';
+
+const kinds=z.enum(['mom','assignment','risk','operations','logbook']);
+const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
+const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
+const fields='d.id,d.version,d.data,d.updated';
+@Controller('api/v1/documents')
+export class SitesDocumentsController {
+  constructor(@Inject('DB') private readonly db:Pool){}
+  @Get(':kind') async list(@Req() req:Request,@Param('kind') kind:string){
+    const u=await currentUser(this.db,req);
+    return (await this.db.query('SELECT '+fields+from+' AND d.kind=$3 ORDER BY updated DESC',[u.role,u.id,parse(kinds,kind)])).rows;
+  }
+  @Get(':kind/:id') async get(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
+    const u=await currentUser(this.db,req);
+    const {rows:[row]}=await this.db.query('SELECT '+fields+from+' AND d.kind=$3 AND d.id=$4',[u.role,u.id,parse(kinds,kind),id]);
+    if(row)return row;
+    if(kind==='operations'){await projectAccess(this.db,u,id);return null}
+    const scope=kind==='logbook'&&logbookScope(id);
+    if(scope){await projectAccess(this.db,u,scope.projectId);return {id,version:0,updated:'',data:{...scope,entries:[]}}}
+    throw new NotFoundException('Dokumen tidak ditemukan.');
+  }
+  @Put(':kind/:id') async save(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);parse(kinds,kind);
+    const input=parse(z.object({version:z.number().int().nonnegative(),data:z.record(z.string(),z.unknown()),publish:z.boolean().optional()}),body);
+    const data=input.data;
+    let project=typeof data.projectId==='string'&&data.projectId?validId(data.projectId):null;
+    if(kind==='logbook'){
+      const scope=logbookScope(id),book=parse(logbookSchema,data);
+      if(!scope||scope.projectId!==book.projectId||scope.week!==book.week)throw new BadRequestException('Minggu atau proyek tidak sesuai.');
+      project=book.projectId;
+    }else validId(id);
+    if(kind==='operations')project=id;
+    if(project)await projectAccess(this.db,u,project);
+    if(kind==='risk')parse(riskRegisterSchema,data);
+    if(['mom','risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
+    return transaction(this.db,async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
+      const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
+      if(old){
+        if(old.project_id)await projectAccess(c,u,old.project_id);
+        else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();
+      }
+      if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');
+      if(kind==='assignment'){
+        if(input.publish&&u.access_group?.approve===false)throw new ForbiddenException();
+        const f=data.fields as Record<string,string>;
+        let number=0;
+        if(input.publish&&f.numberMode!=='Manual'&&/^\d{4}-\d\d-\d\d$/.test(f.date)){
+          const result=await c.query('INSERT INTO assignment_sequences VALUES($1,1) ON CONFLICT(year) DO UPDATE SET last_number=assignment_sequences.last_number+1 RETURNING last_number',[Number(f.date.slice(0,4))]);
+          number=result.rows[0].last_number;
+        }
+        try{prepareAssignment(f,!!input.publish,old?.data.fields,()=>number)}catch(e){throw new ConflictException((e as Error).message)}
+        if(input.publish){
+          const session=await c.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
+          data.logo=effectiveDocumentLogo(session.rows[0].sites_branding,'assignment');
+          if(project&&!(await c.query('INSERT INTO issued_assignment_numbers VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[f.number,project,id,data.logo])).rowCount)throw new ConflictException('Nomor surat sudah digunakan.');
+        }
+      }
+      await audit(c,u,'workspace.'+kind+'.saved',id);
+      return (await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1])).rows[0];
+    });
+  }
+  @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
+    const result=await this.db.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND coalesce(data#>>'{fields,issued}','false')<>'true'",[u.role,u.id,parse(kinds,kind),id]);
+    if(!result.rowCount)throw new ConflictException('Dokumen tidak tersedia atau sudah terbit.');
+    return {ok:true};
+  }
+}

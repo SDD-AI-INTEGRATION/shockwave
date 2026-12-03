@@ -314,6 +314,11 @@ export class PmoController {
     );
     return { meetings: result.rows };
   }
+  @Get("meetings/moderators")
+  async moderators(@Req() req:Request) {
+    await currentUser(this.db,req);
+    return (await this.db.query("SELECT u.id,u.name AS label,coalesce(g.name,u.role) AS \"group\" FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id WHERE active ORDER BY u.name")).rows;
+  }
   @Get("meetings/:id")
   async meeting(@Req() req: Request, @Param("id") id: string) {
     const user = await currentUser(this.db, req),
@@ -375,7 +380,7 @@ export class PmoController {
     return this.transaction(async (client) => {
       const m = (
         await client.query(
-          "INSERT INTO corporate_meetings(title,date,moderator,notulis,participants,notes,previous_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+          "INSERT INTO corporate_meetings(title,date,moderator,notulis,participants,notes,previous_id,created_by,moderator_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
           [
             input.title,
             input.date,
@@ -385,6 +390,7 @@ export class PmoController {
             input.notes,
             input.previous_id,
             user.id,
+            input.moderatorId,
           ],
         )
       ).rows[0];
@@ -462,8 +468,8 @@ export class PmoController {
           );
       }
       await client.query(
-        "UPDATE corporate_meetings SET title=$1,date=$2,moderator=$3,notulis=$4,participants=$5,notes=$6,version=version+1 WHERE id=$7",
-        [p.title, p.date, p.moderator, p.notulis ?? old.notulis, p.participants ?? old.participants, p.notes, id],
+        "UPDATE corporate_meetings SET title=$1,date=$2,moderator=$3,notulis=$4,participants=$5,notes=$6,moderator_id=$8,version=version+1 WHERE id=$7",
+        [p.title, p.date, p.moderator, p.notulis ?? old.notulis, p.participants ?? old.participants, p.notes, id, p.moderatorId ?? (p.moderator===old.moderator ? old.moderator_id : null)],
       );
       await this.audit(client, user, "meeting.updated", id);
       return { version: input.version + 1 };

@@ -1,10 +1,12 @@
-import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, Patch, Req } from "@nestjs/common";
+import {mayUse} from "./menu-access.js";
+import {documentLogoMenus,isSessionLogo} from "./sites-branding.js";
+import {ForbiddenException, BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, Patch, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
 import type { Pool } from "pg";
-import { checkOrigin, currentUser, validId } from "./access.js";
+import { checkOrigin, currentUser, validId,writeAccess } from "./access.js";
 import { appearanceSchema, defaultAppearance } from "./appearance.js";
-import { audit, transaction } from "./db.js";
+import { audit, parse, transaction } from "./db.js";
 import { tokenHash } from "./security.js";
 import { sessionCookie } from "./sessions.js";
 
@@ -34,9 +36,20 @@ export class AccountSettingsController {
   async workspacePreferences(@Req() req: Request) {
     const user=await currentUser(this.db,req);
     const {rows:[row]}=await this.db.query("SELECT appearance FROM users WHERE id=$1",[user.id]);
-    return {...defaultAppearance,collapsed:false,...row.appearance};
+    const branding=await this.db.query("SELECT sites_branding FROM sessions WHERE token_hash=$1",[tokenHash(req.cookies[sessionCookie])]);
+    return {...defaultAppearance,collapsed:false,...row.appearance,documentBranding:branding.rows[0]?.sites_branding};
   }
 
+  @Patch("sites-branding")
+  async sitesBranding(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
+    const input=parse(z.object({scope:z.enum(['global',...documentLogoMenus]),logo:z.string().refine(isSessionLogo)}),body);
+    const menu=input.scope==='assignment'?'assignments':input.scope==='risk'?'risks':input.scope;
+    if(menu==='global'?u.role!=='admin':!mayUse(u.access_group,menu))throw new ForbiddenException();
+    const path=input.scope==='global'?['global']:['menus',input.scope];
+    const result=await this.db.query("UPDATE sessions SET sites_branding=jsonb_set(sites_branding,$1,to_jsonb($2::text)) WHERE token_hash=$3 RETURNING sites_branding",[path,input.logo,tokenHash(req.cookies[sessionCookie])]);
+    return result.rows[0].sites_branding;
+  }
   @Patch("workspace-preferences")
   async patchWorkspacePreferences(@Req() req: Request,@Body() body: unknown) {
     checkOrigin(req);

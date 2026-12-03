@@ -274,6 +274,7 @@ export const reviewSchema = z
       .array(
         z.object({
           type: z.enum(["progress", "resource", "revenue", "issue"]),
+          category:z.string().max(80).optional(),
           text: name,
         }),
       )
@@ -293,6 +294,7 @@ export type Review = z.infer<typeof reviewSchema>;
 export const meetingInfoSchema = z.object({
   title: name,
   date: z.iso.date(),
+  moderatorId: z.uuid().optional(),
   moderator: z.string().trim().max(150),
   notulis: z.string().trim().max(150).optional(),
   participants: text.optional(),

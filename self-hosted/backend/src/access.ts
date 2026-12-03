@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   UnauthorizedException,
 } from "@nestjs/common";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { Request } from "express";
 import { z } from "zod";
 import { tokenHash, type User } from "./security.js";
@@ -65,7 +65,7 @@ export type AccessibleProject = {
   end_date: Date;
 };
 export async function projectAccess(
-  db: Pool,
+  db: Pool | PoolClient,
   user: User,
   id: string,
 ): Promise<AccessibleProject> {

@@ -1,3 +1,6 @@
+import {SitesDirectoryController} from "./sites-directory.js";
+import { SitesDocumentsController } from "./sites-documents.js";
+import { SitesProjectsController } from "./sites-projects.js";
 import 'reflect-metadata';
 import { BadRequestException, Body, Controller, Get, Inject, Module, Param, Patch, Post, Req, Res, UnauthorizedException, ForbiddenException, ConflictException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -6,7 +9,7 @@ import pg, { Pool } from 'pg';
 // DATE columns stay 'YYYY-MM-DD' strings. Parsing them as local-midnight Date
 // objects shifts calendar dates by a day whenever the server is not on UTC.
 pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value);
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -151,8 +154,9 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
+  app.use('/api/v1/documents', express.json({limit:'25mb'}));
   app.useBodyParser('json',{limit:'2mb'});
   app.use(helmet()); app.use(cookieParser());
   app.use((req:Request,res:Response,next:()=>void)=>{const requestId=randomUUID(),started=performance.now();res.setHeader('X-Request-ID',requestId);if(process.env.LOG_REQUESTS==='true')res.on('finish',()=>console.log(JSON.stringify({time:new Date().toISOString(),request_id:requestId,method:req.method,path:req.path,status:res.statusCode,duration_ms:Math.round(performance.now()-started)})));next();});

@@ -1,34 +1,34 @@
 import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review } from '../../../packages/shared/domain';
-import { projectCatalog } from '../../../packages/shared/project-entry';
+import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow } from '../../../packages/shared/project-entry';
 
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
   status:string;pillar?:string;sub_pillar?:string;start_date?:string;end_date?:string;
   revenue_forecast?:number|string;revenue_actual?:number|string;resource_count?:number;
-  sales_contact?:string;contract_value?:number|string;billing_terms?:string;contract_notes?:string;
+  pm_unassigned?:boolean;contract_dates_unset?:boolean;sales_contact?:string;contract_value?:number|string;billing_terms?:string;contract_notes?:string;
 };
 function projectRow(row:Row,index:number) {
-  const start=row.start_date?.slice(0,10),end=row.end_date?.slice(0,10);
+  const start=row.contract_dates_unset?undefined:row.start_date?.slice(0,10),end=row.contract_dates_unset?undefined:row.end_date?.slice(0,10);
   const pillar=resolvePillar(row.pillar??'');
   const project:Project={
     id:row.id,number:index+1,verification:false,latestText:'',priorText:'',
     contractDates:start&&end?[start,end]:undefined,manualStatus:row.status==='completed'?'Selesai':'Aktif',
-    detail:{name:row.name,customer:row.customer??'',pm:row.manager_name??'',sales:row.sales_contact??'',
+    detail:{name:row.name,customer:row.customer??'',pm:row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
       period:start&&end?formatContractDates(start,end):'',value:row.contract_value??'',
       billing:row.billing_terms??'',notes:row.contract_notes??'',resourceCount:row.resource_count??''},
-    references:pillar?{pillar:pillar.label,pillarId:pillar.id,pmId:row.manager_id,customerId:encodeURIComponent(row.customer||''),salesId:encodeURIComponent(row.sales_contact||'')}:undefined,
+    references:pillar?{pillar:pillar.label,pillarId:pillar.id,pmId:row.pm_unassigned?'':row.manager_id,customerId:encodeURIComponent(row.customer||''),salesId:encodeURIComponent(row.sales_contact||'')}:undefined,
     importedRevenue:{plan:row.revenue_forecast==null?undefined:Number(row.revenue_forecast),actual:row.revenue_actual==null?undefined:Number(row.revenue_actual)},
   };
   const metrics=projectMetrics(project);
   const plan=project.importedRevenue?.plan??0,actual=project.importedRevenue?.actual??0;
-  return {...project,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
+  return {...project,managerId:row.manager_id,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
 }
 const health={unrated:'Belum dinilai',on_track:'On Track',attention:'Needs Attention',critical:'Critical'} as const;
 const category={progress:'Progres & Target',resource:'Sumber Daya',revenue:'Pendapatan',issue:'Kendala / Risiko'} as const;
 const progress={not_started:'Belum dimulai',in_progress:'Sedang berjalan',pending:'Tertunda',done:'Selesai'} as const;
 type MeetingProject={
   project_id:string;snapshot:Row;previous_notes:string;
-  review:{review:string;health:keyof typeof health;summary:string;items:{type:keyof typeof category;text:string}[];
+  review:{review:string;health:keyof typeof health;summary:string;items:{type:keyof typeof category;category?:Review['items'][number]['category'];text:string}[];
     actions:{text:string;pic:string;due:string;status:keyof typeof progress}[]};
 };
 function meetingProject(p:MeetingProject,index:number) {
@@ -36,7 +36,7 @@ function meetingProject(p:MeetingProject,index:number) {
   const review:Review={
     status:p.review.review==='unchanged'?'none':p.review.review==='updated'?'updated':'pending',
     health:health[p.review.health],summary:p.review.summary,
-    items:p.review.items.map(i=>({category:category[i.type],text:i.text})),
+    items:p.review.items.map(i=>({category:i.category??category[i.type],text:i.text})),
     actions:p.review.actions.map(a=>({...a,status:progress[a.status]})),
   };
   return {id:p.project_id,number,detail,verification:false,previousText:p.previous_notes,review};
@@ -45,12 +45,38 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/me/preferences'){
     return fetch('/api/auth/workspace-preferences',{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   }
-  if(path==='/projects'||path==='/projects/catalog'){
+  if(path.startsWith('/projects')){
     const response=await fetch('/api/projects');
     if(!response.ok)return response;
-    const rows=(await response.json()).projects.map(projectRow);
-    return Response.json(path==='/projects'?rows:projectCatalog(rows));
+    const rows:ReturnType<typeof projectRow>[]=(await response.json()).projects.map(projectRow);
+    const catalog=projectCatalog(rows);
+    // The server stores assigned managers as account IDs, even on legacy rows without a pillar.
+    for(const row of rows)if(row.detail.pm&&!row.references){
+      const item=catalog.pmId.find(option=>option.label===row.detail.pm);
+      if(item)item.id=row.managerId;
+    }
+    if(method==='GET')return Response.json(path==='/projects'?rows:catalog);
+    const id=path.split('/')[2];
+    const previous=rows.find(p=>p.id===id);
+    const importing=path==='/projects/import';
+    const records=importing?(body as {projects:ProjectImportRow[]}).projects:[{draft:body as ProjectDraft}];
+    const payload=[];
+    for(const record of records){
+      const result=validateProjectDraft(record.draft,catalog,previous);
+      if(!result.fields)return Response.json({message:Object.values(result.errors).join(' ')},{status:400});
+      const {detail:d,references:r,manualStatus:status,contractDates:dates}=result.fields;
+      payload.push({name:d.name,customer:d.customer,pm:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+        start:dates?.[0]??null,end:dates?.[1]??null,value:d.value===''?null:Number(d.value),resource:d.resourceCount===''?null:Number(d.resourceCount),
+        billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual});
+    }
+    const saved=await fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(importing?payload:payload[0])});
+    if(!saved.ok||importing)return saved;
+    const result=await saved.json();
+    const fresh=await fetch('/api/projects');
+    if(!fresh.ok)return fresh;
+    return Response.json((await fresh.json()).projects.map(projectRow).find((p:Project)=>p.id===result.id));
   }
+  if(path==='/meetings/moderators')return fetch('/api/meetings/moderators');
   const response=await fetch('/api/meetings');
   if(response.status===403) {
     // Sites also loads this badge for users without the meetings menu.
@@ -67,9 +93,36 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const detail=await fetch('/api/meetings/'+encodeURIComponent(item.id));
     if(!detail.ok)return detail;
     const value=await detail.json();
-    result.push({...value,date:value.date.slice(0,10),previousId:value.previous_id,
+    result.push({...value,moderatorId:value.moderator_id,date:value.date.slice(0,10),previousId:value.previous_id,
       previousDate:meetings.find((m:{id:string})=>m.id===value.previous_id)?.date?.slice(0,10)??null,
       projects:value.projects.map(meetingProject)});
   }
-  return Response.json(result);
+  if(method==='GET')return Response.json(result);
+  const input=body as {version:number;review?:Review;moderatorId?:string;title:string;notes:string;date?:string};
+  const [, ,id,action,pid]=path.split('/');
+  const prior=result.find(m=>m.id===id);
+  let url='/api'+path;
+  let payload:unknown=input;
+  if(action==='projects'&&input.review){
+    const r=input.review;
+    const inverse=(map:Record<string,string>,value:string,fallback:string)=>Object.keys(map).find(k=>map[k]===value)??fallback;
+    payload={version:input.version,review:{review:r.status==='none'?'unchanged':r.status,health:inverse(health,r.health,'unrated'),summary:r.summary,
+      items:r.items.map(i=>({type:inverse(category,i.category,'progress'),category:i.category,text:i.text})),
+      actions:r.actions.map(a=>({...a,id:crypto.randomUUID(),status:inverse(progress,a.status,'not_started')}))}};
+    url='/api/meetings/'+id+'/reviews/'+pid;method='PUT';
+  }else if(!action&&method!=='DELETE'){
+    const options=await fetch('/api/meetings/moderators');if(!options.ok)return options;
+    const moderator=(await options.json()).find((p:{id:string})=>p.id===input.moderatorId);
+    const info={...input,date:input.date??prior?.date,moderator:moderator?.label??prior?.moderator};
+    if(method==='POST'){
+      const projects=await fetch('/api/projects');if(!projects.ok)return projects;
+      payload={...info,project_ids:(await projects.json()).projects.map((p:Row)=>p.id),previous_id:result.find(m=>m.status==='final'&&m.date<info.date)?.id??null};
+    }else payload={version:input.version,info};
+  }
+  const saved=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(!saved.ok||method==='DELETE')return saved;
+  const savedId=id??(await saved.json()).id;
+  const refreshed=await serverWorkspace('/meetings','GET',undefined);
+  if(!refreshed.ok)return refreshed;
+  return Response.json((await refreshed.json()).find((m:{id:string})=>m.id===savedId));
 }
