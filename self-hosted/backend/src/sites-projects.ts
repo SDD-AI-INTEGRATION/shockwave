@@ -35,12 +35,12 @@ export class SitesProjectsController {
       do{const {rows:[r]}=await c.query("SELECT nextval('workspace_project_codes') AS n");code='P'+String(r.n).padStart(3,'0');}
       while((await c.query('SELECT 1 FROM projects WHERE code=$1',[code])).rowCount);
       const {rows:[r]}=await c.query(`INSERT INTO projects(name,customer,manager_id,sales_contact,pillar,status,start_date,end_date,contract_value,resource_count,billing_terms,contract_notes,contract_dates_unset,pm_unassigned,code,source,revenue_forecast,revenue_actual)
-        VALUES($1,$2,$3,$4,$5,$6,coalesce($7,current_date),coalesce($8,current_date),coalesce($9,0),$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[...vals,code,source,p.plan??0,p.actual??0]);
+        VALUES($1,$2,$3,$4,$5,$6,coalesce($7,current_date),coalesce($8,current_date),coalesce($9::numeric,0),$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[...vals,code,source,p.plan??0,p.actual??0]);
       id=r.id;
       await c.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,0,$2)',[id,user.id]);
     }else{
       await c.query(`UPDATE projects SET name=$1,customer=$2,manager_id=$3,sales_contact=$4,pillar=$5,status=$6,start_date=coalesce($7,start_date),end_date=coalesce($8,end_date),
-        contract_value=CASE WHEN $16 THEN coalesce($9,0) ELSE contract_value END,resource_count=$10,billing_terms=CASE WHEN $16 THEN $11 ELSE billing_terms END,
+        contract_value=CASE WHEN $16 THEN coalesce($9::numeric,0) ELSE contract_value END,resource_count=$10,billing_terms=CASE WHEN $16 THEN $11 ELSE billing_terms END,
         contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,mayUse(user.access_group,'finance')]);
     }
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);

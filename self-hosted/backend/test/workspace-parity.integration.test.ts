@@ -60,6 +60,19 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         return cookieOf(result, "sw_session");
       }
       const adminCookie = await login(admin.email), staffCookie = await login(staff.email), managerCookie = await login(manager.email);
+      await t.test("Sites import and edit preserve decimal and large contract values", async () => {
+        const row = {name:"Import decimal", customer:"", pm:null, sales:"", pillar:"Managed Services",
+          status:"Aktif", start:null, end:null, value:92.23, resource:null, billing:"", notes:""};
+        const imported = await call("/v1/projects/import", "POST", [row, {...row, name:"Import large", value:3750000000.75}], adminCookie);
+        assert.equal(imported.status, 201, await imported.clone().text());
+        assert.deepEqual(await imported.json(), {count:2});
+        const {rows} = await pool.query("SELECT id,contract_value FROM projects WHERE source='excel' ORDER BY name");
+        assert.deepEqual(rows.map(r=>r.contract_value), ["92.23","3750000000.75"]);
+        const edited = await call("/v1/projects/"+rows[0].id, "PATCH", {...row,value:123.45}, adminCookie);
+        assert.equal(edited.status, 200, await edited.clone().text());
+        const result = await pool.query("SELECT contract_value FROM projects WHERE id=$1",[rows[0].id]);
+        assert.equal(result.rows[0].contract_value,"123.45");
+      });
       const projectInput = { code: "PARITY-1", name: "Parity project", customer: "Customer", start_date: "2026-11-01", end_date: "2026-12-31" };
       const project = await (await call("/projects", "POST", { ...projectInput, sales_contact: "Sales QA", resource_count: 4,
         billing_terms: "Bulanan", contract_notes: "Catatan kontrak QA." }, adminCookie)).json();
