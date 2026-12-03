@@ -5,6 +5,8 @@ import {resolve} from 'node:path';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
+import {unzipSync,strFromU8} from 'fflate';
+import {buffer} from 'node:stream/consumers';
 import {chromium} from 'playwright';
 import {createApp} from '../backend/dist/app.js';
 import {migrate} from '../backend/dist/migrate.js';
@@ -110,7 +112,7 @@ try {
   await meetingInfo.getByRole('button',{name:/^Moderator: Sites QA/}).waitFor();
   await meetingInfo.locator('textarea').fill('Tinjauan proyek QA');
   await meetingInfo.getByRole('button',{name:'Simpan',exact:true}).click();
-  await meetingInfo.locator('dd').getByText('Tinjauan proyek QA',{exact:true}).or(meetingInfo.locator('dd').filter({hasText:'Tinjauan proyek QA'})).first().waitFor();
+  await meetingInfo.locator('dd').filter({hasText:'Tinjauan proyek QA'}).waitFor();
   await meetingInfo.getByRole('button',{name:'Tutup',exact:true}).click();
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   const failures=[];
@@ -120,6 +122,23 @@ try {
     await page.getByRole('button',{name:title,exact:true}).first().click();
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+  }
+  await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
+    await page.getByRole('tab',{name:template,exact:true}).click();
+    await page.getByRole('button',{name:'Muat contoh',exact:true}).click();
+    const confirm=page.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
+    if(await confirm.count())await confirm.click();
+    for(const format of ['Word','PDF']){
+      await page.getByRole('button',{name:'Unduh',exact:true}).click();
+      const pendingFile=page.waitForEvent('download');
+      await page.getByRole('menuitem',{name:new RegExp(format)}).click();
+      const file=await pendingFile;
+      assert.ok(file.suggestedFilename().startsWith(template.replaceAll(' ','-')));
+      const bytes=await buffer(await file.createReadStream());
+      if(format==='Word')assert.match(strFromU8(unzipSync(bytes)['word/document.xml']),/<w:tbl>/);
+      else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    }
   }
   assert.deepEqual(failures,[]);
   await pool.query('UPDATE users SET must_change_password=true WHERE id=$1',[members.rows[0].id]);

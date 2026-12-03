@@ -90,7 +90,7 @@ fa8a7aa9d99bfe8cc49c77e9cc5002bcadf1912998045e55e61e3e44acf45f4b  ./self-hosted/
 5596c8a80f93e8ce77af5a5a603c5d29fa984fe5f0114b4262abb24a1aee27bb  ./self-hosted/docs/LAN.md
 4d0e2d24d4a1eba8028b96070f49a1b402e4f83af02bed5fd41df6033998933d  ./self-hosted/docs/OPENAI.md
 e8460f2119fdbd7c974a2a490676429564e642f08fb8cc834492eb3856b02469  ./self-hosted/docs/OPERATIONS.md
-ddc0bea17e50927e0ffbb9bcb89a9d832739a81be1f918880f3cce7e4a5729ed  ./self-hosted/docs/SITES-PARITY.md
+44f7c76104b89baf174fab9c1007e863cea8df9fa0c81d6d431a457375482165  ./self-hosted/docs/SITES-PARITY.md
 70a2c123b9a73148ed33b580729206d31acbe0413e119ec7c1a3741211089681  ./self-hosted/docs/UAT.md
 1319a53aab0078c6387d23169fa9701d84afaf778bf36cc8b9fc0c10806ef1c9  ./self-hosted/docs/VALIDATION.md
 a456974e8eb3a5f8f391dc441e432037ebe7fa2b563884e93b563828a559fa07  ./self-hosted/frontend/app/globals.css
@@ -180,7 +180,7 @@ acd8e3ef1155e01dcae743061a17e6bca69ea0d5099aa1c227da5da10568fe9b  ./self-hosted/
 9065a6013b18e65a9e10e97cc8dd5fa719e5c86435f0997778b67351f6127b4e  ./self-hosted/scripts/seed-demo.mjs
 51db43f16e15fb46cbb81b9ea8771d4e331f85bdadc8196520a01cfa3f87bae4  ./self-hosted/scripts/seed-demo.ps1
 fc7824cb329f2758f3dc47fb9a5c23100b211e46dee263e79c658cb26065cfe7  ./self-hosted/scripts/show-demo-accounts.ps1
-589b6f951cd584840f7ec57b85edb4f496ee3db6e81c55ba157d30b4a44a5b73  ./self-hosted/scripts/sites-assistant-smoke.mjs
+84076aedb0fcf9afb2971a52e553a25c63efe00dc4745501646744d10f1dc338  ./self-hosted/scripts/sites-assistant-smoke.mjs
 9c99eb4d127b22f25d89a53191b9fea037d79d231b296cf0952c301db72961b3  ./self-hosted/scripts/start-local.ps1
 67f35444323979ea2302f58d016ee62935a97c4a3387b63fe9fd5b5a5493cab0  ./self-hosted/scripts/start-production.ps1
 762d7de2d14fe4359afba39ff3944233d89ccc7f60d699cfbbdd75975b7a98f5  ./self-hosted/scripts/verify-demo.mjs
