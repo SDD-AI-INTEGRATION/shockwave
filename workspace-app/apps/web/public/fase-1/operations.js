@@ -8,7 +8,7 @@ let readonly = false;
 let projectName = '';
 let activeTemplate = 'application';
 const pillarTemplates = ['application','service','infrastructure'];
-const projectKey = /^P[0-9]+$/.test(settings.get('project') || '') ? settings.get('project') : 'P001';
+const projectKey = /^(?:P[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(settings.get('project') || '') ? settings.get('project') : 'P001';
 
 let confirmation;
 function confirmRemoval(event, object, consequence, run, title = 'Hapus dari Operasional', label = 'Hapus', trigger = event.currentTarget) {

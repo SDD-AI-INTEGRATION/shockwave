@@ -18,7 +18,7 @@ import { Meetings } from './meetings';
 import { Documents, Operations } from './modules';
 import { Bast } from './bast';
 import { LessonLearned } from './lesson-learned';
-import { Account, Admin, Login } from './account';
+import { Account, Admin, Login, RequiredPasswordChange } from './account';
 import { acceptedAssistantFiles, extractAssistantFile } from './assistant-files';
 import type { AssistantAttachment, AssistantStatus } from '../../../packages/shared/assistant-knowledge';
 import { sampleMomReply, type MomData } from '../../../packages/shared/mom-sample';
@@ -197,7 +197,7 @@ function App() {
     setDraftBadge(draft?{count:draft.projects.filter(project=>project.review.status==='pending').length,date:draft.date}:null);
   },[]);
   useEffect(()=>{
-    if(!user){setReady(false);return}
+    if(!user||user.mustChangePassword){setReady(false);return}
     setError('');
     let live=true;
     Promise.all([reload(),api<Appearance&{collapsed:boolean;documentBranding?:DocumentBranding}>('/me/preferences'),api<Meeting[]>('/meetings')])
@@ -299,6 +299,7 @@ function App() {
   }
   if(booting) return <div className="boot"><img src="/brand/shockwave-mark.png" alt=""/><PendingStatus message="Memeriksa sesi…"/></div>;
   if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable} googleAvailable={googleAvailable} passkeyAvailable={passkeyAvailable}/>;
+  if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
   const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
@@ -424,7 +425,6 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   const [query,setQuery]=useState('');
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
   const [busy,setBusy]=useState(false);
-  const [model,setModel]=useState('');
   const [shareText,setShareText]=useState(false);
   const [assistantStatus,setAssistantStatus]=useState<AssistantStatus>({gateway:false,proposalPrompts:[]});
   const [promptsOpen,setPromptsOpen]=useState(true);
@@ -462,10 +462,16 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
         documentReply=mom??assistantReportReply(text,projects);
+        if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
+        const search=/^cari proyek:\s*(.+)/i.exec(text);
+        if(search&&(!menus||menus.includes('projects'))){
+          const found=projects.filter(p=>(p.detail.name+' '+p.id).toLowerCase().includes(search[1].toLowerCase()));
+          documentReply={text:found.length?'Hasil pencarian proyek.':'Tidak ada proyek yang cocok.',projects:found.map(p=>p.id)};
+        }
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,model:model||undefined,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
       setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
     }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
     finally{setBusy(false)}
@@ -512,8 +518,6 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       <h2>Tanya asisten</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
-        {assistantStatus.gateway && !!assistantStatus.models?.length && <label>Model GPT <select disabled={busy} value={model || assistantStatus.model} onChange={event=>setModel(event.target.value)}>
-          {assistantStatus.models.map(id=><option key={id} value={id}>{id==='auto'?'Otomatis':id}</option>)}</select></label>}
         <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>
         <Button className="button" type="button" disabled={busy||fileBusy||!messages.length&&!query&&!files.length}
           onClick={()=>{setMessages([]);setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
@@ -526,7 +530,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
-      {m.export&&<a className="button space-top" href="/api/v1/projects/export.xlsx">Unduh Excel</a>}{m.proposal&&<div className="assistant-proposal"><p>{(({date,moderator,name,customer,pm,project,summary})=>[date,moderator,name,customer,pm,project,summary].filter(Boolean).join(' · '))(m.proposal.action)}</p><Button className="button" onClick={()=>setMessages(v=>v.map((item,k)=>k===i?{...item,text:'Usulan dibatalkan.',proposal:undefined}:item))}>Batal</Button> <Button className="button primary" onClick={()=>apply(i,m.proposal!)} disabled={busy}>Terapkan</Button></div>}</div>)}
+      {m.export&&import.meta.env.MODE==='self-hosted'?<Button className="button space-top" onClick={()=>import('./project-workbook').then(m=>m.downloadProjectRows(projects)).catch(e=>notify(e.message))}>Unduh Excel</Button>:m.export&&<a className="button space-top" href="/api/v1/projects/export.xlsx">Unduh Excel</a>}{m.proposal&&<div className="assistant-proposal"><p>{(({date,moderator,name,customer,pm,project,summary})=>[date,moderator,name,customer,pm,project,summary].filter(Boolean).join(' · '))(m.proposal.action)}</p><Button className="button" onClick={()=>setMessages(v=>v.map((item,k)=>k===i?{...item,text:'Usulan dibatalkan.',proposal:undefined}:item))}>Batal</Button> <Button className="button primary" onClick={()=>apply(i,m.proposal!)} disabled={busy}>Terapkan</Button></div>}</div>)}
     {busy&&<p className="muted space-top" role="status">Memproses…</p>}</div><form className="assistant-form assistant-compose" onSubmit={(e:FormEvent)=>{e.preventDefault();void send(query.trim()||(activeAttachments.length?'Ringkas lampiran':''))}}>
       {fileError&&<ErrorBox message={fileError}/>}
       {files.length>0&&<ul className="assistant-attachments" aria-label="File terlampir">{files.map((file,i)=><li key={file.name+i}><span>{file.name}</span><small>{file.fileType}</small><button type="button" className="icon-button" onClick={()=>setFiles(items=>items.filter((_,index)=>index!==i))} aria-label={'Lepas '+file.name}><X size={14}/></button></li>)}</ul>}

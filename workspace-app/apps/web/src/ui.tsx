@@ -5,7 +5,7 @@ import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef,
 
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
-export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; locked:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean};
+export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; locked:boolean; mustChangePassword?:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean};
 export type Appearance = {theme:'system'|'light'|'dark'; accent:string};
 export const defaultAppearance: Appearance = {theme:'light', accent:'shockwave'};
 
@@ -17,6 +17,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   const serverAssistant = import.meta.env.MODE === 'self-hosted' &&
     (path === '/assistant/status' || path === '/assistant/chat');
   let url = '/api/v1' + path;
+  if(import.meta.env.MODE==='self-hosted'&&path.startsWith('/documents/lesson-learned')) url=path.replace('/documents/lesson-learned','/api/lessons');
+  if(import.meta.env.MODE==='self-hosted'&&path==='/me/document-branding')url='/api/auth/sites-branding';
   if (serverAssistant) {
     url = path === '/assistant/status' ? '/api/assistant/status' : '/api/assistant/ask';
     if (path === '/assistant/chat') {
@@ -27,7 +29,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   const response = import.meta.env.MODE === 'self-hosted' && path.startsWith('/auth/')
     ? await (await import('./server-auth')).serverAuth(path,method,body)
     : import.meta.env.MODE === 'self-hosted' && (path === '/me/preferences' ||
-      (method === 'GET' && ['/projects','/projects/catalog','/meetings'].includes(path)))
+      (path.startsWith('/projects') || path.startsWith('/meetings')))
     ? await (await import('./server-workspace')).serverWorkspace(path,method,body)
     : await fetch(url, {
     method,
@@ -39,7 +41,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     const error = await response.json().catch(() => null);
     throw new ApiError(error?.message || 'Layanan tidak dapat dihubungi. Coba lagi.',response.status);
   }
-  const data = await response.json();
+  const content = await response.text();
+  const data = content ? JSON.parse(content) : null;
   if (serverAssistant && path === '/assistant/status')
     return {...data, gateway:data.mode === 'ai', proposalPrompts:[]};
   if (serverAssistant && path === '/assistant/chat')

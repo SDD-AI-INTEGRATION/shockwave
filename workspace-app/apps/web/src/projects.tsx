@@ -68,6 +68,10 @@ export function Projects({projects,catalog,catalogError,canImport,canManage, rel
     exportPending.current=true;
     setExporting(true);
     try{
+      if(import.meta.env.MODE==='self-hosted'){
+        await (await import('./project-workbook')).downloadProjectRows(filtered);
+        return;
+      }
       const response=await fetch('/api/v1/projects/export.xlsx?'+filters);
       if(!response.ok||response.headers.get('Content-Type')?.split(';')[0]!==spreadsheetType)
         throw new Error('Ekspor Excel gagal. Coba lagi.');

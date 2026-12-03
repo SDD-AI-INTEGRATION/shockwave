@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const projectIdSchema=z.string().regex(/^P[0-9]+$/);
+const projectIdSchema=z.union([z.string().regex(/^P[0-9]+$/),z.uuid()]);
 const weekSchema=z.number().int().min(0).max(600);
 const scopeSchema=z.object({projectId:projectIdSchema,week:weekSchema});
 
@@ -32,7 +32,7 @@ export const logbookSchema=scopeSchema.extend({
 
 export const logbookId=(projectId:string,week:number)=>'logbook-'+projectId+'-W'+week;
 export function logbookScope(id:string) {
-  const match=/^logbook-(P[0-9]+)-W(0|[1-9][0-9]*)$/.exec(id);
+  const match=/^logbook-([\w-]+)-W(0|[1-9][0-9]*)$/.exec(id);
   if(!match)return;
   const result=scopeSchema.safeParse({projectId:match[1],week:Number(match[2])});
   if(result.success)return result.data;

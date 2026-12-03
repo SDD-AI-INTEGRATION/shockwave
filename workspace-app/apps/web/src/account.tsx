@@ -337,3 +337,26 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
     onCancel={()=>setResetAccount(undefined)} onConfirm={()=>{void patch(resetAccount.id,{resetMfa:true});setResetAccount(undefined)}}/>}
   {adding&&<Dialog title="Tambah pengguna" close={()=>setAdding(false)}><form onSubmit={add}><div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput name="name" placeholder="Rani Pratama" required/></label><label><FieldLabel label="Email" required/><TextInput name="email" type="email" placeholder="rani@example.com" required/></label><label><FieldLabel label="NIK" required/><TextInput name="nik" placeholder="20260014" required/></label><label>Peran<Select name="role" defaultValue="VIEWER">{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select></label><PasswordField label="Kata sandi awal" name="password" minLength={12} placeholder="Minimal 12 karakter" required autoComplete="new-password"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Buat pengguna</Button></div></form></Dialog>}</>;
 }
+
+export function RequiredPasswordChange({done}:{done:()=>void}){
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const fields=Object.fromEntries(new FormData(event.currentTarget));
+    if(fields.password!==fields.confirm){setError('Kedua kata sandi harus sama.');return}
+    setBusy(true);
+    try{await api('/auth/password','PATCH',{old:fields.old,password:fields.password});done()}
+    catch(e){setError((e as Error).message)}
+    finally{setBusy(false)}
+  }
+  return <main className="login-page"><form className="login-form" onSubmit={save}>
+    <h1>Ganti kata sandi sementara</h1>
+    <p>Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
+    <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password"/>
+    <PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password"/>
+    <PasswordField label="Konfirmasi kata sandi" required name="confirm" autoComplete="new-password"/>
+    {error&&<ErrorBox message={error}/>}
+    <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton>
+  </form></main>;
+}

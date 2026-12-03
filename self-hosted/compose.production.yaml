@@ -15,7 +15,11 @@ services:
     restart: unless-stopped
   backend:
     image: shockwave-app:local
-    build: {context: .,dockerfile: deploy/Dockerfile}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      additional_contexts:
+        sites_ui: ${SHOCKWAVE_SITES_SOURCE:-../workspace-app}
     command: ["npm","run","start","-w","backend"]
     environment:
       DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave

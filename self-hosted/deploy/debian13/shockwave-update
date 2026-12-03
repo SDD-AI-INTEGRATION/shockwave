@@ -24,7 +24,7 @@ if [[ -f "$state/current" ]]; then
     echo "Riwayat main tidak melanjutkan revisi aktif. Periksa cabang."
     exit 1
   }
-  if [[ $(git -C "$repo" rev-parse "$current:self-hosted") == "$(git -C "$repo" rev-parse "$target:self-hosted")" ]]; then
+  if git -C "$repo" diff --quiet "$current" "$target" -- self-hosted workspace-app; then
     echo "Self-hosted tidak berubah sejak $current."
     exit 0
   fi
@@ -42,8 +42,16 @@ compose() {
 if [[ ! -d "$root/releases/$target" ]]; then
   tmp=$(mktemp -d "$root/releases/.staging.XXXXXXXX")
   trap 'if [[ -n ${tmp:-} ]]; then rm -rf -- "$tmp"; fi' EXIT
-  git -C "$repo" archive "$target" self-hosted | tar -x -C "$tmp"
+  git -C "$repo" archive "$target" self-hosted workspace-app | tar -x -C "$tmp"
   mv -- "$tmp" "$root/releases/$target"
+  tmp=""
+elif [[ ! -d "$root/releases/$target/workspace-app" ]]; then
+  # An older updater may already have staged only self-hosted at this revision.
+  tmp=$(mktemp -d "$root/releases/.staging.XXXXXXXX")
+  trap 'if [[ -n ${tmp:-} ]]; then rm -rf -- "$tmp"; fi' EXIT
+  git -C "$repo" archive "$target" workspace-app | tar -x -C "$tmp"
+  mv -- "$tmp/workspace-app" "$root/releases/$target/workspace-app"
+  rmdir -- "$tmp"
   tmp=""
 fi
 compose "$target" config --quiet

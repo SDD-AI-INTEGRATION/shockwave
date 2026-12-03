@@ -38,6 +38,12 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     /^\/api\/projects\/[^/]+\/closure\/submit$/.test(path) ||
     (method === "DELETE" && /^\/api\/projects\/[^/]+$/.test(path))
   )) return false;
+  if (path.startsWith("/api/v1/documents/")) {
+    const menus:Record<string,Menu>={assignment:"assignments",risk:"risks",mom:"mom",operations:"operations",logbook:"operations"};
+    return !!kind && Object.hasOwn(menus,kind) && group.menus.includes(menus[kind]);
+  }
+  if (path.startsWith("/api/v1/projects")) return group.menus.includes("projects");
+  if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
   if (reading && sharedRoutes.has(path)) return true;
   const [, , root, , section] = path.split("/");
   if (root === "projects") {

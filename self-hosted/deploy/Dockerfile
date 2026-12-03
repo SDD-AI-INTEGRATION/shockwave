@@ -1,3 +1,13 @@
+FROM node:26.13.1-bookworm-slim AS sites
+WORKDIR /sites
+COPY --from=sites_ui /package.json /package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY --from=sites_ui /apps ./apps
+COPY --from=sites_ui /packages ./packages
+COPY --from=sites_ui /scripts ./scripts
+COPY --from=sites_ui /vite.config.ts ./
+RUN npm run build:self-hosted && test -s dist-self-hosted/fase-1/operations.html && test ! -e dist-self-hosted/review-api.js
+
 FROM node:26.13.1-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -7,11 +17,12 @@ RUN npm ci --no-audit --no-fund
 COPY backend backend
 COPY frontend frontend
 COPY database database
-ENV API_ORIGIN=http://backend:4000 NEXT_TELEMETRY_DISABLED=1
+COPY --from=sites /sites/dist-self-hosted/ frontend/public/
+ENV API_ORIGIN=http://backend:4000 NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 FROM node:26.13.1-bookworm-slim AS runtime
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 COPY --from=build --chown=node:node /app /app
 RUN mkdir -p /app/storage/documents && chown -R node:node /app/storage
 USER node
