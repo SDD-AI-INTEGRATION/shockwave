@@ -53,7 +53,7 @@ b9fba92f293e59d28c356e3aaa0ee98b1bdf0bb4447d65c40899c8360570f403  ./self-hosted/
 a2cb2a130207aec4bed1c31c4844c5d81a724d3dc06d56a9414ac394ec3ce894  ./self-hosted/backend/src/sites-directory.ts
 34f25a657f754b579e71afdecdd62b8e2f8e5bfc7a5bb24d7041cca345e465be  ./self-hosted/backend/src/sites-documents.ts
 d586a0e60e73b7d5ad74f6b128a287c1120d56b3f1ce6d32298bfaeeff27b5b8  ./self-hosted/backend/src/sites-logbook.ts
-5bcee8d8012fcca337d9c6281311c3e74796592adf01693b7a3058b90141feb1  ./self-hosted/backend/src/sites-projects.ts
+3cbef0ee53a250e048400a38137fee4ff570f0493b1be61d9c928a897d15439c  ./self-hosted/backend/src/sites-projects.ts
 ba50989f2fc4d388ddb731d2876203abf0499ec756d1a406c8f642241a8b167c  ./self-hosted/backend/src/storage.ts
 3bdfd063467d6feaad2797d36540716fa7ab3ed0b714efc642c27e69c978b531  ./self-hosted/backend/test/auth.integration.test.ts
 e9371f8c0a3d87d31a176d99608d4a1e2041fc87b39582ee8eee8a1b5b117947  ./self-hosted/backend/test/documents.integration.test.ts
@@ -65,7 +65,7 @@ c0030a49735a34d31b42bd84129b9a8c1ba60d761318b736d6619769d849e784  ./self-hosted/
 c0a7ad72c531970426e7e48309727df93ca11881c0feeba7d414194d6714c285  ./self-hosted/backend/test/pmo.integration.test.ts
 861ebf0574f9c3ed68755a34e3a67ab9929d3ed355cd26ee4f0d741155d2b15b  ./self-hosted/backend/test/scheduling.test.ts
 b9757c0e7eb44f98a5ded3af9f8cad56cba57103c06196aa7649f8930bb38519  ./self-hosted/backend/test/security.test.ts
-c16aa0f1af293f2e0ecbaede30304ac32a58cfb531cf40e6aceb1f6b5d84951c  ./self-hosted/backend/test/workspace-parity.integration.test.ts
+179e6d99f886ad9623b45dbc76b3a958c9cc4d6a40b424d2d98e6bd143da9051  ./self-hosted/backend/test/workspace-parity.integration.test.ts
 236e48feb85b587f147f07a42cb49f12af8879b1f818088ffaad85cb6b5ea477  ./self-hosted/backend/tsconfig.json
 e7ad36a51ca635c5dc65fd86b1d0f486ef12b13cbdd7d18aa537cd7d6f48b7ea  ./self-hosted/compose.production.yaml
 b23ad71477dbd8bdeb4f4f287b19caab23304a94596a5a747edc5522ea429c51  ./self-hosted/compose.yaml
