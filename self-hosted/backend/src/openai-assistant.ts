@@ -1,3 +1,4 @@
+import {providerInput,redactText} from './assistant-privacy.js';
 import OpenAI from 'openai';
 
 export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna';
@@ -43,20 +44,22 @@ export async function askOpenAI(
   instructions: string,
   client: Pick<OpenAI, 'responses'> = createOpenAIClient(),
   model = selectResponseModel(question, false),
+  recordUsage?: (tokens:number)=>Promise<void>,
 ) {
   const response = await client.responses.create({
     model,
     instructions,
-    input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
+    input: [{ role: 'user', content: providerInput(question,context) }],
     reasoning: { effort: 'low' },
     max_output_tokens: 2000,
     store: false,
   });
+  if (recordUsage && response.usage) await recordUsage(response.usage.total_tokens);
   const refusal = response.output?.flatMap(item => item.type === 'message' ? item.content : [])
     .some(part => part.type === 'refusal');
   if (refusal) return 'Asisten AI tidak dapat menjawab pertanyaan ini. Coba ajukan dengan kalimat lain.';
   if (response.status === 'failed') throw new Error('OpenAI response failed');
-  const text = response.output_text?.trim();
+  const text = redactText(response.output_text?.trim() || '');
   if (!text) throw new Error('OpenAI returned no answer');
   return response.status === 'incomplete'
     ? `${text}\n\n(Jawaban terpotong; persempit pertanyaan atau cakupan proyek.)`

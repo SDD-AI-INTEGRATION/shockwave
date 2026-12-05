@@ -23,7 +23,7 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   if (typeof token !== "string" || token.length > 100)
     throw new UnauthorizedException("Silakan masuk kembali.");
   const result = await db.query(
-    `SELECT u.id,u.name,u.email,u.role,u.must_change_password,
+    `SELECT u.id,u.name,u.email,u.role,u.must_change_password,s.mfa_verified,
       CASE WHEN g.id IS NOT NULL AND u.role<>'admin' THEN
         jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve)
       END AS access_group
@@ -33,6 +33,8 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   );
   if (!result.rowCount)
     throw new UnauthorizedException("Sesi berakhir. Silakan masuk kembali.");
+  if (process.env.ADMIN_REQUIRE_MFA==='true' && result.rows[0].role==='admin' && !result.rows[0].mfa_verified)
+    throw new UnauthorizedException('Masuk kembali dengan passkey admin.');
   if (
     result.rows[0].must_change_password &&
     !["/api/auth/me", "/api/auth/password", "/api/auth/logout"].includes(
