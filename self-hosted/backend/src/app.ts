@@ -1,3 +1,4 @@
+import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
 import { SitesProjectsController } from "./sites-projects.js";
@@ -62,7 +63,7 @@ class ApiController {
     this.origin(req);
     const input = loginSchema.safeParse(body);
     if (!input.success) throw new BadRequestException('Email atau password tidak valid.');
-    const key = tokenHash(`${req.ip}:${input.data.email}`);
+    const key = tokenHash(`${res.locals.clientAddress ?? req.ip}:${input.data.email}`);
     if (await attemptNumber(this.db, key) > 5) { res.setHeader('Retry-After','900'); res.status(429); return { message: 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' }; }
     const result = await this.db.query('SELECT * FROM users WHERE email=$1', [input.data.email]);
     const account = result.rows[0];
@@ -156,9 +157,11 @@ class ApiController {
 export async function createApp(pool: Pool) {
   @Module({ controllers: [SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
+  app.use(cookieParser());
+  app.use(rateLimiter(pool));
   app.use('/api/v1/documents', express.json({limit:'25mb'}));
   app.useBodyParser('json',{limit:'2mb'});
-  app.use(helmet()); app.use(cookieParser());
+  app.use(helmet());
   app.use((req:Request,res:Response,next:()=>void)=>{const requestId=randomUUID(),started=performance.now();res.setHeader('X-Request-ID',requestId);if(process.env.LOG_REQUESTS==='true')res.on('finish',()=>console.log(JSON.stringify({time:new Date().toISOString(),request_id:requestId,method:req.method,path:req.path,status:res.statusCode,duration_ms:Math.round(performance.now()-started)})));next();});
   app.use('/api', (_req: Request,res: Response,next: () => void) => { res.setHeader('Cache-Control','no-store'); next(); });
   // No public CORS: browser traffic uses the same-origin Next.js /api proxy.

@@ -27,7 +27,8 @@ import {
 } from "./access.js";
 import { putObject, getObject, removeObject } from "./storage.js";
 import { applyVerifiedDocument, lockBilling } from "./finance.js";
-const MAX = 20 * 1024 * 1024;
+import {positiveSetting} from './limits.js';
+import {HttpException} from '@nestjs/common';
 export const documentCategories = [
   "spk",
   "pks",
@@ -97,6 +98,7 @@ export class DocumentsController {
     const contentType = String(req.headers["content-type"] || "").split(";")[0];
     if (!["application/pdf", "image/png", "image/jpeg"].includes(contentType))
       throw new BadRequestException("Format unggahan tidak didukung.");
+    const MAX = positiveSetting('UPLOAD_MAX_BYTES',20*1024*1024);
     if (Number(req.headers["content-length"]) > MAX)
       throw new BadRequestException("Ukuran dokumen maksimal 20 MB.");
     let name: string;
@@ -129,10 +131,22 @@ export class DocumentsController {
           "Versi harus berada dalam proyek yang sama.",
         );
     }
-    await putObject(key, bytes, type.mime);
+
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(736492019)");
+      const {rows:[usage]} = await c.query(`SELECT
+        count(*) FILTER (WHERE uploaded_by=$1 AND created_at>now()-interval '1 hour') AS hourly,
+        coalesce(sum(size_bytes) FILTER (WHERE project_id=$2),0) AS project_bytes,
+        coalesce(sum(size_bytes),0) AS total_bytes,
+        count(*) FILTER (WHERE status IN ('queued','processing') AND deleted_at IS NULL) AS queue FROM documents`,[u.id,projectId]);
+      if (Number(usage.hourly)>=positiveSetting('UPLOAD_FILES_PER_HOUR',120) ||
+          Number(usage.queue)>=positiveSetting('OCR_QUEUE_LIMIT',1000) ||
+          Number(usage.project_bytes)+size>positiveSetting('UPLOAD_PROJECT_BYTES',10737418240) ||
+          Number(usage.total_bytes)+size>positiveSetting('UPLOAD_GLOBAL_BYTES',107374182400))
+        throw new HttpException('Kuota unggahan atau antrean OCR penuh.',429);
+      await putObject(key,bytes,type.mime);
       let rootId = root,
         version = 1;
       if (root) {
