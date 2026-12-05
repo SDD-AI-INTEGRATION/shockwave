@@ -41,8 +41,11 @@ try {
       assert.match(policy,/script-src 'self';/);
       assert.ok(policy.includes(path==='/'?"frame-ancestors 'none'":"frame-ancestors 'self'"));
       const html=await response.text();
-      for(const script of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))
-        assert.ok(/\bsrc=/.test(script[1]) && !script[2].trim());
+      const externalOnly=await page.evaluate(source=>{
+        const doc=new DOMParser().parseFromString(source,'text/html');
+        return [...doc.scripts].every(script=>script.getAttribute('src') && !script.textContent.trim());
+      },html);
+      assert.ok(externalOnly,'HTML statis harus memuat script eksternal.');
     }
   }
   await page.goto(origin);
