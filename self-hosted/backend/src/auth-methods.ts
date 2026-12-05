@@ -75,9 +75,11 @@ export class AuthMethodsController {
     return flow.data;
   }
   private async throttle(req: Request, purpose: string, limit: number) {
-    const key = tokenHash(`auth-method:${purpose}:${req.ip}`);
-    if (await attemptNumber(this.db, key) > limit)
+    const key = tokenHash(`auth-method:${purpose}:${req.res?.locals.clientAddress ?? req.ip}`);
+    if (await attemptNumber(this.db, key) > limit) {
+      req.res?.setHeader("Retry-After","900");
       throw new HttpException("Terlalu banyak percobaan. Coba lagi dalam 15 menit.", HttpStatus.TOO_MANY_REQUESTS);
+    }
   }
   private origin() {
     const origin = authenticationOrigin();

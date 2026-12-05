@@ -1,3 +1,4 @@
+import './csp-runtime';
 import { defaultDocumentBranding, type DocumentBranding, type DocumentLogoMenu } from '../../../packages/shared/document-branding';
 import { DocumentBrandingContext } from './document-branding';
 import { TextInput } from './form-controls';

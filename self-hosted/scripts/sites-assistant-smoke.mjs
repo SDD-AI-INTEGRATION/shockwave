@@ -26,11 +26,25 @@ try {
   process.env.ASSISTANT_AI='on';
   app=await createApp(pool);
   app.use(express.static(resolve('../workspace-app/dist-self-hosted')));
-  await app.listen(0,'127.0.0.1');
-  const origin=await app.getUrl();
+  await app.listen(Number(process.env.SMOKE_API_PORT || 0),'127.0.0.1');
+  const origin=process.env.SMOKE_FRONTEND_ORIGIN || await app.getUrl();
   process.env.APP_ORIGIN=origin;
   browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true,args:['--no-sandbox']});
   const page=await browser.newPage();
+  const violations=[];
+  if(process.env.SMOKE_FRONTEND_ORIGIN){
+    await page.exposeFunction('recordCsp',directive=>violations.push(directive));
+    await page.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>window.recordCsp([e.effectiveDirective,e.sourceFile,e.lineNumber,e.blockedURI])));
+    for(const path of ['/','/fase-1/operations.html']){
+      const response=await page.request.get(origin+path);
+      const policy=response.headers()['content-security-policy'];
+      assert.match(policy,/script-src 'self';/);
+      assert.ok(policy.includes(path==='/'?"frame-ancestors 'none'":"frame-ancestors 'self'"));
+      const html=await response.text();
+      for(const script of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))
+        assert.ok(/\bsrc=/.test(script[1]) && !script[2].trim());
+    }
+  }
   await page.goto(origin);
   await page.locator('#login-id').fill('sites@example.test');
   await page.locator('#login-password').fill(password);
@@ -141,6 +155,7 @@ try {
     }
   }
   assert.deepEqual(failures,[]);
+  assert.deepEqual(violations,[]);
   await pool.query('UPDATE users SET must_change_password=true WHERE id=$1',[members.rows[0].id]);
   const temporary=await browser.newPage();
   await temporary.goto(origin);
