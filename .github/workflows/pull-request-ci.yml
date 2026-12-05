@@ -115,8 +115,25 @@ jobs:
         with:
           image-ref: shockwave-scan:ci
           scanners: vuln
+          format: json
+          output: trivy-report.json
           severity: HIGH,CRITICAL
           exit-code: '1'
+
+      - name: Summarize image scan
+        if: always()
+        run: |
+          if test -s trivy-report.json; then
+            jq -r '[.Results[]?.Vulnerabilities[]?] | "Findings: " + (length|tostring), (.[] | [.Severity,.VulnerabilityID,.PkgName,.InstalledVersion,(.FixedVersion // "")] | @tsv)' trivy-report.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Trivy did not produce a vulnerability report. Inspect scanner setup, database download and image scan logs."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('trivy-report.json') != ''
+        with:
+          name: trivy-${{ matrix.image }}
+          path: trivy-report.json
+          retention-days: 7
 
   restore:
     name: Restore encrypted synthetic backup
