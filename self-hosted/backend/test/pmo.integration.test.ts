@@ -1,4 +1,5 @@
 import "dotenv/config";
+import {readdir} from "node:fs/promises";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -23,10 +24,9 @@ test(
     try {
       await migrate(pool);
       await migrate(pool);
-      assert.equal(
-        (await pool.query("SELECT * FROM schema_migrations")).rowCount,
-        9,
-      );
+      const migrations=(await readdir(new URL("../../database/",import.meta.url))).filter(name=>/^\d+.*\.sql$/.test(name)).sort();
+      const applied=await pool.query("SELECT name FROM schema_migrations ORDER BY name");
+      assert.deepEqual(applied.rows.map(row=>row.name),migrations);
       const hash = await argon2.hash("correct-pmo-test-password", {
         memoryCost: 65536,
         timeCost: 3,
