@@ -1,4 +1,5 @@
 import "dotenv/config";
+import {createServer} from "node:net";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
@@ -189,6 +190,30 @@ test(
       process.env.UPLOAD_GLOBAL_BYTES = "1";
       try { assert.equal((await upload(pdf)).status,429); }
       finally { delete process.env.UPLOAD_GLOBAL_BYTES; }
+      const scanner = createServer(socket => {
+        socket.once("data", () => socket.end("stream: Synthetic-Test FOUND\0"));
+      });
+      await new Promise<void>(resolve => scanner.listen(0,"127.0.0.1",resolve));
+      const settings = ["CLAMAV_ENABLED","CLAMAV_HOST","CLAMAV_PORT"] as const;
+      const originalScan = settings.map(key => process.env[key]);
+      try {
+        process.env.CLAMAV_ENABLED = "true";
+        process.env.CLAMAV_HOST = "127.0.0.1";
+        process.env.CLAMAV_PORT = String((scanner.address() as {port:number}).port);
+        assert.equal((await upload(pdf)).status,422);
+        const {rows:[quarantine]} = await pool.query("SELECT id,status FROM documents WHERE scan_state='infected'");
+        assert.equal(quarantine.status,"failed");
+        assert.equal((await call("/documents/"+quarantine.id+"/file","GET",undefined,admin)).status,403);
+        await new Promise<void>(resolve => scanner.close(()=>resolve()));
+        assert.equal((await upload(pdf)).status,503);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM documents WHERE status='queued'")).rows[0].n,0);
+      } finally {
+        if(scanner.listening) scanner.close();
+        settings.forEach((key,i) => {
+          if(originalScan[i]===undefined) delete process.env[key];
+          else process.env[key]=originalScan[i];
+        });
+      }
       const firstResponse = await upload(pdf);
       assert.equal(firstResponse.status, 201);
       const first = (await firstResponse.json()) as { id: string };
