@@ -1,3 +1,4 @@
+import {clamd,scanEnabled} from './clamav.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
@@ -53,6 +54,12 @@ class ApiController {
   }
   private async projectAccess(user: User, id: string) {
     await requireProjectAccess(this.db,user,id);
+  }
+  @Get('ready') async ready() {
+    const {rows:[role]}=await this.db.query("SELECT rolsuper,has_schema_privilege(current_user,'public','CREATE') AS ddl FROM pg_roles WHERE rolname=current_user");
+    if(process.env.RUNTIME_DATABASE_URL && (role.rolsuper || role.ddl))throw new ServiceUnavailableException('Hak role runtime perlu diperiksa.');
+    if(scanEnabled())await clamd('PING');
+    return {database:'ok',role:role.rolsuper||role.ddl?'compatibility':'restricted',scanner:scanEnabled()?'ready':'disabled'};
   }
   @Get('health') async health() {
     try { await this.db.query('SELECT 1'); return { status: 'ok' }; }
