@@ -24,10 +24,10 @@ services:
     command: ["npm","run","start","-w","backend"]
     environment:
       DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:${WEB_PORT:-8080}}
+      APP_ORIGIN: ${APP_ORIGIN:-https://localhost}
       APP_ORIGINS: ${APP_ORIGINS:-}
       NODE_ENV: production
-      COOKIE_SECURE: "false"
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       LOCAL_HTTP: "true"
       LAN_HTTP: ${LAN_HTTP:-false}
       STORAGE_DIR: /app/storage/documents
@@ -44,6 +44,8 @@ services:
       UPLOAD_PROJECT_BYTES: ${UPLOAD_PROJECT_BYTES:-10737418240}
       UPLOAD_GLOBAL_BYTES: ${UPLOAD_GLOBAL_BYTES:-107374182400}
       OCR_QUEUE_LIMIT: ${OCR_QUEUE_LIMIT:-1000}
+      RUNTIME_DATABASE_URL: ${RUNTIME_DATABASE_URL:-}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       LOG_REQUESTS: "true"
       EARLY_WARNING_INTERVAL_MINUTES: ${EARLY_WARNING_INTERVAL_MINUTES:-60}
       TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
@@ -85,12 +87,28 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     restart: unless-stopped
+  clamav:
+    image: shockwave-ocr:${SHOCKWAVE_REVISION:-local}
+    pull_policy: never
+    user: clamav
+    command: ["sh","/app/clamd-service.sh"]
+    environment:
+      CLAMAV_MIRROR: ${CLAMAV_MIRROR:-}
+    volumes: ["clamav_signatures:/var/lib/clamav"]
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 80
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
   ocr:
     image: shockwave-ocr:local
     build: ./ocr
     environment:
-      DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave
+      DATABASE_URL: ${OCR_DATABASE_URL:-postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave}
       STORAGE_DIR: /data/documents
+      OCR_RESTRICTED_ROLE: ${OCR_DATABASE_URL:+configured}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       OCR_LANG: id
     volumes: ["production_documents:/data/documents:ro","production_models:/home/worker/.paddlex","production_paddle:/home/worker/.paddleocr"]
     depends_on: {backend: {condition: service_healthy}}
@@ -100,6 +118,7 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
 volumes:
+  clamav_signatures:
   production_database:
   production_documents:
   production_models:

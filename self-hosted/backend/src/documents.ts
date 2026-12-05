@@ -25,6 +25,7 @@ import {
   validId,
   writeAccess,
 } from "./access.js";
+import {clamd,scanEnabled} from './clamav.js';
 import { putObject, getObject, removeObject } from "./storage.js";
 import { applyVerifiedDocument, lockBilling } from "./finance.js";
 import {positiveSetting} from './limits.js';
@@ -68,6 +69,7 @@ export class DocumentsController {
     ).rows[0];
     if (!d) throw new ForbiddenException("Dokumen tidak dapat diakses.");
     await projectAccess(this.db, u, d.project_id);
+    if(d.scan_state==="infected")throw new ForbiddenException("Dokumen dikarantina.");
     return { u, d };
   }
   @Get("projects/:id/documents") async list(
@@ -90,6 +92,7 @@ export class DocumentsController {
   @Post(["projects/:id/documents", "projects/:id/logbook-file"]) async upload(
     @Req() req: Request,
     @Param("id") projectId: string,
+    @Res({passthrough:true}) res:Response,
   ) {
     checkOrigin(req);
     const u = await currentUser(this.db, req);
@@ -132,6 +135,7 @@ export class DocumentsController {
         );
     }
 
+    const scan=scanEnabled()?await clamd("INSTREAM",bytes):"disabled";
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
@@ -172,7 +176,7 @@ export class DocumentsController {
       }
       const result = (
         await c.query(
-          "INSERT INTO documents(id,project_id,name,storage_key,mime_type,uploaded_by,root_id,version_number,size_bytes,checksum) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,name,status,version_number",
+          "INSERT INTO documents(id,project_id,name,storage_key,mime_type,uploaded_by,root_id,version_number,size_bytes,checksum,scan_state,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,name,status,version_number",
           [
             id,
             projectId,
@@ -183,7 +187,7 @@ export class DocumentsController {
             rootId,
             version,
             size,
-            createHash("sha256").update(bytes).digest("hex"),
+            createHash("sha256").update(bytes).digest("hex"),scan,scan==="infected"?"failed":"queued",
           ],
         )
       ).rows[0];
@@ -192,7 +196,8 @@ export class DocumentsController {
         [u.id, id],
       );
       await c.query("COMMIT");
-      return result;
+      if(scan==="infected") res.status(422);
+      return scan==="infected"?{message:"Dokumen dikarantina oleh pemindai."}:result;
     } catch (e) {
       await c.query("ROLLBACK");
       await removeObject(key).catch(() => {});
