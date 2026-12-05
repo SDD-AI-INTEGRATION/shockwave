@@ -28,7 +28,7 @@ import {
 import { putObject, getObject, removeObject } from "./storage.js";
 import { applyVerifiedDocument, lockBilling } from "./finance.js";
 import {positiveSetting} from './limits.js';
-import {HttpException} from '@nestjs/common';
+import {checkUploadQuota} from './upload-quota.js';
 export const documentCategories = [
   "spk",
   "pks",
@@ -135,17 +135,7 @@ export class DocumentsController {
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
-      await c.query("SELECT pg_advisory_xact_lock(736492019)");
-      const {rows:[usage]} = await c.query(`SELECT
-        count(*) FILTER (WHERE uploaded_by=$1 AND created_at>now()-interval '1 hour') AS hourly,
-        coalesce(sum(size_bytes) FILTER (WHERE project_id=$2),0) AS project_bytes,
-        coalesce(sum(size_bytes),0) AS total_bytes,
-        count(*) FILTER (WHERE status IN ('queued','processing') AND deleted_at IS NULL) AS queue FROM documents`,[u.id,projectId]);
-      if (Number(usage.hourly)>=positiveSetting('UPLOAD_FILES_PER_HOUR',120) ||
-          Number(usage.queue)>=positiveSetting('OCR_QUEUE_LIMIT',1000) ||
-          Number(usage.project_bytes)+size>positiveSetting('UPLOAD_PROJECT_BYTES',10737418240) ||
-          Number(usage.total_bytes)+size>positiveSetting('UPLOAD_GLOBAL_BYTES',107374182400))
-        throw new HttpException('Kuota unggahan atau antrean OCR penuh.',429);
+      await checkUploadQuota(c,u.id,projectId,1,size,true);
       await putObject(key,bytes,type.mime);
       let rootId = root,
         version = 1;

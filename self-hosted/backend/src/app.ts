@@ -1,3 +1,4 @@
+import {QuotaResponse} from './quota-response.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
@@ -157,6 +158,7 @@ class ApiController {
 export async function createApp(pool: Pool) {
   @Module({ controllers: [SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
+  app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());
   app.use(rateLimiter(pool));
   app.use('/api/v1/documents', express.json({limit:'25mb'}));
