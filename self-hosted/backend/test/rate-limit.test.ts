@@ -7,24 +7,21 @@ test('IP uses the last forwarded address only for the known frontend peer',()=>{
   assert.equal(clientAddress('10.2.1.5','10.3.0.2',peers),'10.2.1.5');
 });
 
-import express from 'express';
-import {rateLimiter} from '../src/rate-limit.js';
+import {createApp} from '../src/app.js';
 import type {Pool} from 'pg';
 test('global IP limit responds with Retry-After and localized error',async()=>{
   process.env.RATE_IP_PER_MIN='1';
-  const app=express();
-  const limit=rateLimiter({} as Pool);
-  delete process.env.RATE_IP_PER_MIN;
-  app.use(limit);
-  app.use((_req,res)=>res.sendStatus(200));
-  const server=app.listen(0,'127.0.0.1');
+  const app=await createApp({} as Pool);
   try {
-    await new Promise<void>(resolve=>server.once('listening',resolve));
-    const url='http://127.0.0.1:'+(server.address() as {port:number}).port+'/api/example';
-    assert.equal((await fetch(url)).status,200);
+    await app.listen(0,'127.0.0.1');
+    const url=(await app.getUrl())+'/api/example';
+    assert.equal((await fetch(url)).status,404);
     const response=await fetch(url);
     assert.equal(response.status,429);
     assert.ok(Number(response.headers.get('retry-after'))>=1);
     assert.match((await response.json()).message,/Batas permintaan/);
-  } finally {server.close();}
+  } finally {
+    delete process.env.RATE_IP_PER_MIN;
+    await app.close();
+  }
 });
