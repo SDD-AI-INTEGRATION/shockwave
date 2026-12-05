@@ -124,6 +124,7 @@ jobs:
         if: always()
         run: |
           if test -s trivy-report.json; then
+            jq -r '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity)[] | "::notice title=Trivy " + .[0].Severity + "::" + (length|tostring) + " package findings; " + ([.[].PkgName]|unique|join(", ")|.[0:1000])' trivy-report.json
             jq -r '[.Results[]?.Vulnerabilities[]?] | "Findings: " + (length|tostring), (.[] | [.Severity,.VulnerabilityID,.PkgName,.InstalledVersion,(.FixedVersion // "")] | @tsv)' trivy-report.json >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::error::Trivy did not produce a vulnerability report. Inspect scanner setup, database download and image scan logs."
