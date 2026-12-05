@@ -201,6 +201,32 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal((await call("/auth/me", "GET", undefined, otherCookie)).status, 401);
       });
 
+      await t.test("assistant enforces project access and daily budget before contacting provider", async()=>{
+        const other=(await pool.query("SELECT id FROM projects WHERE code='PARITY-OTHER'")).rows[0];
+        assert.equal((await call("/assistant/ask","POST",{question:"Read all projects",project_id:other.id},staffCookie)).status,403);
+        const prevKey=process.env.OPENAI_API_KEY;
+        process.env.OPENAI_API_KEY='synthetic-for-budget-test';
+        process.env.ASSISTANT_AI='on';
+        process.env.AI_USER_TOKENS_PER_DAY='1';
+        try {
+          const result=await call("/assistant/ask","POST",{question:"Ringkas progres"},staffCookie);
+          assert.equal(result.status,429);
+          assert.match((await result.json()).message,/Kuota harian/);
+          assert.equal((await pool.query("SELECT * FROM assistant_daily_usage")).rowCount,0);
+        } finally {
+          delete process.env.AI_USER_TOKENS_PER_DAY;
+          if(prevKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=prevKey;
+          process.env.ASSISTANT_AI='off';
+        }
+      });
+      await t.test("admin passkey policy rejects previous password sessions and password login",async()=>{
+        process.env.ADMIN_REQUIRE_MFA='true';
+        try {
+          assert.equal((await call("/auth/me","GET",undefined,adminCookie)).status,401);
+          assert.equal((await call("/auth/login","POST",{email:admin.email,password:"fixture-verification-password"})).status,401);
+          assert.equal((await call("/auth/me","GET",undefined,managerCookie)).status,200);
+        } finally {delete process.env.ADMIN_REQUIRE_MFA;}
+      });
       const reply = await (await call("/assistant/ask", "POST", {
         question: "Ringkas keputusan", attachments: [{ name: "fixture.txt", text: "Keputusan: mulai UAT setelah verifikasi." }],
       }, staffCookie)).json();

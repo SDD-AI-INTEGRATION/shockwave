@@ -213,6 +213,9 @@ export class AuthMethodsController {
     await this.verifyPassword(user.id, body, false);
     return transaction(this.db, async (client) => {
       await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [user.id]);
+      if (process.env.ADMIN_REQUIRE_MFA==='true' && user.role==='admin' &&
+          Number((await client.query('SELECT count(*) FROM passkeys WHERE user_id=$1',[user.id])).rows[0].count)<=1)
+        throw new BadRequestException('Daftarkan passkey pengganti sebelum menghapus passkey terakhir.');
       const result = await client.query("DELETE FROM passkeys WHERE id=$1 AND user_id=$2", [credentialId, user.id]);
       if (!result.rowCount) throw new BadRequestException("Passkey tidak ditemukan.");
       await audit(client, user, "auth.passkey.removed", user.id);

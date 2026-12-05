@@ -42,11 +42,13 @@ export async function startSession(db: Pool, req: Request, res: Response, userId
       throw new UnauthorizedException("Akun tidak dapat digunakan untuk masuk.");
     if (proof.passkeyId && !(await client.query("SELECT 1 FROM passkeys WHERE id=$1 AND user_id=$2", [proof.passkeyId, userId])).rowCount)
       throw new UnauthorizedException("Passkey tidak dikenali.");
+    if (process.env.ADMIN_REQUIRE_MFA==='true' && account.role==='admin' && !(method==='passkey'&&proof.passkeyId))
+      throw new UnauthorizedException('Gunakan passkey terverifikasi untuk masuk sebagai admin.');
     await client.query("DELETE FROM sessions WHERE expires_at<now()");
     const oldToken = req.cookies?.[sessionCookie];
     if (typeof oldToken === "string" && oldToken.length <= 100)
       await client.query("DELETE FROM sessions WHERE token_hash=$1", [tokenHash(oldToken)]);
-    await client.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')", [tokenHash(token), account.id]);
+    await client.query("INSERT INTO sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '8 hours',$3)", [tokenHash(token), account.id,method==='passkey'&&!!proof.passkeyId]);
     await client.query("DELETE FROM login_attempts WHERE key=$1 OR window_start<now()-interval '1 day'", [attemptKey ?? null]);
     await audit(client, account, method === "password" ? "auth.login" : `auth.login.${method}`, account.id);
     return {
