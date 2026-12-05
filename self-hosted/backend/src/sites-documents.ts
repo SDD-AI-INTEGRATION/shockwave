@@ -6,7 +6,9 @@ import {currentUser,checkOrigin,validId,writeAccess,projectAccess} from './acces
 import {audit,parse,transaction,visibleProjects} from './db.js';
 import {prepareAssignment} from './assignment.js';
 import {riskRegisterSchema} from './risk-register.js';
-import {logbookSchema,logbookScope} from './sites-logbook.js';
+import {checkUploadQuota} from './upload-quota.js';
+import {positiveSetting} from './limits.js';
+import {base64Bytes,type Logbook,logbookSchema,logbookScope} from './sites-logbook.js';
 import {effectiveDocumentLogo} from './sites-branding.js';
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
@@ -36,8 +38,10 @@ export class SitesDocumentsController {
     const input=parse(z.object({version:z.number().int().nonnegative(),data:z.record(z.string(),z.unknown()),publish:z.boolean().optional()}),body);
     const data=input.data;
     let project=typeof data.projectId==='string'&&data.projectId?validId(data.projectId):null;
+    let book:Logbook|undefined;
     if(kind==='logbook'){
-      const scope=logbookScope(id),book=parse(logbookSchema,data);
+      const scope=logbookScope(id);
+      book=parse(logbookSchema,data);
       if(!scope||scope.projectId!==book.projectId||scope.week!==book.week)throw new BadRequestException('Minggu atau proyek tidak sesuai.');
       project=book.projectId;
     }else validId(id);
@@ -47,12 +51,32 @@ export class SitesDocumentsController {
     if(['mom','risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
     return transaction(this.db,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
-      const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
+      const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id,attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
       if(old){
         if(old.project_id)await projectAccess(c,u,old.project_id);
         else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();
       }
       if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');
+      let attachmentBytes=0;
+      if(book){
+        const oldFiles=new Map<string,string>();
+        for(const entry of (old?.data as Logbook|undefined)?.entries??[])
+          for(const file of entry.files??[]) oldFiles.set(entry.id+':'+file.id,file.data);
+        let changed=0;
+        for(const entry of book.entries){
+          for(const file of entry.files??[]){
+            const bytes=base64Bytes(file.data);
+            attachmentBytes+=bytes;
+            if(oldFiles.get(entry.id+':'+file.id)===file.data) continue;
+            if(bytes>positiveSetting('UPLOAD_MAX_BYTES',20971520)) throw new BadRequestException('Lampiran terlalu besar.');
+            changed++;
+          }
+        }
+        if(changed){
+          await checkUploadQuota(c,u.id,book.projectId,changed,attachmentBytes-Number(old?.attachment_bytes??0),false);
+          await audit(c,u,'logbook.files.uploaded',String(changed));
+        }
+      }
       if(kind==='assignment'){
         if(input.publish&&u.access_group?.approve===false)throw new ForbiddenException();
         const f=data.fields as Record<string,string>;
@@ -69,7 +93,7 @@ export class SitesDocumentsController {
         }
       }
       await audit(c,u,'workspace.'+kind+'.saved',id);
-      return (await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1])).rows[0];
+      return (await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version,attachment_bytes) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,attachment_bytes=excluded.attachment_bytes,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1,attachmentBytes])).rows[0];
     });
   }
   @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){

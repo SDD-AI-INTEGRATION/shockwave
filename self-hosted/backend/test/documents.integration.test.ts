@@ -187,6 +187,20 @@ test(
         (await upload(pdf, admin, "application/pdf", "../secret.pdf")).status,
         400,
       );
+      const bookPath="/v1/documents/logbook/logbook-"+p.id+"-W1";
+      const entry={id:randomUUID(),date:"2026-12-03",activity:"Uji kuota",owner:"",result:"",
+        files:[{id:randomUUID(),name:"tes.pdf",data:pdf.toString("base64")}]};
+      const book={projectId:p.id,week:1,entries:[entry]};
+      process.env.UPLOAD_FILES_PER_HOUR="1";
+      try {
+        assert.equal((await call(bookPath,"PUT",{data:book,version:0},admin)).status,200);
+        assert.equal((await call(bookPath,"PUT",{data:book,version:1},admin)).status,200);
+        const blocked=await upload(pdf);
+        assert.equal(blocked.status,429);
+        assert.ok(Number(blocked.headers.get("Retry-After"))>0);
+        const {rows:[stored]}=await pool.query("SELECT attachment_bytes FROM workspace_documents WHERE id=$1",["logbook-"+p.id+"-W1"]);
+        assert.equal(Number(stored.attachment_bytes),pdf.length);
+      } finally { delete process.env.UPLOAD_FILES_PER_HOUR; }
       process.env.UPLOAD_GLOBAL_BYTES = "1";
       try { assert.equal((await upload(pdf)).status,429); }
       finally { delete process.env.UPLOAD_GLOBAL_BYTES; }
