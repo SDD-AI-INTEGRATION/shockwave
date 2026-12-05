@@ -13,8 +13,10 @@ import type {Pool} from 'pg';
 test('global IP limit responds with Retry-After and localized error',async()=>{
   process.env.RATE_IP_PER_MIN='1';
   const app=express();
-  try {app.use(rateLimiter({} as Pool));} finally {delete process.env.RATE_IP_PER_MIN;}
-  app.get('/api/example',(_req,res)=>res.json({ok:true}));
+  const limit=rateLimiter({} as Pool);
+  delete process.env.RATE_IP_PER_MIN;
+  app.use(limit);
+  app.use((_req,res)=>res.sendStatus(200));
   const server=app.listen(0,'127.0.0.1');
   try {
     await new Promise<void>(resolve=>server.once('listening',resolve));
