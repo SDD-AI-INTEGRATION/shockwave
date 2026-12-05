@@ -311,7 +311,7 @@ test(
         [201, 201],
       );
       const v = await pool.query(
-        "SELECT version_number FROM documents ORDER BY version_number",
+        "SELECT version_number FROM documents WHERE coalesce(root_id,id)=$1 ORDER BY version_number", [first.id],
       );
       assert.deepEqual(
         v.rows.map((x) => x.version_number),
