@@ -1,6 +1,8 @@
 """Database-backed queue: claim atomically, retain page coordinates, require human review."""
 import json
 import logging
+import socket
+import struct
 import os
 from pathlib import Path
 import time
@@ -96,11 +98,40 @@ def extract(path: Path, mime: str):
     return {'engine': 'PaddleOCR', 'version': importlib.metadata.version('paddleocr'), 'models': {'detection': os.getenv('OCR_DET_MODEL', 'PP-OCRv6_small_det'), 'recognition': os.getenv('OCR_REC_MODEL', 'PP-OCRv6_small_rec')}, 'pages': pages, 'requires_human_review': True}
 
 
+class ScannerUnavailable(Exception):
+    pass
+
+def check_file(path):
+    if os.getenv('CLAMAV_ENABLED') == 'false':
+        return True
+    try:
+        with socket.create_connection(('clamav', 3310), timeout=30) as client:
+            client.sendall(b'zINSTREAM\0')
+            with path.open('rb') as stream:
+                while chunk := stream.read(65536):
+                    client.sendall(struct.pack('!I',len(chunk)) + chunk)
+            client.sendall(b'\0' * 4)
+            with client.makefile('rb') as response:
+                reply = response.read(2048)
+        if reply == b'stream: OK\0':
+            return True
+        if reply.startswith(b'stream: ') and reply.endswith(b' FOUND\0'):
+            return False
+    except OSError as error:
+        raise ScannerUnavailable() from error
+    raise ScannerUnavailable()
+
+def scanned_extract(path, job, connection):
+    if not check_file(path):
+        connection.execute("UPDATE documents SET scan_state='infected',status='failed',error='Dokumen dikarantina.',lease_token=NULL WHERE id=%s AND lease_token=%s", (job['id'], job['lease_token']))
+        return None
+    return extract(path,job['mime_type'])
+
 def run_once(connection):
     lease = uuid.uuid4()
     with connection.transaction():
         job = connection.execute("""UPDATE documents SET status='processing', claimed_at=now(), attempts=attempts+1,lease_token=%s
-          WHERE id=(SELECT id FROM documents WHERE status='queued' AND attempts<3 AND deleted_at IS NULL
+          WHERE id=(SELECT id FROM documents WHERE status='queued' AND scan_state<>'infected' AND attempts<3 AND deleted_at IS NULL
           ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *""",(lease,)).fetchone()
     if not job:
         return False
@@ -115,21 +146,29 @@ def run_once(connection):
                 boto3.client('s3',endpoint_url=os.getenv('S3_ENDPOINT')).download_file(os.environ['S3_BUCKET'],job['storage_key'],str(path))
                 import hashlib
                 if hashlib.sha256(path.read_bytes()).hexdigest()!=job['checksum']:raise ValueError('Checksum mismatch')
-                output=extract(path,job['mime_type'])
+                output=scanned_extract(path,job,connection)
         else:
             import hashlib
             if hashlib.sha256(path.read_bytes()).hexdigest()!=job['checksum']:raise ValueError('Checksum mismatch')
-            output = extract(path, job['mime_type'])
+            output = scanned_extract(path,job,connection)
+        if output is None:
+            return True
         evidence=candidates(output)
         output.update(evidence)
         connection.execute("UPDATE documents SET status='needs_review',extracted_data=%s,raw_text=%s,category=%s,error=NULL,revision=revision+1 WHERE id=%s AND lease_token=%s AND deleted_at IS NULL", (json.dumps(output),evidence['raw_text'],evidence['category'], job['id'],lease))
         logging.info('OCR completed: %s', job['id'])
+    except ScannerUnavailable:
+        connection.execute("UPDATE documents SET status='queued',lease_token=NULL,attempts=greatest(attempts-1,0) WHERE id=%s AND lease_token=%s",(job['id'],lease))
+        logging.warning('OCR menunggu pemindai dokumen.')
+        time.sleep(10)
     except Exception:
         logging.exception('OCR failed: %s', job['id'])
         connection.execute("UPDATE documents SET status=CASE WHEN attempts<3 THEN 'queued' ELSE 'failed' END,error='OCR processing failed. Check worker logs.',lease_token=NULL WHERE id=%s AND lease_token=%s AND deleted_at IS NULL", (job['id'],lease))
     return True
 
 if __name__ == '__main__':
+    if not os.getenv('OCR_RESTRICTED_ROLE'):
+        logging.warning('OCR menggunakan role kompatibilitas.')
     while True:
         try:
             with psycopg.connect(os.environ['DATABASE_URL'], autocommit=True, row_factory=dict_row) as connection:
