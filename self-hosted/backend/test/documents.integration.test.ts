@@ -186,6 +186,9 @@ test(
         (await upload(pdf, admin, "application/pdf", "../secret.pdf")).status,
         400,
       );
+      process.env.UPLOAD_GLOBAL_BYTES = "1";
+      try { assert.equal((await upload(pdf)).status,429); }
+      finally { delete process.env.UPLOAD_GLOBAL_BYTES; }
       const firstResponse = await upload(pdf);
       assert.equal(firstResponse.status, 201);
       const first = (await firstResponse.json()) as { id: string };

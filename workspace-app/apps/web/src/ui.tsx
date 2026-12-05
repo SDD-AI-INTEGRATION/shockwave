@@ -39,7 +39,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   if (!response.ok) {
     if(response.status===401&&!path.startsWith('/auth/login')&&path!=='/auth/mfa') window.dispatchEvent(new Event('shockwave-session-expired'));
     const error = await response.json().catch(() => null);
-    throw new ApiError(error?.message || 'Layanan tidak dapat dihubungi. Coba lagi.',response.status);
+    throw new ApiError(error?.message || (response.status===429?'Batas permintaan tercapai. Coba lagi sebentar.':'Layanan tidak dapat dihubungi. Coba lagi.'),response.status);
   }
   const content = await response.text();
   const data = content ? JSON.parse(content) : null;
