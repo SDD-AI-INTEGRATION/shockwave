@@ -1,0 +1,90 @@
+name: Shockwave capacity drill
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - self-hosted/scripts/tests/capacity.mjs
+      - .github/workflows/capacity.yml
+      - self-hosted/compose.production.yaml
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_ORIGIN: http://localhost:8080
+      COOKIE_SECURE: 'false'
+      CLAMAV_ENABLED: 'false'
+      COMPOSE_FILE: self-hosted/compose.production.yaml
+      COMPOSE_PROJECT_NAME: sw-capacity
+      PHASE_FILE: /tmp/sw-phase
+      FIXTURE_PDF: /tmp/sw-bast-text.pdf
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.1'
+      - name: Prepare disposable database and browser
+        run: |
+          for key in POSTGRES_PASSWORD ADMIN_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          npm ci --prefix self-hosted --no-audit
+          npm ci --prefix workspace-app --no-audit
+          (cd self-hosted && npx playwright install --with-deps chromium)
+      - name: Build and wait for production services
+        run: |
+          docker compose config --quiet
+          docker compose build backend ocr
+          docker compose up -d --wait --wait-timeout 300 database backend frontend ocr
+          docker compose exec -T -e ADMIN_EMAIL=capacity@example.test -e ADMIN_PASSWORD backend node backend/dist/create-admin.js
+          docker compose exec -T ocr sh -c 'cd /tmp && python -' < <(sed "s@Path('/fixtures')@Path('/tmp/fixtures')@" self-hosted/ocr/make_fixtures.py)
+          docker compose cp ocr:/tmp/fixtures/bast-text.pdf "$FIXTURE_PDF"
+      - name: Measure import, export, OCR worker and concurrent load
+        run: |
+          echo startup > "$PHASE_FILE"
+          python3 -u - <<'PY' > "$RUNNER_TEMP/stats.jsonl" &
+          import json, os, subprocess
+          from pathlib import Path
+          ids=subprocess.check_output(['docker','compose','ps','-q'],text=True).split()
+          stats=subprocess.Popen(['docker','stats','--format','{{json .}}',*ids],text=True,stdout=subprocess.PIPE)
+          for line in stats.stdout:
+              row=json.loads(line[line.index('{'):])
+              row['phase']=Path(os.environ['PHASE_FILE']).read_text().strip()
+              print(json.dumps(row),flush=True)
+          PY
+          collector=$!
+          trap 'kill "$collector" 2>/dev/null || true' EXIT
+          node self-hosted/scripts/tests/capacity.mjs
+      - name: Publish measurements
+        if: always()
+        run: |
+          if ! test -s "$RUNNER_TEMP/stats.jsonl"; then exit 0; fi
+          python3 - "$RUNNER_TEMP/stats.jsonl" <<'PY'
+          import json,re,sys
+          peaks={}
+          for line in open(sys.argv[1]):
+              r=json.loads(line)
+              size=re.fullmatch(r'([\d.]+)([KMGT]?i?B)',r['MemUsage'].split(' / ')[0])
+              if not size or not r['PIDs'].isdigit(): continue
+              mib=float(size[1])*{'B':2**-20,'KiB':2**-10,'MiB':1,'GiB':1024}[size[2]]
+              key=r['Name']
+              old=peaks.get(key,[0,0,0])
+              peaks[key]=list(map(max,old,[mib,float(r['CPUPerc'].strip('%')),int(r['PIDs'])]))
+          for name,(memory,cpu,pids) in peaks.items():
+              print(f'::notice title=Capacity {name}::Peak {memory:.1f} MiB, {cpu:.1f}% CPU, {pids} PIDs')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-stats
+          path: ${{ runner.temp }}/stats.jsonl
+          if-no-files-found: ignore
+      - name: Remove disposable resources
+        if: always()
+        run: docker compose down --volumes
