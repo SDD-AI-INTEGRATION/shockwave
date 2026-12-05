@@ -57,3 +57,82 @@ jobs:
           node-version: '26.13.1'
       - run: npm ci
       - run: npm run build:self-hosted
+
+  dependencies:
+    name: Audit npm lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.1'
+      - run: npm audit --audit-level=high
+        working-directory: self-hosted
+      - run: npm audit --audit-level=high
+        if: success() || failure()
+        working-directory: workspace-app
+
+  secrets:
+    name: Scan PR commits for secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify scanner and scan proposed history
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz -o "$archive"
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="$BASE..$HEAD" .
+
+  images:
+    name: Scan container (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [application, ocr]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build application image
+        if: matrix.image == 'application'
+        run: docker buildx build --load --build-context sites_ui=workspace-app -f self-hosted/deploy/Dockerfile -t shockwave-scan:ci self-hosted
+      - name: Build OCR and scanner image
+        if: matrix.image == 'ocr'
+        run: docker build -t shockwave-scan:ci self-hosted/ocr
+      - name: Check for high and critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: shockwave-scan:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  restore:
+    name: Restore encrypted synthetic backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: self-hosted/scripts/tests/restore-roundtrip
+
+  security-gate:
+    name: Shockwave security gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [self-hosted, workspace-app, dependencies, secrets, images, restore]
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'all(.[]; . == "success")' <<< "$RESULTS"
