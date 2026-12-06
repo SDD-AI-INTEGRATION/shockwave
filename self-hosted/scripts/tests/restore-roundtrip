@@ -12,7 +12,7 @@ trap cleanup EXIT
 export BACKUP_ROOT="$tmp/backups" BACKUP_KEY_FILE="$tmp/key" GNUPGHOME="$tmp/gpg"
 mkdir -m 700 "$GNUPGHOME"
 backup="$BACKUP_ROOT/20260101T000000Z-123456789abc.fixture"
-mkdir -p "$backup" "$tmp/docs"
+mkdir -p "$backup" "$tmp/docs" "$BACKUP_ROOT/zz-unrelated"
 openssl rand -hex 32 > "$BACKUP_KEY_FILE"
 printf 'sample document\n' > "$tmp/docs/example.pdf"
 mkdir "$tmp/docs/quarantine"

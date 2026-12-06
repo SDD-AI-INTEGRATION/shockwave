@@ -4,8 +4,9 @@ umask 077
 root=${BACKUP_ROOT:-/var/lib/shockwave/backups}
 key=${BACKUP_KEY_FILE:-/etc/shockwave/backup.passphrase}
 scripts=$(cd "$(dirname "$0")" && pwd)
-latest=$(find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort | tail -1)
-[[ "$latest" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}\.[a-zA-Z0-9]+$ ]]
+latest=$(find "$root" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d \
+  -regex '.*/[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}\.[a-zA-Z0-9]+' -printf '%f\n' | LC_ALL=C sort | tail -1)
+[[ -n "$latest" ]] || { echo "Backup updater tidak ditemukan." >&2; exit 1; }
 cd "$root/$latest"
 # Verify exactly the two encrypted objects expected by the updater.
 [[ $(wc -l <SHA256SUMS) -eq 2 ]]
