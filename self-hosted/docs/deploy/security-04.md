@@ -55,3 +55,14 @@ Setelah fetch sukses, admin dapat mengubah visibility di GitHub dan mengulangi f
 ### Upgrade dan rollback
 
 Fase ini tidak memerlukan perubahan production.env, Compose, updater, maupun aplikasi. Untuk membatalkan workflow, lepaskan hanya required check baru bila sudah aktif, lalu revert commit fase 4 lewat PR. Untuk mengembalikan origin lama, pastikan akun updater dapat fetch dari URL lama pada visibility saat itu sebelum git remote set-url origin dan mengembalikan konfigurasi lokal core.sshCommand ke nilai sebelumnya.
+
+### Hasil pemindaian image
+
+GitHub Actions run [47605440112](https://github.com/SDD-AI-INTEGRATION/shockwave/actions/runs/47605440112) memindai image setelah pembaruan paket Debian, npm di runtime dan dependensi Python. Angka berikut menghitung pasangan paket dan temuan dari artefak Trivy.
+
+| Image | High | Critical | Critical yang masih dilaporkan pada Debian Bookworm |
+| --- | ---: | ---: | --- |
+| Aplikasi | 36 | 1 | zlib1g CVE-2023-45853 |
+| OCR dan ClamAV | 146 | 4 | zlib1g CVE-2023-45853, libglib2.0-0 CVE-2026-58016, libsqlite3-0 CVE-2025-7458, libxml2 CVE-2026-6653 |
+
+Pada snapshot scanner itu, kolom FixedVersion untuk keempat CVE critical kosong. Untuk zlib, status distribusi tercatat will_not_fix, untuk GLib dan libxml2 fix_deferred, dan untuk SQLite affected. Status scanner belum membuktikan apakah jalur yang terdampak dapat dicapai dari Shockwave. Periksa advisori distribusi dan kompatibilitas image dasar pengganti sebelum rollout. Gate tetap gagal untuk temuan high/critical.
