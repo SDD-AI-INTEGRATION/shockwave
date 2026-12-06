@@ -125,7 +125,6 @@ export class DocumentsController {
     if (type.mime !== contentType)
       throw new BadRequestException("Isi file tidak sesuai dengan tipe file.");
     const id = randomUUID(),
-      key = `${id}.${type.ext}`,
       root = req.query.root_id ? validId(String(req.query.root_id)) : null;
     if (root) {
       const previous = await this.doc(req, root, true);
@@ -136,6 +135,7 @@ export class DocumentsController {
     }
 
     const scan=scanEnabled()?await clamd("INSTREAM",bytes):"disabled";
+    const key=(scan==="infected"?"quarantine/":"")+id+"."+type.ext;
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
