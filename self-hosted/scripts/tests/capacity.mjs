@@ -15,7 +15,7 @@ try {
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
   async function imports(prefix) {
-    await page.getByRole('button',{name:'Impor Excel',exact:true}).click();
+    await page.getByRole('button',{name:'Impor Excel',exact:true}).first().click();
     const dialog=page.getByRole('dialog',{name:'Impor Excel'});
     const pending=page.waitForEvent('download');
     await dialog.getByRole('button',{name:'Unduh templat Excel'}).click();

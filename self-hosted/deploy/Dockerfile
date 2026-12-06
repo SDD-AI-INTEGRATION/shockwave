@@ -21,6 +21,9 @@ COPY --from=sites /sites/dist-self-hosted/ frontend/public/
 ENV API_ORIGIN=http://backend:4000 NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 FROM node:26.13.1-bookworm-slim AS runtime
+# Refresh Debian security packages in the shipped layer and npm's bundled dependencies.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && npm install --global --no-audit --no-fund npm@12.2.3 && npm cache clean --force
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 COPY --from=build --chown=node:node /app /app
