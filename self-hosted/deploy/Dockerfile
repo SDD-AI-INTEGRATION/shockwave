@@ -21,13 +21,13 @@ COPY --from=sites /sites/dist-self-hosted/ frontend/public/
 ENV API_ORIGIN=http://backend:4000 NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS runtime
-# Refresh Debian security packages in the shipped layer and npm's bundled dependencies.
+# The running services use Node directly. npm and its private dependencies are build tools.
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
-    && npm install --global --no-audit --no-fund npm@12.2.3 && npm cache clean --force
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 SHOCKWAVE_SITES_UI=1
 COPY --from=build --chown=node:node /app /app
 RUN mkdir -p /app/storage/documents && chown -R node:node /app/storage
 USER node
 EXPOSE 3000 4000
-CMD ["npm","run","start","-w","frontend"]
+CMD ["node","node_modules/next/dist/bin/next","start","frontend"]
