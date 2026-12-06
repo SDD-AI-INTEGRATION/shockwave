@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=${BACKUP_ROOT:-/var/lib/shockwave/backups}
+key=${BACKUP_KEY_FILE:-/etc/shockwave/backup.passphrase}
+scripts=$(cd "$(dirname "$0")" && pwd)
+latest=$(find "$root" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d \
+  -regex '.*/[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}\.[a-zA-Z0-9]+' -printf '%f\n' | LC_ALL=C sort | tail -1)
+[[ -n "$latest" ]] || { echo "Backup updater tidak ditemukan." >&2; exit 1; }
+cd "$root/$latest"
+# Verify exactly the two encrypted objects expected by the updater.
+[[ $(wc -l <SHA256SUMS) -eq 2 ]]
+grep -Eq '^[a-f0-9]{64}  database\.dump\.gpg$' SHA256SUMS
+grep -Eq '^[a-f0-9]{64}  documents\.tar\.gpg$' SHA256SUMS
+sha256sum --strict -c SHA256SUMS
+scratch=$(mktemp -d)
+container=''
+cleanup() {
+  if [[ -n "$container" ]]; then docker rm -fv "$container" >/dev/null; fi
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+container=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18.7-bookworm)
+for ((i=0;i<60;i++)); do
+  if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
+  sleep 1
+done
+decrypt() { gpg --batch --no-tty --pinentry-mode loopback --passphrase-file "$key" --decrypt "$1"; }
+decrypt database.dump.gpg | docker exec -i "$container" pg_restore -U postgres --no-owner --no-acl --exit-on-error -d postgres
+docker exec -i "$container" psql -v ON_ERROR_STOP=1 -qAt -U postgres > "$scratch/counts.json" <<'SQL'
+CREATE TEMP TABLE counts(name text,n bigint);
+DO $$ DECLARE t text; BEGIN
+ FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
+   EXECUTE format('INSERT INTO counts SELECT %L,count(*) FROM public.%I',t,t);
+ END LOOP;
+END $$;
+SELECT json_object_agg(name,n) FROM counts;
+SQL
+decrypt database.dump.gpg | docker exec -i "$container" pg_restore --data-only -f - | python3 "$scripts/verify-backup-counts.py" "$scratch/counts.json"
+docker exec "$container" psql -U postgres -qAt -c "SELECT coalesce(json_object_agg(storage_key,checksum),'{}'::json) FROM documents" > "$scratch/objects.json"
+decrypt documents.tar.gpg | python3 "$scripts/verify-backup-files.py" "$scratch/objects.json"

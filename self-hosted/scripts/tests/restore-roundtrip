@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+scripts=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+source_db=''
+cleanup() {
+  if [[ -n "$source_db" ]]; then docker rm -fv "$source_db" >/dev/null; fi
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+export BACKUP_ROOT="$tmp/backups" BACKUP_KEY_FILE="$tmp/key" GNUPGHOME="$tmp/gpg"
+mkdir -m 700 "$GNUPGHOME"
+backup="$BACKUP_ROOT/20260101T000000Z-123456789abc.fixture"
+mkdir -p "$backup" "$tmp/docs" "$BACKUP_ROOT/zz-unrelated"
+openssl rand -hex 32 > "$BACKUP_KEY_FILE"
+printf 'sample document\n' > "$tmp/docs/example.pdf"
+mkdir "$tmp/docs/quarantine"
+cp "$tmp/docs/example.pdf" "$tmp/docs/quarantine/held.pdf"
+digest=$(sha256sum "$tmp/docs/example.pdf" | cut -d' ' -f1)
+source_db=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18.7-bookworm)
+for ((i=0;i<60;i++)); do
+  if docker exec "$source_db" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
+  sleep 1
+done
+docker exec -i "$source_db" psql -U postgres -v ON_ERROR_STOP=1 -v "digest=$digest" <<'SQL'
+CREATE TABLE users(id bigint);
+INSERT INTO users VALUES(1),(2);
+CREATE TABLE projects(id bigint);
+CREATE TABLE documents(storage_key text, checksum text);
+INSERT INTO documents VALUES ('example.pdf', :'digest'),('quarantine/held.pdf', :'digest');
+SQL
+encrypt() { gpg --quiet --batch --yes --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --cipher-algo AES256 --symmetric -o "$1"; }
+cd "$backup"
+docker exec "$source_db" pg_dump -U postgres -Fc postgres | encrypt database.dump.gpg
+pack() {
+  tar -C "$tmp/docs" -cf - . | encrypt documents.tar.gpg
+  sha256sum database.dump.gpg documents.tar.gpg > SHA256SUMS
+}
+pack
+"$scripts/restore-debian-backup"
+printf 'changed\n' >> "$tmp/docs/example.pdf"
+pack
+if "$scripts/restore-debian-backup" > "$tmp/check" 2>&1; then exit 1; fi
+grep -F 'Object checksum mismatch' "$tmp/check"
+old="$BACKUP_ROOT/20250101T000000Z-123456789abc.fixture"
+cp -r "$backup" "$old"
+python3 "$scripts/prune-debian-backups.py" --root "$BACKUP_ROOT" --days 1 | grep -F 'DRY-RUN'
+test -d "$old"
+python3 "$scripts/prune-debian-backups.py" --root "$BACKUP_ROOT" --days 1 --apply
+test ! -e "$old" && test -d "$backup"
