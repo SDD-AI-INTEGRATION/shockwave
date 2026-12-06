@@ -15,6 +15,8 @@ backup="$BACKUP_ROOT/20260101T000000Z-123456789abc.fixture"
 mkdir -p "$backup" "$tmp/docs"
 openssl rand -hex 32 > "$BACKUP_KEY_FILE"
 printf 'sample document\n' > "$tmp/docs/example.pdf"
+mkdir "$tmp/docs/quarantine"
+cp "$tmp/docs/example.pdf" "$tmp/docs/quarantine/held.pdf"
 digest=$(sha256sum "$tmp/docs/example.pdf" | cut -d' ' -f1)
 source_db=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18.7-bookworm)
 for ((i=0;i<60;i++)); do
@@ -26,7 +28,7 @@ CREATE TABLE users(id bigint);
 INSERT INTO users VALUES(1),(2);
 CREATE TABLE projects(id bigint);
 CREATE TABLE documents(storage_key text, checksum text);
-INSERT INTO documents VALUES ('example.pdf', :'digest');
+INSERT INTO documents VALUES ('example.pdf', :'digest'),('quarantine/held.pdf', :'digest');
 SQL
 encrypt() { gpg --quiet --batch --yes --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --cipher-algo AES256 --symmetric -o "$1"; }
 cd "$backup"
