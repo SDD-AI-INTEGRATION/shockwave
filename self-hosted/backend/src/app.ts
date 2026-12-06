@@ -1,3 +1,5 @@
+import {clamd,scanEnabled} from './clamav.js';
+import {QuotaResponse} from './quota-response.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
@@ -53,6 +55,12 @@ class ApiController {
   }
   private async projectAccess(user: User, id: string) {
     await requireProjectAccess(this.db,user,id);
+  }
+  @Get('ready') async ready() {
+    const {rows:[role]}=await this.db.query("SELECT rolsuper,has_schema_privilege(current_user,'public','CREATE') AS ddl FROM pg_roles WHERE rolname=current_user");
+    if(process.env.RUNTIME_DATABASE_URL && (role.rolsuper || role.ddl))throw new ServiceUnavailableException('Hak role runtime perlu diperiksa.');
+    if(scanEnabled())await clamd('PING');
+    return {database:'ok',role:role.rolsuper||role.ddl?'compatibility':'restricted',scanner:scanEnabled()?'ready':'disabled'};
   }
   @Get('health') async health() {
     try { await this.db.query('SELECT 1'); return { status: 'ok' }; }
@@ -157,6 +165,7 @@ class ApiController {
 export async function createApp(pool: Pool) {
   @Module({ controllers: [SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
+  app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());
   app.use(rateLimiter(pool));
   app.use('/api/v1/documents', express.json({limit:'25mb'}));

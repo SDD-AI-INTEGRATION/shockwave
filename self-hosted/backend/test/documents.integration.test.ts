@@ -1,9 +1,10 @@
 import "dotenv/config";
+import {createServer} from "node:net";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, dirname, basename, join } from "node:path";
 import argon2 from "argon2";
@@ -186,9 +187,50 @@ test(
         (await upload(pdf, admin, "application/pdf", "../secret.pdf")).status,
         400,
       );
+      const bookPath="/v1/documents/logbook/logbook-"+p.id+"-W1";
+      const quotaEntry={id:randomUUID(),date:"2026-12-03",activity:"Uji kuota",owner:"",result:"",
+        files:[{id:randomUUID(),name:"tes.pdf",data:pdf.toString("base64")}]};
+      const book={projectId:p.id,week:1,entries:[quotaEntry]};
+      process.env.UPLOAD_FILES_PER_HOUR="1";
+      try {
+        assert.equal((await call(bookPath,"PUT",{data:book,version:0},admin)).status,200);
+        assert.equal((await call(bookPath,"PUT",{data:book,version:1},admin)).status,200);
+        const blocked=await upload(pdf);
+        assert.equal(blocked.status,429);
+        assert.ok(Number(blocked.headers.get("Retry-After"))>0);
+        const {rows:[stored]}=await pool.query("SELECT attachment_bytes FROM workspace_documents WHERE id=$1",["logbook-"+p.id+"-W1"]);
+        assert.equal(Number(stored.attachment_bytes),pdf.length);
+      } finally { delete process.env.UPLOAD_FILES_PER_HOUR; }
       process.env.UPLOAD_GLOBAL_BYTES = "1";
       try { assert.equal((await upload(pdf)).status,429); }
       finally { delete process.env.UPLOAD_GLOBAL_BYTES; }
+      const scanner = createServer(socket => {
+        socket.once("data", () => socket.end("stream: Synthetic-Test FOUND\0"));
+      });
+      await new Promise<void>(resolve => scanner.listen(0,"127.0.0.1",resolve));
+      const settings = ["CLAMAV_ENABLED","CLAMAV_HOST","CLAMAV_PORT"] as const;
+      const originalScan = settings.map(key => process.env[key]);
+      try {
+        process.env.CLAMAV_ENABLED = "true";
+        process.env.CLAMAV_HOST = "127.0.0.1";
+        process.env.CLAMAV_PORT = String((scanner.address() as {port:number}).port);
+        assert.equal((await upload(pdf)).status,422);
+        const {rows:[quarantine]} = await pool.query("SELECT id,status,storage_key FROM documents WHERE scan_state='infected'");
+        assert.equal(quarantine.status,"failed");
+        assert.equal(quarantine.storage_key,"quarantine/"+quarantine.id+".pdf");
+        assert.deepEqual(await readFile(join(folder,quarantine.storage_key)),pdf);
+        await assert.rejects(readFile(join(folder,quarantine.id+".pdf")),{code:"ENOENT"});
+        assert.equal((await call("/documents/"+quarantine.id+"/file","GET",undefined,admin)).status,403);
+        await new Promise<void>(resolve => scanner.close(()=>resolve()));
+        assert.equal((await upload(pdf)).status,503);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM documents WHERE status='queued'")).rows[0].n,0);
+      } finally {
+        if(scanner.listening) scanner.close();
+        settings.forEach((key,i) => {
+          if(originalScan[i]===undefined) delete process.env[key];
+          else process.env[key]=originalScan[i];
+        });
+      }
       const firstResponse = await upload(pdf);
       assert.equal(firstResponse.status, 201);
       const first = (await firstResponse.json()) as { id: string };
@@ -286,7 +328,7 @@ test(
         [201, 201],
       );
       const v = await pool.query(
-        "SELECT version_number FROM documents ORDER BY version_number",
+        "SELECT version_number FROM documents WHERE coalesce(root_id,id)=$1 ORDER BY version_number", [first.id],
       );
       assert.deepEqual(
         v.rows.map((x) => x.version_number),

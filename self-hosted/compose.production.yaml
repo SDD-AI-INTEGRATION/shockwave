@@ -1,6 +1,9 @@
 name: shockwave-local
 services:
   database:
+    mem_limit: ${DATABASE_MEM_LIMIT:-2g}
+    cpus: ${DATABASE_CPU_LIMIT:-2}
+    pids_limit: ${DATABASE_PIDS_LIMIT:-256}
     image: postgres:18.7-bookworm
     environment:
       POSTGRES_DB: shockwave
@@ -15,6 +18,9 @@ services:
       retries: 20
     restart: unless-stopped
   backend:
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    cpus: ${BACKEND_CPU_LIMIT:-2}
+    pids_limit: ${BACKEND_PIDS_LIMIT:-256}
     image: shockwave-app:local
     build:
       context: .
@@ -24,13 +30,14 @@ services:
     command: ["npm","run","start","-w","backend"]
     environment:
       DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:${WEB_PORT:-8080}}
+      APP_ORIGIN: ${APP_ORIGIN:-https://localhost}
       APP_ORIGINS: ${APP_ORIGINS:-}
       NODE_ENV: production
-      COOKIE_SECURE: "false"
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       LOCAL_HTTP: "true"
       LAN_HTTP: ${LAN_HTTP:-false}
       STORAGE_DIR: /app/storage/documents
+      NODE_OPTIONS: "--max-old-space-size=${BACKEND_HEAP_MB:-640}"
       TRUSTED_FRONTEND_HOST: frontend
       RATE_IP_PER_MIN: ${RATE_IP_PER_MIN:-2400}
       RATE_USER_PER_MIN: ${RATE_USER_PER_MIN:-600}
@@ -44,6 +51,8 @@ services:
       UPLOAD_PROJECT_BYTES: ${UPLOAD_PROJECT_BYTES:-10737418240}
       UPLOAD_GLOBAL_BYTES: ${UPLOAD_GLOBAL_BYTES:-107374182400}
       OCR_QUEUE_LIMIT: ${OCR_QUEUE_LIMIT:-1000}
+      RUNTIME_DATABASE_URL: ${RUNTIME_DATABASE_URL:-}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       LOG_REQUESTS: "true"
       EARLY_WARNING_INTERVAL_MINUTES: ${EARLY_WARNING_INTERVAL_MINUTES:-60}
       TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
@@ -71,11 +80,18 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
   frontend:
+    mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
+    cpus: ${FRONTEND_CPU_LIMIT:-2}
+    pids_limit: ${FRONTEND_PIDS_LIMIT:-192}
     image: shockwave-app:local
     pull_policy: never
     command: ["npm","run","start","-w","frontend"]
     ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:3000"]
-    environment: {API_ORIGIN: "http://backend:4000",NODE_ENV: production, CSP_REPORT_ONLY: "${CSP_REPORT_ONLY:-false}"}
+    environment:
+      API_ORIGIN: http://backend:4000
+      NODE_ENV: production
+      CSP_REPORT_ONLY: "${CSP_REPORT_ONLY:-false}"
+      NODE_OPTIONS: "--max-old-space-size=${FRONTEND_HEAP_MB:-448}"
     depends_on: {backend: {condition: service_healthy}}
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -85,12 +101,28 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     restart: unless-stopped
+  clamav:
+    image: shockwave-ocr:${SHOCKWAVE_REVISION:-local}
+    pull_policy: never
+    user: clamav
+    command: ["sh","/app/clamd-service.sh"]
+    environment:
+      CLAMAV_MIRROR: ${CLAMAV_MIRROR:-}
+    volumes: ["clamav_signatures:/var/lib/clamav"]
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 80
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
   ocr:
     image: shockwave-ocr:local
     build: ./ocr
     environment:
-      DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave
+      DATABASE_URL: ${OCR_DATABASE_URL:-postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave}
       STORAGE_DIR: /data/documents
+      OCR_RESTRICTED_ROLE: ${OCR_DATABASE_URL:+configured}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       OCR_LANG: id
     volumes: ["production_documents:/data/documents:ro","production_models:/home/worker/.paddlex","production_paddle:/home/worker/.paddleocr"]
     depends_on: {backend: {condition: service_healthy}}
@@ -100,6 +132,7 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
 volumes:
+  clamav_signatures:
   production_database:
   production_documents:
   production_models:

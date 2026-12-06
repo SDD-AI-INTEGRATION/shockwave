@@ -12,11 +12,14 @@ export const storageRoot = () =>
     process.env.STORAGE_DIR ||
       fileURLToPath(new URL("../../storage/documents/", import.meta.url)),
   );
-function path(key: string) {
+function path(key: string, allowQuarantine = false) {
+  const root = allowQuarantine && key.startsWith("quarantine/")
+    ? resolve(storageRoot(),"quarantine") : storageRoot();
+  if (root !== storageRoot()) key=key.slice("quarantine/".length);
   if (!/^[a-f0-9-]{36}\.(pdf|png|jpg)$/.test(key))
     throw new Error("Invalid object key");
-  const p = resolve(storageRoot(), key);
-  if (dirname(p) !== storageRoot()) throw new Error("Invalid object path");
+  const p = resolve(root, key);
+  if (dirname(p) !== root) throw new Error("Invalid object path");
   return p;
 }
 function s3() {
@@ -27,7 +30,7 @@ function s3() {
   });
 }
 export async function putObject(key: string, data: Buffer, mime: string) {
-  path(key);
+  const target=path(key,true);
   if (process.env.S3_BUCKET) {
     await s3().send(
       new PutObjectCommand({
@@ -40,8 +43,8 @@ export async function putObject(key: string, data: Buffer, mime: string) {
       }),
     );
   } else {
-    await mkdir(storageRoot(), { recursive: true, mode: 0o700 });
-    await writeFile(path(key), data, { flag: "wx", mode: 0o600 });
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    await writeFile(target, data, { flag: "wx", mode: 0o600 });
   }
 }
 export async function getObject(key: string) {
@@ -55,10 +58,10 @@ export async function getObject(key: string) {
   return readFile(path(key));
 }
 export async function removeObject(key: string) {
-  path(key);
+  const target=path(key,true);
   if (process.env.S3_BUCKET)
     await s3().send(
       new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }),
     );
-  else await unlink(path(key));
+  else await unlink(target);
 }

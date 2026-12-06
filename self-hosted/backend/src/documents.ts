@@ -25,10 +25,11 @@ import {
   validId,
   writeAccess,
 } from "./access.js";
+import {clamd,scanEnabled} from './clamav.js';
 import { putObject, getObject, removeObject } from "./storage.js";
 import { applyVerifiedDocument, lockBilling } from "./finance.js";
 import {positiveSetting} from './limits.js';
-import {HttpException} from '@nestjs/common';
+import {checkUploadQuota} from './upload-quota.js';
 export const documentCategories = [
   "spk",
   "pks",
@@ -68,6 +69,7 @@ export class DocumentsController {
     ).rows[0];
     if (!d) throw new ForbiddenException("Dokumen tidak dapat diakses.");
     await projectAccess(this.db, u, d.project_id);
+    if(d.scan_state==="infected")throw new ForbiddenException("Dokumen dikarantina.");
     return { u, d };
   }
   @Get("projects/:id/documents") async list(
@@ -90,6 +92,7 @@ export class DocumentsController {
   @Post(["projects/:id/documents", "projects/:id/logbook-file"]) async upload(
     @Req() req: Request,
     @Param("id") projectId: string,
+    @Res({passthrough:true}) res:Response,
   ) {
     checkOrigin(req);
     const u = await currentUser(this.db, req);
@@ -122,7 +125,6 @@ export class DocumentsController {
     if (type.mime !== contentType)
       throw new BadRequestException("Isi file tidak sesuai dengan tipe file.");
     const id = randomUUID(),
-      key = `${id}.${type.ext}`,
       root = req.query.root_id ? validId(String(req.query.root_id)) : null;
     if (root) {
       const previous = await this.doc(req, root, true);
@@ -132,20 +134,12 @@ export class DocumentsController {
         );
     }
 
+    const scan=scanEnabled()?await clamd("INSTREAM",bytes):"disabled";
+    const key=(scan==="infected"?"quarantine/":"")+id+"."+type.ext;
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
-      await c.query("SELECT pg_advisory_xact_lock(736492019)");
-      const {rows:[usage]} = await c.query(`SELECT
-        count(*) FILTER (WHERE uploaded_by=$1 AND created_at>now()-interval '1 hour') AS hourly,
-        coalesce(sum(size_bytes) FILTER (WHERE project_id=$2),0) AS project_bytes,
-        coalesce(sum(size_bytes),0) AS total_bytes,
-        count(*) FILTER (WHERE status IN ('queued','processing') AND deleted_at IS NULL) AS queue FROM documents`,[u.id,projectId]);
-      if (Number(usage.hourly)>=positiveSetting('UPLOAD_FILES_PER_HOUR',120) ||
-          Number(usage.queue)>=positiveSetting('OCR_QUEUE_LIMIT',1000) ||
-          Number(usage.project_bytes)+size>positiveSetting('UPLOAD_PROJECT_BYTES',10737418240) ||
-          Number(usage.total_bytes)+size>positiveSetting('UPLOAD_GLOBAL_BYTES',107374182400))
-        throw new HttpException('Kuota unggahan atau antrean OCR penuh.',429);
+      await checkUploadQuota(c,u.id,projectId,1,size,true);
       await putObject(key,bytes,type.mime);
       let rootId = root,
         version = 1;
@@ -172,7 +166,7 @@ export class DocumentsController {
       }
       const result = (
         await c.query(
-          "INSERT INTO documents(id,project_id,name,storage_key,mime_type,uploaded_by,root_id,version_number,size_bytes,checksum) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,name,status,version_number",
+          "INSERT INTO documents(id,project_id,name,storage_key,mime_type,uploaded_by,root_id,version_number,size_bytes,checksum,scan_state,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,name,status,version_number",
           [
             id,
             projectId,
@@ -183,7 +177,7 @@ export class DocumentsController {
             rootId,
             version,
             size,
-            createHash("sha256").update(bytes).digest("hex"),
+            createHash("sha256").update(bytes).digest("hex"),scan,scan==="infected"?"failed":"queued",
           ],
         )
       ).rows[0];
@@ -192,7 +186,8 @@ export class DocumentsController {
         [u.id, id],
       );
       await c.query("COMMIT");
-      return result;
+      if(scan==="infected") res.status(422);
+      return scan==="infected"?{message:"Dokumen dikarantina oleh pemindai."}:result;
     } catch (e) {
       await c.query("ROLLBACK");
       await removeObject(key).catch(() => {});
