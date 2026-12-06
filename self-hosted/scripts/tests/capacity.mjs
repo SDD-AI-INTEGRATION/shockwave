@@ -31,7 +31,7 @@ try {
     await dialog.getByRole('button',{name:'Lanjutkan ke konfirmasi'}).click();
     await page.getByRole('button',{name:'Simpan 65 proyek'}).click();
     await dialog.getByText('65 berhasil',{exact:true}).waitFor();
-    await dialog.getByRole('button',{name:'Tutup',exact:true}).click();
+    await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   }
   const bast=await ctx.newPage();
   await bast.goto(origin);

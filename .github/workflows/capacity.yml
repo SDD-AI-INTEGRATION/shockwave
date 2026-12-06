@@ -49,14 +49,15 @@ jobs:
         run: |
           echo startup > "$PHASE_FILE"
           python3 -u - <<'PY' > "$RUNNER_TEMP/stats.jsonl" &
-          import json, os, subprocess
+          import json, os, re, subprocess
           from pathlib import Path
           ids=subprocess.check_output(['docker','compose','ps','-q'],text=True).split()
           stats=subprocess.Popen(['docker','stats','--format','{{json .}}',*ids],text=True,stdout=subprocess.PIPE)
           for line in stats.stdout:
-              row=json.loads(line[line.index('{'):])
-              row['phase']=Path(os.environ['PHASE_FILE']).read_text().strip()
-              print(json.dumps(row),flush=True)
+              for record in re.findall(r'[{][^{}]+[}]',line):
+                  row=json.loads(record)
+                  row['phase']=Path(os.environ['PHASE_FILE']).read_text().strip()
+                  print(json.dumps(row),flush=True)
           PY
           collector=$!
           trap 'kill "$collector" 2>/dev/null || true' EXIT
