@@ -1,6 +1,9 @@
 name: shockwave-local
 services:
   database:
+    mem_limit: ${DATABASE_MEM_LIMIT:-2g}
+    cpus: ${DATABASE_CPU_LIMIT:-2}
+    pids_limit: ${DATABASE_PIDS_LIMIT:-256}
     image: postgres:18.7-bookworm
     environment:
       POSTGRES_DB: shockwave
@@ -15,6 +18,9 @@ services:
       retries: 20
     restart: unless-stopped
   backend:
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    cpus: ${BACKEND_CPU_LIMIT:-2}
+    pids_limit: ${BACKEND_PIDS_LIMIT:-256}
     image: shockwave-app:local
     build:
       context: .
@@ -31,6 +37,7 @@ services:
       LOCAL_HTTP: "true"
       LAN_HTTP: ${LAN_HTTP:-false}
       STORAGE_DIR: /app/storage/documents
+      NODE_OPTIONS: "--max-old-space-size=${BACKEND_HEAP_MB:-640}"
       TRUSTED_FRONTEND_HOST: frontend
       RATE_IP_PER_MIN: ${RATE_IP_PER_MIN:-2400}
       RATE_USER_PER_MIN: ${RATE_USER_PER_MIN:-600}
@@ -78,11 +85,18 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
   frontend:
+    mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
+    cpus: ${FRONTEND_CPU_LIMIT:-2}
+    pids_limit: ${FRONTEND_PIDS_LIMIT:-192}
     image: shockwave-app:local
     pull_policy: never
     command: ["npm","run","start","-w","frontend"]
     ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:3000"]
-    environment: {API_ORIGIN: "http://backend:4000",NODE_ENV: production, CSP_REPORT_ONLY: "${CSP_REPORT_ONLY:-false}"}
+    environment:
+      API_ORIGIN: http://backend:4000
+      NODE_ENV: production
+      CSP_REPORT_ONLY: "${CSP_REPORT_ONLY:-false}"
+      NODE_OPTIONS: "--max-old-space-size=${FRONTEND_HEAP_MB:-448}"
     depends_on: {backend: {condition: service_healthy}}
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
