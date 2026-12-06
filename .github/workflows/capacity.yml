@@ -6,6 +6,9 @@ on:
       - self-hosted/scripts/tests/capacity.mjs
       - .github/workflows/capacity.yml
       - self-hosted/compose.production.yaml
+      - self-hosted/deploy/Dockerfile
+      - self-hosted/ocr/Dockerfile
+      - self-hosted/ocr/requirements.txt
 permissions:
   contents: read
 jobs:
@@ -42,6 +45,32 @@ jobs:
           docker compose config --quiet
           docker compose build backend ocr
           docker compose up -d --wait --wait-timeout 300 database backend frontend ocr
+          curl --fail --show-error --silent "$APP_ORIGIN/api/health" | jq -e '.status == "ok"'
+          docker compose run --rm --no-deps --user clamav -T ocr sh -eu <<'CLAM'
+          mkdir -m 700 /tmp/test-signatures
+          printf 'ShockwaveTest:0:*:53484f434b574156455f5343414e4e45525f4452494c4c\n' >/tmp/test-signatures/test.ndb
+          printf '%s\n' 'Foreground yes' 'LocalSocket /tmp/test-clamd.sock' 'DatabaseDirectory /tmp/test-signatures' >/tmp/test-clamd.conf
+          clamd --config-file=/tmp/test-clamd.conf &
+          daemon=$!
+          trap 'kill "$daemon" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import socket, struct, time
+          for attempt in range(100):
+              try:
+                  with socket.socket(socket.AF_UNIX) as sock:
+                      sock.connect('/tmp/test-clamd.sock')
+                  break
+              except OSError:
+                  time.sleep(0.1)
+          for payload, expected in [(b'regular document', b' OK'), (b'SHOCKWAVE_SCANNER_DRILL', b' FOUND')]:
+              with socket.socket(socket.AF_UNIX) as sock:
+                  sock.settimeout(10)
+                  sock.connect('/tmp/test-clamd.sock')
+                  sock.sendall(b'zINSTREAM\0' + struct.pack('!I',len(payload)) + payload + bytes(4))
+                  response=sock.makefile('rb').read()
+                  assert response.rstrip(b'\0').endswith(expected), response
+          PY
+          CLAM
           docker compose exec -T -e ADMIN_EMAIL=capacity@example.test -e ADMIN_PASSWORD backend node backend/dist/create-admin.js
           docker compose exec -T ocr sh -c 'cd /tmp && python -' < <(sed "s@Path('/fixtures')@Path('/tmp/fixtures')@" self-hosted/ocr/make_fixtures.py)
           docker compose cp ocr:/tmp/fixtures/bast-text.pdf "$FIXTURE_PDF"
