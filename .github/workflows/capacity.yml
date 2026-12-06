@@ -46,6 +46,8 @@ jobs:
           docker compose build backend ocr
           docker compose up -d --wait --wait-timeout 300 database backend frontend ocr
           curl --fail --show-error --silent "$APP_ORIGIN/api/health" | jq -e '.status == "ok"'
+          docker compose exec -T ocr python -c "import paddle; from paddleocr import PaddleOCR"
+          docker compose exec -T backend tar -C /app/storage/documents -cf - . | tar -tf -
           docker compose run --rm --no-deps --user clamav -T ocr sh -eu <<'CLAM'
           mkdir -m 700 /tmp/test-signatures
           printf 'ShockwaveTest:0:*:53484f434b574156455f5343414e4e45525f4452494c4c\n' >/tmp/test-signatures/test.ndb
