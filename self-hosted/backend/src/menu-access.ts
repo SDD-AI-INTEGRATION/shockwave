@@ -43,6 +43,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     return !!kind && Object.hasOwn(menus,kind) && group.menus.includes(menus[kind]);
   }
   if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
+  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && group.menus.includes("finance");
   if (path.startsWith("/api/v1/projects")) return group.menus.includes("projects");
   if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
   if (reading && sharedRoutes.has(path)) return true;
