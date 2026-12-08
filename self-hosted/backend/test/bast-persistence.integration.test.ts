@@ -1,0 +1,86 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import argon2 from 'argon2';
+import {Pool} from 'pg';
+import {createApp} from '../src/app.js';
+import {migrate} from '../src/migrate.js';
+import {validateSitesBast} from '../src/sites-bast.js';
+const fields={work:'BAST QA',location:'Jakarta',date:'2027-06-01',city:'Jakarta',attachments:'Report',start:'2027-01-01',end:'2027-06-01',
+ customer:'Client',division:'IT',customerSigner:'Client signer',customerRole:'Manager',provider:'Provider',providerSigner:'PM',providerRole:'Project Manager',address:'Office',
+ spk:'SPK-QA',spkDate:'2027-01-01',pks:'PKS-QA',pksDate:'2027-01-01',ppn:'Termasuk PPN',commitment:'80',progress:'75',interim:'82,5',final:'84'};
+const billing=[{id:randomUUID(),document:'BAST',description:'QA',amount:'145.000.000'}];
+const draft={kind:'pekerjaan',projectId:'',fields,billing};
+test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
+ assert.deepEqual(validateSitesBast(draft),draft);
+ for(const data of [
+   {...draft,fields:{...fields,date:'2027-02-30'}},
+   {...draft,fields:{...fields,end:'2026-01-01'}},
+   {...draft,fields:{...fields,final:'100,01'}},
+   {...draft,fields:{...fields,ppn:'unsupported'}},
+   {...draft,billing:[{...billing[0],amount:'1,25'}]},
+   {...draft,billing:[{...billing[0],amount:'1.000.000.000.000'}]},
+   {...draft,billing:[billing[0],billing[0]]},
+   {...draft,kind:'monitoring'},
+   {...draft,attachment:'unsupported'}
+ ])assert.throws(()=>validateSitesBast(data));
+ for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
+});
+test('BAST persistence: three templates, project and menu isolation, conflict, audit and revision history', {skip:!process.env.DATABASE_URL},async()=>{
+ const schema='test_'+randomUUID().replaceAll('-','');
+ const db=new Pool({connectionString:process.env.DATABASE_URL});await db.query('CREATE SCHEMA '+schema);
+ const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+ const origin='http://localhost:3000';process.env.APP_ORIGIN=origin;const app=await createApp(pool);
+ try{
+  await migrate(pool);
+  const password=randomUUID();
+  const {rows:[readerGroup,blockedGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('BAST reader',ARRAY['bast'],false,false),('BAST blocked',ARRAY['projects'],true,false) RETURNING id");
+  const {rows:[admin,staff,other,reader,blocked]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
+   ('admin@bast.test','Admin','admin',$1,NULL),('staff@bast.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
+   ('other@bast.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),('reader@bast.test','Reader','pm',$1,$2),('blocked@bast.test','Blocked','pm',$1,$3)
+   RETURNING id,email`,[await argon2.hash(password),readerGroup.id,blockedGroup.id]);
+  const {rows:[project,hidden]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date) VALUES('B001','Visible','Client',$1,'2027-01-01','2027-12-31'),('B002','Hidden','Other',$2,'2027-01-01','2027-12-31') RETURNING id",[staff.id,other.id]);
+  await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)',[project.id,reader.id,blocked.id]);
+  await app.listen(0,'127.0.0.1');const url=await app.getUrl();
+  const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
+  async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const cookie=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(cookie);return cookie}
+  const ac=await login(admin.email),sc=await login(staff.email),oc=await login(other.email),rc=await login(reader.email),bc=await login(blocked.email);
+  const endpoint='/v1/documents/bast', path=(id:string)=>endpoint+'/'+id;
+  const save=(id:string,version:number,data:unknown,cookie=sc,publish=false)=>call(path(id),'PUT',{version,data,publish},cookie);
+  assert.equal((await call(endpoint)).status,401);
+  assert.equal((await call(endpoint,'GET',undefined,bc)).status,403);
+  const ids:string[]=[];
+  for(const kind of ['pekerjaan','monitoring','verifikasi']){
+   const id=randomUUID();ids.push(id);const data={...draft,kind,projectId:project.id,billing:kind==='pekerjaan'?billing:[]};
+   const result=await save(id,0,data);assert.equal(result.status,200,await result.clone().text());const row=await result.json();assert.equal(row.version,1);assert.deepEqual(row.data,data);
+   assert.equal((await save(id,0,data)).status,409);
+   assert.equal((await save(id,1,data,rc)).status,403);
+   assert.equal((await save(id,1,data,bc)).status,403);
+   assert.equal((await call(path(id),'GET',undefined,oc)).status,404);
+   assert.equal((await call(path(id)+'/revisions','GET',undefined,oc)).status,404);
+   assert.equal((await call(path(id),'GET',undefined,rc)).status,200);
+   const history=await call(path(id)+'/revisions','GET',undefined,rc);assert.equal(history.status,200,await history.clone().text());const [entry]=await history.json();assert.deepEqual(entry.content,data);
+   const {rows:[stored]}=await pool.query("SELECT data::text AS payload FROM workspace_documents WHERE kind='bast' AND id=$1",[id]);
+   assert.equal(entry.content_hash,createHash('sha256').update(stored.payload,'utf8').digest('hex'));
+   assert.equal((await save(id,1,{...data,kind:kind==='monitoring'?'verifikasi':'monitoring',billing:[]})).status,409);
+   assert.equal((await save(id,1,{...data,projectId:hidden.id},ac)).status,409);
+   assert.equal((await call(path(id),'PUT',{version:1,data},sc,'https://invalid.example.test')).status,403);
+   assert.equal((await save(id,1,data,sc,true)).status,400);
+  }
+  const linked={...draft,projectId:project.id};
+  const updated=await save(ids[0],1,{...linked,fields:{...fields,work:'Revised QA'}});assert.equal(updated.status,200,await updated.clone().text());assert.equal((await updated.json()).version,2);
+  const history=await call(path(ids[0])+'/revisions','GET',undefined,sc);assert.deepEqual((await history.json()).map((r:{version:number})=>r.version),[2,1]);
+  const personal=randomUUID();assert.equal((await save(personal,0,draft)).status,200);
+  assert.equal((await call(path(personal),'GET',undefined,oc)).status,404);
+  assert.equal((await save(personal,1,linked)).status,409);
+  assert.equal((await call(path(personal),'DELETE',undefined,sc)).status,200);
+  assert.equal((await save(personal,0,draft)).status,409);
+  assert.equal((await call(path(personal)+'/revisions','GET',undefined,ac)).status,404);
+  const visible=await call(endpoint,'GET',undefined,rc);assert.equal((await visible.json()).length,3);
+  const unrelated=await call(endpoint,'GET',undefined,oc);assert.deepEqual(await unrelated.json(),[]);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='workspace.bast.saved'")).rows[0].n,5);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='workspace.bast.deleted'")).rows[0].n,1);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast' AND document_id=$1 AND content IS NOT NULL",[personal])).rows[0].n,0);
+ }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
+});

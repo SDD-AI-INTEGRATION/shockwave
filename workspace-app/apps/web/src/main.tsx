@@ -371,7 +371,7 @@ function App() {
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={projects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'}/>}
+        {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
         {ready&&currentPage==='account'&&<Account passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}

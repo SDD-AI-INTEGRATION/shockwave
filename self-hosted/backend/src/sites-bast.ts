@@ -1,0 +1,30 @@
+import {BadRequestException} from '@nestjs/common';
+import {z} from 'zod';
+import {bastDocumentSchema,bastKinds} from './bast-model.js';
+import {parse} from './db.js';
+
+// Sites uses locale-formatted text values. Validate that representation and
+// the existing backend numeric model before retaining the original draft.
+const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final'] as const;
+const fieldShape=Object.fromEntries(fieldNames.map(k=>[k,z.string().max(['location','attachments','address'].includes(k)?3000:250)])) as Record<typeof fieldNames[number],z.ZodString>;
+const draftSchema=z.strictObject({
+  kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),
+  fields:z.strictObject(fieldShape),
+  billing:z.array(z.strictObject({id:z.uuid(),document:z.string().max(250),description:z.string().max(3000),amount:z.string().max(32)})).max(50)
+});
+function numeric(raw:string,percentage:boolean){
+  const value=raw.trim();
+  if(!value)return null;
+  const grouped=/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value);
+  const decimal=percentage&&/^\d+\.\d{1,2}$/.test(value);
+  const n=Number(decimal?value:value.replaceAll('.','').replace(',','.'));
+  if((!grouped&&!decimal)||!Number.isFinite(n)||n<0||n>(percentage?100:999_999_999_999)||(!percentage&&!Number.isSafeInteger(n)))throw new BadRequestException('Nilai tagihan atau persentase tidak valid.');
+  return n;
+}
+export function validateSitesBast(input:unknown){
+  const draft=parse(draftSchema,input);
+  const f=draft.fields;
+  parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
+    billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
+  return draft;
+}

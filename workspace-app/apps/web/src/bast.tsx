@@ -6,13 +6,14 @@ import { TextInput, Textarea, Select } from './form-controls';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
 import { CurrencyInput } from './money-input';
 import { Plus } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DocumentRevisions } from './document-revisions';
 import type { ProjectRow } from '../../../packages/shared/domain';
 import { DocumentPreview, DocumentWorkspace } from './document-workspace';
 import { SearchableSelect } from './search-select';
 import { DateInput } from './date-input';
 import { DocumentExport } from './document-export';
-import { Button, ConfirmDialog, dateLabel, ErrorBox, Heading } from './ui';
+import { api, Button, ConfirmDialog, dateLabel, Dialog, ErrorBox, Heading } from './ui';
 import {
   bastTemplates, billingLimit, blankBastFields, blankBillingRow, currencyLabel, maxBillingAmount, newBastDraft, percentLabel,
   readPercentage, sampleBastDraft, terbilang, verificationComparison, type BastDraft, type BastFields, type BastKind, type BillingRow,
@@ -68,7 +69,27 @@ function hasInput(draft:BastDraft){
     || draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
 }
 
-export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];userId:string;allowLogoChange:boolean}){
+type StoredBast={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind}};
+export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{projects:ProjectRow[];userId:string;allowLogoChange:boolean;canEdit?:boolean}){
+  const persistent=import.meta.env.MODE==='self-hosted';
+  const writable=!persistent||canEdit;
+  const [records,setRecords]=useState<StoredBast[]>([]);
+  const [saved,setSaved]=useState<Partial<Record<BastKind,StoredBast>>>({});
+  const [dirty,setDirty]=useState<Partial<Record<BastKind,boolean>>>({});
+  const [archive,setArchive]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const [archiveError,setArchiveError]=useState('');
+  const [refresh,setRefresh]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const busyRef=useRef(false);
+  const [notice,setNotice]=useState('');
+  const [replace,setReplace]=useState<{label:string;run:()=>void}>();
+  useEffect(()=>{
+    if(!persistent||!archive)return;
+    let live=true;setLoading(true);setArchiveError('');
+    api<StoredBast[]>('/documents/bast').then(rows=>{if(live)setRecords(rows)}).catch(e=>{if(live)setArchiveError((e as Error).message)}).finally(()=>{if(live)setLoading(false)});
+    return ()=>{live=false};
+  },[persistent,archive,refresh]);
   const [kind,setKind]=useState<BastKind>('pekerjaan');
   const [drafts,setDrafts]=useState(()=>({
     pekerjaan:newBastDraft('pekerjaan'),monitoring:newBastDraft('monitoring'),verifikasi:newBastDraft('verifikasi'),
@@ -87,7 +108,35 @@ export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];us
   const invalidPercent=(kind==='monitoring'?monitoring:kind==='verifikasi'?verification:[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
-  const patch=(update:Partial<BastDraft>)=>setDrafts(previous=>({...previous,[kind]:{...previous[kind],...update}}));
+  const current=saved[kind];
+  const patch=(update:Partial<BastDraft>)=>{
+    if(!writable||busyRef.current)return;
+    setDrafts(previous=>({...previous,[kind]:{...previous[kind],...update}}));
+    setDirty(previous=>({...previous,[kind]:true}));setNotice('');
+  };
+  async function saveDraft(){
+    if(!persistent||!writable||busyRef.current||invalidPeriod||invalidBilling||invalidPercent)return;
+    busyRef.current=true;setBusy(true);setError('');setNotice('');
+    try{
+      const row=await api<StoredBast>('/documents/bast/'+(current?.id??crypto.randomUUID()),'PUT',{version:current?.version??0,data:{...draft,kind}});
+      setSaved(previous=>({...previous,[kind]:row}));
+      setDrafts(previous=>({...previous,[kind]:row.data}));
+      setDirty(previous=>({...previous,[kind]:false}));
+      setNotice('Draf tersimpan · versi '+row.version);
+    }catch(e){setError((e as Error).message)}finally{busyRef.current=false;setBusy(false)}
+  }
+  function loadDraft(row?:StoredBast){
+    if(busyRef.current)return;
+    const target=row?.data.kind??kind;
+    const run=()=>{
+      setKind(target);setDrafts(previous=>({...previous,[target]:row?.data??newBastDraft(target)}));
+      setSaved(previous=>({...previous,[target]:row}));
+      setDirty(previous=>({...previous,[target]:false}));
+      setError('');setNotice(row?'Draf tersimpan · versi '+row.version:'Draf baru');setArchive(false);setReplace(undefined);
+    };
+    if(dirty[target])setReplace({label:row?'Buka draf tersimpan':'Buat draf baru',run});
+    else run();
+  }
   const changeField=(key:keyof BastFields,value:string)=>patch({fields:{...fields,[key]:value}});
   function chooseProject(id:string){
     const project=projects.find(row=>row.id===id);
@@ -97,7 +146,7 @@ export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];us
   }
   function sample(){
     const sample=sampleBastDraft(kind);
-    patch({...sample,billing:sample.billing.map(row=>({...row,amount:row.amount?formatMoneyNumber(Number(row.amount)):''}))});
+    patch({...sample,projectId:current?draft.projectId:sample.projectId,billing:sample.billing.map(row=>({...row,amount:row.amount?formatMoneyNumber(Number(row.amount)):''}))});
     setError('');setConfirm(false);
   }
   function changeBilling(id:string, update:Partial<BillingRow>){
@@ -127,8 +176,16 @@ export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];us
       <Heading title="BAST" description="Susun berita acara pekerjaan dan dokumen capaian Produk Dalam Negeri (PDN)."/>
     </div>
     <TabWorkspace label="Jenis dokumen" tabs={templateKeys.map(id=>({id,label:bastTemplates[id].label}))} value={kind}
-      onChange={id=>{setKind(id);setError('')}}>
-    <div className="document-type-toolbar no-print"><Button className="button" type="button" onClick={()=>hasDraft?setConfirm(true):sample()}><NavIcon name="sample"/> Muat contoh</Button></div>
+      onChange={id=>{if(!busyRef.current){setKind(id);setError('');setNotice('')}}}>
+    <div className="document-type-toolbar no-print">
+      {persistent&&<><Button className="button" type="button" disabled={busy} onClick={()=>setArchive(true)}>Arsip BAST</Button>
+        {writable&&<><Button className="button" type="button" disabled={busy} onClick={()=>loadDraft()}>Draf baru</Button>
+          <Button className="button primary" type="button" disabled={busy||invalidPeriod||invalidBilling||invalidPercent||Boolean(current&&!dirty[kind])} onClick={()=>void saveDraft()}>{busy?'Menyimpan…':'Simpan draf'}</Button></>}
+        {current&&<DocumentRevisions key={current.id} path={'/documents/bast/'+current.id} version={current.version}/>}
+      </>}
+      {writable&&<Button className="button" type="button" disabled={busy} onClick={()=>hasDraft?setConfirm(true):sample()}><NavIcon name="sample"/> Muat contoh</Button>}
+      {notice&&<span role="status" className="muted">{notice}</span>}
+    </div>
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<span className="muted">{(invalidPeriod||invalidBilling||invalidPercent)?'Periksa isian':'Draf'}</span>}
@@ -136,12 +193,12 @@ export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];us
           <DocumentExport paper={paper} name={bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'')} formats={['Word','PDF']} onError={setError}/>}</>}>
       <article ref={paper} className="paper bast-paper"><BastDocument kind={kind} draft={draft} total={total}/></article>
     </DocumentPreview>}>
-      <section className="panel padded no-print bast-editor" aria-label="Isi dokumen">
+      <section className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset className="clean-fieldset" disabled={!writable||busy}>
         <h2>Isi dokumen</h2>
         <EditGroup title="Identitas dokumen">
           {!!projects.length&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
             <SearchableSelect id="bast-project" label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual" example="Pengembangan Portal Layanan"
-              options={projects.map(project=>({id:project.id,label:project.id+' · '+project.detail.name}))} onChange={chooseProject}/>
+              options={projects.map(project=>({id:project.id,label:project.id+' · '+project.detail.name}))} disabled={Boolean(current)||!writable||busy} onChange={chooseProject}/>
           </div>}
           {inputs(common.slice(0,3))}
           {isWork&&inputs([{key:'start',label:'Awal periode pekerjaan',type:'date'},{key:'end',label:'Akhir periode pekerjaan',type:'date'}])}
@@ -177,9 +234,13 @@ export function Bast({projects,userId,allowLogoChange}:{projects:ProjectRow[];us
           {kind==='verifikasi'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields)}</p>}
         </EditGroup>}
         {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
-      </section>
+      </fieldset></section>
     </DocumentWorkspace>
     </TabWorkspace>
+    {archive&&<Dialog title="Arsip BAST" restoreFocus close={()=>setArchive(false)}><div className="dialog-content fields">
+      {archiveError?<><ErrorBox message={archiveError}/><Button onClick={()=>setRefresh(n=>n+1)}>Coba lagi</Button></>:loading?<p role="status">Memuat arsip…</p>:records.length===0?<p>Belum ada BAST tersimpan.</p>:records.map(row=><button className="table-link" key={row.id} onClick={()=>loadDraft(row)}>{bastTemplates[row.data.kind].label} · {row.data.fields.work||'Draf tanpa nama'} · Versi {row.version}</button>)}
+    </div></Dialog>}
+    {replace&&<ConfirmDialog title={replace.label} object={bastTemplates[kind].label} consequence="Perubahan yang belum disimpan akan hilang." confirmLabel="Lanjutkan" onCancel={()=>setReplace(undefined)} onConfirm={replace.run}/>}
     {confirm&&<ConfirmDialog title="Muat data contoh" object={bastTemplates[kind].label} consequence="Isian dokumen saat ini akan diganti dengan data contoh." confirmLabel="Muat contoh" onCancel={()=>setConfirm(false)} onConfirm={sample}/>}
   </div>;
 }

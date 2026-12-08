@@ -39,7 +39,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     (method === "DELETE" && /^\/api\/projects\/[^/]+$/.test(path))
   )) return false;
   if (path.startsWith("/api/v1/documents/")) {
-    const menus:Record<string,Menu>={assignment:"assignments",risk:"risks",mom:"mom",operations:"operations",logbook:"operations"};
+    const menus:Record<string,Menu>={assignment:"assignments",risk:"risks",mom:"mom",operations:"operations",logbook:"operations",bast:"bast"};
     return !!kind && Object.hasOwn(menus,kind) && group.menus.includes(menus[kind]);
   }
   if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
