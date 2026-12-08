@@ -1,0 +1,10 @@
+paddleocr==3.7.0
+paddlepaddle==3.3.1
+pypdfium2==5.15.2
+psycopg[binary]==3.3.9
+Pillow==13.0.0
+boto3==1.44.4
+# Minimum patched versions for dependencies shipped in the scanner image.
+msgpack>=1.2.3,<2
+urllib3>=2.8.0,<3
+setuptools>=78.1.1

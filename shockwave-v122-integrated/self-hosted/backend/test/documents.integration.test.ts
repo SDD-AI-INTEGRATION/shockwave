@@ -1,0 +1,458 @@
+import "dotenv/config";
+import {createServer} from "node:net";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve, dirname, basename, join } from "node:path";
+import argon2 from "argon2";
+import { createApp } from "../src/app.js";
+import { migrate } from "../src/migrate.js";
+test(
+  "administration and document lifecycle enforce RBAC, password change, last admin, versions and verification",
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const schema = `test_${randomUUID().replaceAll("-", "")}`,
+      db = new Pool({ connectionString: process.env.DATABASE_URL });
+    await db.query(`CREATE SCHEMA ${schema}`);
+    const pool = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        options: `-c search_path=${schema},public`,
+      }),
+      folder = await mkdtemp(join(tmpdir(), "pmo-documents-test-")),
+      original = process.env.STORAGE_DIR;
+    process.env.STORAGE_DIR = folder;
+    const app = await createApp(pool);
+    try {
+      await migrate(pool);
+      const hash = await argon2.hash("test-password-original", {
+        memoryCost: 65536,
+        timeCost: 3,
+        parallelism: 1,
+      });
+      await pool.query(
+        "INSERT INTO users(email,name,password_hash,role) VALUES('admin@docs.test','Admin',$1,'admin'),('viewer@docs.test','Viewer',$1,'viewer'),('pm@docs.test','PM',$1,'pm')",
+        [hash],
+      );
+      await app.listen(0, "127.0.0.1");
+      const base = await app.getUrl(),
+        origin = process.env.APP_ORIGIN || "http://localhost:3000";
+      const call = (
+        path: string,
+        method = "GET",
+        body?: unknown,
+        cookie = "",
+      ) =>
+        fetch(base + "/api" + path, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            Origin: origin,
+            Cookie: cookie,
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      async function login(email: string, password = "test-password-original") {
+        const r = await call("/auth/login", "POST", { email, password });
+        assert.equal(r.status, 200);
+        return r.headers.get("set-cookie")!.split(";")[0];
+      }
+      const admin = await login("admin@docs.test"),
+        viewer = await login("viewer@docs.test"),
+        pm = await login("pm@docs.test");
+      assert.equal(
+        (await call("/admin/users", "GET", undefined, viewer)).status,
+        403,
+      );
+      const self = (await pool.query("SELECT * FROM users WHERE role='admin'"))
+        .rows[0];
+      assert.equal(
+        (
+          await call(
+            `/admin/users/${self.id}`,
+            "PATCH",
+            {
+              email: self.email,
+              name: self.name,
+              role: "viewer",
+              active: true,
+            },
+            admin,
+          )
+        ).status,
+        409,
+      );
+      const created = await call(
+        "/admin/users",
+        "POST",
+        {
+          email: "new@docs.test",
+          name: "New PM",
+          role: "pm",
+          active: true,
+          password: "temporary-password-value",
+        },
+        admin,
+      );
+      assert.equal(created.status, 201);
+      const person = (await created.json()) as { id: string };
+      let newCookie = await login("new@docs.test", "temporary-password-value");
+      assert.equal(
+        (await call("/projects", "GET", undefined, newCookie)).status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(
+            "/auth/password",
+            "POST",
+            {
+              current_password: "temporary-password-value",
+              password: "new-strong-password-value",
+            },
+            newCookie,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call("/auth/me", "GET", undefined, newCookie)).status,
+        401,
+      );
+      newCookie = await login("new@docs.test", "new-strong-password-value");
+      assert.equal(
+        (await call("/projects", "GET", undefined, newCookie)).status,
+        200,
+      );
+      const p = (await (
+        await call(
+          "/projects",
+          "POST",
+          {
+            code: "DOC-1",
+            name: "Document project",
+            customer: "Customer",
+            start_date: "2026-11-17",
+            end_date: "2026-12-17",
+          },
+          admin,
+        )
+      ).json()) as { id: string };
+      const viewerId = (
+        await pool.query("SELECT id FROM users WHERE role='viewer'")
+      ).rows[0].id;
+      assert.equal(
+        (
+          await call(
+            `/projects/${p.id}/members`,
+            "POST",
+            { user_id: viewerId },
+            admin,
+          )
+        ).status,
+        201,
+      );
+      const upload = (
+        content: Buffer,
+        cookie = admin,
+        type = "application/pdf",
+        name = "test.pdf",
+        root = "",
+      ) =>
+        fetch(
+          `${base}/api/projects/${p.id}/documents${root ? "?root_id=" + root : ""}`,
+          {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              Cookie: cookie,
+              "Content-Type": type,
+              "X-File-Name": encodeURIComponent(name),
+            },
+            body: new Uint8Array(content),
+          },
+        );
+      const pdf = Buffer.from(
+        "%PDF-1.4\nSynthetic fixture for authorization only.",
+      );
+      assert.equal((await upload(pdf, viewer)).status, 403);
+      assert.equal((await upload(Buffer.from("<script>"), admin)).status, 400);
+      assert.equal(
+        (await upload(pdf, admin, "image/png", "x.png")).status,
+        400,
+      );
+      assert.equal(
+        (await upload(pdf, admin, "application/pdf", "../secret.pdf")).status,
+        400,
+      );
+      const bookPath="/v1/documents/logbook/logbook-"+p.id+"-W1";
+      const quotaEntry={id:randomUUID(),date:"2026-12-03",activity:"Uji kuota",owner:"",result:"",
+        files:[{id:randomUUID(),name:"tes.pdf",data:pdf.toString("base64")}]};
+      const book={projectId:p.id,week:1,entries:[quotaEntry]};
+      process.env.UPLOAD_FILES_PER_HOUR="1";
+      try {
+        assert.equal((await call(bookPath,"PUT",{data:book,version:0},admin)).status,200);
+        assert.equal((await call(bookPath,"PUT",{data:book,version:1},admin)).status,200);
+        const blocked=await upload(pdf);
+        assert.equal(blocked.status,429);
+        assert.ok(Number(blocked.headers.get("Retry-After"))>0);
+        const {rows:[stored]}=await pool.query("SELECT attachment_bytes FROM workspace_documents WHERE id=$1",["logbook-"+p.id+"-W1"]);
+        assert.equal(Number(stored.attachment_bytes),pdf.length);
+      } finally { delete process.env.UPLOAD_FILES_PER_HOUR; }
+      process.env.UPLOAD_GLOBAL_BYTES = "1";
+      try { assert.equal((await upload(pdf)).status,429); }
+      finally { delete process.env.UPLOAD_GLOBAL_BYTES; }
+      const scanner = createServer(socket => {
+        socket.once("data", () => socket.end("stream: Synthetic-Test FOUND\0"));
+      });
+      await new Promise<void>(resolve => scanner.listen(0,"127.0.0.1",resolve));
+      const settings = ["CLAMAV_ENABLED","CLAMAV_HOST","CLAMAV_PORT"] as const;
+      const originalScan = settings.map(key => process.env[key]);
+      try {
+        process.env.CLAMAV_ENABLED = "true";
+        process.env.CLAMAV_HOST = "127.0.0.1";
+        process.env.CLAMAV_PORT = String((scanner.address() as {port:number}).port);
+        assert.equal((await upload(pdf)).status,422);
+        const {rows:[quarantine]} = await pool.query("SELECT id,status,storage_key FROM documents WHERE scan_state='infected'");
+        assert.equal(quarantine.status,"failed");
+        assert.equal(quarantine.storage_key,"quarantine/"+quarantine.id+".pdf");
+        assert.deepEqual(await readFile(join(folder,quarantine.storage_key)),pdf);
+        await assert.rejects(readFile(join(folder,quarantine.id+".pdf")),{code:"ENOENT"});
+        assert.equal((await call("/documents/"+quarantine.id+"/file","GET",undefined,admin)).status,403);
+        await new Promise<void>(resolve => scanner.close(()=>resolve()));
+        assert.equal((await upload(pdf)).status,503);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM documents WHERE status='queued'")).rows[0].n,0);
+      } finally {
+        if(scanner.listening) scanner.close();
+        settings.forEach((key,i) => {
+          if(originalScan[i]===undefined) delete process.env[key];
+          else process.env[key]=originalScan[i];
+        });
+      }
+      const firstResponse = await upload(pdf);
+      assert.equal(firstResponse.status, 201);
+      const first = (await firstResponse.json()) as { id: string };
+      const logbookPath = `/projects/${p.id}/modules/operations`;
+      const entry = {
+        id: randomUUID(),
+        week: 1,
+        date: "2026-11-20",
+        activity: "Review bukti UAT",
+        owner: "PM",
+        result: "Bukti dilampirkan.",
+        attachments: [{ id: first.id.toUpperCase(), name: "Nama dari workbook.pdf" }],
+      };
+      const draft = { phases: [], issues: [], reports: {}, logbook: [entry] };
+      const store = (data: typeof draft, version = 0, cookie = admin) =>
+        call(logbookPath, "PUT", { version, data }, cookie);
+      assert.equal((await store(draft, 0, viewer)).status, 403);
+      assert.equal((await store({ ...draft, logbook: [{ ...entry, week: 259 }] })).status, 400);
+      assert.equal((await store({ ...draft, logbook: [{ ...entry, attachments: [{ id: randomUUID(), name: "Tidak ada.pdf" }] }] })).status, 400);
+      const stored = await store(draft);
+      assert.equal(stored.status, 200, await stored.clone().text());
+      const canonical = await (await call(logbookPath, "GET", undefined, viewer)).json();
+      assert.deepEqual(canonical.data.logbook[0].attachments, [{ id: first.id, name: "test.pdf" }]);
+      assert.equal((await store(draft)).status, 409);
+      assert.equal((await call(`/documents/${first.id}`, "DELETE", undefined, admin)).status, 409);
+      assert.equal((await store({ ...draft, logbook: [] }, canonical.version)).status, 200);
+      assert.equal(
+        (await call(`/documents/${first.id}`, "GET", undefined, pm)).status,
+        403,
+      );
+      const memberPm = (
+        await pool.query("SELECT id FROM users WHERE email='pm@docs.test'")
+      ).rows[0].id;
+      assert.equal(
+        (
+          await call(
+            `/projects/${p.id}/members`,
+            "POST",
+            { user_id: memberPm },
+            admin,
+          )
+        ).status,
+        201,
+      );
+      assert.equal(
+        (
+          await call(
+            `/projects/${p.id}`,
+            "PATCH",
+            {
+              code: "DOC-1",
+              name: "Unauthorized edit",
+              customer: "Customer",
+              start_date: "2026-11-17",
+              end_date: "2026-12-17",
+            },
+            pm,
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await call(`/projects/${p.id}`, "DELETE", undefined, pm)).status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(
+            `/admin/users/${person.id}/password`,
+            "POST",
+            { password: "replacement-temporary-password" },
+            admin,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call("/auth/me", "GET", undefined, newCookie)).status,
+        401,
+      );
+      const download = await call(
+        `/documents/${first.id}/file`,
+        "GET",
+        undefined,
+        viewer,
+      );
+      assert.equal(download.status, 200);
+      assert.deepEqual(Buffer.from(await download.arrayBuffer()), pdf);
+      const versions = await Promise.all([
+        upload(pdf, admin, "application/pdf", "v2.pdf", first.id),
+        upload(pdf, admin, "application/pdf", "v3.pdf", first.id),
+      ]);
+      assert.deepEqual(
+        versions.map((r) => r.status),
+        [201, 201],
+      );
+      const v = await pool.query(
+        "SELECT version_number FROM documents WHERE coalesce(root_id,id)=$1 ORDER BY version_number", [first.id],
+      );
+      assert.deepEqual(
+        v.rows.map((x) => x.version_number),
+        [1, 2, 3],
+      );
+      assert.equal(
+        (
+          await call(
+            `/documents/${first.id}/verify`,
+            "PUT",
+            {
+              revision: 0,
+              category: "bast",
+              fields: { number: "001" },
+              notes: "Checked",
+            },
+            admin,
+          )
+        ).status,
+        409,
+      );
+      await pool.query(
+        "UPDATE documents SET status='needs_review',revision=1,raw_text='BAST Synthetic reference' WHERE id=$1",
+        [first.id],
+      );
+      assert.equal(
+        (
+          await call(
+            `/documents/${first.id}/verify`,
+            "PUT",
+            {
+              revision: 1,
+              category: "bast",
+              fields: { document_number: "BAST-001" },
+              notes: "Compared with original",
+            },
+            viewer,
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(
+            `/documents/${first.id}/verify`,
+            "PUT",
+            {
+              revision: 1,
+              category: "bast",
+              fields: { document_number: "BAST-001" },
+              notes: "Compared with original",
+            },
+            admin,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await call(
+            `/documents/${first.id}/verify`,
+            "PUT",
+            { revision: 1, category: "bast", fields: {}, notes: "duplicate" },
+            admin,
+          )
+        ).status,
+        409,
+      );
+      const search = (await (
+        await call(
+          `/projects/${p.id}/documents?q=Synthetic`,
+          "GET",
+          undefined,
+          viewer,
+        )
+      ).json()) as { documents: unknown[] };
+      assert.equal(search.documents.length, 1);
+      assert.equal(
+        (await call(`/documents/${first.id}`, "DELETE", undefined, admin))
+          .status,
+        200,
+      );
+      assert.equal(
+        (await call(`/documents/${first.id}/file`, "GET", undefined, viewer))
+          .status,
+        403,
+      );
+      assert.equal(
+        (await call(`/projects/${p.id}`, "DELETE", undefined, admin)).status,
+        200,
+      );
+      assert.equal(
+        (await call(`/projects/${p.id}/documents`, "GET", undefined, admin))
+          .status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(
+            `/admin/archives/${p.id}/restore`,
+            "POST",
+            undefined,
+            admin,
+          )
+        ).status,
+        201,
+      );
+      assert.ok(
+        (
+          await pool.query(
+            "SELECT count(*) FROM audit_logs WHERE action LIKE 'document.%'",
+          )
+        ).rows[0].count >= 5,
+      );
+    } finally {
+      await app.close();
+      await pool.end();
+      assert.match(schema, /^test_[a-f0-9]{32}$/);
+      await db.query(`DROP SCHEMA ${schema} CASCADE`);
+      await db.end();
+      process.env.STORAGE_DIR = original;
+      assert.equal(dirname(resolve(folder)), resolve(tmpdir()));
+      assert.ok(basename(folder).startsWith("pmo-documents-test-"));
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);

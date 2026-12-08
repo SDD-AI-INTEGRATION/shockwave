@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+export GIT_TERMINAL_PROMPT=0
+root=/opt/shockwave
+repo="$root/repo"
+state=/var/lib/shockwave
+config=/etc/shockwave
+install -d -m 0700 "$state" "$state/backups" "$root/releases"
+exec 9>"$state/update.lock"
+flock -n 9 || { echo "Update sudah berjalan."; exit 1; }
+
+if [[ -e "$state/pending" ]]; then
+  echo "Deployment sebelumnya belum berhasil. Periksa $state/pending dan log sebelum mencoba lagi."
+  exit 1
+fi
+git -C "$repo" fetch --no-tags origin refs/heads/main
+target=$(git -C "$repo" rev-parse FETCH_HEAD^{commit})
+current=""
+if [[ -f "$state/current" ]]; then
+  read -r current < "$state/current"
+  [[ "$current" =~ ^[0-9a-f]{40}$ ]] || { echo "Revisi aktif tidak valid."; exit 1; }
+  git -C "$repo" merge-base --is-ancestor "$current" "$target" || {
+    echo "Riwayat main tidak melanjutkan revisi aktif. Periksa cabang."
+    exit 1
+  }
+  if git -C "$repo" diff --quiet "$current" "$target" -- self-hosted workspace-app; then
+    echo "Self-hosted tidak berubah sejak $current."
+    exit 0
+  fi
+fi
+
+compose() {
+  local revision=$1
+  shift
+  SHOCKWAVE_REVISION="$revision" docker compose --project-name shockwave-sdd \
+    --env-file "$config/production.env" \
+    -f "$root/releases/$revision/self-hosted/compose.production.yaml" \
+    -f "$config/compose.https.yaml" "$@"
+}
+
+if [[ ! -d "$root/releases/$target" ]]; then
+  tmp=$(mktemp -d "$root/releases/.staging.XXXXXXXX")
+  trap 'if [[ -n ${tmp:-} ]]; then rm -rf -- "$tmp"; fi' EXIT
+  git -C "$repo" archive "$target" self-hosted workspace-app | tar -x -C "$tmp"
+  mv -- "$tmp" "$root/releases/$target"
+  tmp=""
+elif [[ ! -d "$root/releases/$target/workspace-app" ]]; then
+  # An older updater may already have staged only self-hosted at this revision.
+  tmp=$(mktemp -d "$root/releases/.staging.XXXXXXXX")
+  trap 'if [[ -n ${tmp:-} ]]; then rm -rf -- "$tmp"; fi' EXIT
+  git -C "$repo" archive "$target" workspace-app | tar -x -C "$tmp"
+  mv -- "$tmp/workspace-app" "$root/releases/$target/workspace-app"
+  rmdir -- "$tmp"
+  tmp=""
+fi
+compose "$target" config --quiet
+compose "$target" pull database
+compose "$target" build backend ocr
+
+if [[ -n "$current" ]]; then
+  backup=$(mktemp -d "$state/backups/$(date -u +%Y%m%dT%H%M%SZ)-${current:0:12}.XXXXXXXX")
+  encrypt() {
+    gpg --batch --no-tty --pinentry-mode loopback --passphrase-file "$config/backup.passphrase" \
+      --cipher-algo AES256 --symmetric --output "$backup/$1"
+  }
+  compose "$current" exec -T database pg_dump -U shockwave -d shockwave -Fc --no-owner --no-acl | encrypt database.dump.gpg
+  compose "$current" exec -T backend tar -C /app/storage/documents -cf - . | encrypt documents.tar.gpg
+  (cd "$backup" && sha256sum database.dump.gpg documents.tar.gpg > SHA256SUMS)
+  echo "Backup selesai: $backup"
+fi
+
+printf '%s\n' "$target" > "$state/pending"
+compose "$target" up -d --no-build --pull never --wait --wait-timeout 300
+# Periksa backend melalui proxy Next.js dari dalam container.
+compose "$target" exec -T frontend node -e \
+  'fetch("http://127.0.0.1:3000/api/health", {signal: AbortSignal.timeout(10000)}).then(r => { if (!r.ok) throw new Error("Health HTTP " + r.status); }).catch(e => { console.error(e.message); process.exitCode = 1; })'
+printf '%s\n' "$target" > "$state/current.tmp"
+mv -- "$state/current.tmp" "$state/current"
+rm -- "$state/pending"
+echo "Shockwave aktif pada $target."

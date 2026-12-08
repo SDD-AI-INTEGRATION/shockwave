@@ -1,0 +1,60 @@
+{
+  "workspace-app": {
+    "source": "Shockwave PMO Sites Git repository, main",
+    "release": 85,
+    "commit": "b05387ee4213a4ff2f47981a960624984cae77dd",
+    "committed_at": "2026-11-30T08:32:00+07:00",
+    "files": 127,
+    "export_sanitization": [
+      "packages/shared/review.json: cleared bundled demo reviewer password verifier",
+      ".openai/hosting.json: replaced project identifier with a configuration placeholder",
+      "AGENTS.md: replaced internal deployment project identifier and changelog link with placeholders"
+    ],
+    "security_patches": [
+      "Upgrade Zod to 4.6.7 for GHSA-mrhx-c7xc-m3w5",
+      "Override ExcelJS UUID to 11.1.1 for GHSA-w5hq-g745-h8pq and build browser bundles from audited dependencies"
+    ],
+    "review_fixes": [
+      "Validate session logo WebP headers and cap branding request size before parsing",
+      "Reject invalid Risk Register rows and duplicate risk IDs before storing",
+      "Ignore invalid operation-frame message formats"
+    ],
+    "staged_sites_candidate": {
+      "release": 122,
+      "source": "Sanitized Sites v122 plus user-validated lockfile; staged under workspace-app/sites-v122",
+      "build": "npm run build",
+      "self_hosted": "Original release-85 source path remains active for npm run build:self-hosted; full v122 backend parity is not implemented",
+      "lockfile": "Merged with npm install --package-lock-only --offline; installation and runtime verification blocked by missing packages and registry DNS",
+      "status": "LOCAL CANDIDATE - NOT APPROVED FOR PUSH OR DEPLOYMENT"
+    }
+  },
+  "self-hosted": {
+    "source": "PMO Software source snapshot",
+    "declared_package_version": "0.1.0",
+    "latest_source_file_modified_at": "2026-11-18T06:47:45.813Z",
+    "snapshot_sha256": "d5d81e58eb0b9a5b8afffb83e1e92cce1095aa76fcb1ede110e1362dd9e8af81",
+    "snapshot_hash_method": "SHA-256 of sorted <file SHA-256><two spaces><relative path><LF> lines, before export sanitization",
+    "files": 108,
+    "workspace_port": {
+      "release": 85,
+      "source_commit": "b05387ee4213a4ff2f47981a960624984cae77dd",
+      "features": [
+        "Weekly S-curve and Schedule Index, PostgreSQL Log Book and document attachments",
+        "Atomic Excel project import, risk map and saved-register export guard",
+        "Corporate meeting review status, compact structured minutes and Word/Excel/PDF export",
+        "Assistant-generated weekly, revenue and sample minutes documents",
+        "Google Workspace SSO and server-side WebAuthn passkeys",
+        "Custom menu access and approval permissions with Staff PMO and Manajer PMO presets",
+        "Three project BAST templates, assistant attachments and a configurable SIMPRO adapter",
+        "Assignment issuance archive, final meeting executive memo and project-scoped Lesson Learned documents",
+        "Workspace login layout, account appearance, session revocation and document branding",
+        "Portable weekly Log Book workbooks with embedded attachments",
+        "Project list filters and paging, project intake fields and source tracking",
+        "Responsive document editor and preview, paginated PDF preview and aligned Word, Excel and PDF formatting"
+      ]
+    },
+    "export_sanitization": [
+      "docs/LAN.md: replaced internal LAN address with RFC 5737 example address"
+    ]
+  }
+}

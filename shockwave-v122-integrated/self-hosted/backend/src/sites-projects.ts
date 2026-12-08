@@ -1,0 +1,64 @@
+import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Inject,Param,Patch,Post,Req} from '@nestjs/common';
+import type {Pool,PoolClient} from 'pg';
+import type {Request} from 'express';
+import {z} from 'zod';
+import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './access.js';
+import {audit,parse,transaction} from './db.js';
+import type {User} from './security.js';
+import {mayUse} from './menu-access.js';
+
+const text=z.string().trim().max(16000);
+const amount=z.number().finite().nonnegative().max(1e15);
+const input=z.object({
+  name:text.min(1).max(500),customer:text,pm:z.uuid().nullable(),sales:text,pillar:z.enum(['IT Infrastructure','Managed Services','Software Development']),
+  status:z.enum(['Aktif','Selesai']),start:z.iso.date().nullable(),end:z.iso.date().nullable(),value:amount.nullable(),
+  resource:z.number().int().nonnegative().nullable(),billing:text,notes:text,plan:amount.optional(),actual:amount.optional(),
+}).refine(p=>!!p.start===!!p.end&&(!p.start||p.end!>=p.start),'Tanggal kontrak tidak valid.');
+type Input=z.infer<typeof input>;
+
+@Controller('api/v1/projects')
+export class SitesProjectsController {
+  constructor(@Inject('DB') private readonly db:Pool){}
+  private async write(c:PoolClient,user:User,project:Input,id:string|null,source:string){
+    const p=project;
+    const existing=id?await projectAccess(c,user,validId(id)):null;
+    if(!mayUse(user.access_group,'finance')&&(p.value||p.billing||p.notes||p.actual!==undefined||p.plan!==undefined))
+      throw new ForbiddenException('Akses keuangan diperlukan.');
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),1))',[p.name]);
+    if((await c.query('SELECT 1 FROM projects WHERE lower(trim(name))=lower($1) AND archived_at IS NULL AND id IS DISTINCT FROM $2',[p.name,id])).rowCount)
+      throw new ConflictException('Nama proyek sudah digunakan.');
+    const manager=p.pm||existing?.manager_id||user.id;
+    if(!(await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[manager])).rowCount)throw new BadRequestException('PM tidak tersedia.');
+    const vals=[p.name,p.customer,manager,p.sales,p.pillar,p.status==='Selesai'?'completed':'active',p.start,p.end,p.value,p.resource,p.billing,p.notes,!p.start,!p.pm];
+    if(!id){
+      let code:string;
+      do{const {rows:[r]}=await c.query("SELECT nextval('workspace_project_codes') AS n");code='P'+String(r.n).padStart(3,'0');}
+      while((await c.query('SELECT 1 FROM projects WHERE code=$1',[code])).rowCount);
+      const {rows:[r]}=await c.query(`INSERT INTO projects(name,customer,manager_id,sales_contact,pillar,status,start_date,end_date,contract_value,resource_count,billing_terms,contract_notes,contract_dates_unset,pm_unassigned,code,source,revenue_forecast,revenue_actual)
+        VALUES($1,$2,$3,$4,$5,$6,coalesce($7,current_date),coalesce($8,current_date),coalesce($9::numeric,0),$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[...vals,code,source,p.plan??0,p.actual??0]);
+      id=r.id;
+      await c.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,0,$2)',[id,user.id]);
+    }else{
+      await c.query(`UPDATE projects SET name=$1,customer=$2,manager_id=$3,sales_contact=$4,pillar=$5,status=$6,start_date=coalesce($7,start_date),end_date=coalesce($8,end_date),
+        contract_value=CASE WHEN $16 THEN coalesce($9::numeric,0) ELSE contract_value END,resource_count=$10,billing_terms=CASE WHEN $16 THEN $11 ELSE billing_terms END,
+        contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,mayUse(user.access_group,'finance')]);
+    }
+    if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
+    await audit(c,user,existing?'project.updated':'project.created',id!);
+    return {id};
+  }
+  @Post() async create(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
+    return transaction(this.db,c=>this.write(c,u,parse(input,body),null,'manual'));
+  }
+  @Patch(':id') async edit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
+    return transaction(this.db,c=>this.write(c,u,parse(input,body),id,'manual'));
+  }
+  @Post('import') async bulk(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);
+    if(u.role!=='admin')throw new ForbiddenException();
+    const rows=parse(z.array(input).min(1).max(200),body);
+    return transaction(this.db,async c=>{for(const row of rows)await this.write(c,u,row,null,'excel');return {count:rows.length}});
+  }
+}

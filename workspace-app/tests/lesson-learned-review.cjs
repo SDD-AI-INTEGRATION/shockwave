@@ -23,7 +23,7 @@ const database={
   },
 };
 const indexedDB={open(){const request={result:database};queueMicrotask(()=>request.onsuccess());return request}};
-vm.runInNewContext(fs.readFileSync('dist/review-api.js','utf8'),{
+vm.runInNewContext(fs.readFileSync(process.env.SHOCKWAVE_REVIEW_BUNDLE||'dist/review-api.js','utf8'),{
   self:{location:new URL(origin),addEventListener:(type,listener)=>handlers.set(type,listener)},
   indexedDB,structuredClone,Response,Request,URL,URLSearchParams,TextEncoder,TextDecoder,atob,navigator,crypto:webcrypto,setTimeout,clearTimeout,
 });
