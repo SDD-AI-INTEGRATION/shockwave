@@ -1,3 +1,4 @@
+import { logbookImage, rasterData } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
 import { useRef, useState, type RefObject } from 'react';
 import { sortedLogbook, type LogbookEntry } from '../../../packages/shared/logbook';
@@ -6,7 +7,7 @@ import { DocumentPreview } from './document-workspace';
 import { DocumentExport } from './document-export';
 
 export type Metrics = {
-  dates:string[];plan:number[];actual:number[];week:number;weekDate?:string;notes?:string;
+  dates:string[];plan:number[];actual:number[];week:number;weekDate?:string;notes?:string;noteImages?:string[];
   issues?:{id:string;description:string;status:string;owner:string}[];
   activities?:{name:string;weight:number;plan:number;actual:number}[];
 };
@@ -77,6 +78,7 @@ function WeeklyPreviewCurve({metrics}: {metrics:Metrics}){
 export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookEntry[];source?:string;logo?:string}){
   const operationsLogo=useDocumentLogo('operations');
   const {week,dates,plan,actual}=metrics;
+  const noteImages=(metrics.noteImages??[]).filter(rasterData);
   return <article ref={paper} className="paper weekly-paper">
     <header className="document-letterhead">
       <img src={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>
@@ -96,11 +98,21 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
     {entries.length>0&&<section className="paper-section">
       <h3>Log Book</h3>
       <table><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>PIC</th><th>Hasil / catatan</th><th>Lampiran</th></tr></thead>
-        <tbody>{sortedLogbook(entries).map(entry=><tr key={entry.id}><td>{dateLabel(entry.date)}</td><td>{entry.activity}</td><td>{entry.owner||'—'}</td><td>{entry.result||'—'}</td><td>{entry.files?.map(file=>file.name).join('\n')||'—'}</td></tr>)}</tbody>
+        <tbody>{sortedLogbook(entries).map(entry=><tr key={entry.id}><td>{dateLabel(entry.date)}</td><td>{entry.activity}</td><td>{entry.owner||'—'}</td><td>{entry.result||'—'}</td><td>{entry.files?.length?entry.files.map(file=>{
+          const src=logbookImage(file.data);
+          return <div className="weekly-log-attachment" key={file.id}>
+            {src&&<img className="weekly-report-photo" src={src} alt={file.name}/>}
+            <span>{file.name}</span>
+          </div>;
+        }):'—'}</td></tr>)}</tbody>
       </table>
     </section>}
     {metrics.issues?.length?<section className="paper-section"><h3>Kendala</h3><table><thead><tr><th>ID</th><th>Kendala</th><th>Status</th><th>PIC</th></tr></thead><tbody>{metrics.issues.map(issue=><tr key={issue.id}><td>{issue.id}</td><td>{issue.description}</td><td>{issue.status}</td><td>{issue.owner||'—'}</td></tr>)}</tbody></table></section>:null}
-    {metrics.notes&&<section className="paper-section"><h3>Catatan mingguan</h3><p className="pre-wrap">{metrics.notes}</p></section>}
+    {(metrics.notes||noteImages.length>0)&&<section className="paper-section">
+      <h3>Catatan mingguan</h3>
+      {metrics.notes&&<p className="pre-wrap">{metrics.notes}</p>}
+      {noteImages.map((src,i)=><img className="weekly-report-photo" key={i} src={src} alt={'Gambar catatan '+(i+1)}/>)}
+    </section>}
   </article>;
 }
 

@@ -35,7 +35,7 @@ export function MasterSettings({notify,changed}:MasterSettingsProps){
     {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
       :<p className="muted" role="status">Memuat data master…</p>}
   </section>;
-  return <TabWorkspace label="Jenis data master" tabs={masterTabs} value={kind} onChange={setKind}>
+  return <TabWorkspace label="Jenis data master" tabs={masterTabs} value={kind} onChange={setKind} secondary>
     {masterKinds.map(item=><div key={item} hidden={item!==kind}>
       <MasterList kind={item} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>
     </div>)}

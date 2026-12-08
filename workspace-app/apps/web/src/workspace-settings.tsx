@@ -101,13 +101,15 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
       }}><UserPlus size={15}/> Tambah pengguna</Button></div>
       {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
-      <div className="table-scroll"><table className="data-table"><thead><tr><th>Nama dan email</th><th>Grup</th></tr></thead><tbody>
-        {(directory?.people??[]).map(person=><tr key={person.id}><td><strong>{person.name}</strong><br/>{person.email}</td><td>
-          <div className="heading-actions">
-          <Pill tone="violet">{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
+      <div className="table-scroll"><table className="data-table workspace-users" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Nama dan email</th><th role="columnheader">Grup dan status</th><th role="columnheader">Tindakan</th></tr></thead><tbody role="rowgroup">
+        {(directory?.people??[]).map(person=><tr role="row" key={person.id}><td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup dan status</span>
+          <div className="row-actions">
+          <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
           {person.builtin&&<Pill>Bawaan</Pill>}
-          {person.pendingActivation&&<><Pill tone="amber">Belum aktif</Pill><Button type="button" className="button" disabled={busy}
-            onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button></>}
+          {person.pendingActivation&&<Pill tone="amber">Belum aktif</Pill>}
+          </div></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Tindakan</span><div className="row-actions">
+          {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
+            onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
           {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
             disabled={busy} aria-label={'Ubah grup '+person.name} title="Ubah grup" onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId})}}>
             <Pencil size={16}/>
@@ -117,10 +119,10 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
       </tbody></table></div>
     </section>
     <section className="panel padded">
-      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
+      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
       {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
         {directory.groups.map(item=><div className="history-row" key={item.id}><div><div className="heading-actions"><strong>{item.name}</strong>{item.builtin&&<Pill>Bawaan</Pill>}</div><small className="block muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small><Pill tone={item.edit?'violet':'neutral'}>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</Pill></div>
-          {!item.builtin&&<Button className="button" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>}
+          {!item.builtin&&<Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>}
         </div>)}
       </div>}
     </section>

@@ -425,7 +425,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
                         {item.answer?<Button className="table-link" disabled={controlsDisabled} aria-label={'Kosongkan jawaban pertanyaan '+number}
                           onClick={()=>{question(value.id,item.id,{answer:null});focus('ll-answer-'+item.id)}}>Kosongkan</Button>:<small className="muted">Belum terisi</small>}
                         {needsReview(item)&&<><small role="status">Redaksi berubah. Tinjau jawaban ini.</small>
-                          <Button type="button" className="button" disabled={controlsDisabled} onClick={()=>{acknowledge(item.id);focus('ll-answer-'+item.id)}}>Pertahankan jawaban</Button></>}
+                          <Button type="button" className="button compact" disabled={controlsDisabled} onClick={()=>{acknowledge(item.id);focus('ll-answer-'+item.id)}}>Pertahankan jawaban</Button></>}
                       </div>}
                     {structure&&!readonly&&<div className="lesson-row-actions lesson-structure-actions">
                       <OrderButtons name={'pertanyaan '+number} disabled={controlsDisabled} index={row} length={value.items.length} move={to=>orderRows(value,row,to)}/>

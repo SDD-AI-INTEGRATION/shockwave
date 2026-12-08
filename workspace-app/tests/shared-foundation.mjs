@@ -43,3 +43,29 @@ test('issued assignments stay immutable', async () => {
   assert.throws(() => prepareAssignment({}, false, {issued:'true'}, () => 1));
   assert.deepEqual(prepareAssignment({issued:'true'}, false, undefined, () => 1), {});
 });
+
+test('phase 7 shared design tokens match Sites and retain the deployed project layout', async () => {
+  const active = new URL('../apps/web/src/', import.meta.url);
+  const reference = new URL('../sites-v122/apps/web/src/', import.meta.url);
+  for (const name of ['design.css','operations-theme.css','choice-bar.tsx']) {
+    assert.deepEqual(await readFile(new URL(name, active)),await readFile(new URL(name, reference)));
+  }
+  const css=await readFile(new URL('styles.css',active),'utf8');
+  for(const name of ['--touch-target','--compact-action-height','--tab-height','--filter-height','--badge-height']) {
+    assert.ok(css.includes('var('+name+')'),name+' is consumed by the active UI');
+  }
+  assert.ok(css.includes('.projects-panel .data-table .col-project'));
+  assert.ok(css.includes('.workspace-users tbody tr'));
+});
+
+test('phase 7 preserves deployed API adapters, financial permissions and BAST history', async () => {
+  const src=new URL('../apps/web/src/',import.meta.url);
+  const read=name=>readFile(new URL(name,src),'utf8');
+  const [ui,account,projects,bast]=await Promise.all(['ui.tsx','account.tsx','projects.tsx','bast.tsx'].map(read));
+  assert.ok(ui.includes("import('./server-auth')"));
+  assert.ok(ui.includes("import('./server-workspace')"));
+  assert.ok(account.includes('RequiredPasswordChange'));
+  assert.ok(projects.includes('financeAccess&&'));
+  assert.ok(bast.includes('DocumentRevisions'));
+  assert.ok(bast.includes('!writable||busy'));
+});

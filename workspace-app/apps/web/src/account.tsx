@@ -303,7 +303,7 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
           <span>{dateLabel(new Date(session.created).toISOString(),'short')} · {new Date(session.created).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</span>
-          {session.current?<Pill tone="green">Sesi ini</Pill>:<Button className="button" onClick={()=>revoke(session.id)}>Cabut sesi</Button>}
+          {session.current?<Pill tone="green">Sesi ini</Pill>:<Button className="button compact" onClick={()=>revoke(session.id)}>Cabut sesi</Button>}
         </div>):<p className="muted" role="status">Informasi sesi belum tersedia.</p>}
       </section>
       {showPasskey&&<PasskeySettings notify={notify}/>}
@@ -332,7 +332,7 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
     {id:'role',label:'Peran',sort:p=>p.role,render:p=>p.id===user.id||p.demo?roleNames[p.role]:<Select aria-label={'Peran '+p.name} value={p.role} onChange={e=>patch(p.id,{role:e.target.value})}>{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select>},
     {id:'state',label:'Status',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
     {id:'mfa',label:'MFA',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
-    {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="heading-actions">{p.locked&&<Button className="button" onClick={()=>patch(p.id,{unlock:true})}>Buka kunci</Button>}<Button className="button" onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?'Aktifkan':'Nonaktifkan'}</Button>{p.mfa&&<Button className="button" onClick={()=>setResetAccount(p)}>Reset MFA</Button>}</div>},
+    {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<Button className="button compact" onClick={()=>patch(p.id,{unlock:true})}>Buka kunci</Button>}<Button className="button compact" onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?'Aktifkan':'Nonaktifkan'}</Button>{p.mfa&&<Button className="button compact" onClick={()=>setResetAccount(p)}>Reset MFA</Button>}</div>},
   ]}/></section><section className="panel space-top"><div className="table-heading spaced"><h2>Log aktivitas</h2></div><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
     {id:'time',label:'Waktu',sort:l=>l.time,render:l=>dateLabel(l.time,'short')+' · '+new Date(l.time).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},
     {id:'actor',label:'Pengguna',sort:l=>l.actor,render:l=>l.actor},{id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},{id:'about',label:'Objek',render:l=>l.subject},
