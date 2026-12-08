@@ -5,6 +5,8 @@ import { checkOrigin, currentUser, projectAccess, validId, writeAccess } from ".
 import { audit, transaction, visibleProjects } from "./db.js";
 import { lessonWriteSchema, publicLesson, writeLesson, type LessonIndex } from "./lesson-learned.js";
 
+import {recordRevision} from './document-workflow.js';
+
 type StoredLesson = Parameters<typeof publicLesson>[0];
 
 @Controller("api/lessons")
@@ -15,7 +17,7 @@ export class LessonsController {
   async list(@Req() req: Request): Promise<LessonIndex> {
     const user = await currentUser(this.db, req);
     const projects = await this.db.query<LessonIndex["projects"][number]>(
-      `SELECT p.id,p.name,u.name AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} ORDER BY p.name`, [user.role, user.id],
+      `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} ORDER BY p.name`, [user.role, user.id],
     );
     const documents = await this.db.query<{ record: StoredLesson }>(
       `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],
@@ -38,6 +40,17 @@ export class LessonsController {
     return publicLesson(document.record);
   }
 
+  @Get(":id/revisions")
+  async revisions(@Req() req:Request,@Param("id") id:string){
+    const u=await currentUser(this.db,req);
+    const result=await this.db.query(`SELECT r.version,r.recorded_at,r.event,r.content_hash,r.content
+      FROM workspace_document_revisions r JOIN lesson_documents d ON d.id::text=r.document_id
+      JOIN projects p ON p.id=d.project_id
+      WHERE ${visibleProjects} AND d.id=$3 AND r.kind='lesson-learned' AND r.project_id=d.project_id
+      ORDER BY r.version DESC LIMIT 100`,[u.role,u.id,validId(id)]);
+    if(!result.rowCount)throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
+    return result.rows;
+  }
   @Put(":id")
   async save(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
     checkOrigin(req);
@@ -66,6 +79,7 @@ export class LessonsController {
           `INSERT INTO lesson_documents(id,project_id,record) VALUES($1,$2,$3)
            ON CONFLICT(id) DO UPDATE SET record=EXCLUDED.record`, [id, project.id, result.record],
         );
+        await recordRevision(client,'lesson-learned',id,result.record.version,null,project.id,user.id,result.record.status==='FINAL'?'finalized':'saved',result.record as unknown as Record<string,unknown>);
         await audit(client, user, result.record.status === "FINAL" ? "lesson.finalized" : "lesson.saved", id);
       }
       return publicLesson(result.record);

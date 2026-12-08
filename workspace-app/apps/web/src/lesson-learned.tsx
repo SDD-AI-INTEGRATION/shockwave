@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DocumentRevisions } from './document-revisions';
 import { lessonAnswers, lessonCounts, lessonDataSchema, lessonDateValid, lessonDateLabel, lessonFinalErrors, lessonSeed, lessonToday,
   moveLessonEntry, moveLessonQuestion, type LessonCategory, type LessonData, type LessonIndex, type LessonItem,
   type LessonProject, type LessonRecord, type LessonStatus, type LessonWrite } from '../../../packages/shared/lesson-learned';
@@ -329,7 +330,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
           <Button className="table-link" onClick={()=>focus('ll-readiness')}>Lihat kelengkapan dokumen</Button>}
       </span>}
     </>} actions={<>
-      <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button>
+      <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button><DocumentRevisions path={endpoint+'/'+state.id} version={record?.version??0}/>
       {editable(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
       {!readonly&&<Button className="button" disabled={controlsDisabled} onClick={loadSample}><NavIcon name="sample"/> Muat contoh</Button>}
     </>}/>

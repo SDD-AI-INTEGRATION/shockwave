@@ -1,4 +1,5 @@
 import { ActionMenu } from './action-menu';
+import { DocumentRevisions } from './document-revisions';
 import { NavIcon } from './nav-icon';
 import { FormatIcon } from './download-menu';
 import { TextInput, Textarea } from './form-controls';
@@ -109,7 +110,7 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
   const title=form&&rows.some(row=>row.id===form.id)?'Ubah catatan Log Book':'Tambah catatan Log Book';
   return <section className="panel weekly-logbook" aria-labelledby="weekly-logbook-heading">
     <div className="table-heading spaced"><div><h2 id="weekly-logbook-heading">Log Book</h2><p>Minggu {week}{weekDate?' · '+dateLabel(weekDate):''}</p></div>
-      {logbook.record&&<div className="heading-actions">
+      {logbook.record&&<div className="heading-actions"><DocumentRevisions key={logbook.record.id} path={'/documents/logbook/'+logbook.record.id} version={logbook.record.version}/>
         <Button className="button" disabled={busy||!!form} onClick={()=>void processWorkbook()}><FormatIcon format="Excel"/> Ekspor Excel</Button>
         {editable&&<><label className="button file-action"><FileUp size={15}/> Impor Excel<input type="file" accept=".xlsx" disabled={busy||!!form} aria-label="Impor Log Book Excel" title="log-book-mingguan.xlsx" onChange={event=>{
           const file=event.target.files?.[0];event.target.value='';if(file)void processWorkbook(file);
