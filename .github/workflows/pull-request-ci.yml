@@ -37,10 +37,26 @@ jobs:
         with:
           node-version: '26.13.1'
       - run: npm ci
+      - run: npm audit
+      - run: npm run typecheck
       - name: Build backend and frontend
         run: npm run build
       - name: Run all backend tests
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          test -n "$DATABASE_URL"
+          npm test | tee "$RUNNER_TEMP/backend-tests.log"
+          grep -Eq '^(#|[^[:alnum:][:space:]]+)[[:space:]]+skipped 0$' "$RUNNER_TEMP/backend-tests.log"
+      - name: Build deployed workspace UI for browser regression
+        working-directory: workspace-app
+        run: |
+          npm ci
+          npm run build:self-hosted
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser regression against isolated PostgreSQL
+        run: node scripts/sites-assistant-smoke.mjs
 
   workspace-app:
     name: Build workspace-app for self-hosting
@@ -56,4 +72,10 @@ jobs:
         with:
           node-version: '26.13.1'
       - run: npm ci
+      - run: npm audit
+      - run: node --test tests/shared-foundation.mjs
+      - run: npm run build
+      - run: npm test
+      - run: npm run build:legacy-sites
+      - run: npm run test:legacy-sites
       - run: npm run build:self-hosted
