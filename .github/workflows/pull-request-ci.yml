@@ -56,7 +56,17 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser regression against isolated PostgreSQL
+        env:
+          SW_VISUAL_EVIDENCE_DIR: ${{ runner.temp }}/shockwave-visual-evidence
         run: node scripts/sites-assistant-smoke.mjs
+      - name: Upload synthetic visual review evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shockwave-visual-evidence
+          path: ${{ runner.temp }}/shockwave-visual-evidence
+          if-no-files-found: ignore
+          retention-days: 7
 
   workspace-app:
     name: Build workspace-app for self-hosting

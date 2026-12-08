@@ -1,0 +1,26 @@
+# Phase 8 — release readiness (v122)
+
+Baseline: 41623f4. Integration only. No production rollout or main merge is authorized by this change.
+
+## Automated acceptance gates
+
+- PR CI: existing dependency audit, backend typecheck/build, PostgreSQL integration tests (zero skipped), browser regression, legacy Sites and deployed UI builds. Browser screenshot artifacts contain synthetic data only; compare with Sites v122 manually.
+- CodeQL Advanced: existing workflow; review unresolved alerts separately. A green workflow alone does not certify that no security findings exist.
+- Capacity drill: disposable Docker stack, real 65-row imports, BAST save/export, OCR, concurrent workload, 100 authenticated GET requests at concurrency 10 (zero failures, p95 <= 2000 ms), CSP checks. ClamAV is disabled only for this synthetic capacity environment; real scanner acceptance remains a staging gate.
+- Debian HTTPS config: secure cookie, no local/LAN HTTP auth bypass, enforced CSP, loopback web bind, no directly published database/backend/OCR/scanner ports. This validates Compose configuration, not the live TLS certificate or firewall.
+- Debian GPG restore: same pg_dump/tar and GPG format as the updater, checksum/corruption check, isolated restore, deterministic business-row hashes and binary checksums, nonempty BAST/revisions/OCR fixtures. Reports elapsed time; it is not a production RTO or RPO guarantee.
+
+## Required staging acceptance (not executed by PR)
+
+1. Infra confirms DNS, trusted TLS chain and hostname, HTTPS redirect, allowed origins, network ACL, service resource headroom, runtime DB roles, secret rotation and scanner readiness. Never expose PostgreSQL, backend or OCR directly.
+2. Deploy the exact reviewed commit to an isolated staging instance with synthetic or approved sanitized data. Do not run the production updater against integration. Test real browser SSO/passkey if configured, session revocation, unauthorized access, upload/scan, and AI privacy settings.
+3. PMO verifies every module against the Sites v122 reference, including desktop/mobile, light/dark, navigation, errors, print/export and persistence. Compare screenshots and record any accepted deviations. The active UI intentionally preserves self-hosted data and RBAC rather than replacing them with the review API.
+4. Review dependency/CodeQL results, approved DAST from staging only, actual load and resource metrics. Confirm ClamAV detects the approved harmless test fixture and fail-closed behavior is acceptable. No real customer data in CI artifacts.
+5. Record owner-approved RPO/RTO, latest off-host encrypted backup and a successful restore against a separate environment using the real Debian GPG format. Quiesce application writes for a consistent database/file backup.
+6. Obtain PMO, Security and Infra sign-off before proposing a separate release PR to main. The server timer follows main; merging integration alone is not deployment.
+
+## Rollback decision
+
+If build or backup fails before container replacement, keep current release. If startup/migration/health check fails, the existing updater retains the pending marker; stop the scheduler and inspect logs. Do not clear pending or downgrade schema blindly. If schema remains compatible, Infra can reselect the previous revision's retained images and validate health and access. If migration is incompatible, restore the pre-release backup into separate volumes, verify row/file integrity, revoke restored sessions and reconcile data loss against approved RPO before controlled cutover. Never overwrite or delete existing production volumes during a drill.
+
+Record exact commit, test runs, screenshots, known deviations, backup timestamp, restore report and approvers in the release ticket. Any unverified gate stays pending. A successful CI run permits integration review, not automatic production approval.
