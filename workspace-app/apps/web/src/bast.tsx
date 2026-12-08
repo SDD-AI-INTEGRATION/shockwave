@@ -226,7 +226,7 @@ export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{
               </div>
             </fieldset>)}
             <div className="split span-full bast-billing-total">
-              <Button className="button" disabled={draft.billing.length>=billingLimit} onClick={()=>patch({billing:[...draft.billing,blankBillingRow()]})}><Plus size={15}/> Tambah tagihan</Button>
+              <Button className="button compact" disabled={draft.billing.length>=billingLimit} onClick={()=>patch({billing:[...draft.billing,blankBillingRow()]})}><Plus size={15}/> Tambah tagihan</Button>
               <strong>{invalidBilling?'Periksa nilai tagihan':currencyLabel(total)}</strong>
             </div>
           </EditGroup></>:<EditGroup title="Capaian PDN">

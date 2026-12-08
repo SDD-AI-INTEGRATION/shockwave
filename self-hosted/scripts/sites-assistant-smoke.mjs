@@ -64,6 +64,28 @@ try {
   assert.deepEqual(startupErrors,[],'Authenticated workspace must render without uncaught browser errors');
   // Persist an annual target through the browser and verify the period-specific dashboard.
   await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+  // Phase 7: verify shared visual tokens and manual keyboard activation of settings tabs.
+  const settingsTabs=page.getByRole('tablist',{name:'Pengaturan'});
+  const personalTab=settingsTabs.getByRole('tab',{name:'Personal',exact:true});
+  await personalTab.focus();
+  await page.keyboard.press('End');
+  const corporateTab=settingsTabs.getByRole('tab',{name:'Target korporat',exact:true});
+  assert.equal(await corporateTab.evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Enter');
+  assert.equal(await corporateTab.getAttribute('aria-selected'),'true');
+  const tokenValues=await page.evaluate(()=>{
+    const s=getComputedStyle(document.documentElement);
+    return ['--compact-action-height','--tab-height','--filter-height','--badge-height','--touch-target'].map(k=>s.getPropertyValue(k).trim());
+  });
+  assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
+  await settingsTabs.getByRole('tab',{name:'Administrasi workspace',exact:true}).click();
+  const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Grup dan status'})});
+  await usersTable.waitFor();
+  await usersTable.locator('tbody tr').first().waitFor();
+  const desktopViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await usersTable.locator('tbody tr').first().evaluate(el=>getComputedStyle(el).display),'grid');
+  if(desktopViewport)await page.setViewportSize(desktopViewport);
   await page.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
