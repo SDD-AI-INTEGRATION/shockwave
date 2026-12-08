@@ -60,6 +60,49 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         return cookieOf(result, "sw_session");
       }
       const adminCookie = await login(admin.email), staffCookie = await login(staff.email), managerCookie = await login(manager.email);
+      await t.test("Master directory CRUD is admin-only, audited and persistent", async () => {
+        const endpoint="/v1/workspace/master";
+        const fixture={kind:"unit",name:"Unit Fixture",code:"U-FIX",shortName:"",userId:"",unitId:""};
+        const request=(method:string,body?:unknown,cookie=adminCookie)=>call(endpoint,method,body,cookie);
+        assert.equal((await request("GET",undefined,"")).status,401);
+        assert.equal((await request("GET",undefined,staffCookie)).status,403);
+        assert.equal((await request("POST",fixture,staffCookie)).status,403);
+        const badOrigin=await fetch(url+"/api"+endpoint,{method:"POST",headers:{Origin:"https://invalid.example.test","Content-Type":"application/json",Cookie:adminCookie},body:JSON.stringify(fixture)});
+        assert.equal(badOrigin.status,403);
+        const created=await request("POST",fixture);
+        assert.equal(created.status,201,await created.clone().text());
+        const unit=(await created.json()).entries.find((e:{kind:string;code:string})=>e.kind==="unit"&&e.code==="U-FIX");
+        assert.ok(unit.id);
+        assert.equal((await request("POST",{...fixture,name:" unit fixture ",code:"OTHER"})).status,409);
+        const person={kind:"pm",name:"PM Fixture",code:"",shortName:"",userId:"",unitId:unit.id};
+        const pmResponse=await request("POST",person);
+        assert.equal(pmResponse.status,201,await pmResponse.clone().text());
+        const pm=(await pmResponse.json()).entries.find((e:{kind:string;name:string})=>e.kind==="pm"&&e.name==="PM Fixture");
+        assert.ok(pm.id);
+        const sales=await request("POST",{...person,kind:"sales",name:"",unitId:"",userId:staff.id});
+        assert.equal(sales.status,201,await sales.clone().text());
+        const customer=await request("POST",{...fixture,kind:"customer",name:"Customer Fixture",code:"C-FIX",shortName:"CF"});
+        assert.equal(customer.status,201,await customer.clone().text());
+        const customerId=(await customer.json()).entries.find((e:{kind:string;code:string})=>e.kind==="customer"&&e.code==="C-FIX").id;
+        assert.equal((await request("PUT",{...fixture,kind:"customer",id:customerId,name:"Customer Updated",code:"C-FIX",shortName:"CF"})).status,200);
+        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:staff.id,unitId:unit.id},adminCookie)).status,200);
+        assert.equal((await request("DELETE",{kind:"unit",id:unit.id})).status,409);
+        assert.equal((await request("PATCH",{kind:"unit",id:unit.id,active:false})).status,200);
+        assert.equal((await request("POST",{...person,name:"PM Other"})).status,400);
+        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:manager.id,unitId:unit.id},adminCookie)).status,400);
+        const fresh=await request("GET");
+        const state=await fresh.json();
+        assert.equal(state.entries.find((e:{id:string})=>e.id===unit.id).active,false);
+        assert.equal(state.people.find((p:{id:string})=>p.id===staff.id).unitId,unit.id);
+        assert.equal(state.entries.find((e:{id:string})=>e.id===customerId).name,"Customer Updated");
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM master_entries WHERE id=$1",[pm.id])).rows[0].n,1);
+        assert.equal((await pool.query("SELECT role FROM users WHERE id=$1",[staff.id])).rows[0].role,"pm");
+        assert.equal((await request("DELETE",{kind:"pm",id:pm.id})).status,200);
+        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:staff.id,unitId:""},adminCookie)).status,200);
+        assert.equal((await request("DELETE",{kind:"unit",id:unit.id})).status,200);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'master.%' AND user_id=$1",[admin.id])).rows[0].n,10);
+      });
+
       await t.test("Sites import and edit preserve decimal and large contract values", async () => {
         const row = {name:"Import decimal", customer:"", pm:null, sales:"", pillar:"Managed Services",
           status:"Aktif", start:null, end:null, value:92.23, resource:null, billing:"", notes:""};
