@@ -1,0 +1,71 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import { randomUUID, createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { Pool } from 'pg';
+import { migrate } from '../src/migrate.js';
+
+const directory=new URL('../../database/',import.meta.url);
+const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
+const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql'];
+
+test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
+  const db=new Pool({connectionString:process.env.DATABASE_URL});
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+  try{
+    await db.query('CREATE SCHEMA '+schema);
+    await pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())');
+    for(const name of oldFiles){
+      await pool.query(await readFile(new URL(name,directory),'utf8'));
+      await pool.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
+    }
+    const {rows:[owner,member]}=await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('owner@upgrade.test','Legacy owner','synthetic hash','pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('member@upgrade.test','Legacy member','synthetic hash','viewer',NULL) RETURNING id");
+    const {rows:[project]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,sales_contact,progress) VALUES('RC-LEGACY','Legacy project','Legacy customer',$1,'2026-01-01','2027-01-01','Legacy sales',37) RETURNING id",[owner.id]);
+    await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,member.id]);
+    await pool.query("INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,37,$2)",[project.id,owner.id]);
+    await pool.query("INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'synthetic legacy event',$2)",[owner.id,project.id]);
+    const docId=randomUUID(),lessonId=randomUUID();
+    const legacyLesson={version:3,updatedAt:'2026-06-01T00:00:00Z',title:'Legacy lesson'};
+    await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('risk',$1,$2,$3,$4,7)",[docId,owner.id,project.id,JSON.stringify({projectId:project.id,fields:{number:'042/PR/PMO-SDD/VI/2026'},risks:[]})]);
+    await pool.query("INSERT INTO lesson_documents(id,project_id,record) VALUES($1,$2,$3)",[lessonId,project.id,JSON.stringify(legacyLesson)]);
+    const tables=['users','projects','project_members','progress_updates','audit_logs','access_groups','workspace_documents','lesson_documents'];
+    const snapshot=async()=>Object.fromEntries(await Promise.all(tables.map(async name=>{
+      const {rows}=await pool.query('SELECT to_jsonb(t) AS row FROM '+name+' t');
+      return [name,rows.map(r=>r.row as Record<string,unknown>)];
+    })));
+    const ordered=(rows:Record<string,unknown>[])=>rows.map(r=>JSON.stringify(Object.fromEntries(Object.entries(r).sort(([a],[b])=>a.localeCompare(b))))).sort();
+    const before=await snapshot();
+    const applied=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
+    await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify({...legacyLesson,version:'invalid'})]);
+    await assert.rejects(migrate(pool));
+    assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,applied);
+    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.master_units'])).rows[0].name,null);
+    await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify(legacyLesson)]);
+    await migrate(pool);
+    const after=await snapshot();
+    for(const name of tables){
+      assert.equal(after[name].length,before[name].length,name);
+      const keys=Object.keys(before[name][0]);
+      assert.deepEqual(ordered(after[name].map(row=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name]),name);
+    }
+    const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
+    assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
+    assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
+    const risk=(await pool.query("SELECT version,event,content_hash FROM workspace_document_revisions WHERE kind='risk' AND document_id=$1",[docId])).rows[0];
+    const payload=(await pool.query("SELECT data::text AS payload FROM workspace_documents WHERE kind='risk' AND id=$1",[docId])).rows[0].payload;
+    assert.deepEqual(risk,{version:7,event:'baseline',content_hash:createHash('sha256').update(payload,'utf8').digest('hex')});
+    assert.equal(String((await pool.query("SELECT last_number FROM risk_document_sequences WHERE year=2026")).rows[0].last_number),'42');
+    assert.equal((await pool.query("SELECT version FROM workspace_document_revisions WHERE kind='lesson-learned' AND document_id=$1",[lessonId])).rows[0].version,3);
+    const bastId=randomUUID();
+    await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('bast',$1,$2,$3,'{}',1)",[bastId,owner.id,project.id]);
+    await pool.query("INSERT INTO workspace_document_revisions(kind,document_id,version,event,content_hash) VALUES('bast',$1,1,'saved',$2)",[bastId,'0'.repeat(64)]);
+    const persisted=await snapshot();
+    await migrate(pool);
+    const rerun=await snapshot();
+    for(const name of tables)assert.deepEqual(ordered(rerun[name]),ordered(persisted[name]),name);
+    assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,versions);
+    assert.deepEqual((await readdir(directory)).filter(n=>/^\d+.*\.sql$/.test(n)).sort(),[...oldFiles,...newFiles].sort());
+  }finally{await pool.end();await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await db.end();}
+});
