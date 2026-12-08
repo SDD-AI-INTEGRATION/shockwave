@@ -76,16 +76,19 @@ try {
   const personalTab=settingsTabs.getByRole('tab',{name:'Personal',exact:true});
   await personalTab.focus();
   await page.keyboard.press('End');
-  const corporateTab=settingsTabs.getByRole('tab',{name:'Target korporat',exact:true});
-  assert.equal(await corporateTab.evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(await settingsTabs.getByRole('tab').allTextContents(),['Personal','Akun & akses','Data master','Dokumen']);
+  const documentsTab=settingsTabs.getByRole('tab',{name:'Dokumen',exact:true});
+  assert.equal(await documentsTab.evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Enter');
-  assert.equal(await corporateTab.getAttribute('aria-selected'),'true');
+  assert.equal(await documentsTab.getAttribute('aria-selected'),'true');
+  await page.locator('.settings-document').getByText('Identitas dokumen',{exact:true}).waitFor();
   const tokenValues=await page.evaluate(()=>{
     const s=getComputedStyle(document.documentElement);
     return ['--compact-action-height','--tab-height','--filter-height','--badge-height','--touch-target'].map(k=>s.getPropertyValue(k).trim());
   });
   assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
-  await settingsTabs.getByRole('tab',{name:'Administrasi workspace',exact:true}).click();
+  await settingsTabs.getByRole('tab',{name:'Akun & akses',exact:true}).click();
+  assert.equal(await page.locator('.settings-document').count(),0);
   const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Status',exact:true})});
   await usersTable.waitFor();
   await usersTable.locator('tbody tr').first().waitFor();
@@ -120,7 +123,10 @@ try {
   assert.equal(await qaRow.getByRole('cell').nth(3).locator('.workspace-user-label').isVisible(),true);
   await capture('administration-mobile');
   if(desktopViewport)await page.setViewportSize(desktopViewport);
-  await page.getByRole('tab',{name:'Target korporat',exact:true}).click();
+  await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
+  const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
+  assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Target korporat']);
+  await masterTabs.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
   await targetForm.locator('input[name=year]').fill('2027');

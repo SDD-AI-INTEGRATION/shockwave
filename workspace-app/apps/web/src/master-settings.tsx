@@ -1,3 +1,4 @@
+import { CorporateTargetSettings } from './corporate-target-settings';
 import { Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { masterKinds, masterNames, type MasterDirectory, type MasterEntry, type MasterKind } from '../../../packages/shared/master-data';
@@ -9,8 +10,8 @@ import { api, Button, ConfirmDialog, DataTable, Dialog, ErrorBox, PendingButton,
 
 const filters=[{id:'all',label:'Semua'},{id:'active',label:'Aktif'},{id:'inactive',label:'Nonaktif'}] as const;
 type Status=(typeof filters)[number]['id'];
-type MasterTab=MasterKind;
-const masterTabs:Array<{id:MasterTab;label:string}>=masterKinds.map(id=>({id,label:masterNames[id]}));
+type MasterTab=MasterKind|'corporate-target';
+const masterTabs:Array<{id:MasterTab;label:string}>=[...masterKinds.map(id=>({id,label:masterNames[id]})),{id:'corporate-target',label:'Target korporat'}];
 
 export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterEntry[];current?:string;disabled?:boolean}){
   return <Select name="unitId" defaultValue={current} disabled={disabled}>
@@ -31,15 +32,16 @@ export function MasterSettings({notify,changed}:MasterSettingsProps){
     return api<MasterDirectory>('/workspace/master').then(setDirectory).catch(e=>setError(e.message));
   }
   useEffect(()=>{void load()},[]);
-  if(!directory)return <section className="panel padded">
-    {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
-      :<p className="muted" role="status">Memuat data master…</p>}
-  </section>;
   return <TabWorkspace label="Jenis data master" tabs={masterTabs} value={kind} onChange={setKind} secondary>
-    {masterKinds.map(item=><div key={item} hidden={item!==kind}>
-      <MasterList kind={item} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>
-    </div>)}
-    {kind==='unit'&&<UserUnitSettings directory={directory} reload={load} notify={notify}/>}
+    {kind==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
+      {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
+        :<p className="muted" role="status">Memuat data master…</p>}
+    </section>:<>
+      {masterKinds.map(item=><div key={item} hidden={item!==kind}>
+        <MasterList kind={item} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>
+      </div>)}
+      {kind==='unit'&&<UserUnitSettings directory={directory} reload={load} notify={notify}/>}
+    </>}
   </TabWorkspace>;
 }
 

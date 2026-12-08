@@ -11,7 +11,14 @@ import type { MasterDirectory } from '../../../packages/shared/master-data';
 type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[]};
 const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false};
 
-export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;notify:(message:string)=>void}){
+export function DocumentSettings(){
+  return <section className="panel padded settings-document">
+    <SettingsSectionHeading topic="identity" description="Perubahan berlaku di semua menu dokumen selama sesi ini. Saat masuk kembali, logo SDD digunakan."/>
+    <SessionDocumentLogo scope="global"/>
+  </section>;
+}
+
+export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:string;notify:(message:string)=>void}){
   const [directory,setDirectory]=useState<Directory>();
   const [unitDirectory,setUnitDirectory]=useState<MasterDirectory>();
   const [unitError,setUnitError]=useState(false);
@@ -150,10 +157,6 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
           {!item.builtin&&<Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>}
         </div>)}
       </div>}
-    </section>
-    <section className="panel padded">
-      <SettingsSectionHeading topic="identity" description="Perubahan berlaku di semua menu dokumen selama sesi ini. Saat masuk kembali, logo SDD digunakan."/>
-      <SessionDocumentLogo scope="global"/>
     </section>
     {assignment&&directory&&<Dialog title="Ubah grup pengguna" restoreFocus close={()=>{if(!busy)setAssignment(undefined)}}>
       <form onSubmit={changeGroup}>
