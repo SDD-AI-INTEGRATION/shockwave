@@ -128,7 +128,7 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
           <td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup</span>
             <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
           </td>
-          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span>{unitName(person.id)}</td>
+          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span><span className="workspace-unit-value">{unitName(person.id)}</span></td>
           <td role="cell"><span className="workspace-user-label" aria-hidden="true">Status</span>
             <Pill tone={person.pendingActivation?'amber':'green'}>{person.pendingActivation?'Belum aktif':'Aktif'}</Pill>
           </td>

@@ -91,7 +91,15 @@ try {
   await usersTable.locator('tbody tr').first().waitFor();
   assert.deepEqual(await usersTable.getByRole('columnheader').allTextContents(),['Nama dan email','Grup','Unit','Status','Tindakan']);
   const qaRow=usersTable.getByRole('row').filter({has:page.getByText('Sites QA',{exact:true})});
-  await qaRow.getByText('QA Unit',{exact:true}).waitFor();
+  // Verify the real authenticated API before testing the separately rendered value.
+  const masterResponse=await page.request.get(origin+'/api/v1/workspace/master');
+  assert.equal(masterResponse.status(),200,'C318: admin master directory must be readable');
+  const masterDirectory=await masterResponse.json();
+  assert.equal(masterDirectory.people.find(person=>person.email==='sites@example.test')?.unitId,qaUnit);
+  assert.equal(masterDirectory.entries.find(entry=>entry.kind==='unit'&&entry.id===qaUnit)?.name,'QA Unit');
+  const unitValue=qaRow.getByRole('cell').nth(2).locator('.workspace-unit-value');
+  await unitValue.filter({hasText:/^QA Unit$/}).waitFor();
+  assert.equal(await unitValue.innerText(),'QA Unit');
   assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
   assert.equal(await qaRow.getByRole('cell').count(),5);
   assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
