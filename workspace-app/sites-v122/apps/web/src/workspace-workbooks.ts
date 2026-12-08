@@ -30,6 +30,6 @@ export function readColumns(sheet:Worksheet,headers:string[]){
   return index;
 }
 export function workbookText(cell:Cell){
-  if(typeof cell.value==='object'&&cell.value&&('formula' in cell.value||'sharedFormula' in cell.value))throw new Error('Gunakan nilai tetap, tanpa rumus di '+cell.address+'.');
+  if ((typeof cell.value === 'object') && cell.value && (('formula' in cell.value) || ('sharedFormula' in cell.value))) throw new Error('Gunakan nilai tetap, tanpa rumus di ' + cell.address + '.');
   return cell.text.trim();
 }
