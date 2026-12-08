@@ -1,4 +1,4 @@
-import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Inject,Param,Patch,Post,Req} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,Inject,Param,Patch,Post,Req} from '@nestjs/common';
 import type {Pool,PoolClient} from 'pg';
 import type {Request} from 'express';
 import {z} from 'zod';
@@ -13,15 +13,40 @@ const input=z.object({
   name:text.min(1).max(500),customer:text,pm:z.uuid().nullable(),sales:text,pillar:z.enum(['IT Infrastructure','Managed Services','Software Development']),
   status:z.enum(['Aktif','Selesai']),start:z.iso.date().nullable(),end:z.iso.date().nullable(),value:amount.nullable(),
   resource:z.number().int().nonnegative().nullable(),billing:text,notes:text,plan:amount.optional(),actual:amount.optional(),
+  masterPmId:z.uuid().nullable().optional(),masterCustomerId:z.uuid().nullable().optional(),masterSalesId:z.uuid().nullable().optional(),
 }).refine(p=>!!p.start===!!p.end&&(!p.start||p.end!>=p.start),'Tanggal kontrak tidak valid.');
 type Input=z.infer<typeof input>;
 
 @Controller('api/v1/projects')
 export class SitesProjectsController {
   constructor(@Inject('DB') private readonly db:Pool){}
+  @Get('catalog') async catalog(@Req() req:Request){
+    const u=await currentUser(this.db,req);
+    if(!mayUse(u.access_group,'projects'))throw new ForbiddenException();
+    const {rows}=await this.db.query("SELECT m.id,m.kind,coalesce(u.name,m.name) AS label FROM master_entries m LEFT JOIN users u ON u.id=m.user_id WHERE m.active ORDER BY label,m.id");
+    const options=(kind:string)=>rows.filter(r=>r.kind===kind).map(r=>({id:'master:'+r.id,label:r.label}));
+    return {pmId:options('pm'),customerId:options('customer'),salesId:options('sales')};
+  }
   private async write(c:PoolClient,user:User,project:Input,id:string|null,source:string){
-    const p=project;
+    const p={...project};
+    // Match the master CRUD lock so deactivation and deletion cannot race new references.
+    await c.query('SELECT pg_advisory_xact_lock(736492031)');
     const existing=id?await projectAccess(c,user,validId(id)):null;
+    const resolve=async(kind:'pm'|'customer'|'sales',requested:string|null|undefined,prior:string|null|undefined,snapshot:string)=>{
+      if(requested===undefined)return {id:prior??null,label:snapshot};
+      if(requested===null)return {id:null,label:snapshot};
+      if(requested===prior)return {id:requested,label:snapshot};
+      const {rows:[row]}=await c.query("SELECT coalesce(u.name,m.name) AS label FROM master_entries m LEFT JOIN users u ON u.id=m.user_id WHERE m.kind=$1 AND m.id=$2 AND m.active",[kind,requested]);
+      if(!row)throw new BadRequestException('Pilih data master aktif yang sesuai.');
+      return {id:requested,label:row.label as string};
+    };
+    const pm=await resolve('pm',p.masterPmId,existing?.master_pm_id,existing?.master_pm_name??'');
+    const customer=await resolve('customer',p.masterCustomerId,existing?.master_customer_id,existing?.master_customer_id?existing.customer:p.customer);
+    const sales=await resolve('sales',p.masterSalesId,existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
+    if(customer.id)p.customer=customer.label;
+    if(sales.id)p.sales=sales.label;
+    // Master identity is business metadata only. Keep the current ACL owner (or the creator).
+    if(pm.id)p.pm=null;
     if(!mayUse(user.access_group,'finance')&&(p.value||p.billing||p.notes||p.actual!==undefined||p.plan!==undefined))
       throw new ForbiddenException('Akses keuangan diperlukan.');
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),1))',[p.name]);
@@ -43,6 +68,7 @@ export class SitesProjectsController {
         contract_value=CASE WHEN $16 THEN coalesce($9::numeric,0) ELSE contract_value END,resource_count=$10,billing_terms=CASE WHEN $16 THEN $11 ELSE billing_terms END,
         contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,mayUse(user.access_group,'finance')]);
     }
+    await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
     await audit(c,user,existing?'project.updated':'project.created',id!);
     return {id};

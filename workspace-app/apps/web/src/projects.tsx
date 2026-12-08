@@ -22,8 +22,11 @@ function ActionIcon({name}:{name:'download'|'upload'|'add'}){
   return <span className={'project-action-icon '+name} aria-hidden="true"/>;
 }
 
-export function Projects({projects,catalog,catalogError,canImport,canManage, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
-  projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
+import { CorporateTargetSummary } from './corporate-target-settings';
+import { PortfolioSnapshot } from './portfolio-snapshot';
+
+export function Projects({projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+  projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort}=list;
@@ -104,9 +107,10 @@ export function Projects({projects,catalog,catalogError,canImport,canManage, rel
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
+    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot canImport={canImport}/></>}
     <section className="panel project-overview" aria-label="Ringkasan portofolio">
       <div className="revenue-main">
-        <div className="revenue-label">Realisasi pendapatan · Seluruh portofolio 2026</div>
+        <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
         <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiah}/></div>
         <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={rupiah}/></strong></div>
         {actual>0&&<div className="composition" aria-hidden="true">{composition.map((items,index)=>{

@@ -20,10 +20,20 @@ const database={
   },
 };
 const indexedDB={open(){const request={result:database};queueMicrotask(()=>request.onsuccess());return request}};
-vm.runInNewContext(fs.readFileSync('../dist/review-api.js','utf8'),{
-  self:{location:new URL(origin),addEventListener:(type,listener)=>handlers.set(type,listener)},
-  indexedDB,structuredClone,Response,Request,URL,URLSearchParams,TextEncoder,TextDecoder,crypto:webcrypto,setTimeout,clearTimeout,atob,
+// Mirror WorkerGlobalScope: browser libraries may install timer polyfills on self.
+const worker={
+  location:new URL(origin),addEventListener:(type,listener)=>handlers.set(type,listener),
+  indexedDB,structuredClone,Response,Request,URL,URLSearchParams,TextEncoder,TextDecoder,crypto:webcrypto,
+  setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask,performance,atob,btoa,Blob,File,
+  navigator:{language:'id-ID'},
+};
+worker.self=worker;
+process.on('uncaughtException',error=>{
+  console.error('Workbook worker uncaught exception:',error.name,error.message);
+  console.error(String(error.stack).split('\n').slice(0,8).map(line=>line.slice(0,500)).join('\n'));
+  process.exit(1);
 });
+vm.runInNewContext(fs.readFileSync('../dist/review-api.js','utf8'),worker,{displayErrors:false});
 async function api(route,method='GET',body,expected=200){
   const request=new Request(origin+'/api/v1/'+route,{
     method,headers:{'X-Shockwave-Request':'1','Content-Type':'application/json'},

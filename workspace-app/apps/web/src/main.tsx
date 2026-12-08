@@ -221,7 +221,8 @@ function App() {
     api<ProjectCatalog>('/projects/catalog').then(value=>{if(live)setProjectCatalog(value)})
       .catch(error=>{if(live)setCatalogError(error.message)});
     return ()=>{live=false};
-  },[user]);
+  // hash is initialized before the login render; currentPage is computed only after authentication.
+  },[user,hash]);
   function changeAppearance(next:Appearance){
     const patch:Partial<Appearance>={};
     if(next.theme!==appearanceRef.current.theme)patch.theme=next.theme;
@@ -366,11 +367,11 @@ function App() {
         {error&&<ErrorBox message={error}/>}
         {!ready&&!error&&<div className="fields"><PendingStatus message="Menyiapkan ruang kerja…"/><div className="skeleton" aria-hidden="true"/></div>}
         {!ready&&error&&<div><Button type="button" className="button" onClick={()=>setWorkspaceAttempt(attempt=>attempt+1)}>Coba muat ruang kerja lagi</Button></div>}
-        {ready&&currentPage==='projects'&&<Projects projects={projects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
+        {ready&&currentPage==='projects'&&<Projects projects={projects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={projects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'}/>}
+        {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
         {ready&&currentPage==='account'&&<Account passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}

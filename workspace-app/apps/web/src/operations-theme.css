@@ -24,6 +24,17 @@ html:root,html:root body {background:var(--canvas)!important;color:var(--ink)}
   background:var(--action-hover)!important;
 }
 
+#aksel-view :is(.aks-btn-pri,.aks-btn-sec,.btn-primary,.ops-btn) {
+  min-height:var(--button-height);font-size:var(--type-ui);font-weight:650;
+}
+#aksel-view :is(.rp-fchip,.rp-chip) {height:auto;min-height:var(--filter-height);font-size:var(--type-compact)}
+#aksel-view .rp-fchip.on {background:var(--active)!important;color:var(--ink)!important;border-color:var(--focus)!important}
+#aksel-view .rp-badge {min-height:var(--badge-height);font-size:var(--type-meta);line-height:1.25}
+@media(pointer:coarse){
+  #aksel-view :is(.rp-fchip,.rp-chip,.btn-icon) {min-height:var(--touch-target)}
+  #aksel-view .btn-icon {min-width:var(--touch-target)}
+}
+
 .timeline-matrix{--timeline-activity-width:252px}
 .timeline-matrix :is(.timeline-activity,.timeline-weight){position:sticky;z-index:1;align-self:stretch;background:inherit!important}
 .timeline-matrix .timeline-activity{left:0}
@@ -134,7 +145,6 @@ html:root,html:root body {background:var(--canvas)!important;color:var(--ink)}
 #aksel-view .rp select:not([multiple]) {padding-inline:var(--space-3) 2rem;background-position:right 10px center}
 #aksel-view .rp select:has(option[value=""]:checked) {color:var(--placeholder-color)!important;font-weight:var(--placeholder-weight)!important}
 @supports (appearance:base-select) and selector(::picker(select)) {
-  #aksel-view .rp select:not([multiple]) {align-items:center}
   #aksel-view .rp select:not([multiple]) selectedcontent {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 #aksel-view .rp .ops-report-status {width:auto;min-width:7.5rem;--field:var(--panel)}

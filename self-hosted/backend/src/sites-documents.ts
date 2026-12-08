@@ -12,8 +12,10 @@ import {base64Bytes,type Logbook,logbookSchema,logbookScope} from './sites-logbo
 import {effectiveDocumentLogo} from './sites-branding.js';
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
+import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-workflow.js';
 
-const kinds=z.enum(['mom','assignment','risk','operations','logbook']);
+import {validateSitesBast} from './sites-bast.js';
+const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
 const fields='d.id,d.version,d.data,d.updated';
@@ -33,10 +35,22 @@ export class SitesDocumentsController {
     if(scope){await projectAccess(this.db,u,scope.projectId);return {id,version:0,updated:'',data:{...scope,entries:[]}}}
     throw new NotFoundException('Dokumen tidak ditemukan.');
   }
+  @Get(':kind/:id/revisions') async revisions(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
+    const u=await currentUser(this.db,req);parse(kinds,kind);
+    const result=await this.db.query(`SELECT r.version,r.recorded_at,r.event,r.content_hash,r.content
+      FROM workspace_document_revisions r JOIN workspace_documents d ON d.kind=r.kind AND d.id=r.document_id
+      LEFT JOIN projects p ON p.id=d.project_id
+      WHERE ${accessible} AND d.kind=$3 AND d.id=$4
+      AND ($1='admin' OR (r.project_id IS NOT NULL AND r.project_id=d.project_id) OR (r.project_id IS NULL AND r.owner_id=$2))
+      ORDER BY r.version DESC LIMIT 100`,[u.role,u.id,kind,id]);
+    if(!result.rowCount)throw new NotFoundException('Dokumen tidak ditemukan.');
+    return result.rows;
+  }
   @Put(':kind/:id') async save(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);parse(kinds,kind);
     const input=parse(z.object({version:z.number().int().nonnegative(),data:z.record(z.string(),z.unknown()),publish:z.boolean().optional()}),body);
     const data=input.data;
+    if(kind==='bast'){if(input.publish)throw new BadRequestException('BAST hanya mendukung penyimpanan draf.');validateSitesBast(data);}
     let project=typeof data.projectId==='string'&&data.projectId?validId(data.projectId):null;
     let book:Logbook|undefined;
     if(kind==='logbook'){
@@ -45,9 +59,9 @@ export class SitesDocumentsController {
       if(!scope||scope.projectId!==book.projectId||scope.week!==book.week)throw new BadRequestException('Minggu atau proyek tidak sesuai.');
       project=book.projectId;
     }else validId(id);
-    if(kind==='operations')project=id;
+    if(kind==='operations'){project=id;if(!balancedWeights(data))throw new BadRequestException('Total bobot WBS harus 100%.');}
     if(project)await projectAccess(this.db,u,project);
-    if(kind==='risk')parse(riskRegisterSchema,data);
+    if(kind==='risk'){parse(riskRegisterSchema,data);if(!project)throw new BadRequestException('Pilih proyek untuk daftar risiko.');}
     if(['mom','risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
     return transaction(this.db,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
@@ -56,6 +70,9 @@ export class SitesDocumentsController {
         if(old.project_id)await projectAccess(c,u,old.project_id);
         else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();
       }
+      if(kind==='bast'&&old&&(old.data.kind!==data.kind||old.project_id!==project))throw new ConflictException('Jenis dan proyek BAST tersimpan tidak dapat diganti. Buat draf baru.');
+      if(old?.project_id&&old.project_id!==project)throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
+      if(!old&&(await c.query('SELECT 1 FROM workspace_document_revisions WHERE kind=$1 AND document_id=$2 LIMIT 1',[kind,id])).rowCount)throw new ConflictException('ID dokumen telah digunakan.');
       if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');
       let attachmentBytes=0;
       if(book){
@@ -77,6 +94,33 @@ export class SitesDocumentsController {
           await audit(c,u,'logbook.files.uploaded',String(changed));
         }
       }
+      if(kind==='risk'||kind==='assignment'){
+        const f=data.fields as Record<string,string>;
+        if(kind==='assignment'&&old?.data.fields?.issued==='true')throw new ConflictException('Surat yang telah diterbitkan terkunci.');
+        if(project){
+          const p=await projectAccess(c,u,project);
+          f.projectName=p.name;
+          if(kind==='assignment'){f.projectNo=p.code;f.customer=p.customer;}
+        }
+        if(kind==='assignment'&&f.pmId){
+          const pmId=validId(f.pmId.replace(/^master:/,''));
+          const {rows:[pm]}=await c.query(`SELECT m.id,coalesce(a.name,m.name) AS name,coalesce(unit.name,'') AS unit
+            FROM master_entries m LEFT JOIN users a ON a.id=m.user_id LEFT JOIN master_units unit ON unit.id=coalesce(a.master_unit_id,m.unit_id)
+            WHERE m.kind='pm' AND m.id=$1 AND m.active`,[pmId]);
+          if(!pm)throw new BadRequestException('Pilih PM dari master aktif.');
+          f.pmId=pm.id;f.pm=pm.name;f.pmTitle='Project Manager';f.pmUnit=pm.unit;
+        }
+        if(kind==='assignment'&&input.publish&&(!project||!f.pmId))throw new BadRequestException('Pilih proyek dan PM dari master aktif sebelum menerbitkan.');
+        if(kind==='risk'){
+          riskDate(f.date??'');
+          const authorId=f.authorId?validId(f.authorId):u.id;
+          if(authorId!==u.id&&u.role!=='admin'&&old?.data.fields?.authorId!==authorId)throw new ForbiddenException('Penyusun tidak dapat dipilih.');
+          const {rows:[author]}=await c.query('SELECT name FROM users WHERE id=$1 AND active',[authorId]);
+          if(!author)throw new BadRequestException('Penyusun tidak aktif.');
+          f.authorId=authorId;f.author=author.name;
+          f.number=old?.data.fields?.number||await riskNumber(c,f.date);
+        }
+      }
       if(kind==='assignment'){
         if(input.publish&&u.access_group?.approve===false)throw new ForbiddenException();
         const f=data.fields as Record<string,string>;
@@ -93,13 +137,23 @@ export class SitesDocumentsController {
         }
       }
       await audit(c,u,'workspace.'+kind+'.saved',id);
-      return (await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version,attachment_bytes) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,attachment_bytes=excluded.attachment_bytes,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1,attachmentBytes])).rows[0];
+      const saved=(await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version,attachment_bytes) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,attachment_bytes=excluded.attachment_bytes,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1,attachmentBytes])).rows[0];
+      await recordRevision(c,kind,id,saved.version,old?.owner_id??u.id,project,u.id,kind==='assignment'&&input.publish?'published':'saved',data);
+      return saved;
     });
   }
   @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
-    const result=await this.db.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND coalesce(data#>>'{fields,issued}','false')<>'true'",[u.role,u.id,parse(kinds,kind),id]);
-    if(!result.rowCount)throw new ConflictException('Dokumen tidak tersedia atau sudah terbit.');
-    return {ok:true};
+    parse(kinds,kind);
+    return transaction(this.db,async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
+      const result=await c.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND coalesce(data#>>'{fields,issued}','false')<>'true' RETURNING owner_id,project_id,data,version",[u.role,u.id,kind,id]);
+      if(!result.rowCount)throw new ConflictException('Dokumen tidak tersedia atau sudah terbit.');
+      const old=result.rows[0];
+      await recordRevision(c,kind,id,old.version+1,old.owner_id,old.project_id,u.id,'deleted',{});
+      await c.query('UPDATE workspace_document_revisions SET content=NULL WHERE kind=$1 AND document_id=$2',[kind,id]);
+      await audit(c,u,'workspace.'+kind+'.deleted',id);
+      return {ok:true};
+    });
   }
 }

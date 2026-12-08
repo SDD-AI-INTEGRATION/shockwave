@@ -17,7 +17,13 @@
   --field-height:40px;
   --control-radius:7px;
   --popover-radius:8px;
-  --button-height:38px;
+  --button-height:var(--field-height);
+  --compact-action-height:32px;
+  --tab-height:40px;
+  --filter-height:32px;
+  --badge-height:24px;
+  --touch-target:44px;
+  --type-compact:.8125rem;
   --select-chevron:url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"%3E%3Cpath d="m5 9 7 7 7-7" fill="none" stroke="%23717d94" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/%3E%3C/svg%3E');
   --control-weight:550;
   --placeholder-weight:350;
@@ -90,6 +96,7 @@
 /* Keep native selection semantics while styling the picker in supporting browsers. */
 @supports (appearance:base-select) and selector(::picker(select)){
   :root{--select-appearance:base-select}
+  select:not([multiple]){align-items:center}
   select:not([multiple])::picker(select){appearance:base-select}
   select:not([multiple])::picker-icon{display:none}
   select:not([multiple])::picker(select){

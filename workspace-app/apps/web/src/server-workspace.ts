@@ -1,8 +1,9 @@
 import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review } from '../../../packages/shared/domain';
-import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow } from '../../../packages/shared/project-entry';
+import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow,type ProjectCatalog } from '../../../packages/shared/project-entry';
 
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
+  master_pm_id?:string|null;master_customer_id?:string|null;master_sales_id?:string|null;master_pm_name?:string;
   status:string;pillar?:string;sub_pillar?:string;start_date?:string;end_date?:string;
   revenue_forecast?:number|string;revenue_actual?:number|string;resource_count?:number;
   pm_unassigned?:boolean;contract_dates_unset?:boolean;sales_contact?:string;contract_value?:number|string;billing_terms?:string;contract_notes?:string;
@@ -13,10 +14,10 @@ function projectRow(row:Row,index:number) {
   const project:Project={
     id:row.id,number:index+1,verification:false,latestText:'',priorText:'',
     contractDates:start&&end?[start,end]:undefined,manualStatus:row.status==='completed'?'Selesai':'Aktif',
-    detail:{name:row.name,customer:row.customer??'',pm:row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
+    detail:{name:row.name,customer:row.customer??'',pm:row.master_pm_id?row.master_pm_name??'':row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
       period:start&&end?formatContractDates(start,end):'',value:row.contract_value??'',
       billing:row.billing_terms??'',notes:row.contract_notes??'',resourceCount:row.resource_count??''},
-    references:pillar?{pillar:pillar.label,pillarId:pillar.id,pmId:row.pm_unassigned?'':row.manager_id,customerId:encodeURIComponent(row.customer||''),salesId:encodeURIComponent(row.sales_contact||'')}:undefined,
+    references:pillar?{pillar:pillar.label,pillarId:pillar.id,pmId:row.master_pm_id?'master:'+row.master_pm_id:row.pm_unassigned?'':row.manager_id,customerId:row.master_customer_id?'master:'+row.master_customer_id:encodeURIComponent(row.customer||''),salesId:row.master_sales_id?'master:'+row.master_sales_id:encodeURIComponent(row.sales_contact||'')}:undefined,
     importedRevenue:{plan:row.revenue_forecast==null?undefined:Number(row.revenue_forecast),actual:row.revenue_actual==null?undefined:Number(row.revenue_actual)},
   };
   const metrics=projectMetrics(project);
@@ -45,6 +46,8 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/me/preferences'){
     return fetch('/api/auth/workspace-preferences',{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   }
+  if((path==='/projects/portfolio-target'||path.startsWith('/projects/portfolio-target?'))&&method==='GET')return fetch('/api/v1'+path);
+  if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
   if(path.startsWith('/projects')){
     const response=await fetch('/api/projects');
     if(!response.ok)return response;
@@ -55,7 +58,18 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
       const item=catalog.pmId.find(option=>option.label===row.detail.pm);
       if(item)item.id=row.managerId;
     }
-    if(method==='GET')return Response.json(path==='/projects'?rows:catalog);
+    if(method==='GET'&&path==='/projects')return Response.json(rows);
+    if(path==='/projects/catalog'||method!=='GET'){
+      const masterResponse=await fetch('/api/v1/projects/catalog');
+      if(!masterResponse.ok)return masterResponse;
+      const masters:ProjectCatalog=await masterResponse.json();
+      for(const field of ['pmId','customerId','salesId'] as const){
+        // Keep legacy options for old projects. Master options come only from the active server directory.
+        const labels=new Set(masters[field].map(o=>o.label.trim().normalize('NFKC').toLocaleLowerCase('id')));
+        catalog[field]=[...masters[field],...catalog[field].filter(o=>!o.id.startsWith('master:')&&!labels.has(o.label.trim().normalize('NFKC').toLocaleLowerCase('id')))];
+      }
+    }
+    if(method==='GET')return Response.json(catalog);
     const id=path.split('/')[2];
     const previous=rows.find(p=>p.id===id);
     const importing=path==='/projects/import';
@@ -65,7 +79,9 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
       const result=validateProjectDraft(record.draft,catalog,previous);
       if(!result.fields)return Response.json({message:Object.values(result.errors).join(' ')},{status:400});
       const {detail:d,references:r,manualStatus:status,contractDates:dates}=result.fields;
-      payload.push({name:d.name,customer:d.customer,pm:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+      const masterId=(value:string|undefined)=>value?.startsWith('master:')?value.slice(7):null;
+      payload.push({name:d.name,customer:d.customer,pm:masterId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+        masterPmId:masterId(r?.pmId),masterCustomerId:masterId(r?.customerId),masterSalesId:masterId(r?.salesId),
         start:dates?.[0]??null,end:dates?.[1]??null,value:d.value===''?null:Number(d.value),resource:d.resourceCount===''?null:Number(d.resourceCount),
         billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual});
     }

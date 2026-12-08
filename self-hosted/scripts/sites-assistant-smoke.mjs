@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
+import {mkdir} from 'node:fs/promises';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
-import {unzipSync,strFromU8} from 'fflate';
+import {unzipSync,strFromU8,zipSync,strToU8} from 'fflate';
 import {buffer} from 'node:stream/consumers';
 import {chromium} from 'playwright';
 import {createApp} from '../backend/dist/app.js';
@@ -31,6 +32,11 @@ try {
   process.env.APP_ORIGIN=origin;
   browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true,args:['--no-sandbox']});
   const page=await browser.newPage();
+  const evidence=process.env.SW_VISUAL_EVIDENCE_DIR;
+  if(evidence)await mkdir(evidence,{recursive:true});
+  async function capture(name){if(evidence)await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});}
+  const startupErrors=[];
+  page.on('pageerror',e=>startupErrors.push(e.message));
   const violations=[];
   if(process.env.SMOKE_FRONTEND_ORIGIN){
     await page.exposeFunction('recordCsp',directive=>violations.push(directive));
@@ -49,10 +55,91 @@ try {
     }
   }
   await page.goto(origin);
-  await page.locator('#login-id').fill('sites@example.test');
+  try {
+    await page.locator('#login-id').fill('sites@example.test');
+  } catch(error) {
+    assert.deepEqual(startupErrors,[],'Uncaught browser errors before login');
+    throw error;
+  }
+  assert.deepEqual(startupErrors,[],'Login must render without uncaught browser errors');
   await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+  assert.deepEqual(startupErrors,[],'Authenticated workspace must render without uncaught browser errors');
+  // Persist an annual target through the browser and verify the period-specific dashboard.
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+  // Phase 7: verify shared visual tokens and manual keyboard activation of settings tabs.
+  const settingsTabs=page.getByRole('tablist',{name:'Pengaturan'});
+  const personalTab=settingsTabs.getByRole('tab',{name:'Personal',exact:true});
+  await personalTab.focus();
+  await page.keyboard.press('End');
+  const corporateTab=settingsTabs.getByRole('tab',{name:'Target korporat',exact:true});
+  assert.equal(await corporateTab.evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Enter');
+  assert.equal(await corporateTab.getAttribute('aria-selected'),'true');
+  const tokenValues=await page.evaluate(()=>{
+    const s=getComputedStyle(document.documentElement);
+    return ['--compact-action-height','--tab-height','--filter-height','--badge-height','--touch-target'].map(k=>s.getPropertyValue(k).trim());
+  });
+  assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
+  await settingsTabs.getByRole('tab',{name:'Administrasi workspace',exact:true}).click();
+  const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Grup dan status'})});
+  await usersTable.waitFor();
+  await usersTable.locator('tbody tr').first().waitFor();
+  await capture('administration-desktop');
+  const desktopViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await usersTable.locator('tbody tr').first().evaluate(el=>getComputedStyle(el).display),'grid');
+  await capture('administration-mobile');
+  if(desktopViewport)await page.setViewportSize(desktopViewport);
+  await page.getByRole('tab',{name:'Target korporat',exact:true}).click();
+  await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
+  const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
+  await targetForm.locator('input[name=year]').fill('2027');
+  await targetForm.locator('input[name=amount]').fill('120000000');
+  for(let i=0;i<4;i++)await targetForm.locator('input[name=quarter-'+i+']').fill('25');
+  await targetForm.getByRole('button',{name:'Simpan',exact:true}).click();
+  await page.getByRole('button',{name:'Ubah target 2027'}).waitFor();
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
+  const targetSummary=page.getByRole('region',{name:'Target pendapatan korporat'});
+  await targetSummary.getByLabel('Bulan target').selectOption('6');
+  await targetSummary.getByText('Rp 60.000.000',{exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT amount FROM corporate_targets WHERE year=2027')).rows[0].amount,'120000000');
+  // Import a real minimal XLSX through the UI. No operational projects are created.
+  const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
+  const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
+  const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[18]=10;return v};
+  const xlsx=zipSync(Object.fromEntries(Object.entries({
+    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data proyek" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,headers)+xmlRow(2,fixture('QA-W1','Workbook QA A','Client A',20))+xmlRow(3,fixture('QA-W2','Workbook QA B','Client B',10))+'</sheetData></worksheet>'
+  }).map(([k,v])=>[k,strToU8(v)])));
+  const snapshot=page.getByRole('region',{name:'Snapshot portofolio keuangan'});
+  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
+  const importer=page.getByRole('dialog',{name:'Impor snapshot workbook'});
+  await importer.getByLabel('Workbook snapshot').setInputFiles({name:'snapshot.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(xlsx)});
+  await importer.getByText(/2 baris valid/).waitFor();
+  await importer.getByLabel('Bulan cutoff').selectOption('6');
+  await importer.getByRole('checkbox').check();
+  await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  await snapshot.getByText('50%',{exact:true}).waitFor();
+  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  const snapshotDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Ekspor snapshot Excel',exact:true}).click();
+  const snapshotFile=await snapshotDownload;
+  assert.match(snapshotFile.suggestedFilename(),/^Portfolio-2027-6-r1\.xlsx$/);
+  const snapshotXml=unzipSync(await buffer(await snapshotFile.createReadStream()));
+  assert.match(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  await page.reload();
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,2);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
@@ -82,15 +169,17 @@ try {
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
   const mom=randomUUID();
   for(const [kind,id,data] of [
-    ['mom',mom,{fields:{purpose:'Uji Notulen'},projectId:project.id}],
-    ['risk',randomUUID(),{fields:{},projectId:project.id,risks:[]}],
+    ['mom',mom,{fields:{purpose:'Uji Notulen',attendeesInternal:'Internal QA',attendeesCustomer:'Pelanggan QA'},projectId:project.id,logo:'',photos:[],signatures:{},risks:[],followups:[]}],
+    ['risk',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id,risks:[]}],
     ['assignment',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id}],
-    ['operations',project.id,{wbs:[]}],
+    ['operations',project.id,{version:2,project:{name:'Proyek Bersama QA',start:'2026-12-01',end:'2026-12-29',status:'2026-12-01'},phases:[{uid:'qa-phase',name:'QA phase',color:'#266FF1',items:[{uid:'qa-task',name:'QA task',w:100,s:0,v:[100],m:'rata',actual:{}}]}],report:{kendala:[],weeks:{}}}],
     ['logbook','logbook-'+project.id+'-W3',{projectId:project.id,week:3,entries:[]}]
   ]){
     const path='/api/v1/documents/'+kind+'/'+id;
     assert.equal((await ok(await send(path,'PUT',{version:0,data}))).version,1);
     assert.equal((await ok(await send(path))).version,1);
+    const revisions=await ok(await send(path+'/revisions'));
+    assert.equal(revisions[0].version,1);assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
     assert.equal((await send(path,'PUT',{version:0,data})).status(),409);
   }
   const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
@@ -110,10 +199,38 @@ try {
     else assert.equal(await row.count(),0);
     const restricted=await memberPage.request.put(origin+'/api/v1/documents/mom/'+mom,{headers:{Origin:origin},data:{version:1,data:{projectId:project.id,fields:{}}}});
     assert.equal(restricted.status(),403);
+    const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
+    assert.equal(memberHistory.status(),index===0?200:404);
     const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
     assert.equal((await docs.json()).length,index===0?1:0);
     await memberPage.close();
   }
+  await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
+  await page.getByRole('button',{name:/Arsip dokumen/}).click();
+  const archive=page.getByRole('dialog',{name:'Arsip dokumen'});
+  // The archive button's accessible name includes its title AND draft/date metadata.
+  const savedMom=archive.getByRole('button',{name:/^Uji Notulen\s+Draf\s*·/});
+  await savedMom.waitFor({state:'visible'});
+  assert.equal(await savedMom.count(),1);
+  await savedMom.click();
+  await archive.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
+  const history=page.getByRole('dialog',{name:'Riwayat versi'});
+  const summary=history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
+  await summary.waitFor({state:'visible'});
+  assert.equal(await summary.count(),1);
+  const revisionRow=summary.locator('..');
+  assert.equal(await revisionRow.evaluate(el=>el.tagName),'DETAILS');
+  await summary.click();
+  const savedContent=revisionRow.locator('pre');
+  await savedContent.waitFor({state:'visible'});
+  const storedFields=JSON.parse(await savedContent.innerText()).fields;
+  assert.equal(storedFields.purpose,'Uji Notulen');
+  assert.equal(storedFields.attendeesInternal,'Internal QA');
+  assert.equal(storedFields.attendeesCustomer,'Pelanggan QA');
+  await history.getByRole('button',{name:'Tutup',exact:true}).click();
+  await history.waitFor({state:'hidden'});
+  assert.deepEqual(startupErrors,[],'Browser errors during MoM workflow');
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
   const meetingForm=page.getByRole('dialog',{name:'Buat rapat'});
@@ -139,13 +256,35 @@ try {
     await page.getByRole('button',{name:title,exact:true}).first().click();
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+    await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
+    if(title==='Operasional'){
+      // Verify the saved WBS itself rather than assuming an iframe heading.
+      const iframe=page.locator('iframe[title="Editor operasional"]');
+      await iframe.waitFor({state:'visible'});
+      const editor=await (await iframe.elementHandle()).contentFrame();
+      assert.ok(editor);
+      await editor.waitForFunction(()=>window.PMO_WBS?.get().phases.some(p=>p.items.some(i=>i.uid==='qa-task')));
+      assert.equal(await editor.evaluate(()=>window.PMO_WBS.totals().total),100);
+      assert.equal(await editor.evaluate(()=>window.PMO_WBS.totals().invalid),0);
+    }
   }
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  const savedBast=[];
   for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
     await page.getByRole('tab',{name:template,exact:true}).click();
     await page.getByRole('button',{name:'Muat contoh',exact:true}).click();
     const confirm=page.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
     if(await confirm.count())await confirm.click();
+    const title='QA '+template;
+    await page.getByLabel('Nama pekerjaan',{exact:true}).fill(title);
+    const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
+    await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
+    const response=await pendingSave;
+    assert.equal(response.status(),200,await response.text());
+    const row=await response.json();
+    assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
+    await page.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
+    savedBast.push({template,title,row});
     for(const format of ['Word','PDF']){
       await page.getByRole('button',{name:'Unduh',exact:true}).click();
       const pendingFile=page.waitForEvent('download');
@@ -157,7 +296,47 @@ try {
       else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     }
   }
+  await page.reload();
+  await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  for(const {template,title,row} of savedBast){
+    // Every reopening must complete a fresh archive request before checking rendered rows.
+    const archiveResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast');
+    await page.getByRole('button',{name:'Arsip BAST',exact:true}).click();
+    const archive=page.getByRole('dialog',{name:'Arsip BAST'});
+    const response=await archiveResponse;
+    assert.equal(response.status(),200,await response.text());
+    const archived=await response.json();
+    assert.equal(archived.filter(entry=>entry.id===row.id&&entry.version===1&&entry.data.fields.work===title).length,1);
+    await archive.getByText('Memuat arsip…',{exact:true}).waitFor({state:'hidden'});
+    const saved=archive.getByRole('button',{name:template+' · '+title+' · Versi 1',exact:true});
+    await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
+    await saved.click();await archive.waitFor({state:'hidden'});
+    assert.equal(await page.getByRole('tab',{name:template,exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),title);
+    const historyResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+row.id+'/revisions');
+    await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
+    const res=await historyResponse;assert.equal(res.status(),200,await res.text());
+    const revisions=await res.json();assert.equal(revisions[0].version,1);
+    assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
+    const dialog=page.getByRole('dialog',{name:'Riwayat versi'});
+    const item=dialog.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
+    await item.click();
+    const content=item.locator('..').locator('pre');await content.waitFor({state:'visible'});
+    assert.deepEqual(JSON.parse(await content.innerText()),revisions[0].content);
+    assert.equal(revisions[0].content.fields.work,title);
+    await dialog.getByRole('button',{name:'Tutup',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+  }
+  const last=savedBast.at(-1);
+  await page.getByLabel('Nama pekerjaan',{exact:true}).fill(last.title+' revised');
+  const revisedResponse=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+last.row.id);
+  await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
+  const revised=await revisedResponse;assert.equal(revised.status(),200,await revised.text());assert.equal((await revised.json()).version,2);
+  await page.getByText('Draf tersimpan · versi 2',{exact:true}).waitFor();
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast'")).rows[0].n,3);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast'")).rows[0].n,4);
   assert.deepEqual(failures,[]);
+  assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);
   await pool.query('UPDATE users SET must_change_password=true WHERE id=$1',[members.rows[0].id]);
   const temporary=await browser.newPage();

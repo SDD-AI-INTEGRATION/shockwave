@@ -3,7 +3,14 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - self-hosted/scripts/tests/capacity.mjs
+      - self-hosted/scripts/tests/**
+      - self-hosted/backend/**
+      - self-hosted/database/**
+      - self-hosted/deploy/**
+      - self-hosted/package-lock.json
+      - workspace-app/apps/**
+      - workspace-app/packages/**
+      - workspace-app/package-lock.json
       - .github/workflows/capacity.yml
       - self-hosted/compose.production.yaml
 permissions:
@@ -37,6 +44,22 @@ jobs:
           npm ci --prefix self-hosted --no-audit
           npm ci --prefix workspace-app --no-audit
           (cd self-hosted && npx playwright install --with-deps chromium)
+      - name: Validate Debian HTTPS deployment configuration
+        run: |
+          bash -n self-hosted/deploy/debian13/shockwave-update
+          bash -n self-hosted/scripts/tests/debian-restore-drill.sh
+          APP_ORIGIN=https://shockwave.example.test SHOCKWAVE_REVISION="$(git rev-parse HEAD)" docker compose -f self-hosted/compose.production.yaml -f self-hosted/deploy/debian13/compose.https.yaml config --format json | node --input-type=module -e '
+            import assert from "node:assert/strict";
+            let input="";for await(const c of process.stdin)input+=c;
+            const {services:s}=JSON.parse(input);
+            assert.equal(s.backend.environment.APP_ORIGIN,"https://shockwave.example.test");
+            for(const [key,value] of Object.entries({COOKIE_SECURE:"true",LOCAL_HTTP:"false",LAN_HTTP:"false"}))assert.equal(String(s.backend.environment[key]),value);
+            assert.equal(String(s.frontend.environment.CSP_REPORT_ONLY),"false");
+            for(const name of ["database","backend","ocr","clamav"])assert.equal(s[name].ports?.length??0,0);
+            assert.ok(s.frontend.ports?.length);
+            assert.ok(s.frontend.ports.every(p=>p.host_ip==="127.0.0.1"));
+            console.log("Debian HTTPS configuration passed");
+          '
       - name: Build and wait for production services
         run: |
           docker compose config --quiet
@@ -62,6 +85,8 @@ jobs:
           collector=$!
           trap 'kill "$collector" 2>/dev/null || true' EXIT
           node self-hosted/scripts/tests/capacity.mjs
+      - name: Verify Debian GPG backup and isolated restore
+        run: bash self-hosted/scripts/tests/debian-restore-drill.sh
       - name: Publish measurements
         if: always()
         run: |

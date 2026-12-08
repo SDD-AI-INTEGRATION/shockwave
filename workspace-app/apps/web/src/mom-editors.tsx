@@ -1,45 +1,68 @@
 import { NavIcon } from './nav-icon';
 import { Button } from './ui';
-import { TextInput, Textarea } from './form-controls';
+import { Select, TextInput, Textarea } from './form-controls';
 import { useId, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
 
-export function AttendeeFields({value,change,onDraftChange}: {value:string;change:(value:string)=>void;onDraftChange:(dirty:boolean)=>void}){
-  const names=value.split('\n').map(name=>name.trim()).filter(Boolean);
-  const [input,setInput]=useState('');
-  const [edit,setEdit]=useState<number|null>(null);
-  const entry=useRef<HTMLInputElement>(null);
-  function updateInput(value:string,index=edit){
-    setInput(value);
-    onDraftChange(value.trim()!==(index===null?'':names[index]??''));
-  }
-  function resetInput(){updateInput('',null);setEdit(null)}
+import { participantGroups, participantNames, type ParticipantKey } from '../../../packages/shared/document-workflow';
 
+export function AttendeeFields({fields,change,onDraftChange}: {fields:Record<string,string>;change:(fields:Record<string,string>)=>void;onDraftChange:(dirty:boolean)=>void}){
+  const [input,setInput]=useState('');
+  const [group,setGroup]=useState<ParticipantKey>('attendeesInternal');
+  const [edit,setEdit]=useState<{group:ParticipantKey;index:number}|null>(null);
+  const entry=useRef<HTMLInputElement>(null);
+  const list=(key:ParticipantKey)=>participantNames(fields[key]);
+  const count=participantGroups.reduce((total,{key})=>total+list(key).length,0);
+  function updateInput(value:string){
+    setInput(value);
+    onDraftChange(value.trim()!==(edit?list(edit.group)[edit.index]??'':'')||Boolean(edit&&edit.group!==group));
+  }
+  function resetInput(){setInput('');setEdit(null);if(group==='attendees')setGroup('attendeesInternal');onDraftChange(false)}
   function commit(text:string) {
-    const added=text.split(/[\r\n;]+/).map(name=>name.trim()).filter(Boolean);
+    const added=participantNames(text);
     if(!added.length)return;
-    const next=[...names];
-    if(edit===null)next.push(...added);
-    else next.splice(edit,1,...added);
-    const unique=[...new Map(next.map(name=>[name.toLocaleLowerCase('id'),name])).values()];
-    change(unique.join('\n'));resetInput();entry.current?.focus();
+    const patch:Record<string,string[]>={};
+    if(edit){
+      patch[edit.group]=list(edit.group);
+      patch[edit.group].splice(edit.index,1,...(edit.group===group?added:[]));
+    }
+    if(!edit||edit.group!==group)patch[group]=[...list(group),...added];
+    change(Object.fromEntries(Object.entries(patch).map(([key,rows])=>[key,[...new Map(rows.map(name=>[name.toLocaleLowerCase('id'),name])).values()].join('\n')])));
+    resetInput();entry.current?.focus();
   }
   return <div className="fields span-full mom-attendees">
-    <div className="split"><h3>Daftar peserta</h3><span className="muted">{names.length} peserta</span></div>
-    <label htmlFor="mom-attendee-entry">{edit===null?'Nama peserta':'Ubah nama peserta'}</label>
-    <div className="mom-attendee-entry">
-      <TextInput id="mom-attendee-entry" ref={entry} value={input} placeholder="Naya Wijaya" onChange={event=>updateInput(event.target.value)}
-        onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commit(input)}if(event.key==='Escape')resetInput()}}
-        onPaste={event=>{const text=event.clipboardData.getData('text');if(/[\r\n;]/.test(text)){event.preventDefault();commit(text)}}}/>
-      <Button className="button primary" type="button" disabled={!input.trim()} onClick={()=>commit(input)}><Plus size={15}/> {edit===null?'Tambah':'Simpan'}</Button>
-      {edit!==null&&<button className="icon-button" type="button" aria-label="Batal mengubah nama" onClick={resetInput}><X size={17}/></button>}
+    <div className="split"><h3>Daftar peserta</h3><span className="muted">{count} peserta</span></div>
+    <div className="field-grid">
+      <label className="field"><span>{edit?'Ubah nama peserta':'Nama peserta'}</span>
+        <TextInput ref={entry} value={input} placeholder="Karyawan Contoh 01" onChange={event=>updateInput(event.target.value)}
+          onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commit(input)}if(event.key==='Escape')resetInput()}}
+          onPaste={event=>{const text=event.clipboardData.getData('text');if(/[\r\n;]/.test(text)){event.preventDefault();commit(text)}}}/>
+      </label>
+      <label className="field"><span>Pihak peserta</span>
+        <Select value={group} onChange={event=>{
+          const next=event.target.value as ParticipantKey;
+          setGroup(next);onDraftChange(Boolean(edit?edit.group!==next||input.trim()!==list(edit.group)[edit.index]:input.trim()));
+        }}>
+          {participantGroups.filter(({key})=>key!=='attendees'||group==='attendees').map(({key,label})=><option key={key} value={key}>{label}</option>)}
+        </Select>
+      </label>
     </div>
-    <small className="muted">Tekan Enter untuk menambahkan nama. Tempel beberapa nama yang dipisah baris untuk menambah sekaligus.</small>
-    {names.length>0&&<ul className="mom-attendee-chips" aria-label="Peserta yang ditambahkan">{names.map((name,i)=><li className={edit===i?'selected':''} key={name+i}>
-      <span>{name}</span>
-      <button className="icon-button" type="button" onClick={()=>{setEdit(i);updateInput(name,i);entry.current?.focus()}} aria-label={'Ubah '+name}><Pencil size={13}/></button>
-      <button className="icon-button danger-text" type="button" onClick={()=>{change(names.filter((_,index)=>index!==i).join('\n'));if(edit!==null)resetInput()}} aria-label={'Hapus '+name}><NavIcon name="trash"/></button>
-    </li>)}</ul>}
+    <div className="heading-actions">
+      <Button className="button primary" type="button" disabled={!input.trim()} onClick={()=>commit(input)}><Plus size={15}/> {edit?'Simpan':'Tambah'}</Button>
+      {edit&&<button className="icon-button" type="button" aria-label="Batal mengubah peserta" onClick={resetInput}><X size={17}/></button>}
+    </div>
+    <small className="muted">Pilih pihak peserta, lalu tekan Enter untuk menambahkan. Nama lama tetap ada dan bisa dikelompokkan lewat tombol Ubah.</small>
+    {participantGroups.map(({key,label})=>{
+      const names=list(key);
+      return names.length>0&&<div key={key}>
+        <strong>{label}</strong>
+        <ul className="mom-attendee-chips" aria-label={label}>{names.map((name,i)=><li className={edit?.group===key&&edit.index===i?'selected':''} key={name+i}>
+          <span>{name}</span>
+          <button className="icon-button" type="button" onClick={()=>{setEdit({group:key,index:i});setGroup(key);setInput(name);onDraftChange(false);entry.current?.focus()}} aria-label={'Ubah '+name}><Pencil size={13}/></button>
+          <button className="icon-button danger-text" type="button" onClick={()=>{change({[key]:names.filter((_,index)=>index!==i).join('\n')});if(edit)resetInput()}} aria-label={'Hapus '+name}><NavIcon name="trash"/></button>
+        </li>)}</ul>
+      </div>;
+    })}
   </div>;
 }
 
@@ -103,7 +126,7 @@ function outcomeText(node:Node):string {
   if(!(node instanceof Element)||node.matches('script,style,iframe,object,svg'))return '';
   if(node.tagName==='BR')return '\n';
   const text=Array.from(node.childNodes,outcomeText).join('');
-  return node.lastChild instanceof Element&&node.lastChild.tagName==='BR'?text.slice(0,-1):text;
+  return ((node.lastChild instanceof Element) && (node.lastChild.tagName === 'BR')) ? text.slice(0,-1) : text;
 }
 
 function outcomeValue(editable:HTMLElement){
@@ -128,7 +151,7 @@ function outcomeValue(editable:HTMLElement){
       if(inline){result.push(prefix+inline);inline=''}
     }
     for(const child of element.childNodes){
-      if(child instanceof HTMLElement&&child.matches(structured)){flush();result.push(...block(child))}
+      if ((child instanceof HTMLElement) && child.matches(structured)){flush();result.push(...block(child))}
       else inline+=outcomeText(child);
     }
     flush();
@@ -141,18 +164,20 @@ function pasteBlocks(html:string){
   const source=new DOMParser().parseFromString(html,'text/html');
   const safe=document.createElement('div');
   function append(node:Node){
-    if(node instanceof HTMLElement&&node.matches('article,section,main,div')&&Array.from(node.children).some(child=>child.matches('div,p,ol,ul,h1,h2,h3,h4,h5,h6'))){
+    if ((node instanceof HTMLElement) && node.matches('article,section,main,div') && Array.from(node.children).some(child=>child.matches('div,p,ol,ul,h1,h2,h3,h4,h5,h6'))){
       node.childNodes.forEach(append);
       return;
     }
-    if(node instanceof HTMLElement&&node.matches('ul,ol')){
+    if ((node instanceof HTMLElement) && node.matches('ul,ol')){
       const list=document.createElement(node.tagName);
       for(const item of Array.from(node.children))if(item.tagName==='LI')list.append(outcomeElement('li',outcomeText(item)));
       if(list.childElementCount)safe.append(list);
     }else{
       const text=outcomeText(node);
       if(!text.trim())return;
-      const tag=node instanceof HTMLElement&&node.matches('h1,h2')?'h3':node instanceof HTMLElement&&node.matches('h3,h4,h5,h6')?'h4':'p';
+      const tag = ((node instanceof HTMLElement) && node.matches('h1,h2'))
+  ? 'h3'
+  : (((node instanceof HTMLElement) && node.matches('h3,h4,h5,h6')) ? 'h4' : 'p');
       for(const line of text.split('\n'))safe.append(outcomeElement(tag,line));
     }
   }

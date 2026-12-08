@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
+import {loadTest} from '../load-test.mjs';
 import ExcelJS from '../../../workspace-app/node_modules/exceljs/excel.js';
 
 const origin='http://localhost:8080';
@@ -40,6 +41,8 @@ try {
   await bast.getByRole('button',{name:'Muat contoh',exact:true}).click();
   const confirm=bast.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
   if(await confirm.count()) await confirm.click();
+  await bast.getByRole('button',{name:'Simpan draf',exact:true}).click();
+  await bast.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
   async function exportPdf() {
     await bast.getByRole('button',{name:'Unduh',exact:true}).click();
     const pending=bast.waitForEvent('download');
@@ -67,5 +70,20 @@ try {
   }
   await phase('ocr');await ocr();
   await phase('combined');await Promise.all([imports('Kapasitas B'),exportPdf(),ocr()]);
+  await phase('load');
+  const session=(await ctx.cookies()).find(c=>c.name==='sw_session');
+  assert.ok(session,'Authenticated session must exist');
+  const load=await loadTest(origin,session.name+'='+session.value,{requests:100,concurrency:10});
+  console.log(JSON.stringify({load}));
+  assert.equal(load.failures,0);
+  assert.ok(load.p95_ms<=2000,'p95 exceeds the existing 2000 ms local target');
+  const root=await ctx.request.get(origin+'/');
+  const policy=root.headers()['content-security-policy']??'';
+  assert.ok(policy.includes("object-src 'none'"));
+  assert.ok(policy.includes("frame-ancestors 'none'"));
+  assert.ok(!policy.includes("'unsafe-eval'"));
+  const operations=await ctx.request.get(origin+'/fase-1/operations.html');
+  assert.ok((operations.headers()['content-security-policy']??'').includes("frame-ancestors 'self'"));
+  assert.equal((await page.request.get(origin+'/api/health')).status(),200);
   await phase('done');
 } finally {await browser.close();}
