@@ -13,9 +13,9 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "integration/v122-parity" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "integration/v122-parity" ]
   schedule:
     - cron: '41 16 * * 4'
 
