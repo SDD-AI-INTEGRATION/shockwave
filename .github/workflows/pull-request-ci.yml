@@ -47,7 +47,7 @@ jobs:
           set -o pipefail
           test -n "$DATABASE_URL"
           npm test | tee "$RUNNER_TEMP/backend-tests.log"
-          grep -Eq '^(#|[^[:alnum:][:space:]]+)[[:space:]]+skipped 0$' "$RUNNER_TEMP/backend-tests.log"
+          grep -Eq '^(#|ℹ)[[:space:]]+skipped 0$' "$RUNNER_TEMP/backend-tests.log"
       - name: Build deployed workspace UI for browser regression
         working-directory: workspace-app
         run: |
