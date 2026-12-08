@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
+import {mkdir} from 'node:fs/promises';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
@@ -31,6 +32,9 @@ try {
   process.env.APP_ORIGIN=origin;
   browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true,args:['--no-sandbox']});
   const page=await browser.newPage();
+  const evidence=process.env.SW_VISUAL_EVIDENCE_DIR;
+  if(evidence)await mkdir(evidence,{recursive:true});
+  async function capture(name){if(evidence)await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});}
   const startupErrors=[];
   page.on('pageerror',e=>startupErrors.push(e.message));
   const violations=[];
@@ -82,9 +86,11 @@ try {
   const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Grup dan status'})});
   await usersTable.waitFor();
   await usersTable.locator('tbody tr').first().waitFor();
+  await capture('administration-desktop');
   const desktopViewport=page.viewportSize();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await usersTable.locator('tbody tr').first().evaluate(el=>getComputedStyle(el).display),'grid');
+  await capture('administration-mobile');
   if(desktopViewport)await page.setViewportSize(desktopViewport);
   await page.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
@@ -250,6 +256,7 @@ try {
     await page.getByRole('button',{name:title,exact:true}).first().click();
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+    await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
     if(title==='Operasional'){
       // Verify the saved WBS itself rather than assuming an iframe heading.
       const iframe=page.locator('iframe[title="Editor operasional"]');
