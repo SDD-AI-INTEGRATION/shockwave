@@ -47,49 +47,7 @@ jobs:
           set -o pipefail
           test -n "$DATABASE_URL"
           npm test | tee "$RUNNER_TEMP/backend-tests.log"
-          grep -Eq '^(#|[^[:alnum:][:space:]]+)[[:space:]]+skipped 0
-      - name: Build deployed workspace UI for browser regression
-        working-directory: workspace-app
-        run: |
-          npm ci
-          npm run build:self-hosted
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Browser regression against isolated PostgreSQL
-        env:
-          SW_VISUAL_EVIDENCE_DIR: ${{ runner.temp }}/shockwave-visual-evidence
-        run: node scripts/sites-assistant-smoke.mjs
-      - name: Upload synthetic visual review evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shockwave-visual-evidence
-          path: ${{ runner.temp }}/shockwave-visual-evidence
-          if-no-files-found: ignore
-          retention-days: 7
-
-  workspace-app:
-    name: Build workspace-app for self-hosting
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: workspace-app
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '26.13.1'
-      - run: npm ci
-      - run: npm audit
-      - run: node --test tests/shared-foundation.mjs
-      - run: npm run build
-      - run: npm test
-      - run: npm run build:legacy-sites
-      - run: npm run test:legacy-sites
-      - run: npm run build:self-hosted
- "$RUNNER_TEMP/backend-tests.log"
+          grep -Eq '^(#|[^[:alnum:][:space:]]+)[[:space:]]+skipped 0$' "$RUNNER_TEMP/backend-tests.log"
       - name: Build deployed workspace UI for browser regression
         working-directory: workspace-app
         run: |
