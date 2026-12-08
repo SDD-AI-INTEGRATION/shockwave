@@ -14,7 +14,7 @@ type Passkey={id:string;label:string;createdAt:string};
 export const canUsePasskeys=()=>isSecureContext&&browserSupportsWebAuthn();
 
 function passkeyError(error:unknown) {
-  if(error instanceof Error&&['NotAllowedError','AbortError','ERROR_CEREMONY_ABORTED'].includes(error.name)){
+  if ((error instanceof Error) && ['NotAllowedError', 'AbortError', 'ERROR_CEREMONY_ABORTED'].includes(error.name)) {
     return 'Verifikasi passkey dibatalkan atau tidak selesai.';
   }
   return error instanceof Error?error.message:'Passkey tidak dapat digunakan.';
