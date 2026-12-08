@@ -40,7 +40,7 @@ function documentText(element:Element):string {
 function blocks(root:Element):Block[] {
   return Array.from(root.children).flatMap((el):Block[]=>{
     if(el.matches('[data-no-export]'))return [];
-    if(el instanceof HTMLImageElement||el instanceof SVGSVGElement)return [{kind:'image',element:el}];
+    if ((el instanceof HTMLImageElement) || (el instanceof SVGSVGElement)) return [{ kind: 'image', element: el }];
     if(el instanceof HTMLTableElement){
       const rows=Array.from(el.rows);
       return [{
