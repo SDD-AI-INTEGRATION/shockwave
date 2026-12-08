@@ -250,7 +250,7 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
       if(publish)notify('Surat diterbitkan.');
       return at===revision.current;
     }catch(e){
-      if(kind==='risk'&&e instanceof ApiError&&e.status===409)setRiskConflict(true);
+      if ((kind === 'risk') && (e instanceof ApiError) && (e.status === 409)) setRiskConflict(true);
       setError((e as Error).message);setState('Gagal menyimpan');return false;
     }finally{active.current=false}
   }
