@@ -261,6 +261,9 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal((await call(path, "PUT", final, managerCookie)).status, 200);
         assert.equal((await call(path, "PUT", { ...draft, expectedVersion: 2 }, managerCookie)).status, 409);
         assert.equal((await (await call(path, "GET", undefined, staffCookie)).json()).status, "FINAL");
+        const history=await call(path+"/revisions","GET",undefined,staffCookie);
+        assert.equal(history.status,200,await history.clone().text());
+        assert.deepEqual((await history.json()).map((r:{version:number})=>r.version),[2,1]);
         assert.equal((await (await call("/lessons", "GET", undefined, staffCookie)).json()).records.length, 1);
       });
 

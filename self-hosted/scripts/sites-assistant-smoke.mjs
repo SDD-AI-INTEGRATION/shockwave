@@ -142,14 +142,16 @@ try {
   const mom=randomUUID();
   for(const [kind,id,data] of [
     ['mom',mom,{fields:{purpose:'Uji Notulen'},projectId:project.id}],
-    ['risk',randomUUID(),{fields:{},projectId:project.id,risks:[]}],
+    ['risk',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id,risks:[]}],
     ['assignment',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id}],
-    ['operations',project.id,{wbs:[]}],
+    ['operations',project.id,{phases:[{items:[{w:100}]}]}],
     ['logbook','logbook-'+project.id+'-W3',{projectId:project.id,week:3,entries:[]}]
   ]){
     const path='/api/v1/documents/'+kind+'/'+id;
     assert.equal((await ok(await send(path,'PUT',{version:0,data}))).version,1);
     assert.equal((await ok(await send(path))).version,1);
+    const revisions=await ok(await send(path+'/revisions'));
+    assert.equal(revisions[0].version,1);assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
     assert.equal((await send(path,'PUT',{version:0,data})).status(),409);
   }
   const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
@@ -173,6 +175,13 @@ try {
     assert.equal((await docs.json()).length,index===0?1:0);
     await memberPage.close();
   }
+  await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
+  await page.getByRole('button',{name:/Arsip dokumen/}).click();
+  await page.getByRole('dialog',{name:'Arsip dokumen'}).getByText('Uji Notulen',{exact:true}).click();
+  await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
+  const history=page.getByRole('dialog',{name:'Riwayat versi'});
+  await history.getByText(/Versi 1/).waitFor();
+  await history.getByRole('button',{name:'Tutup',exact:true}).click();
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
   const meetingForm=page.getByRole('dialog',{name:'Buat rapat'});

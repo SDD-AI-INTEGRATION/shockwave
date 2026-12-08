@@ -1,3 +1,4 @@
+import { participantGroups, participantNames } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
 import { defaultDocumentLogo } from './document-logo';
 import { DownloadMenu } from './download-menu';
@@ -42,13 +43,16 @@ export function MomDocumentContents({data}:{data:MomDocumentData}){
       {number&&<p className="document-number">{number}</p>}
     </header>
     {momSteps.map((group,index)=>{
-      const populated=group.fields.filter(([key])=>!['numberMode','number','columns','letterhead','address','contact','approval','revisionMode'].includes(key)&&f[key]);
-      if(index===3&&!photos.length||index===5&&!data.followups.length||index===8&&f.approval!=='Tampilkan'||!populated.length&&![3,5].includes(index))return null;
+      const populated=group.fields.filter(([key])=>!['attendees','numberMode','number','columns','letterhead','address','contact','approval','revisionMode'].includes(key)&&f[key]);
+      if(index===3&&!photos.length||index===5&&!data.followups.length||index===8&&f.approval!=='Tampilkan'||!populated.length&&![3,5].includes(index)&&!(index===2&&participantGroups.some(({key})=>participantNames(f[key]).length)))return null;
       return <section key={group.title} className="paper-section">
         <h3>{group.title}</h3>
-        {populated.map(([key,label,type])=>key==='attendees'?<ul className="mom-attendee-list" key={key}>{f[key].split('\n').map((name,i)=>name.trim()&&<li key={i}>{name.trim()}</li>)}</ul>:
-          index===4?<div className="mom-result" key={key}><h4>{label}</h4><Outcome value={f[key]}/></div>:
+        {populated.map(([key,label,type])=>index===4?<div className="mom-result" key={key}><h4>{label}</h4><Outcome value={f[key]}/></div>:
           <p className="pre-wrap" key={key}><strong>{label}</strong> · {type==='date'?dateLabel(f[key]):f[key]}</p>)}
+        {index===2&&participantGroups.map(({key,label})=>{
+          const names=participantNames(f[key]);
+          return names.length>0&&<div key={key}><h4>{label}</h4><ul className="mom-attendee-list">{names.map((name,i)=><li key={i}>{name}</li>)}</ul></div>;
+        })}
         {index===3&&<div className="paper-photos" style={{gridTemplateColumns:'repeat('+Number(f.columns||2)+',1fr)'}}>{photos.map((src,i)=><img src={src} alt={'Foto rapat '+(i+1)} key={i}/>)}</div>}
         {index===5&&<table className="space-top">
           <thead><tr><th>Pihak</th><th>Uraian</th><th>PIC</th><th>Tenggat</th></tr></thead>
