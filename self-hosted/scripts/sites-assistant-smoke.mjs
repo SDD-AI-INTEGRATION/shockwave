@@ -141,7 +141,7 @@ try {
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
   const mom=randomUUID();
   for(const [kind,id,data] of [
-    ['mom',mom,{fields:{purpose:'Uji Notulen'},projectId:project.id}],
+    ['mom',mom,{fields:{purpose:'Uji Notulen',attendeesInternal:'Internal QA',attendeesCustomer:'Pelanggan QA'},projectId:project.id,logo:'',photos:[],signatures:{},risks:[],followups:[]}],
     ['risk',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id,risks:[]}],
     ['assignment',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id}],
     ['operations',project.id,{phases:[{items:[{w:100}]}]}],
@@ -171,6 +171,8 @@ try {
     else assert.equal(await row.count(),0);
     const restricted=await memberPage.request.put(origin+'/api/v1/documents/mom/'+mom,{headers:{Origin:origin},data:{version:1,data:{projectId:project.id,fields:{}}}});
     assert.equal(restricted.status(),403);
+    const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
+    assert.equal(memberHistory.status(),index===0?200:404);
     const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
     assert.equal((await docs.json()).length,index===0?1:0);
     await memberPage.close();
@@ -181,6 +183,8 @@ try {
   await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
   const history=page.getByRole('dialog',{name:'Riwayat versi'});
   await history.getByText(/Versi 1/).waitFor();
+  await history.getByText(/Versi 1/).click();
+  await history.getByText(/Pelanggan QA/).waitFor();
   await history.getByRole('button',{name:'Tutup',exact:true}).click();
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
