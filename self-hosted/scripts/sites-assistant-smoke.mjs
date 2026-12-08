@@ -186,17 +186,38 @@ try {
   assert.equal(await savedMom.count(),1);
   await savedMom.click();
   await archive.waitFor({state:'hidden'});
+  const revisionsResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/mom/'+mom+'/revisions');
   await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
   const history=page.getByRole('dialog',{name:'Riwayat versi'});
-  const revisionRow=history.locator('details').filter({has:history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/})});
-  await revisionRow.locator('summary').click();
+  await history.waitFor({state:'visible'});
+  const revisionResponse=await revisionsResponse;
+  assert.equal(revisionResponse.status(),200,await revisionResponse.text());
+  const revisionsFromBrowser=await revisionResponse.json();
+  assert.equal(revisionsFromBrowser.length,1);
+  assert.equal(revisionsFromBrowser[0].version,1);
+  assert.equal(revisionsFromBrowser[0].event,'saved');
+  assert.match(revisionsFromBrowser[0].content_hash,/^[a-f0-9]{64}$/);
+  // A Playwright has locator is relative to the candidate element, not the dialog.
+  // Locate the summary directly in the visible dialog and inspect its actual parent.
+  const summary=history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
+  await summary.waitFor({state:'visible'});
+  assert.equal(await summary.count(),1);
+  const revisionRow=summary.locator('..');
+  assert.equal(await revisionRow.evaluate(el=>el.tagName),'DETAILS');
+  await summary.click();
   const savedContent=revisionRow.locator('pre');
   await savedContent.waitFor({state:'visible'});
-  const storedFields=JSON.parse(await savedContent.innerText()).fields;
+  assert.equal(await revisionRow.evaluate(el=>el.open),true);
+  await revisionRow.getByText('SHA-256: '+revisionsFromBrowser[0].content_hash,{exact:true}).waitFor({state:'visible'});
+  const storedContent=JSON.parse(await savedContent.innerText());
+  assert.deepEqual(storedContent,revisionsFromBrowser[0].content);
+  const storedFields=storedContent.fields;
   assert.equal(storedFields.purpose,'Uji Notulen');
   assert.equal(storedFields.attendeesInternal,'Internal QA');
   assert.equal(storedFields.attendeesCustomer,'Pelanggan QA');
   await history.getByRole('button',{name:'Tutup',exact:true}).click();
+  await history.waitFor({state:'hidden'});
+  assert.deepEqual(startupErrors,[],'Browser errors during document workflow');
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
   const meetingForm=page.getByRole('dialog',{name:'Buat rapat'});
@@ -222,6 +243,12 @@ try {
     await page.getByRole('button',{name:title,exact:true}).first().click();
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+    if(title==='Operasional'){
+      // Wait for the actual saved WBS editor, not just the outer navigation heading.
+      const editor=page.frameLocator('iframe[title="Editor operasional"]');
+      await editor.getByRole('heading',{name:'WBS',exact:true}).waitFor({state:'visible'});
+      await editor.getByText('Balanced',{exact:true}).waitFor({state:'visible'});
+    }
   }
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
   for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
@@ -241,6 +268,7 @@ try {
     }
   }
   assert.deepEqual(failures,[]);
+  assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout the workspace smoke test');
   assert.deepEqual(violations,[]);
   await pool.query('UPDATE users SET must_change_password=true WHERE id=$1',[members.rows[0].id]);
   const temporary=await browser.newPage();
