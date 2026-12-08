@@ -116,6 +116,48 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         const result = await pool.query("SELECT contract_value FROM projects WHERE id=$1",[rows[0].id]);
         assert.equal(result.rows[0].contract_value,"123.45");
       });
+      await t.test("Master project references persist without granting account access", async () => {
+        const endpoint="/v1/workspace/master";
+        const create=async(kind:string,name:string,code="",userId="")=>{
+          const res=await call(endpoint,"POST",{kind,name,code,shortName:"",userId,unitId:""},adminCookie);
+          assert.equal(res.status,201,await res.clone().text());
+          return (await res.json()).entries.find((e:{kind:string;name:string;userId:string})=>e.kind===kind&&(userId?e.userId===userId:e.name===name)).id as string;
+        };
+        const pm=await create("pm","PM Catalog Fixture");
+        const linked=await create("pm","", "",staff.id);
+        const customer=await create("customer","Catalog Customer","CC-FIX");
+        const sales=await create("sales","Catalog Sales");
+        const catalog=await call("/v1/projects/catalog","GET",undefined,adminCookie);
+        assert.equal(catalog.status,200);
+        const options=await catalog.json();
+        assert.ok(options.pmId.some((o:{id:string})=>o.id==="master:"+pm));
+        assert.equal((await call("/v1/projects/catalog","GET")).status,401);
+        const payload={name:"Master project fixture",customer:"ignored",pm:null,sales:"ignored",pillar:"Managed Services",status:"Aktif",start:null,end:null,value:null,resource:null,billing:"",notes:"",masterPmId:pm,masterCustomerId:customer,masterSalesId:sales};
+        const wrong=await call("/v1/projects","POST",{...payload,masterPmId:customer},adminCookie);
+        assert.equal(wrong.status,400);
+        const created=await call("/v1/projects","POST",payload,adminCookie);
+        assert.equal(created.status,201,await created.clone().text());
+        const {id}=await created.json();
+        const row=(await pool.query("SELECT master_pm_id,master_customer_id,master_sales_id,master_pm_name,manager_id,customer,sales_contact FROM projects WHERE id=$1",[id])).rows[0];
+        assert.deepEqual(row,{master_pm_id:pm,master_customer_id:customer,master_sales_id:sales,master_pm_name:"PM Catalog Fixture",manager_id:admin.id,customer:"Catalog Customer",sales_contact:"Catalog Sales"});
+        const changed=await call("/v1/projects/"+id,"PATCH",{...payload,masterPmId:linked},adminCookie);
+        assert.equal(changed.status,200,await changed.clone().text());
+        assert.equal((await pool.query("SELECT manager_id FROM projects WHERE id=$1",[id])).rows[0].manager_id,admin.id);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM project_members WHERE project_id=$1 AND user_id=$2",[id,staff.id])).rows[0].n,0);
+        const staffProjects=await (await call("/projects","GET",undefined,staffCookie)).json();
+        assert.ok(!staffProjects.projects.some((p:{id:string})=>p.id===id));
+        assert.equal((await call(endpoint,"DELETE",{kind:"customer",id:customer},adminCookie)).status,409);
+        assert.equal((await call(endpoint,"PATCH",{kind:"customer",id:customer,active:false},adminCookie)).status,200);
+        const active=await (await call("/v1/projects/catalog","GET",undefined,adminCookie)).json();
+        assert.ok(!active.customerId.some((o:{id:string})=>o.id==="master:"+customer));
+        assert.equal((await call("/v1/projects","POST",{...payload,name:"Inactive master fixture"},adminCookie)).status,400);
+        assert.equal((await call("/v1/projects/"+id,"PATCH",{...payload,masterPmId:linked},adminCookie)).status,200);
+        const directory=await call("/v1/document-directory","GET",undefined,adminCookie);
+        assert.equal(directory.status,200);
+        const [d]=await directory.json();
+        assert.ok(d.pm.some((p:{id:string})=>p.id===pm));
+        assert.ok(d.authors.every((p:object)=>!Object.hasOwn(p,"email")));
+      });
       const projectInput = { code: "PARITY-1", name: "Parity project", customer: "Customer", start_date: "2026-11-01", end_date: "2026-12-31" };
       const project = await (await call("/projects", "POST", { ...projectInput, sales_contact: "Sales QA", resource_count: 4,
         billing_terms: "Bulanan", contract_notes: "Catatan kontrak QA." }, adminCookie)).json();

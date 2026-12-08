@@ -3,6 +3,7 @@ import {QuotaResponse} from './quota-response.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
 import {MasterDataController} from "./master-data.js";
+import {DocumentDirectoryController} from "./document-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
 import { SitesProjectsController } from "./sites-projects.js";
 import 'reflect-metadata';
@@ -164,7 +165,7 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
   app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());

@@ -42,6 +42,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     const menus:Record<string,Menu>={assignment:"assignments",risk:"risks",mom:"mom",operations:"operations",logbook:"operations"};
     return !!kind && Object.hasOwn(menus,kind) && group.menus.includes(menus[kind]);
   }
+  if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
   if (path.startsWith("/api/v1/projects")) return group.menus.includes("projects");
   if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
   if (reading && sharedRoutes.has(path)) return true;
