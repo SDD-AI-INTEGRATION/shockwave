@@ -38,14 +38,18 @@ await build({
 
 // Both deployments render the same pages. Only Sites uses the browser-local API.
 const selfHosted = process.argv.includes('--self-hosted');
+const legacySites = process.argv.includes('--legacy-sites');
+const mode = selfHosted ? 'self-hosted' : legacySites ? 'legacy-sites' : 'production';
+const sourceRoot = selfHosted || legacySites ? '.' : 'sites-v122';
+const outDir = selfHosted ? 'dist-self-hosted' : legacySites ? 'dist-legacy' : 'dist';
 await buildSite({
-  mode: selfHosted ? 'self-hosted' : 'production',
-  build: { outDir: resolve(selfHosted ? 'dist-self-hosted' : 'dist') },
+  mode,
+  build: { outDir: resolve(outDir) },
 });
 if (!selfHosted) {
   await build({
-    entryPoints: ['apps/web/review-api.ts'],
-    outfile: 'dist/review-api.js',
+    entryPoints: [resolve(sourceRoot, 'apps/web/review-api.ts')],
+    outfile: resolve(outDir, 'review-api.js'),
     alias: { exceljs },
     bundle: true,
     minify: true,

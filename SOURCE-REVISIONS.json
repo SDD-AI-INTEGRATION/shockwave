@@ -18,7 +18,15 @@
       "Validate session logo WebP headers and cap branding request size before parsing",
       "Reject invalid Risk Register rows and duplicate risk IDs before storing",
       "Ignore invalid operation-frame message formats"
-    ]
+    ],
+    "staged_sites_candidate": {
+      "release": 122,
+      "source": "Sanitized Sites v122 plus user-validated lockfile; staged under workspace-app/sites-v122",
+      "build": "npm run build",
+      "self_hosted": "Original release-85 source path remains active for npm run build:self-hosted; full v122 backend parity is not implemented",
+      "lockfile": "Merged with npm install --package-lock-only --offline; installation and runtime verification blocked by missing packages and registry DNS",
+      "status": "LOCAL CANDIDATE - NOT APPROVED FOR PUSH OR DEPLOYMENT"
+    }
   },
   "self-hosted": {
     "source": "PMO Software source snapshot",
