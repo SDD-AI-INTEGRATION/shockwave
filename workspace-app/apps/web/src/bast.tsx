@@ -178,7 +178,7 @@ export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{
     <TabWorkspace label="Jenis dokumen" tabs={templateKeys.map(id=>({id,label:bastTemplates[id].label}))} value={kind}
       onChange={id=>{if(!busyRef.current){setKind(id);setError('');setNotice('')}}}>
     <div className="document-type-toolbar no-print">
-      {persistent&&<><Button className="button" type="button" disabled={busy} onClick={()=>setArchive(true)}>Arsip BAST</Button>
+      {persistent&&<><Button className="button" type="button" disabled={busy} onClick={()=>{setLoading(true);setArchiveError('');setRecords([]);setArchive(true)}}>Arsip BAST</Button>
         {writable&&<><Button className="button" type="button" disabled={busy} onClick={()=>loadDraft()}>Draf baru</Button>
           <Button className="button primary" type="button" disabled={busy||invalidPeriod||invalidBilling||invalidPercent||Boolean(current&&!dirty[kind])} onClick={()=>void saveDraft()}>{busy?'Menyimpan…':'Simpan draf'}</Button></>}
         {current&&<DocumentRevisions key={current.id} path={'/documents/bast/'+current.id} version={current.version}/>}
@@ -238,7 +238,7 @@ export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{
     </DocumentWorkspace>
     </TabWorkspace>
     {archive&&<Dialog title="Arsip BAST" restoreFocus close={()=>setArchive(false)}><div className="dialog-content fields">
-      {archiveError?<><ErrorBox message={archiveError}/><Button onClick={()=>setRefresh(n=>n+1)}>Coba lagi</Button></>:loading?<p role="status">Memuat arsip…</p>:records.length===0?<p>Belum ada BAST tersimpan.</p>:records.map(row=><button className="table-link" key={row.id} onClick={()=>loadDraft(row)}>{bastTemplates[row.data.kind].label} · {row.data.fields.work||'Draf tanpa nama'} · Versi {row.version}</button>)}
+      {archiveError?<><ErrorBox message={archiveError}/><Button onClick={()=>{setLoading(true);setArchiveError('');setRecords([]);setRefresh(n=>n+1)}}>Coba lagi</Button></>:loading?<p role="status">Memuat arsip…</p>:records.length===0?<p>Belum ada BAST tersimpan.</p>:records.map(row=><button className="table-link" key={row.id} onClick={()=>loadDraft(row)}>{bastTemplates[row.data.kind].label} · {row.data.fields.work||'Draf tanpa nama'} · Versi {row.version}</button>)}
     </div></Dialog>}
     {replace&&<ConfirmDialog title={replace.label} object={bastTemplates[kind].label} consequence="Perubahan yang belum disimpan akan hilang." confirmLabel="Lanjutkan" onCancel={()=>setReplace(undefined)} onConfirm={replace.run}/>}
     {confirm&&<ConfirmDialog title="Muat data contoh" object={bastTemplates[kind].label} consequence="Isian dokumen saat ini akan diganti dengan data contoh." confirmLabel="Muat contoh" onCancel={()=>setConfirm(false)} onConfirm={sample}/>}
