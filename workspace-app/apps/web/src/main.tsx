@@ -221,7 +221,7 @@ function App() {
     api<ProjectCatalog>('/projects/catalog').then(value=>{if(live)setProjectCatalog(value)})
       .catch(error=>{if(live)setCatalogError(error.message)});
     return ()=>{live=false};
-  },[user]);
+  },[user,currentPage]);
   function changeAppearance(next:Appearance){
     const patch:Partial<Appearance>={};
     if(next.theme!==appearanceRef.current.theme)patch.theme=next.theme;

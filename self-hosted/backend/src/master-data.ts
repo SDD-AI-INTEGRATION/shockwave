@@ -60,7 +60,7 @@ export class MasterDataController{
               throw new ConflictException('Unit masih digunakan.');
           }else{
             // Preserve existing project snapshots; archived projects also count.
-            // New project master foreign keys are introduced in the portfolio phase.
+            // Explicit references (including archived projects) are protected by foreign keys.
             const legacy=await c.query('SELECT customer,sales_contact,manager_id FROM projects');
             const inUse=legacy.rows.some(project=>row.kind==='customer'?normal(project.customer)===normal(row.name):
               row.kind==='sales'?normal(project.sales_contact)===normal(row.name):row.userId!==''&&project.manager_id===row.userId);
