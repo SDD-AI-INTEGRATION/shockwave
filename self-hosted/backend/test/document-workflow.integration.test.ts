@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
@@ -53,7 +54,24 @@ test('Workflow document master references, server numbering, histories and ACL',
   const mom=randomUUID(),momData={projectId:project.id,fields:{purpose:'QA',attendeesInternal:'Internal',attendeesCustomer:'Customer'},photos:[],signatures:{}};
   assert.equal((await save('mom',mom,0,momData)).status,200);
   assert.equal((await call(path('mom',mom),'PUT',{version:1,data:momData},ac,'https://invalid.example.test')).status,403);
-  const mh=await call(path('mom',mom)+'/revisions','GET',undefined,ac);assert.equal((await mh.json())[0].content.fields.attendeesCustomer,'Customer');
+  const mh=await call(path('mom',mom)+'/revisions','GET',undefined,ac);
+  assert.equal(mh.status,200,await mh.clone().text());
+  const [revision]=await mh.json();
+  assert.equal(revision.content.fields.attendeesCustomer,'Customer');
+  const {rows:[canonical]}=await pool.query('SELECT data::text AS payload FROM workspace_documents WHERE kind=$1 AND id=$2',['mom',mom]);
+  assert.equal(revision.content_hash,createHash('sha256').update(canonical.payload,'utf8').digest('hex'));
+  // Replay the migration against existing records inside a rollback-only transaction
+  // under a search_path that excludes extensions installed in other schemas.
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query('SET LOCAL search_path TO '+schema+',pg_catalog');
+    await client.query('DROP TABLE workspace_document_revisions,risk_document_sequences');
+    const migration=await readFile(new URL('../../database/013-document-workflow.sql',import.meta.url),'utf8');
+    await client.query(migration);
+    const {rows:[baseline]}=await client.query("SELECT event,content_hash,content FROM workspace_document_revisions WHERE kind='mom' AND document_id=$1",[mom]);
+    assert.equal(baseline.event,'baseline');assert.equal(baseline.content_hash,revision.content_hash);assert.equal(baseline.content,null);
+  }finally{await client.query('ROLLBACK');client.release()}
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='workspace.risk.deleted'")).rows[0].n,1);
  }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
 });

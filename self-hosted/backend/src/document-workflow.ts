@@ -41,6 +41,6 @@ export async function recordRevision(c:PoolClient,kind:string,id:string,version:
   // Metadata persists for all versions. Text storage is bounded; attachment bodies are not duplicated.
   const content=Buffer.byteLength(text,'utf8')<=60000?text:null;
   await c.query(`INSERT INTO workspace_document_revisions(kind,document_id,version,owner_id,project_id,actor_id,event,content_hash,content)
-    VALUES($1,$2,$3,$4,$5,$6,$7,encode(digest(($8::jsonb)::text,'sha256'),'hex'),CASE WHEN octet_length(($9::jsonb)::text)<=65536 THEN $9::jsonb ELSE NULL END)`,[kind,id,version,owner,project,actor,event,JSON.stringify(data),content]);
+    VALUES($1,$2,$3,$4,$5,$6,$7,encode(pg_catalog.sha256(pg_catalog.convert_to(($8::jsonb)::text,'UTF8')),'hex'),CASE WHEN octet_length(($9::jsonb)::text)<=65536 THEN $9::jsonb ELSE NULL END)`,[kind,id,version,owner,project,actor,event,JSON.stringify(data),content]);
   await c.query('UPDATE workspace_document_revisions SET content=NULL WHERE kind=$1 AND document_id=$2 AND version<=$3-20 AND content IS NOT NULL',[kind,id,version]);
 }

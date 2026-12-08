@@ -21,6 +21,6 @@ CREATE TABLE workspace_document_revisions (
  PRIMARY KEY(kind,document_id,version)
 );
 INSERT INTO workspace_document_revisions(kind,document_id,version,owner_id,project_id,recorded_at,event,content_hash)
-SELECT kind,id,version,owner_id,project_id,updated,'baseline',encode(digest(data::text,'sha256'),'hex') FROM workspace_documents;
+SELECT kind,id,version,owner_id,project_id,updated,'baseline',encode(pg_catalog.sha256(pg_catalog.convert_to(data::text,'UTF8')),'hex') FROM workspace_documents;
 INSERT INTO workspace_document_revisions(kind,document_id,version,project_id,recorded_at,event,content_hash)
-SELECT 'lesson-learned',id::text,(record->>'version')::integer,project_id,(record->>'updatedAt')::timestamptz,'baseline',encode(digest(record::text,'sha256'),'hex') FROM lesson_documents;
+SELECT 'lesson-learned',id::text,(record->>'version')::integer,project_id,(record->>'updatedAt')::timestamptz,'baseline',encode(pg_catalog.sha256(pg_catalog.convert_to(record::text,'UTF8')),'hex') FROM lesson_documents;

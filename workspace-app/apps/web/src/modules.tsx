@@ -272,7 +272,8 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
 
   function installDraft(saved?:Saved<DocData>){
     if(kind==='mom')resetMomTransient();
-    setDraft(saved?.data??initial(kind,user));setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
+    const defaults=initial(kind,user);
+    setDraft(saved?{...defaults,...saved.data,fields:{...defaults.fields,...saved.data.fields},photos:saved.data.photos??[],signatures:saved.data.signatures??{},risks:saved.data.risks??[],followups:saved.data.followups??[]}:defaults);setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
     setSavedAt(saved?.updated??'');setState(saved?'Tersimpan':'');setRiskWorking(null);setRemoveRisk(null);
     setRiskConflict(false);setInvalidRiskDate(false);setRiskFilter(null);setHighlightedRisk('');setRiskJump(null);setError('');setHistory(false);
     if(kind==='risk')setRiskIdentityOpen(!saved?.data.fields.projectName);
