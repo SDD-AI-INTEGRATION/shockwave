@@ -46,6 +46,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/me/preferences'){
     return fetch('/api/auth/workspace-preferences',{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   }
+  if((path==='/projects/portfolio-target'||path.startsWith('/projects/portfolio-target?'))&&method==='GET')return fetch('/api/v1'+path);
   if(path.startsWith('/projects')){
     const response=await fetch('/api/projects');
     if(!response.ok)return response;

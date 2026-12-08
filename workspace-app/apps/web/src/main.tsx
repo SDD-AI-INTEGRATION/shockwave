@@ -367,7 +367,7 @@ function App() {
         {error&&<ErrorBox message={error}/>}
         {!ready&&!error&&<div className="fields"><PendingStatus message="Menyiapkan ruang kerja…"/><div className="skeleton" aria-hidden="true"/></div>}
         {!ready&&error&&<div><Button type="button" className="button" onClick={()=>setWorkspaceAttempt(attempt=>attempt+1)}>Coba muat ruang kerja lagi</Button></div>}
-        {ready&&currentPage==='projects'&&<Projects projects={projects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
+        {ready&&currentPage==='projects'&&<Projects projects={projects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={projects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}

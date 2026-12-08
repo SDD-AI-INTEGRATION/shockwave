@@ -62,6 +62,21 @@ try {
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
   assert.deepEqual(startupErrors,[],'Authenticated workspace must render without uncaught browser errors');
+  // Persist an annual target through the browser and verify the period-specific dashboard.
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+  await page.getByRole('tab',{name:'Target korporat',exact:true}).click();
+  await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
+  const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
+  await targetForm.locator('input[name=year]').fill('2027');
+  await targetForm.locator('input[name=amount]').fill('120000000');
+  for(let i=0;i<4;i++)await targetForm.locator('input[name=quarter-'+i+']').fill('25');
+  await targetForm.getByRole('button',{name:'Simpan',exact:true}).click();
+  await page.getByRole('button',{name:'Ubah target 2027'}).waitFor();
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
+  const targetSummary=page.getByRole('region',{name:'Target pendapatan korporat'});
+  await targetSummary.getByLabel('Bulan target').selectOption('6');
+  await targetSummary.getByText('Rp 60.000.000',{exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT amount FROM corporate_targets WHERE year=2027')).rows[0].amount,'120000000');
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
