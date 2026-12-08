@@ -663,7 +663,7 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
       if(!msg||typeof msg!=='object')return;
       if(!msg)return;
       if(msg.type==='shockwave-operations-workbook'&&msg.project===project){
-        if(msg.blob instanceof Blob&&msg.blob.size>0&&msg.blob.type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        if ((msg.blob instanceof Blob) && (msg.blob.size > 0) && (msg.blob.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
           &&typeof msg.name==='string'&&/^[\w-]+\.xlsx$/.test(msg.name)){
           downloadFile(msg.blob,msg.name);
         }else setError('File Excel Operasional tidak valid.');
