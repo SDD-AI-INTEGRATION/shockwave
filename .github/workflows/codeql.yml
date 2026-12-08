@@ -13,7 +13,7 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "main", "integration/v122-parity" ]
+    branches: [ "main", "integration/v122-parity", "release/v122" ]
   pull_request:
     branches: [ "main", "integration/v122-parity" ]
   schedule:
