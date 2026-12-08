@@ -126,7 +126,7 @@ function outcomeText(node:Node):string {
   if(!(node instanceof Element)||node.matches('script,style,iframe,object,svg'))return '';
   if(node.tagName==='BR')return '\n';
   const text=Array.from(node.childNodes,outcomeText).join('');
-  return node.lastChild instanceof Element&&node.lastChild.tagName==='BR'?text.slice(0,-1):text;
+  return ((node.lastChild instanceof Element) && (node.lastChild.tagName === 'BR')) ? text.slice(0,-1) : text;
 }
 
 function outcomeValue(editable:HTMLElement){
@@ -151,7 +151,7 @@ function outcomeValue(editable:HTMLElement){
       if(inline){result.push(prefix+inline);inline=''}
     }
     for(const child of element.childNodes){
-      if(child instanceof HTMLElement&&child.matches(structured)){flush();result.push(...block(child))}
+      if ((child instanceof HTMLElement) && child.matches(structured)){flush();result.push(...block(child))}
       else inline+=outcomeText(child);
     }
     flush();
@@ -164,11 +164,11 @@ function pasteBlocks(html:string){
   const source=new DOMParser().parseFromString(html,'text/html');
   const safe=document.createElement('div');
   function append(node:Node){
-    if(node instanceof HTMLElement&&node.matches('article,section,main,div')&&Array.from(node.children).some(child=>child.matches('div,p,ol,ul,h1,h2,h3,h4,h5,h6'))){
+    if ((node instanceof HTMLElement) && node.matches('article,section,main,div') && Array.from(node.children).some(child=>child.matches('div,p,ol,ul,h1,h2,h3,h4,h5,h6'))){
       node.childNodes.forEach(append);
       return;
     }
-    if(node instanceof HTMLElement&&node.matches('ul,ol')){
+    if ((node instanceof HTMLElement) && node.matches('ul,ol')){
       const list=document.createElement(node.tagName);
       for(const item of Array.from(node.children))if(item.tagName==='LI')list.append(outcomeElement('li',outcomeText(item)));
       if(list.childElementCount)safe.append(list);

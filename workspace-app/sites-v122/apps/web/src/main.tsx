@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { roleNames, type Meeting, type ProjectRow } from '../../../packages/shared/domain';
-import { Button, PendingButton, PendingStatus, api, dateLabel, defaultAppearance, Dialog, ErrorBox, Pill, type Appearance, type User, Toast } from './ui';
+import { Button, PendingButton, PendingStatus, api, dateLabel, defaultAppearance, Dialog, ErrorBox, type Appearance, type User, Toast } from './ui';
 import { initialProjectListState, ProjectDrawer, Projects } from './projects';
 import { ProjectExitGuard, type ProjectExitRequestHandler } from './project-edit-guard';
 import { Meetings } from './meetings';

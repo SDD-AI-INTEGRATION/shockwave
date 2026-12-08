@@ -289,7 +289,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       setConfirmation(undefined);lastAttempt.current=undefined;
       notify(target==='FINAL'?'Lesson Learned difinalisasi.':'Draf Lesson Learned disimpan.');
     }catch(error){
-      setError(errorMessage(error));setConflict(error instanceof ApiError&&error.status===409);
+      setError(errorMessage(error));setConflict((error instanceof ApiError) && (error.status === 409));
       setConfirmation(undefined);focus('ll-save-error');
     }finally{pending.current=false;setSaving('')}
   }

@@ -68,6 +68,14 @@ const {operationWeights,logbookImage,riskDocumentNumber,participantNames}=shared
   assert.equal(revised.data.fields.number,first.data.fields.number);
   await api('documents/risk/'+first.id,'DELETE');
   assert.equal((await saveRisk(randomUUID(),0)).data.fields.number,'002/PR/PMO-SDD/XII/2026');
+  // Exercise the actual write-failure path, then confirm retry is safe.
+  const retryId=randomUUID();
+  const beforeFailure=structuredClone(snapshot);
+  failWrite=true;
+  await api('documents/risk/'+retryId,'PUT',{version:0,data:riskData},500);
+  assert.deepEqual(snapshot,beforeFailure);
+  const retry=await saveRisk(retryId,0);
+  assert.equal(retry.id,retryId);
   assert.equal(riskDocumentNumber('2026-02-30',[]),'');
   assert.equal(riskDocumentNumber('2027-01-01',['005/PR/PMO-SDD/XII/2026']),'001/PR/PMO-SDD/I/2027');
   const weights=(...w)=>({phases:[{items:w.map(w=>({w}))}]});

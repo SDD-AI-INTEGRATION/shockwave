@@ -44,7 +44,7 @@ export function FloatingPopover({anchor,onDismiss,children,className='',id,label
       if ((event.target instanceof Node) && !trigger?.contains(event.target) && !layer?.contains(event.target)) dismiss.current();
     }
     function focus(event:FocusEvent){
-      if(event.target instanceof Node&&!trigger?.contains(event.target)&&!layer?.contains(event.target))dismiss.current();
+      if ((event.target instanceof Node) && !trigger?.contains(event.target) && !layer?.contains(event.target)) dismiss.current();
     }
     function escape(event:KeyboardEvent){
       if(event.key!=='Escape')return;
