@@ -221,7 +221,8 @@ function App() {
     api<ProjectCatalog>('/projects/catalog').then(value=>{if(live)setProjectCatalog(value)})
       .catch(error=>{if(live)setCatalogError(error.message)});
     return ()=>{live=false};
-  },[user,currentPage]);
+  // hash is initialized before the login render; currentPage is computed only after authentication.
+  },[user,hash]);
   function changeAppearance(next:Appearance){
     const patch:Partial<Appearance>={};
     if(next.theme!==appearanceRef.current.theme)patch.theme=next.theme;

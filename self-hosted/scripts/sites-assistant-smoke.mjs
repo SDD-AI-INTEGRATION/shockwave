@@ -31,6 +31,8 @@ try {
   process.env.APP_ORIGIN=origin;
   browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true,args:['--no-sandbox']});
   const page=await browser.newPage();
+  const startupErrors=[];
+  page.on('pageerror',e=>startupErrors.push(e.message));
   const violations=[];
   if(process.env.SMOKE_FRONTEND_ORIGIN){
     await page.exposeFunction('recordCsp',directive=>violations.push(directive));
@@ -49,10 +51,17 @@ try {
     }
   }
   await page.goto(origin);
-  await page.locator('#login-id').fill('sites@example.test');
+  try {
+    await page.locator('#login-id').fill('sites@example.test');
+  } catch(error) {
+    assert.deepEqual(startupErrors,[],'Uncaught browser errors before login');
+    throw error;
+  }
+  assert.deepEqual(startupErrors,[],'Login must render without uncaught browser errors');
   await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+  assert.deepEqual(startupErrors,[],'Authenticated workspace must render without uncaught browser errors');
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
