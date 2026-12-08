@@ -175,7 +175,9 @@ function pasteBlocks(html:string){
     }else{
       const text=outcomeText(node);
       if(!text.trim())return;
-      const tag=node instanceof HTMLElement&&node.matches('h1,h2')?'h3':node instanceof HTMLElement&&node.matches('h3,h4,h5,h6')?'h4':'p';
+      const tag = ((node instanceof HTMLElement) && node.matches('h1,h2'))
+  ? 'h3'
+  : (((node instanceof HTMLElement) && node.matches('h3,h4,h5,h6')) ? 'h4' : 'p');
       for(const line of text.split('\n'))safe.append(outcomeElement(tag,line));
     }
   }
