@@ -144,7 +144,7 @@ try {
     ['mom',mom,{fields:{purpose:'Uji Notulen',attendeesInternal:'Internal QA',attendeesCustomer:'Pelanggan QA'},projectId:project.id,logo:'',photos:[],signatures:{},risks:[],followups:[]}],
     ['risk',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id,risks:[]}],
     ['assignment',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id}],
-    ['operations',project.id,{phases:[{items:[{w:100}]}]}],
+    ['operations',project.id,{version:2,project:{name:'Proyek Bersama QA',start:'2026-12-01',end:'2026-12-29',status:'2026-12-01'},phases:[{uid:'qa-phase',name:'QA phase',color:'#266FF1',items:[{uid:'qa-task',name:'QA task',w:100,s:0,v:[100],m:'rata',actual:{}}]}],report:{kendala:[],weeks:{}}}],
     ['logbook','logbook-'+project.id+'-W3',{projectId:project.id,week:3,entries:[]}]
   ]){
     const path='/api/v1/documents/'+kind+'/'+id;
@@ -179,12 +179,23 @@ try {
   }
   await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
-  await page.getByRole('dialog',{name:'Arsip dokumen'}).getByText('Uji Notulen',{exact:true}).click();
+  const archive=page.getByRole('dialog',{name:'Arsip dokumen'});
+  // The archive button's accessible name includes its title AND draft/date metadata.
+  const savedMom=archive.getByRole('button',{name:/^Uji Notulen\s+Draf\s*·/});
+  await savedMom.waitFor({state:'visible'});
+  assert.equal(await savedMom.count(),1);
+  await savedMom.click();
+  await archive.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
   const history=page.getByRole('dialog',{name:'Riwayat versi'});
-  await history.getByText(/Versi 1/).waitFor();
-  await history.getByText(/Versi 1/).click();
-  await history.getByText(/Pelanggan QA/).waitFor();
+  const revisionRow=history.locator('details').filter({has:history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/})});
+  await revisionRow.locator('summary').click();
+  const savedContent=revisionRow.locator('pre');
+  await savedContent.waitFor({state:'visible'});
+  const storedFields=JSON.parse(await savedContent.innerText()).fields;
+  assert.equal(storedFields.purpose,'Uji Notulen');
+  assert.equal(storedFields.attendeesInternal,'Internal QA');
+  assert.equal(storedFields.attendeesCustomer,'Pelanggan QA');
   await history.getByRole('button',{name:'Tutup',exact:true}).click();
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
