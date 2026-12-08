@@ -299,8 +299,15 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
   for(const {template,title,row} of savedBast){
+    // Every reopening must complete a fresh archive request before checking rendered rows.
+    const archiveResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast');
     await page.getByRole('button',{name:'Arsip BAST',exact:true}).click();
     const archive=page.getByRole('dialog',{name:'Arsip BAST'});
+    const response=await archiveResponse;
+    assert.equal(response.status(),200,await response.text());
+    const archived=await response.json();
+    assert.equal(archived.filter(entry=>entry.id===row.id&&entry.version===1&&entry.data.fields.work===title).length,1);
+    await archive.getByText('Memuat arsip…',{exact:true}).waitFor({state:'hidden'});
     const saved=archive.getByRole('button',{name:template+' · '+title+' · Versi 1',exact:true});
     await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
     await saved.click();await archive.waitFor({state:'hidden'});
