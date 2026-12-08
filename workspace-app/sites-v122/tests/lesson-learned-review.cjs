@@ -26,7 +26,8 @@ const indexedDB={open(){const request={result:database};queueMicrotask(()=>reque
 vm.runInNewContext(fs.readFileSync('../dist/review-api.js','utf8'),{
   self:{location:new URL(origin),addEventListener:(type,listener)=>handlers.set(type,listener)},
   indexedDB,structuredClone,Response,Request,URL,URLSearchParams,TextEncoder,TextDecoder,crypto:webcrypto,setTimeout,clearTimeout,atob,
-});
+  navigator:{language:'id-ID'},
+},{displayErrors:false});
 const domainModule={exports:{}};
 vm.runInNewContext(buildSync({entryPoints:['packages/shared/lesson-learned.ts'],bundle:true,write:false,format:'cjs'}).outputFiles[0].text,
   {module:domainModule,exports:domainModule.exports,crypto:webcrypto,Date,Intl});

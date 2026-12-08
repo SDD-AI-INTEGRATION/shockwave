@@ -26,7 +26,8 @@ const indexedDB={open(){const request={result:database};queueMicrotask(()=>reque
 vm.runInNewContext(fs.readFileSync('../dist/review-api.js','utf8'),{
   self:{location:new URL(origin),addEventListener:(type,listener)=>handlers.set(type,listener)},
   indexedDB,structuredClone,Response,Request,URL,URLSearchParams,TextEncoder,TextDecoder,crypto:webcrypto,setTimeout,clearTimeout,atob,
-});
+  navigator:{language:'id-ID'},
+},{displayErrors:false});
 async function api(route,method='GET',body,expected=200){
   const request=new Request(origin+'/api/v1/'+route,{
     method,headers:{'X-Shockwave-Request':'1','Content-Type':'application/json'},
