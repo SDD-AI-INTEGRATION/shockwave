@@ -22,6 +22,9 @@ try {
   await db.query('CREATE SCHEMA '+schema);
   await migrate(pool);
   await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('sites@example.test','Sites QA',$1,'admin')",[await argon2.hash(password)]);
+  // Synthetic unit fixture for C318, in the disposable test schema only.
+  const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
+  await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
   process.env.OPENAI_API_KEY='synthetic-key-for-status-only';
   process.env.OPENAI_MODEL='auto';
   process.env.ASSISTANT_AI='on';
@@ -83,9 +86,15 @@ try {
   });
   assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
   await settingsTabs.getByRole('tab',{name:'Administrasi workspace',exact:true}).click();
-  const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Grup dan status'})});
+  const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Status',exact:true})});
   await usersTable.waitFor();
   await usersTable.locator('tbody tr').first().waitFor();
+  assert.deepEqual(await usersTable.getByRole('columnheader').allTextContents(),['Nama dan email','Grup','Unit','Status','Tindakan']);
+  const qaRow=usersTable.getByRole('row').filter({has:page.getByText('Sites QA',{exact:true})});
+  await qaRow.getByText('QA Unit',{exact:true}).waitFor();
+  assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
+  assert.equal(await qaRow.getByRole('cell').count(),5);
+  assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
   // C317: built-in groups remain visible and protected, without the redundant label.
   const builtInGroups=page.locator('.workspace-groups');
   for(const name of ['Super Admin','Administrator PMO']){
@@ -98,6 +107,9 @@ try {
   const desktopViewport=page.viewportSize();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await usersTable.locator('tbody tr').first().evaluate(el=>getComputedStyle(el).display),'grid');
+  assert.equal(await qaRow.getByRole('cell').nth(1).evaluate(el=>getComputedStyle(el).gridColumnEnd),'auto');
+  assert.equal(await qaRow.getByRole('cell').nth(2).locator('.workspace-user-label').isVisible(),true);
+  assert.equal(await qaRow.getByRole('cell').nth(3).locator('.workspace-user-label').isVisible(),true);
   await capture('administration-mobile');
   if(desktopViewport)await page.setViewportSize(desktopViewport);
   await page.getByRole('tab',{name:'Target korporat',exact:true}).click();

@@ -6,12 +6,15 @@ import { Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { superAdminId, workspaceMenus, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
+import type { MasterDirectory } from '../../../packages/shared/master-data';
 
 type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[]};
 const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false};
 
 export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;notify:(message:string)=>void}){
   const [directory,setDirectory]=useState<Directory>();
+  const [unitDirectory,setUnitDirectory]=useState<MasterDirectory>();
+  const [unitError,setUnitError]=useState(false);
   const [openUser,setOpenUser]=useState(false);
   const [activation,setActivation]=useState<WorkspacePerson>();
   const [editGroup,setEditGroup]=useState<WorkspaceGroup|null>();
@@ -25,7 +28,21 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
   const target=directory?.people.find(person=>person.id===assignment?.id);
   const groups=directory?.groups??[];
 
-  async function refresh(){setDirectory(await api<Directory>('/workspace'))}
+  async function refresh(){
+    setDirectory(await api<Directory>('/workspace'));
+    if(import.meta.env.MODE==='self-hosted'){
+      setUnitError(false);
+      try{setUnitDirectory(await api<MasterDirectory>('/workspace/master'))}
+      catch{setUnitDirectory(undefined);setUnitError(true)}
+    }
+  }
+  function unitName(personId:string){
+    if(import.meta.env.MODE!=='self-hosted')return '—';
+    if(unitError)return 'Tidak tersedia';
+    if(!unitDirectory)return 'Memuat…';
+    const id=unitDirectory.people.find(person=>person.id===personId)?.unitId;
+    return unitDirectory.entries.find(entry=>entry.kind==='unit'&&entry.id===id)?.name??'—';
+  }
   useEffect(()=>{refresh().catch(e=>setError(e.message))},[]);
   async function run(action:()=>Promise<void>){
     if(working.current)return;
@@ -101,12 +118,21 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
       }}><UserPlus size={15}/> Tambah pengguna</Button></div>
       {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
-      <div className="table-scroll"><table className="data-table workspace-users" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Nama dan email</th><th role="columnheader">Grup dan status</th><th role="columnheader">Tindakan</th></tr></thead><tbody role="rowgroup">
-        {(directory?.people??[]).map(person=><tr role="row" key={person.id}><td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup dan status</span>
-          <div className="row-actions">
-          <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
-          {person.pendingActivation&&<Pill tone="amber">Belum aktif</Pill>}
-          </div></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Tindakan</span><div className="row-actions">
+      {unitError&&<p role="status" className="muted">Data unit tidak dapat dimuat. <Button type="button" className="button compact" onClick={()=>refresh().catch(e=>setError(e.message))}>Coba lagi</Button></p>}
+      <div className="table-scroll"><table className="data-table workspace-users" role="table">
+        <thead role="rowgroup"><tr role="row">
+          {['Nama dan email','Grup','Unit','Status','Tindakan'].map(label=><th key={label} role="columnheader" scope="col">{label}</th>)}
+        </tr></thead>
+        <tbody role="rowgroup">{(directory?.people??[]).map(person=><tr key={person.id} role="row">
+          <td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td>
+          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup</span>
+            <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
+          </td>
+          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span>{unitName(person.id)}</td>
+          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Status</span>
+            <Pill tone={person.pendingActivation?'amber':'green'}>{person.pendingActivation?'Belum aktif':'Aktif'}</Pill>
+          </td>
+          <td role="cell"><div className="row-actions">
           {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
             onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
           {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"

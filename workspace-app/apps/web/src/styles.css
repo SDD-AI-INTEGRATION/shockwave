@@ -1394,4 +1394,3 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 
 .settings-admin .workspace-groups small{margin-block:var(--space-2)}
 .settings-admin :is(.history-row,.data-table) .heading-actions{flex-wrap:wrap}
-@media(max-width:640px){.workspace-users tbody td:nth-child(2){grid-column:1/-1}.workspace-users tbody td:last-child{align-self:start}}
