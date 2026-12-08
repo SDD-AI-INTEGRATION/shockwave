@@ -41,7 +41,7 @@ export function FloatingPopover({anchor,onDismiss,children,className='',id,label
     position();
     (layer.querySelector<HTMLElement>('[data-popover-focus]')??layer.querySelector<HTMLElement>('button:not([disabled])'))?.focus({preventScroll:true});
     function pointer(event:PointerEvent){
-      if(event.target instanceof Node&&!trigger?.contains(event.target)&&!layer?.contains(event.target))dismiss.current();
+      if ((event.target instanceof Node) && !trigger?.contains(event.target) && !layer?.contains(event.target)) dismiss.current();
     }
     function focus(event:FocusEvent){
       if(event.target instanceof Node&&!trigger?.contains(event.target)&&!layer?.contains(event.target))dismiss.current();
