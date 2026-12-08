@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
-import {unzipSync,strFromU8} from 'fflate';
+import {unzipSync,strFromU8,zipSync,strToU8} from 'fflate';
 import {buffer} from 'node:stream/consumers';
 import {chromium} from 'playwright';
 import {createApp} from '../backend/dist/app.js';
@@ -77,6 +77,41 @@ try {
   await targetSummary.getByLabel('Bulan target').selectOption('6');
   await targetSummary.getByText('Rp 60.000.000',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT amount FROM corporate_targets WHERE year=2027')).rows[0].amount,'120000000');
+  // Import a real minimal XLSX through the UI. No operational projects are created.
+  const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
+  const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
+  const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[18]=10;return v};
+  const xlsx=zipSync(Object.fromEntries(Object.entries({
+    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data proyek" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,headers)+xmlRow(2,fixture('QA-W1','Workbook QA A','Client A',20))+xmlRow(3,fixture('QA-W2','Workbook QA B','Client B',10))+'</sheetData></worksheet>'
+  }).map(([k,v])=>[k,strToU8(v)])));
+  const snapshot=page.getByRole('region',{name:'Snapshot portofolio keuangan'});
+  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
+  const importer=page.getByRole('dialog',{name:'Impor snapshot workbook'});
+  await importer.getByLabel('Workbook snapshot').setInputFiles({name:'snapshot.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(xlsx)});
+  await importer.getByText(/2 baris valid/).waitFor();
+  await importer.getByLabel('Bulan cutoff').selectOption('6');
+  await importer.getByRole('checkbox').check();
+  await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  await snapshot.getByText('50%',{exact:true}).waitFor();
+  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  const snapshotDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Ekspor snapshot Excel',exact:true}).click();
+  const snapshotFile=await snapshotDownload;
+  assert.match(snapshotFile.suggestedFilename(),/^Portfolio-2027-6-r1\.xlsx$/);
+  const snapshotXml=unzipSync(await buffer(await snapshotFile.createReadStream()));
+  assert.match(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  await page.reload();
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,2);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');

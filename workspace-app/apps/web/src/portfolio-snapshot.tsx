@@ -1,0 +1,156 @@
+import {useEffect,useState} from 'react';
+import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
+import {FormField,TextInput,Select} from './form-controls';
+import {downloadFile} from './download';
+import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
+
+const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
+type Filter=keyof typeof snapshotFilters;
+async function parseWorkbook(file:File){
+  if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw Error('Pilih .xlsx maksimal 5 MB.');
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await file.arrayBuffer());
+  const sheet=book.getWorksheet(projectDataSheet);
+  if(!sheet)throw Error('Lembar Data proyek tidak ditemukan.');
+  const header=sheet.getRow(1).values as unknown[];
+  const years=header.flatMap(v=>{const y=/^kontrak porsi (20\d{2})$/i.exec(String(v??'').trim());return y?[Number(y[1])]:[]});
+  if(years.length!==1)throw Error('Gunakan tepat satu judul Kontrak porsi YYYY.');
+  const headers=projectDataHeaders(years[0]),indices=readColumns(sheet,headers);
+  if(new Set(indices).size!==headers.length||headers.some(h=>header.filter(v=>String(v??'').trim().toLowerCase()===h.toLowerCase()).length!==1))throw Error('Judul kolom duplikat.');
+  const rows:SnapshotSource[]=[],codes=new Set<string>();
+  sheet.eachRow({includeEmpty:false},(row,n)=>{
+    if(n===1)return;
+    const cells=indices.map(i=>row.getCell(i));
+    if(cells.every(c=>!c.text.trim()))return;
+    if(rows.length>=200)throw Error('Maksimal 200 baris.');
+    const values=cells.map((c,i)=>{
+      const text=workbookText(c);
+      if(!text)return null;
+      if(text.length>4000)throw Error('Teks terlalu panjang pada '+c.address);
+      if(i>=10&&i<=23){
+        if(typeof c.value!=='number'||!Number.isFinite(c.value)||Math.abs(c.value)>1e9)throw Error('Baris '+n+': '+headers[i]+' harus angka tetap (juta Rupiah).');
+        const rupiah=c.value*1000000;
+        if(!Number.isSafeInteger(Math.round(rupiah))||Math.abs(rupiah-Math.round(rupiah))>Math.max(1e-6,Math.abs(rupiah)*Number.EPSILON*2)||(i===10&&c.value<0))throw Error('Nilai Rupiah tidak valid di '+c.address);
+        return c.value;
+      }
+      if(c.value instanceof Date)return c.value.toISOString().slice(0,10);
+      return i===1||i===2?text:typeof c.value==='number'||typeof c.value==='boolean'?c.value:text;
+    });
+    const code=String(values[1]??'').trim().normalize('NFKC').toLocaleLowerCase('id');
+    if(!code||code.length>200||!String(values[2]??'').trim()||String(values[2]).length>500||codes.has(code))throw Error('Baris '+n+': nomor/nama tidak valid atau nomor proyek duplikat.');
+    codes.add(code);rows.push({row:n,values});
+  });
+  if(!rows.length)throw Error('Workbook kosong.');
+  if(new TextEncoder().encode(JSON.stringify({year:years[0],rows})).length>90000)throw Error('Data melebihi batas permintaan aman 90 KB; kurangi teks sumber. Snapshot harus tetap lengkap.');
+  return {year:years[0],rows};
+}
+async function downloadWorkbook(year:number,rows:SnapshotRow[],month:number,revision:number,target:PortfolioTargetInfo|undefined){
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();
+  const headers=projectDataHeaders(year);
+  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,i)=>i===2?45:22));
+  sheet.getColumn(2).numFmt='@';
+  for(const row of rows)sheet.addRow(row.source_values);
+  for(let c=11;c<=24;c++)sheet.getColumn(c).numFmt='#,##0.000000';
+  const reconciliation=workbookTable(book,'Rekonsiliasi',['No project','Realisasi workbook (Rp)','Termin dibayar saat ini (Rp)','Relasi'],[28,32,34,22]);
+  for(const r of rows)reconciliation.addRow([r.project_code,r.actual_amount,r.paid_through_cutoff,r.project_id?'Terhubung':'Belum terhubung']);
+  addGuide(book,['Snapshot portfolio '+year+' / '+month+' revisi '+revision,'Angka sumber dalam juta Rupiah. Ekspor mencakup baris sesuai filter dan hak akses. Bukan laporan termin operasional.','Target kumulatif korporat saat ini: '+(target?.target?snapshotMoney(BigInt(cumulativeTarget(target.target,month))):'belum ditetapkan'),'Termin dibayar adalah pembanding operasional saat ekspor, tidak dijumlahkan dengan realisasi workbook.']);
+  const buffer=await book.xlsx.writeBuffer();
+  downloadFile(new Blob([new Uint8Array(buffer)],{type:spreadsheetType}),'Portfolio-'+year+'-'+month+'-r'+revision+'.xlsx');
+}
+export function PortfolioSnapshot({canImport}:{canImport:boolean}){
+  const [periods,setPeriods]=useState<SnapshotHeader[]>();
+  const [selection,setSelection]=useState('');
+  const [report,setReport]=useState<SnapshotReport>();
+  const [target,setTarget]=useState<PortfolioTargetInfo>();
+  const [filters,setFilters]=useState<Partial<Record<Filter,string>>>({});
+  const [error,setError]=useState('');
+  const [attempt,setAttempt]=useState(0);
+  const [importing,setImporting]=useState(false);
+  const [exporting,setExporting]=useState(false);
+  useEffect(()=>{
+    let live=true;setError('');
+    api<SnapshotHeader[]>('/projects/portfolio-periods').then(rows=>{if(live){setPeriods(rows);setSelection(p=>rows.some(r=>r.id===p)?p:rows[0]?.id??'')}}).catch(e=>{if(live)setError(e.message)});
+    return ()=>{live=false};
+  },[attempt]);
+  const selected=periods?.find(p=>p.id===selection);
+  const year=selected?.year,month=selected?.month,revision=selected?.revision;
+  useEffect(()=>{
+    setReport(undefined);setTarget(undefined);setFilters({});
+    if(year===undefined||month===undefined||revision===undefined)return;
+    let live=true;const query='?year='+year+'&month='+month;
+    Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
+    return ()=>{live=false};
+  },[year,month,revision,attempt]);
+  const ready=report?.snapshot?.id===selection;
+  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
+  const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
+  const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
+  const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
+  const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
+  const achievement=report?.scope==='all'&&rows.length===all.length&&completeActual&&actual!==null&&cumulative!==null&&cumulative>0n?Number(actual*1000n/cumulative)/10:null;
+  async function exportRows(){
+    if(!ready||!report?.snapshot||exporting)return;
+    setExporting(true);setError('');
+    try{await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target)}catch(e){setError((e as Error).message)}finally{setExporting(false)}
+  }
+  return <section className="panel padded" aria-label="Snapshot portofolio keuangan">
+    <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
+      {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
+      <PendingButton disabled={!rows.length||exporting} pending={exporting?'Menyiapkan Excel…':undefined} onClick={()=>void exportRows()}>Ekspor snapshot Excel</PendingButton>
+    </div></div>
+    {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
+    {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
+      <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
+      {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{v}</option>)}</Select></FormField>)}</div>
+        <p>{rows.length} / {all.length} baris dalam cakupan</p>
+        <div className="field-grid"><div><small>Kontrak porsi tahun</small><p><strong>{snapshotMoney(contract)}</strong></p></div><div><small>Realisasi workbook</small><p><strong>{snapshotMoney(actual)}</strong></p></div><div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div><div><small>Target kumulatif korporat</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div><div><small>Achievement korporat (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div></div>
+        {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
+        <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{snapshotMoney(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
+        <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[
+          {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
+          {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>snapshotMoney(r.actual_amount)},
+          {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>snapshotDecimal(r.paid_through_cutoff)},
+          {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'}
+        ]}/>
+      </>:<p role="status">Memuat snapshot periode…</p>}
+    </>}
+    {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
+  </section>;
+}
+function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
+  const [data,setData]=useState<{year:number;rows:SnapshotSource[]}>();
+  const [month,setMonth]=useState(12);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [confirmed,setConfirmed]=useState(false);
+  const prior=periods.find(p=>p.year===data?.year&&p.month===month);
+  async function choose(file:File|undefined){
+    setData(undefined);setConfirmed(false);setError('');if(!file)return;
+    setBusy(true);try{setData(await parseWorkbook(file))}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
+  async function save(){
+    if(!data||!confirmed||busy)return;
+    setBusy(true);setError('');
+    try{const r=await api<{snapshot:SnapshotHeader}>('/projects/portfolio-snapshot','POST',{...data,month,expectedSnapshotId:prior?.id??null});saved(r.snapshot.id)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
+  async function template(){
+    const {default:ExcelJS}=await import('exceljs');const book=new ExcelJS.Workbook();
+    const headers=projectDataHeaders(new Date().getFullYear());const sheet=workbookTable(book,projectDataSheet,headers,headers.map(()=>23));
+    sheet.getColumn(2).numFmt='@';addGuide(book,['Ubah tahun pada judul Kontrak porsi YYYY.','Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.']);
+    const bytes=await book.xlsx.writeBuffer();downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Snapshot.xlsx');
+  }
+  return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
+    <div className="dialog-content fields">
+      <p>Gunakan lembar Data proyek sesuai template v122. Angka dalam juta Rupiah. Import tidak mengubah proyek, target atau termin pembayaran.</p>
+      <Button disabled={busy} onClick={()=>void template().catch(e=>setError(e.message))}>Unduh template snapshot</Button>
+      <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
+      <FormField label="Bulan cutoff"><Select aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{setMonth(Number(e.target.value));setConfirmed(false)}}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select></FormField>
+      {data&&<><p>{data.rows.length} baris valid · tahun {data.year}. {prior?'Membuat revisi '+(prior.revision+1)+', revisi lama dipertahankan.':'Membuat snapshot baru.'}</p><div className="table-scroll"><table><thead><tr><th>No project</th><th>Nama</th><th>Realisasi (juta Rp)</th></tr></thead><tbody>{data.rows.map(r=><tr key={r.row}><td>{String(r.values[1])}</td><td>{String(r.values[2])}</td><td>{String(r.values[11]??'—')}</td></tr>)}</tbody></table></div><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode dan seluruh baris sumber.</label></>}
+      {error&&<ErrorBox message={error}/>}
+    </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!confirmed||busy} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
+  </Dialog>;
+}

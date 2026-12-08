@@ -1,0 +1,29 @@
+export const sourceColumns=[
+  'No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar',
+  'Perode awal','Perode akhir','Kontrak porsi 2026','Realisasi revenue',
+  'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des',
+  'Status proyek','Status penagihan','Kelengkapan dokumen','Sales','PM','Department','Conclusion','Keterangan Minggu Lalu','Keterangan Saat Ini',
+] as const;
+export const projectDataSheet='Data proyek';
+export const projectDataColumns=[...sourceColumns.slice(0,28),'Pm',...sourceColumns.slice(29,31),'Keterangan'];
+export const projectDataHeaders=(year:number)=>projectDataColumns.map((label,index)=>index===10?'Kontrak porsi '+year:label);
+export const projectDataMoneyUnit=1_000_000;
+
+export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
+export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string};
+export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
+export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
+export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
+export function snapshotMoney(value:bigint|string|null){return value===null?'—':'Rp '+BigInt(value).toLocaleString('id-ID')}
+export function snapshotDecimal(value:string|null){
+  if(value===null)return '—';
+  const [integer,fraction='']=value.split('.');
+  const sign=integer.startsWith('-')?'-':'';
+  return sign+'Rp '+BigInt(integer.replace('-','')).toLocaleString('id-ID')+(fraction&&/[1-9]/.test(fraction)?','+fraction:'');
+}
+export function sumKnown(values:(string|null)[]){
+  const known=values.filter((v):v is string=>v!==null);
+  return known.length?known.reduce((s,v)=>s+BigInt(v),0n):null;
+}
+export function snapshotTotal(rows:SnapshotRow[],field:'contract_amount'|'actual_amount'){return sumKnown(rows.map(r=>r[field]))}
+export function snapshotForecast(rows:SnapshotRow[],month:number){return sumKnown(rows.flatMap(r=>r.monthly_amounts.slice(month)))}

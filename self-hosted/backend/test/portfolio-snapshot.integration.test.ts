@@ -1,0 +1,67 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import argon2 from 'argon2';
+import {Pool} from 'pg';
+import {createApp} from '../src/app.js';
+import {migrate} from '../src/migrate.js';
+
+test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational reconciliation', {skip:!process.env.DATABASE_URL},async()=>{
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const db=new Pool({connectionString:process.env.DATABASE_URL});
+  await db.query('CREATE SCHEMA '+schema);
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+  const origin='http://localhost:3000';process.env.APP_ORIGIN=origin;
+  const app=await createApp(pool);
+  try{
+    await migrate(pool);
+    const password=randomUUID();
+    const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
+      ('admin@snapshot.test','Admin','admin',$1,NULL),
+      ('staff@snapshot.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
+      ('finance@snapshot.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
+      ('none@snapshot.test','No group','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[linked,hidden]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,revenue_actual,revenue_forecast,contract_value)
+      VALUES('S001','Visible project','A',$1,'2027-01-01','2027-12-31',700,800,100000000),
+      ('S002','Hidden project','B',$2,'2027-01-01','2027-12-31',900,1000,100000000) RETURNING id,code`,[finance.id,admin.id]);
+    await pool.query(`INSERT INTO billing_milestones(project_id,name,amount,paid_amount,paid_date,invoice_date)
+      VALUES($1,'Before cutoff',10000000,3000000,'2027-06-15','2027-06-01'),($1,'After cutoff',10000000,4000000,'2027-07-15','2027-07-01')`,[linked.id]);
+    await app.listen(0,'127.0.0.1');const url=await app.getUrl();
+    const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',q='?year=2027&month=6';
+    const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
+    async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const c=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(c);return c;}
+    const ac=await login(admin.email),sc=await login(staff.email),fc=await login(finance.email),nc=await login(ungrouped.email);
+    const make=(code:string,name:string,actual:number,row:number)=>{const values:(string|number|null)[]=Array(32).fill(null);values[1]=code;values[2]=name;values[10]=100;values[11]=actual;values[18]=12.123456;return {row,values}};
+    const rows=[make(linked.code,'Visible project',20.125,2),make(hidden.code,'Hidden project',30,3),make('EXT','Workbook only',10,4)];
+    const input={year:2027,month:6,expectedSnapshotId:null,rows};
+    const write=(data:unknown,cookie=ac)=>call(endpoint,'POST',data,cookie);
+    const read=(cookie=ac,revision='')=>call(endpoint+q+revision,'GET',undefined,cookie);
+    assert.equal((await call(period)).status,401);
+    for(const c of [sc,nc])assert.equal((await read(c)).status,403);
+    for(const c of [fc,sc,nc])assert.equal((await write(input,c)).status,403);
+    assert.equal((await call(endpoint,'POST',input,ac,'https://invalid.example.test')).status,403);
+    assert.equal((await write({...input,rows:[rows[0],{...rows[0],row:3}]})).status,400);
+    assert.equal((await write({...input,rows:[{row:2,values:['invalid']}]})).status,400);
+    const invalid=make('BAD','Bad',1,2);invalid.values[11]='20';
+    assert.equal((await write({...input,rows:[invalid]})).status,400);
+    const fractional=make('BAD','Bad',0.0000001,2);assert.equal((await write({...input,rows:[fractional]})).status,400);
+    assert.equal((await call(endpoint+'?year=2027&month=13','GET',undefined,ac)).status,400);
+    const created=await write(input);assert.ok(created.ok,await created.clone().text());
+    const saved=await created.json();assert.equal(saved.count,3);assert.equal(saved.linked,2);assert.equal(saved.unlinked,1);
+    const current=await read();assert.equal(current.status,200,await current.clone().text());
+    const all=await current.json();assert.equal(all.rows.length,3);assert.equal(all.rows[0].actual_amount,'20125000');assert.equal(all.rows[0].monthly_amounts[6],'12123456');assert.equal(all.rows[0].monthly_amounts[0],null);assert.equal(Number(all.rows[0].paid_through_cutoff),3000000);assert.equal(all.rows[2].project_id,null);
+    const f=await read(fc);assert.equal(f.status,200,await f.clone().text());const visible=await f.json();assert.equal(visible.scope,'visible');assert.deepEqual(visible.rows.map((r:{project_id:string})=>r.project_id),[linked.id]);
+    assert.equal((await write(input)).status,409);
+    const rev=await write({...input,expectedSnapshotId:saved.snapshot.id,rows:[make(linked.code,'Visible project',25,2)]});assert.ok(rev.ok,await rev.clone().text());assert.equal((await rev.json()).snapshot.revision,2);
+    const history=await read(ac,'&revision=1');assert.equal((await history.json()).rows.length,3);
+    assert.equal((await (await read()).json()).rows[0].actual_amount,'25000000');
+    assert.equal((await (await call(period,'GET',undefined,ac)).json()).length,2);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,4);
+    assert.equal(Number((await pool.query('SELECT revenue_actual FROM projects WHERE id=$1',[linked.id])).rows[0].revenue_actual),700);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM billing_milestones')).rows[0].n,2);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.snapshot.imported'")).rows[0].n,2);
+    await pool.query('UPDATE projects SET archived_at=now() WHERE id=$1',[linked.id]);
+    assert.equal((await (await read(fc)).json()).snapshot,null);
+  }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
+});
