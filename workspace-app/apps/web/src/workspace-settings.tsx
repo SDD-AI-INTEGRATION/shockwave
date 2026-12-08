@@ -105,7 +105,6 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
         {(directory?.people??[]).map(person=><tr role="row" key={person.id}><td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup dan status</span>
           <div className="row-actions">
           <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
-          {person.builtin&&<Pill>Bawaan</Pill>}
           {person.pendingActivation&&<Pill tone="amber">Belum aktif</Pill>}
           </div></td><td role="cell"><span className="workspace-user-label" aria-hidden="true">Tindakan</span><div className="row-actions">
           {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
@@ -121,7 +120,7 @@ export function WorkspaceSettings({notify,currentUserId}:{currentUserId:string;n
     <section className="panel padded">
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
       {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
-        {directory.groups.map(item=><div className="history-row" key={item.id}><div><div className="heading-actions"><strong>{item.name}</strong>{item.builtin&&<Pill>Bawaan</Pill>}</div><small className="block muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small><Pill tone={item.edit?'violet':'neutral'}>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</Pill></div>
+        {directory.groups.map(item=><div className="history-row" key={item.id}><div><div className="heading-actions"><strong>{item.name}</strong></div><small className="block muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small><Pill tone={item.edit?'violet':'neutral'}>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</Pill></div>
           {!item.builtin&&<Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>}
         </div>)}
       </div>}

@@ -86,6 +86,14 @@ try {
   const usersTable=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Grup dan status'})});
   await usersTable.waitFor();
   await usersTable.locator('tbody tr').first().waitFor();
+  // C317: built-in groups remain visible and protected, without the redundant label.
+  const builtInGroups=page.locator('.workspace-groups');
+  for(const name of ['Super Admin','Administrator PMO']){
+    const group=builtInGroups.locator('.history-row').filter({has:page.getByText(name,{exact:true})});
+    await group.waitFor();
+    assert.equal(await group.getByRole('button',{name:'Atur hak akses',exact:true}).count(),0,'Built-in group must remain protected: '+name);
+  }
+  assert.equal(await page.locator('.settings-admin').getByText('Bawaan',{exact:true}).count(),0,'C317: redundant built-in labels must not be displayed');
   await capture('administration-desktop');
   const desktopViewport=page.viewportSize();
   await page.setViewportSize({width:390,height:844});
