@@ -34,6 +34,7 @@ function textRevision(kind:string,data:Record<string,unknown>){
   }
   if(kind==='lesson-learned')return {data:data.data,status:data.status,templateVersion:data.templateVersion,formCode:data.formCode};
   if(kind==='operations')return {phases:data.phases};
+  if(kind==='bast')return {kind:data.kind,projectId:data.projectId,fields:data.fields,billing:data.billing};
   return {projectId:data.projectId,fields:data.fields,risks:data.risks,followups:data.followups};
 }
 export async function recordRevision(c:PoolClient,kind:string,id:string,version:number,owner:string|null,project:string|null,actor:string,event:string,data:Record<string,unknown>){

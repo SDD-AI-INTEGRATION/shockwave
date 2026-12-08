@@ -14,7 +14,8 @@ import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
 import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-workflow.js';
 
-const kinds=z.enum(['mom','assignment','risk','operations','logbook']);
+import {validateSitesBast} from './sites-bast.js';
+const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
 const fields='d.id,d.version,d.data,d.updated';
@@ -49,6 +50,7 @@ export class SitesDocumentsController {
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);parse(kinds,kind);
     const input=parse(z.object({version:z.number().int().nonnegative(),data:z.record(z.string(),z.unknown()),publish:z.boolean().optional()}),body);
     const data=input.data;
+    if(kind==='bast'){if(input.publish)throw new BadRequestException('BAST hanya mendukung penyimpanan draf.');validateSitesBast(data);}
     let project=typeof data.projectId==='string'&&data.projectId?validId(data.projectId):null;
     let book:Logbook|undefined;
     if(kind==='logbook'){
@@ -68,6 +70,7 @@ export class SitesDocumentsController {
         if(old.project_id)await projectAccess(c,u,old.project_id);
         else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();
       }
+      if(kind==='bast'&&old&&(old.data.kind!==data.kind||old.project_id!==project))throw new ConflictException('Jenis dan proyek BAST tersimpan tidak dapat diganti. Buat draf baru.');
       if(old?.project_id&&old.project_id!==project)throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
       if(!old&&(await c.query('SELECT 1 FROM workspace_document_revisions WHERE kind=$1 AND document_id=$2 LIMIT 1',[kind,id])).rowCount)throw new ConflictException('ID dokumen telah digunakan.');
       if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');

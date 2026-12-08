@@ -188,8 +188,12 @@ try {
   await archive.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
   const history=page.getByRole('dialog',{name:'Riwayat versi'});
-  const revisionRow=history.locator('details').filter({has:history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/})});
-  await revisionRow.locator('summary').click();
+  const summary=history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
+  await summary.waitFor({state:'visible'});
+  assert.equal(await summary.count(),1);
+  const revisionRow=summary.locator('..');
+  assert.equal(await revisionRow.evaluate(el=>el.tagName),'DETAILS');
+  await summary.click();
   const savedContent=revisionRow.locator('pre');
   await savedContent.waitFor({state:'visible'});
   const storedFields=JSON.parse(await savedContent.innerText()).fields;
@@ -197,6 +201,8 @@ try {
   assert.equal(storedFields.attendeesInternal,'Internal QA');
   assert.equal(storedFields.attendeesCustomer,'Pelanggan QA');
   await history.getByRole('button',{name:'Tutup',exact:true}).click();
+  await history.waitFor({state:'hidden'});
+  assert.deepEqual(startupErrors,[],'Browser errors during MoM workflow');
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
   const meetingForm=page.getByRole('dialog',{name:'Buat rapat'});
@@ -222,13 +228,34 @@ try {
     await page.getByRole('button',{name:title,exact:true}).first().click();
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+    if(title==='Operasional'){
+      // Verify the saved WBS itself rather than assuming an iframe heading.
+      const iframe=page.locator('iframe[title="Editor operasional"]');
+      await iframe.waitFor({state:'visible'});
+      const editor=await (await iframe.elementHandle()).contentFrame();
+      assert.ok(editor);
+      await editor.waitForFunction(()=>window.PMO_WBS?.get().phases.some(p=>p.items.some(i=>i.uid==='qa-task')));
+      assert.equal(await editor.evaluate(()=>window.PMO_WBS.totals().total),100);
+      assert.equal(await editor.evaluate(()=>window.PMO_WBS.totals().invalid),0);
+    }
   }
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  const savedBast=[];
   for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
     await page.getByRole('tab',{name:template,exact:true}).click();
     await page.getByRole('button',{name:'Muat contoh',exact:true}).click();
     const confirm=page.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
     if(await confirm.count())await confirm.click();
+    const title='QA '+template;
+    await page.getByLabel('Nama pekerjaan',{exact:true}).fill(title);
+    const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
+    await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
+    const response=await pendingSave;
+    assert.equal(response.status(),200,await response.text());
+    const row=await response.json();
+    assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
+    await page.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
+    savedBast.push({template,title,row});
     for(const format of ['Word','PDF']){
       await page.getByRole('button',{name:'Unduh',exact:true}).click();
       const pendingFile=page.waitForEvent('download');
@@ -240,7 +267,40 @@ try {
       else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     }
   }
+  await page.reload();
+  await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  for(const {template,title,row} of savedBast){
+    await page.getByRole('button',{name:'Arsip BAST',exact:true}).click();
+    const archive=page.getByRole('dialog',{name:'Arsip BAST'});
+    const saved=archive.getByRole('button',{name:template+' · '+title+' · Versi 1',exact:true});
+    await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
+    await saved.click();await archive.waitFor({state:'hidden'});
+    assert.equal(await page.getByRole('tab',{name:template,exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),title);
+    const historyResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+row.id+'/revisions');
+    await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
+    const res=await historyResponse;assert.equal(res.status(),200,await res.text());
+    const revisions=await res.json();assert.equal(revisions[0].version,1);
+    assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
+    const dialog=page.getByRole('dialog',{name:'Riwayat versi'});
+    const item=dialog.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
+    await item.click();
+    const content=item.locator('..').locator('pre');await content.waitFor({state:'visible'});
+    assert.deepEqual(JSON.parse(await content.innerText()),revisions[0].content);
+    assert.equal(revisions[0].content.fields.work,title);
+    await dialog.getByRole('button',{name:'Tutup',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+  }
+  const last=savedBast.at(-1);
+  await page.getByLabel('Nama pekerjaan',{exact:true}).fill(last.title+' revised');
+  const revisedResponse=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+last.row.id);
+  await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
+  const revised=await revisedResponse;assert.equal(revised.status(),200,await revised.text());assert.equal((await revised.json()).version,2);
+  await page.getByText('Draf tersimpan · versi 2',{exact:true}).waitFor();
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast'")).rows[0].n,3);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast'")).rows[0].n,4);
   assert.deepEqual(failures,[]);
+  assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);
   await pool.query('UPDATE users SET must_change_password=true WHERE id=$1',[members.rows[0].id]);
   const temporary=await browser.newPage();
