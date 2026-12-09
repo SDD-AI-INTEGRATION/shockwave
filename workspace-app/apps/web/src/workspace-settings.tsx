@@ -1,4 +1,5 @@
 import { SessionDocumentLogo } from './document-branding';
+import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
@@ -30,7 +31,7 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
   const [busy,setBusy]=useState(false);
   const working=useRef(false);
   const [assignment,setAssignment]=useState<{id:string;groupId:string}>();
-  const [pending,setPending]=useState<{title:string;object:string;consequence:string;confirmLabel:string;run:()=>Promise<void>}>();
+  const [pending,setPending]=useState<{title:string;object:string;consequence:string;confirmLabel:string;deleteAction?:boolean;run:()=>Promise<void>}>();
   const userField=useId();
   const target=directory?.people.find(person=>person.id===assignment?.id);
   const groups=directory?.groups??[];
@@ -102,6 +103,20 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
       },
     });
   }
+  function confirmDelete(kind:'groups'|'users',item:WorkspaceGroup|WorkspacePerson){
+    if(item.builtin||('pendingActivation' in item&&item.pendingActivation)||(kind==='users'&&item.id===currentUserId))return;
+    const isGroup=kind==='groups',label=isGroup?'grup':'pengguna';
+    setError('');
+    setPending({
+      title:'Hapus '+label,object:item.name,confirmLabel:'Hapus '+label,deleteAction:true,
+      consequence:isGroup?'Grup dihapus permanen hanya jika tidak memiliki anggota, termasuk akun nonaktif.':
+        'Akun dinonaktifkan dan sesi dicabut. Data proyek, dokumen, referensi master dan histori tetap tersimpan.',
+      run:async()=>{
+        await api('/workspace/'+kind+'/'+encodeURIComponent(item.id),'DELETE');
+        setPending(undefined);notify(isGroup?'Grup dihapus.':'Pengguna dinonaktifkan.');await refresh();
+      },
+    });
+  }
   function activate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(!activation)return;
@@ -146,6 +161,8 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
             disabled={busy} aria-label={'Ubah grup '+person.name} title="Ubah grup" onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId})}}>
             <Pencil size={16}/>
           </Button>}
+          {import.meta.env.MODE==='self-hosted'&&!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger" disabled={busy}
+            aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
           </div>
         </td></tr>)}
       </tbody></table></div>
@@ -154,7 +171,11 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
       {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
         {directory.groups.map(item=><div className="history-row" key={item.id}><div><div className="heading-actions"><strong>{item.name}</strong></div><small className="block muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small><Pill tone={item.edit?'violet':'neutral'}>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</Pill></div>
-          {!item.builtin&&<Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>}
+          {!item.builtin&&<div className="row-actions">
+            <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
+            {import.meta.env.MODE==='self-hosted'&&<Button type="button" className="icon-button danger" disabled={busy}
+              aria-label={'Hapus grup '+item.name} title="Hapus grup" onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></Button>}
+          </div>}
         </div>)}
       </div>}
     </section>
@@ -202,7 +223,7 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
       <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy||!group.menus.length}>Simpan grup</Button></div>
     </form></Dialog>}
     {pending&&<ConfirmDialog title={pending.title} object={pending.object} consequence={pending.consequence}
-      confirmLabel={pending.confirmLabel} pending={busy?'Menyimpan…':undefined} error={error}
-      onCancel={()=>{setPending(undefined);setError('')}} onConfirm={()=>void run(pending.run)}/>}
+      confirmLabel={pending.confirmLabel} deleteAction={pending.deleteAction} pending={busy?(pending.deleteAction?'Menghapus…':'Menyimpan…'):undefined} error={error}
+      onCancel={()=>{if(!busy){setPending(undefined);setError('')}}} onConfirm={()=>void run(pending.run)}/>}
   </div>;
 }

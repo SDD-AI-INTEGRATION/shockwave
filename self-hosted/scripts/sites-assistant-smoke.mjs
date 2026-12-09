@@ -25,6 +25,10 @@ try {
   // Synthetic unit fixture for C318, in the disposable test schema only.
   const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
   await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
+  // C316 disposable account and groups.
+  const deleteGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('QA Delete Group',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
+  const occupiedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('QA Occupied Group',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
+  const deleteUser=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('delete@example.test','QA Delete User',$1,'pm',$2) RETURNING id",[await argon2.hash(password),occupiedGroup])).rows[0].id;
   // C329: eleven units and ten earlier targets, isolated disposable fixtures.
   await pool.query("INSERT INTO master_units(name,code) SELECT 'Pagination Unit '||lpad(n::text,2,'0'),'PAG-'||n FROM generate_series(1,10) n");
   await pool.query("INSERT INTO corporate_targets(year,amount,weights) SELECT n,1000000,ARRAY[2500,2500,2500,2500] FROM generate_series(2000,2009) n");
@@ -118,8 +122,33 @@ try {
     const group=builtInGroups.locator('.history-row').filter({has:page.getByText(name,{exact:true})});
     await group.waitFor();
     assert.equal(await group.getByRole('button',{name:'Atur hak akses',exact:true}).count(),0,'Built-in group must remain protected: '+name);
+    assert.equal(await group.getByRole('button',{name:'Hapus grup '+name,exact:true}).count(),0);
   }
   assert.equal(await page.locator('.settings-admin').getByText('Bawaan',{exact:true}).count(),0,'C317: redundant built-in labels must not be displayed');
+  assert.equal(await qaRow.getByRole('button',{name:'Hapus pengguna Sites QA',exact:true}).count(),0);
+  const deleteUserButton=usersTable.getByRole('button',{name:'Hapus pengguna QA Delete User',exact:true});
+  await deleteUserButton.click();
+  const deleteUserDialog=page.getByRole('dialog',{name:'Hapus pengguna',exact:true});
+  await deleteUserDialog.getByRole('button',{name:'Batal',exact:true}).click();
+  await deleteUserDialog.waitFor({state:'hidden'});
+  assert.equal((await pool.query('SELECT active FROM users WHERE id=$1',[deleteUser])).rows[0].active,true);
+  await deleteUserButton.click();
+  await deleteUserDialog.getByRole('button',{name:'Hapus pengguna',exact:true}).click();
+  await deleteUserDialog.waitFor({state:'hidden'});
+  await deleteUserButton.waitFor({state:'detached'});
+  assert.equal((await pool.query('SELECT active FROM users WHERE id=$1',[deleteUser])).rows[0].active,false);
+  await builtInGroups.getByRole('button',{name:'Hapus grup QA Occupied Group',exact:true}).click();
+  const deleteGroupDialog=page.getByRole('dialog',{name:'Hapus grup',exact:true});
+  await deleteGroupDialog.getByRole('button',{name:'Hapus grup',exact:true}).click();
+  await deleteGroupDialog.getByText(/Pindahkan anggota grup sebelum menghapusnya/).waitFor();
+  await deleteGroupDialog.getByRole('button',{name:'Batal',exact:true}).click();
+  await deleteGroupDialog.waitFor({state:'hidden'});
+  const emptyGroupButton=builtInGroups.getByRole('button',{name:'Hapus grup QA Delete Group',exact:true});
+  await emptyGroupButton.click();
+  await deleteGroupDialog.getByRole('button',{name:'Hapus grup',exact:true}).click();
+  await deleteGroupDialog.waitFor({state:'hidden'});
+  await emptyGroupButton.waitFor({state:'detached'});
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM access_groups WHERE id=$1',[deleteGroup])).rows[0].n,0);
   await capture('administration-desktop');
   const desktopViewport=page.viewportSize();
   await page.setViewportSize({width:390,height:844});

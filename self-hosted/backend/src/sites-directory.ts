@@ -1,6 +1,6 @@
-import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,Inject,Param,Patch,Post,Put,Req} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,Delete,ForbiddenException,Get,Inject,Param,Patch,Post,Put,Req} from '@nestjs/common';
 import type {Request} from 'express';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import argon2 from 'argon2';
 import {z} from 'zod';
 import {currentUser,checkOrigin,validId} from './access.js';
@@ -20,6 +20,11 @@ export class SitesDirectoryController {
    const u=await currentUser(this.db,req);
    if(u.role!=='admin')throw new ForbiddenException();
    return u;
+ }
+ private async lockAdminMutation(c:PoolClient,actorId:string){
+   await c.query('SELECT pg_advisory_xact_lock(736492019)');
+   if(!(await c.query("SELECT id FROM users WHERE id=$1 AND active AND role='admin' FOR UPDATE",[actorId])).rowCount)
+     throw new ForbiddenException('Khusus administrator aktif.');
  }
  @Get() async list(@Req() req:Request){
    await this.admin(req);
@@ -43,6 +48,42 @@ export class SitesDirectoryController {
      await audit(c,u,'group.updated',id);return saved.rows[0];
    });
  }
+ @Delete('groups/:id') async removeGroup(@Req() req:Request,@Param('id') id:string){
+   const u=await this.admin(req);
+   if(id===superId||id===standardId)throw new ForbiddenException('Grup bawaan tidak dapat dihapus.');
+   validId(id);
+   try{
+     return await transaction(this.db,async c=>{
+       await this.lockAdminMutation(c,u.id);
+       if(!(await c.query('SELECT id FROM access_groups WHERE id=$1 FOR UPDATE',[id])).rowCount)
+         throw new BadRequestException('Grup tidak ditemukan.');
+       if((await c.query('SELECT 1 FROM users WHERE access_group_id=$1 LIMIT 1',[id])).rowCount)
+         throw new ConflictException('Pindahkan anggota grup sebelum menghapusnya, termasuk akun nonaktif.');
+       await c.query('DELETE FROM access_groups WHERE id=$1',[id]);
+       await audit(c,u,'group.deleted',id);
+       return {success:true};
+     });
+   }catch(e){
+     if((e as {code?:string}).code==='23503')throw new ConflictException('Pindahkan anggota grup sebelum menghapusnya.');
+     throw e;
+   }
+ }
+ @Delete('users/:id') async removePerson(@Req() req:Request,@Param('id') id:string){
+   const u=await this.admin(req);validId(id);
+   if(id.toLowerCase()===u.id.toLowerCase())throw new ForbiddenException('Akun sendiri tidak dapat dihapus.');
+   return transaction(this.db,async c=>{
+     await this.lockAdminMutation(c,u.id);
+     const target=(await c.query('SELECT role,active FROM users WHERE id=$1 FOR UPDATE',[id])).rows[0];
+     if(!target||!target.active)throw new BadRequestException('Pengguna aktif tidak ditemukan.');
+     if(target.role==='admin'&&!(await c.query("SELECT 1 FROM users WHERE role='admin' AND active AND id<>$1 LIMIT 1",[id])).rowCount)
+       throw new ConflictException('Minimal satu administrator aktif harus dipertahankan.');
+     // Logical deletion preserves project membership, document ownership and master references.
+     await c.query('UPDATE users SET active=false WHERE id=$1',[id]);
+     await c.query('DELETE FROM sessions WHERE user_id=$1',[id]);
+     await audit(c,u,'user.deleted',id);
+     return {success:true};
+   });
+ }
  @Post('users') async createPerson(@Req() req:Request,@Body() body:unknown){
    const u=await this.admin(req),p=parse(z.object({name:z.string().trim().min(1).max(100),email:z.email(),password:passwordSchema,groupId}),body);
    const hash=await argon2.hash(p.password);
@@ -54,8 +95,9 @@ export class SitesDirectoryController {
  }
  @Patch('users/:id') async assign(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
    const u=await this.admin(req),p=parse(z.object({groupId}),body);validId(id);
-   if(id===u.id)throw new ForbiddenException('Grup akun aktif tidak dapat diubah.');
+   if(id.toLowerCase()===u.id.toLowerCase())throw new ForbiddenException('Grup akun aktif tidak dapat diubah.');
    return transaction(this.db,async c=>{
+     await this.lockAdminMutation(c,u.id);
      const saved=await c.query("UPDATE users SET role=$2,access_group_id=$3 WHERE id=$1 AND active RETURNING id",[id,p.groupId===superId?'admin':'pm',z.uuid().safeParse(p.groupId).success?p.groupId:null]);
      if(!saved.rowCount)throw new BadRequestException('Pengguna tidak ditemukan.');
      await audit(c,u,'group.assigned',id);return saved.rows[0];
