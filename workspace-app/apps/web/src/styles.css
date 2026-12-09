@@ -1582,3 +1582,28 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-months button[aria-pressed="true"] { background:var(--active); }
 .portfolio-months button:disabled { cursor:default; }
 .portfolio-months button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+/* G2.3: Sites v133 pillar and subpillar composition. */
+.portfolio-choice { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; border:1px solid transparent; border-radius:6px; padding:5px 8px; background:none; color:inherit; text-align:left; cursor:pointer; font:inherit; font-size:.85rem; }
+.portfolio-choice strong { margin-inline-start:auto; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.portfolio-choice:hover,.portfolio-choice[aria-pressed="true"],.portfolio-months button:hover,.portfolio-months button[aria-pressed="true"] { border-color:var(--focus); }
+.portfolio-choice[aria-pressed="true"],.portfolio-months button[aria-pressed="true"] { background:var(--active); }
+.portfolio-track { display:block; min-width:26px; flex:1; height:6px; border-radius:8px; background:var(--line); }
+.portfolio-track span { display:block; height:100%; border-radius:8px; background:var(--accent); }
+.portfolio-breakdown { display:grid; gap:8px; }
+.portfolio-breakdown h3 { margin:0; font-size:1rem; }
+.portfolio-breakdown>p { margin:0; color:var(--muted); font-size:var(--type-ui); }
+.portfolio-card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.portfolio-card-grid>.portfolio-panel { padding:12px; border-radius:var(--popover-radius); }
+.portfolio-pillar-card h4 { margin:0; }
+.portfolio-pillar-card .portfolio-choice { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; overflow-wrap:anywhere; }
+.portfolio-pillar-card h4 .portfolio-choice { font-weight:700; }
+.portfolio-pillar-card .portfolio-choice>strong { grid-column:2; grid-row:1; }
+.portfolio-pillar-card .portfolio-track { grid-column:1/-1; grid-row:2; }
+.portfolio-pillar-card .portfolio-track span { background:var(--breakdown-color); }
+.portfolio-sub { display:grid; gap:4px; border-inline-start:1px solid var(--line); padding-inline-start:6px; margin:8px 0 0 5px; }
+.portfolio-breakdown { container-type:inline-size; }
+.portfolio-breakdown .portfolio-choice:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.portfolio-breakdown .portfolio-choice:disabled { cursor:default; }
+@container (max-width:665px) { .portfolio-card-grid { grid-template-columns:1fr; } }
+@media (pointer:coarse) { .portfolio-breakdown .portfolio-choice { min-height:var(--touch-target,44px); } }

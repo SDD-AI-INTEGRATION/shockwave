@@ -216,7 +216,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;if(code==='QA-W2')v[13]=-2;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;if(code==='QA-W2')v[13]=-2;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]=code==='QA-W2'?'QA Subpilar B':'QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -304,6 +304,50 @@ try {
     assert.equal(await monthlyChart.locator('.portfolio-months').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     await capture('G2.2-monthly-invoice-mobile');
   }finally{if(invoiceChartViewport)await page.setViewportSize(invoiceChartViewport)}
+  // G2.3: project counts and parent-relative subpillar proportions.
+  const pillarChart=snapshot.getByRole('region',{name:'Proyek per pilar dan subpilar',exact:true});
+  const pillarChoice=name=>pillarChart.getByRole('button',{name,exact:true});
+  const infraChoice=pillarChoice('IT Infrastructure'),subA=pillarChoice('IT Infrastructure · QA Subpilar'),subB=pillarChoice('IT Infrastructure · QA Subpilar B');
+  assert.equal(await infraChoice.locator('strong').innerText(),'2 · 100%');
+  assert.equal(await subA.locator('strong').innerText(),'1 · 50%');
+  assert.equal(await subB.locator('strong').innerText(),'1 · 50%');
+  assert.equal(await pillarChoice('Managed Services').isDisabled(),true);
+  await infraChoice.click();
+  assert.equal(await infraChoice.getAttribute('aria-pressed'),'true');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  await subB.click();
+  assert.equal(await infraChoice.getAttribute('aria-pressed'),'false');
+  assert.equal(await subB.getAttribute('aria-pressed'),'true');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+  const pillarDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  const pillarXml=unzipSync(await buffer(await (await pillarDownload).createReadStream()));
+  assert.match(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  assert.doesNotMatch(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas IT Infrastructure · QA Subpilar B',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await subA.click();
+  await monthChoice('Februari').click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
+  await otherRisk.click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  await capture('G2.3-pillar-composition-desktop');
+  const pillarViewport=page.viewportSize();
+  try{
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await pillarChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+    await capture('G2.3-pillar-composition-mobile');
+  }finally{if(pillarViewport)await page.setViewportSize(pillarViewport)}
   // C362: neutral fallback is readable and Conclusion text remains present.
   const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
   assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
@@ -622,6 +666,8 @@ try {
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   // A second immutable synthetic snapshot with unknown principal amounts.
   const missingValues=fixture('QA-MISSING','Workbook QA Missing','Client C',null);
+  missingValues[6]='QA Unmapped';
+  missingValues[7]=null;
   missingValues[10]=null;
   missingValues[30]=null;
   const missingSave=await page.request.post(origin+'/api/v1/projects/portfolio-snapshot',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{year:2027,month:5,expectedSnapshotId:null,rows:[{row:2,values:missingValues}]}});
@@ -637,6 +683,12 @@ try {
   await riskChart.getByText('Belum ada BA positif',{exact:true}).waitFor();
   await riskChart.getByText(/1 proyek belum memiliki pasangan nilai lengkap/).waitFor();
   await monthlyChart.getByText(/Persentase tidak tersedia: selisih kontrak dan realisasi/).waitFor();
+  await pillarChoice('Pilar belum terpetakan').waitFor();
+  assert.equal(await pillarChoice('Pilar belum terpetakan').locator('strong').innerText(),'1 · 100%');
+  assert.equal(await pillarChoice('Pilar belum terpetakan · Belum tersedia').locator('strong').innerText(),'1 · 100%');
+  await pillarChoice('Pilar belum terpetakan · Belum tersedia').click();
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   assert.equal(await monthChoice('Juli').getAttribute('aria-label'),'Juli · Rp 10 juta · —');
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).click();
   const missingDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
