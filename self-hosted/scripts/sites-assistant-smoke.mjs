@@ -262,8 +262,25 @@ try {
   assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 10 juta');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('');
+  await snapshot.getByLabel('Filter Pelanggan').selectOption([]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  // C349: OR within each category, AND across categories; reset and empty preserve the full scope.
+  const customers=snapshot.getByLabel('Filter Pelanggan');
+  const conclusions=snapshot.getByLabel('Filter Conclusion');
+  await customers.selectOption(['Client A','Client B']);
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  await conclusions.selectOption(['BAU']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  await customers.selectOption(['Client A']);
+  await snapshot.getByText('0 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  assert.deepEqual(await customers.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[]);
+  assert.deepEqual(await conclusions.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[]);
   // C347: the BAU alias selects the original source category without rewriting it.
   const conclusionFilter=snapshot.getByLabel('Filter Conclusion');
   await conclusionFilter.selectOption({label:'BAU'});
@@ -277,7 +294,7 @@ try {
   await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await bauDialog.waitFor({state:'hidden'});
   assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
-  await conclusionFilter.selectOption('');
+  await conclusionFilter.selectOption([]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   // C341: the selected workbook row shows all months, including explicit zero and missing data.
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
@@ -368,6 +385,10 @@ try {
   await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('BAU',{exact:true}).waitFor();
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
+  await snapshot.getByLabel('Filter Conclusion').selectOption(['BAU']);
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByText('Workbook QA Missing',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await snapshot.getByLabel('Periode snapshot').selectOption({label:'Juni 2027 · revisi 1'});
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);

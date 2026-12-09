@@ -36,3 +36,8 @@ Record exact commit, test runs, screenshots, known deviations, backup timestamp,
 ## G1 — Draft PR notes (menunggu konfirmasi tim)
 - Corporate meeting archives are rendered from stored PostgreSQL snapshots. d6a3ff6 changes presentation only, not stored meeting/review data. The existing final-lock test rejects mutation/deletion, but there is no dedicated assertion comparing the final archive hash before and after reopening. Re-exported meeting documents can differ in formatting and hash; this is not evidence of a stored-data mutation.
 - AI revenue reports and assistant-reports PDF/Word formatting remain unchanged pending team confirmation. G2 dashboard panels require Sites v133 screenshots S01–S07.
+
+## G3 — C349 multi-select (Draft PR note)
+- Logika multi-select diturunkan dari pola v122 dan rekap tim, perlu verifikasi dengan screenshot Sites v133. Disetujui release owner: OR dalam kategori, AND antarkategori, pilihan kosong tidak membatasi, reset menghapus semua pilihan; BAU mencakup Conclusion kosong dan Tanpa Conclusion tanpa mengubah nilai asli.
+- Reference: sites-v122/packages/shared/project-list.ts selectProjectRows (OR membership for pillar/project IDs), sites-v122/apps/web/src/projects.tsx advancedEntries.every and clear (AND/reset). PortfolioFiltersPanel in project-portfolio.tsx was single-select; generalized behavior is an approved extension, not a verified v133 visual match.
+- C360/C370/C372 remain pending screenshots S08–S11; native multi-select and inline reset are functional interim controls only, not the final floating card or advanced-grid design.

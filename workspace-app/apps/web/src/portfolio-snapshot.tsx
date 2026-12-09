@@ -84,7 +84,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
   const [target,setTarget]=useState<PortfolioTargetInfo>();
-  const [filters,setFilters]=useState<Partial<Record<Filter,string>>>({});
+  const [filters,setFilters]=useState<Partial<Record<Filter,string[]>>>({});
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
   const [importing,setImporting]=useState(false);
@@ -105,7 +105,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     return ()=>{live=false};
   },[year,month,revision,attempt]);
   const ready=report?.snapshot?.id===selection;
-  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||snapshotFilterValue(k,r)===filters[k]));
+  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
   const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
@@ -122,7 +122,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
   const annual=ready&&target?.target?BigInt(target.target.amount):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
-  const fullScope=ready&&report?.scope==='all'&&!Object.values(filters).some(Boolean);
+  const fullScope=ready&&report?.scope==='all'&&!Object.values(filters).some(values=>Boolean(values?.length));
   const progress=snapshotTargetProgress(rows,Boolean(fullScope),annual,cumulative);
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
   async function exportRows(kind:'data'|'template'){
@@ -137,7 +137,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
-        {id:'data',label:Object.values(filters).some(Boolean)?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
+        {id:'data',label:Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
         {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
       ]}/>
     </div></div>
@@ -145,7 +145,8 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select multiple size={4} aria-label={'Filter '+labels[k]} value={filters[k]??[]} onChange={e=>{const values=Array.from(e.currentTarget.selectedOptions,option=>option.value);setFilters(f=>({...f,[k]:values}))}}>{[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
+        <Button type="button" disabled={!Object.values(filters).some(values=>Boolean(values?.length))} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
