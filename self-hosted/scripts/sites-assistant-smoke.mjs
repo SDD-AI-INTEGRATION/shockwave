@@ -223,7 +223,7 @@ try {
   assert.equal(await invoice.evaluate(el=>el.open),false);
   await invoice.locator('summary').click();
   assert.equal(await invoice.evaluate(el=>el.open),true);
-  await invoiceDialog.getByRole('button',{name:'Tutup',exact:true}).click();
+  await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await invoiceDialog.waitFor({state:'hidden'});
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
