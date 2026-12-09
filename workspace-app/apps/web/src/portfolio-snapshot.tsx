@@ -82,7 +82,7 @@ async function downloadTemplate(year:number){
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
-export function PortfolioSnapshot({canImport}:{canImport:boolean}){
+export function PortfolioSnapshot({canImport,openOperational}:{canImport:boolean;openOperational:(id:string)=>void}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -107,19 +107,23 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
     return ()=>{live=false};
   },[year,month,revision,attempt]);
+  function openDetail(row:SnapshotRow){
+    if(row.project_id){setDetailRow(undefined);openOperational(row.project_id);return}
+    if(canImport&&report?.scope==='all')setDetailRow(row.source_row);
+  }
   const columns:Column<SnapshotRow>[]=[
-          {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
+          {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=><button type="button" className="table-link" onClick={()=>openDetail(r)}>{String(r.source_values[2]??'')}</button>},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
           {id:'contract',label:'Kontrak porsi',render:r=>rupiahJuta(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>rupiahJuta(r.paid_through_cutoff)},
           {id:'conclusion',label:'Conclusion',render:r=>snapshotConclusion(r.source_values[30])},
           {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
-          {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
+          {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>openDetail(r)}
             aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
         ];
   const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail']);
   const ready=report?.snapshot?.id===selection;
-  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
-  const detail=rows.find(r=>r.source_row===detailRow);
+  const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
+  const detail=canImport&&report?.scope==='all'?rows.find(r=>!r.project_id&&r.source_row===detailRow):undefined;
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
   const pillarRows=rows.map(row=>({row,pillar:resolvePillar(String(row.source_values[snapshotFilters.pillar]??''))?.label}));
@@ -192,7 +196,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         {columnSettings.control}
-        <DataTable rows={rows} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>
@@ -226,7 +230,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
   return <>
     <h2>{source(2)}</h2>
     <p className="muted">{row.project_code} · Snapshot {months[period.month-1]} {period.year} · revisi {period.revision}</p>
-    <section className="project-facts" aria-label="Informasi utama">
+    {row.project_id&&<section className="project-facts" aria-label="Informasi utama">
       <h3>Informasi utama</h3>
       <dl className="detail-grid">{[
         ['Pelanggan',source(4)],['Project Manager',source(28)],['Alias',source(3)],
@@ -234,7 +238,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
         ['Periode awal',source(8)],['Periode akhir',source(9)],['Unit pemegang proyek',source(29)],
         ['Status proyek',source(24)],
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    </section>
+    </section>}
     <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
       <h3>Keuangan {period.year}</h3>
       <dl className="detail-grid">
@@ -245,6 +249,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
       </dl>
       <MonthlyInvoice year={period.year} values={row.monthly_amounts}/>
     </section>
+    {row.project_id&&<>
     <section className="project-facts" aria-label="Penagihan dan dokumen">
       <h3>Penagihan dan dokumen</h3>
       <dl className="detail-grid">{[
@@ -259,7 +264,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
         <div><dt>Sales</dt><dd>{source(27)}</dd></div>
         <div><dt>Keterangan</dt><dd className="preserve-lines">{source(31)}</dd></div>
       </dl>
-    </section>
+    </section></>}
   </>;
 }
 

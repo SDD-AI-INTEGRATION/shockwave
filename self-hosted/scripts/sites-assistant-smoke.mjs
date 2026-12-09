@@ -370,7 +370,9 @@ try {
   await filterSearch('Conclusion').press('Escape');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
   const bauDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
-  await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).getByText('BAU',{exact:true}).waitFor();
+  await bauDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
+  assert.equal(await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).count(),0);
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await bauDialog.waitFor({state:'hidden'});
   assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
@@ -380,19 +382,18 @@ try {
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
   const invoiceDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await invoiceDialog.getByRole('heading',{name:'Workbook QA A',exact:true}).waitFor();
-  // C340: one workbook detail, one actual, decoded document status and no raw Excel section.
-  const mainInfo=invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true});
-  for(const value of ['Client A','QA Alias','QA Division','QA Subpilar','QA PM','QA Owner'])await mainInfo.getByText(value,{exact:true}).waitFor();
+  // C374b: unlinked workbook details deliberately expose financial snapshot data only.
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),0);
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   const financeDetail=invoiceDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
   assert.equal(await financeDetail.getByText('Realisasi periode',{exact:true}).count(),1);
   assert.equal(await invoiceDialog.getByText('Realisasi tahunan',{exact:true}).count(),0);
   assert.equal(await financeDetail.getByText('Rp 20 juta',{exact:true}).count(),1);
   assert.equal(await financeDetail.getByText('Rp 100 juta',{exact:true}).count(),1);
   assert.equal(await financeDetail.getByText('Rp 80 juta',{exact:true}).count(),1);
-  const documentDetail=invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true});
-  for(const value of ['Ya','Lengkap','QA Conclusion'])await documentDetail.getByText(value,{exact:true}).waitFor();
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
   assert.equal(await invoiceDialog.getByText('Data asli Excel',{exact:true}).count(),0);
-  await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).getByText('QA Keterangan',{exact:true}).waitFor();
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).count(),0);
   const invoice=invoiceDialog.locator('.monthly-invoice');
   const invoiceTable=invoice.getByRole('table',{name:'Rincian invoice bulanan 2027'});
   assert.equal(await invoice.evaluate(el=>el.open),true);
@@ -410,6 +411,19 @@ try {
   assert.equal(await invoice.evaluate(el=>el.open),true);
   await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await invoiceDialog.waitFor({state:'hidden'});
+  // The same drawer opens via row, project name, and keyboard. An unrelated control is inert.
+  const activationRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  await activationRow.evaluate(el=>{const button=document.createElement('button');button.type='button';button.textContent='C374 QA control';el.cells[0].append(button)});
+  await activationRow.getByRole('button',{name:'C374 QA control',exact:true}).click();
+  assert.equal(await invoiceDialog.count(),0);
+  await activationRow.getByRole('button',{name:'C374 QA control',exact:true}).evaluate(el=>el.remove());
+  for(const action of [()=>activationRow.getByRole('cell',{name:'QA-W1',exact:true}).click(),()=>activationRow.getByRole('button',{name:'Workbook QA A',exact:true}).click(),()=>activationRow.press('Enter'),()=>activationRow.press('Space')]){
+    await action();
+    await invoiceDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
+    await invoiceDialog.waitFor({state:'hidden'});
+  }
   await chooseFilter('Pelanggan',['Client A']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
@@ -461,8 +475,7 @@ try {
     assert.equal(await fact.locator('dd').innerText(),'—');
   }
   assert.equal(await missingDialog.locator('.monthly-invoice tbody tr').count(),12);
-  await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('Lengkap',{exact:true}).waitFor();
-  await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('BAU',{exact:true}).waitFor();
+  assert.equal(await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
   await chooseFilter('Conclusion',['BAU']);
@@ -549,8 +562,17 @@ try {
   assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
   assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
-  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
+  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom','finance'],edit:false}));
   await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
+  // Link only the QA fixture, leaving QA-W2 unlinked. Do not alter production data.
+  await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  const linkedRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  await linkedRow.getByRole('cell',{name:'QA-W1',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   const exportEvent=page.waitForEvent('download');
   await page.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
   assert.match((await exportEvent).suggestedFilename(),/xlsx$/);
@@ -569,6 +591,26 @@ try {
     else assert.equal(await row.count(),0);
     const restricted=await memberPage.request.put(origin+'/api/v1/documents/mom/'+mom,{headers:{Origin:origin},data:{version:1,data:{projectId:project.id,fields:{}}}});
     assert.equal(restricted.status(),403);
+    // C374b: existing protected project resource must reject direct access, not just hide the row.
+    const direct=await memberPage.request.get(origin+'/api/v1/documents/operations/'+project.id);
+    assert.equal(index===0?direct.status()===200:[403,404].includes(direct.status()),true);
+    const memberSnapshot=memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'});
+    const memberOperational=memberPage.getByRole('region',{name:'Daftar proyek'});
+    assert.equal(await memberOperational.getByRole('button',{name:'Proyek Bersama QA',exact:true}).count(),index===0?1:0);
+    if(index===0){
+      await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+      await linked.getByRole('cell',{name:'QA-W1',exact:true}).click();
+      const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
+      await memberDrawer.waitFor();
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+      await memberDrawer.getByRole('button',{name:'Tutup',exact:true}).last().click();
+    }else{
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    }
     const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
     assert.equal(memberHistory.status(),index===0?200:404);
     const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
