@@ -112,3 +112,23 @@ test('C342: presentation in million Rupiah does not alter full-Rupiah inputs or 
   assert.equal(parseRupiahInput('Rp 1,25 juta'),null);
   assert.equal(formatRupiah(1234567),'Rp 1.234.567');
 });
+
+test('G1: sum original Rupiah before rounding the displayed aggregate',async()=>{
+  const {rupiahJuta}=await import(canonical('money-display'));
+  const {sumKnown,snapshotTotal,snapshotForecast,snapshotOutstanding}=await import(canonical('portfolio-snapshot'));
+  const values=['334000','334000','334000'];
+  const rows=values.map(actual_amount=>({actual_amount,contract_amount:'1334000',monthly_amounts:[null,actual_amount]}));
+  assert.deepEqual(values.map(rupiahJuta),['Rp 0,33 juta','Rp 0,33 juta','Rp 0,33 juta']);
+  assert.equal(sumKnown(values),1002000n);
+  assert.equal(snapshotTotal(rows,'actual_amount'),1002000n);
+  assert.equal(rupiahJuta(snapshotTotal(rows,'actual_amount')),'Rp 1 juta');
+  assert.notEqual(rupiahJuta(snapshotTotal(rows,'actual_amount')),'Rp 0,99 juta');
+  assert.equal(snapshotForecast(rows,1),1002000n);
+  assert.equal(snapshotOutstanding(rows),3000000n);
+  assert.equal(rupiahJuta(snapshotTotal([{actual_amount:'1005000'}],'actual_amount')),'Rp 1,01 juta');
+  const large=['900719925474099399','334000','334000','334000','1005000'];
+  assert.equal(sumKnown(large),900719925476106399n);
+  assert.equal(rupiahJuta(sumKnown(large)),'Rp 900.719.925.476,11 juta');
+  assert.equal(sumKnown([null,'0']),0n);
+  assert.equal(sumKnown([null]),null);
+});
