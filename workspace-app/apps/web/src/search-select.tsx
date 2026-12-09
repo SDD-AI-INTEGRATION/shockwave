@@ -131,7 +131,7 @@ export function SearchableMultiSelect({label,options,value,onChange}:{label:stri
         <span>{search?'Pilih semua hasil':'Pilih semua'}</span>
       </label>}
       <ul id={listId} role="listbox" aria-label={label} aria-multiselectable="true">
-        {visible.map((option,index)=><li key={option.id} id={listId+'-'+index} role="option" aria-selected={selected.has(option.id)}
+        {visible.map((option,index)=><li key={option.id} id={listId+'-'+index} role="option" aria-label={option.label} aria-description={option.keywords||undefined} aria-selected={selected.has(option.id)}
           className={index===active?'highlighted':undefined} onPointerDown={event=>event.preventDefault()} onClick={()=>toggle(option.id)}>
           <span className="portfolio-option-check" aria-hidden="true">{selected.has(option.id)?'✓':''}</span><span>{option.label}{option.keywords&&<small>{option.keywords}</small>}</span>
         </li>)}
