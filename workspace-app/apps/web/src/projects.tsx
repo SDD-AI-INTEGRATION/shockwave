@@ -28,8 +28,8 @@ function ActionIcon({name}:{name:'download'|'upload'|'add'}){
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { PortfolioSnapshot } from './portfolio-snapshot';
 
-export function Projects({projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
-  projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
+export function Projects({userId,projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+  userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort}=list;
@@ -98,6 +98,11 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     {id:'pillar',label:'Pilar',className:'col-pillar',sortable:true,render:p=><div className="pillar-cell"><i style={{background:palette[pillars.indexOf(p.pillar)]}}/><div>{p.pillar}<small>{p.sub}</small></div></div>},
     {id:'customer',label:'Pelanggan',className:'col-customer',sortable:true,render:p=><span title={projectCustomer(p)||undefined}>{projectCustomer(p)||'—'}</span>},
     {id:'pm',label:'PM',className:'col-pm',sortable:true,render:p=><span className="project-ellipsis" title={p.detail.pm||undefined}>{p.detail.pm||'—'}</span>},
+    {id:'subpillar',label:'Subpilar',render:p=>p.sub||'—'},
+    {id:'sales',label:'Sales',render:p=>p.detail.sales||'—'},
+    {id:'billing',label:'Penagihan',render:p=>p.detail.billing||'—'},
+    {id:'start',label:'Periode awal',render:p=>p.contractDates?dateLabel(p.contractDates[0],'short'):'—'},
+    {id:'note',label:'Keterangan SPK / PKS',render:p=>p.detail.notes||'—'},
     {id:'end',label:'Berakhir',className:'col-end',sortable:true,render:p=>dateLabel(p.end,'month')},
     {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
@@ -106,7 +111,7 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
-  const columnSettings=useColumnSettings(columns,['name','open','archive']);
+  const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
   return <>
     <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
       <PendingStatus hidden message={exporting?'Menyiapkan Excel…':undefined}/>
@@ -118,7 +123,7 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot canImport={canImport} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
+    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot userId={userId} canImport={canImport} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
     <section className="panel project-overview" aria-label="Ringkasan portofolio">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>

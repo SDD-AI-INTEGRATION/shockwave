@@ -256,17 +256,35 @@ try {
   const unknownRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
   assert.match(await unknownRow.getAttribute('class'),/snapshot-conclusion-neutral/);
   await unknownRow.getByRole('cell',{name:'QA Conclusion',exact:true}).waitFor();
-  // C361: hiding a display column must not change scope, totals or the detail action.
-  await snapshot.getByRole('button',{name:'Pengaturan kolom',exact:true}).click();
-  const columnOptions=page.getByRole('group',{name:'Kolom ditampilkan',exact:true});
+  // C361 v133: searchable columns, per-user persistence, reset, unchanged scope.
+  const columnButton=snapshot.getByRole('button',{name:'Atur kolom',exact:true});
+  await columnButton.click();
+  const columnSearch=page.getByRole('searchbox',{name:'Cari Atur kolom',exact:true});
+  const columnOptions=page.locator('.portfolio-multi-options');
+  await columnSearch.fill('KONTRAK');
+  assert.equal(await columnOptions.getByRole('checkbox',{name:'Alias',exact:true}).count(),0);
   await columnOptions.getByRole('checkbox',{name:'Kontrak porsi',exact:true}).uncheck();
   assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
   assert.equal(await snapshot.getByRole('columnheader',{name:'No project',exact:true}).count(),1);
   assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Reset kolom',exact:true}).click();
+  await columnSearch.fill('invoice bulanan');
+  assert.equal(await columnOptions.getByRole('checkbox').count(),13);
+  await columnOptions.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
+  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  await columnSearch.press('Escape');
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  const savedColumnPrefs=await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('shockwave:snapshot-columns:')).map(key=>JSON.parse(localStorage.getItem(key))));
+  assert.equal(savedColumnPrefs.length,1);
+  assert.ok(savedColumnPrefs[0].includes('contract')&&savedColumnPrefs[0].includes('invoice-0'));
+  await columnButton.click();
+  await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).click();
   await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Reset kolom',exact:true}).press('Escape');
+  await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).press('Escape');
   await columnOptions.waitFor({state:'hidden'});
   // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
   assert.equal(await portfolioSummary.locator('.overview-stats [data-portfolio-metric]').count(),3);

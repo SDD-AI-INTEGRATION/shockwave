@@ -82,7 +82,7 @@ async function downloadTemplate(year:number){
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
-export function PortfolioSnapshot({canImport,openOperational}:{canImport:boolean;openOperational:(id:string)=>void}){
+export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:string;canImport:boolean;openOperational:(id:string)=>void}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -115,12 +115,22 @@ export function PortfolioSnapshot({canImport,openOperational}:{canImport:boolean
           {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=><button type="button" className="table-link" onClick={()=>openDetail(r)}>{String(r.source_values[2]??'')}</button>},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
           {id:'contract',label:'Kontrak porsi',render:r=>rupiahJuta(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>rupiahJuta(r.paid_through_cutoff)},
+          {id:'alias',label:'Alias',render:r=>String(r.source_values[3]??'').trim()||'—'},
+          {id:'customer',label:'Pelanggan',render:r=>String(r.source_values[4]??'').trim()||'—'},
+          {id:'division',label:'Divisi',render:r=>String(r.source_values[5]??'').trim()||'—'},
+          {id:'subpillar',label:'Subpilar',render:r=>String(r.source_values[7]??'').trim()||'—'},
+          {id:'start',label:'Periode awal',render:r=>String(r.source_values[8]??'').trim()||'—'},
+          {id:'end',label:'Periode akhir',render:r=>String(r.source_values[9]??'').trim()||'—'},
+          ...months.map((month,index)=>({id:'invoice-'+index,label:month,render:(r:SnapshotRow)=>rupiahJuta(r.monthly_amounts[index]??null)})),
+          {id:'status',label:'Status proyek',render:r=>String(r.source_values[24]??'').trim()||'—'},
+          ...(['billing','docs','sales','pm','owner'] as const).map(field=>({id:field,label:labels[field],render:(r:SnapshotRow)=>snapshotDisplay(field,String(r.source_values[snapshotFilters[field]]??'').trim())||'—'})),
+          {id:'note',label:'Keterangan',render:r=>String(r.source_values[31]??'').trim()||'—'},
           {id:'conclusion',label:'Conclusion',render:r=>snapshotConclusion(r.source_values[30])},
           {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
           {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>openDetail(r)}
             aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
         ];
-  const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail']);
+  const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
   const detail=canImport&&report?.scope==='all'?rows.find(r=>!r.project_id&&r.source_row===detailRow):undefined;

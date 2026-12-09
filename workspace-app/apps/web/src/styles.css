@@ -1470,3 +1470,18 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green):hover>td{
   background:color-mix(in srgb,var(--risk-row) 85%,var(--panel));
 }
+
+/* C361: column picker styles from Sites v133. */
+.portfolio-multi-filter { display:grid; gap:4px; min-width:0; color:var(--muted); font-size:var(--type-meta); }
+.portfolio-multi-trigger { justify-content:space-between; min-height:var(--field-height); text-align:start; }
+.portfolio-multi-trigger>span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.portfolio-multi-trigger.is-active { background:var(--active); border-color:var(--focus); }
+.portfolio-multi-options { padding:8px 12px; overflow:auto; }
+.portfolio-multi-options>button { margin-bottom:4px; }
+.portfolio-multi-options p { margin-block:4px; }
+.portfolio-multi-options>input[type="search"] { width:100%; min-height:var(--compact-action-height); margin-bottom:4px; }
+.portfolio-multi-options label.design-checkbox { display:grid; grid-template-columns:18px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:var(--compact-action-height); padding:4px 5px; border-radius:var(--control-radius); color:var(--ink); cursor:pointer; overflow-wrap:anywhere; }
+.portfolio-multi-options .design-checkbox>input { margin:0; }
+.portfolio-multi-options .design-checkbox:hover,.portfolio-multi-options .design-checkbox:has(input:checked) { background:var(--active); }
+.portfolio-multi-options .design-checkbox small { color:var(--muted); }
+.portfolio-multi-options .portfolio-select-all { font-weight:650; border-bottom:1px solid var(--line); border-radius:0; margin-bottom:4px; }
