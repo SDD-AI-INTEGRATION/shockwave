@@ -50,3 +50,13 @@ export function snapshotConclusion(value:SnapshotSource['values'][number]|undefi
   const label=String(value??'').trim();
   return !label||label==='—'||/^tanpa\s+conclusion$/i.test(label)||/^bau$/i.test(label)?'BAU':label;
 }
+
+// C362: use only known v122 risk categories; BAU and unknown labels are neutral.
+export function snapshotConclusionClass(value:SnapshotSource['values'][number]|undefined):string {
+  switch(snapshotConclusion(value).toLowerCase()){
+    case 'merah':return 'snapshot-conclusion-red';
+    case 'kuning':return 'snapshot-conclusion-amber';
+    case 'hijau':return 'snapshot-conclusion-green';
+    default:return 'snapshot-conclusion-neutral';
+  }
+}

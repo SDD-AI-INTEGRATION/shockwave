@@ -1458,3 +1458,11 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
   .snapshot-portfolio-summary .overview-stat { border-left:0; padding-inline:0; }
   .snapshot-portfolio-summary .overview-stat+.overview-stat { border-top:1px solid var(--line); }
 }
+
+/* C362: v122 risk palette (project-portfolio.tsx:15,201-207).
+   Retain the theme's original text/background contrast. */
+.data-table tr.snapshot-conclusion-red{--snapshot-conclusion-color:#B74149}
+.data-table tr.snapshot-conclusion-amber{--snapshot-conclusion-color:#B56512}
+.data-table tr.snapshot-conclusion-green{--snapshot-conclusion-color:#16806A}
+.data-table tr.snapshot-conclusion-neutral{--snapshot-conclusion-color:var(--line)}
+.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green,.snapshot-conclusion-neutral)>td:first-child{box-shadow:inset 4px 0 var(--snapshot-conclusion-color)}

@@ -132,3 +132,12 @@ test('G1: sum original Rupiah before rounding the displayed aggregate',async()=>
   assert.equal(sumKnown([null,'0']),0n);
   assert.equal(sumKnown([null]),null);
 });
+
+test('C362: Conclusion row classes use v122 categories and neutral fallback',async()=>{
+  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  for(const [value,expected] of [['Merah','red'],[' KUNING ','amber'],['hijau','green'],['BAU','neutral'],['Tanpa Conclusion','neutral'],['','neutral'],['—','neutral'],[null,'neutral'],[undefined,'neutral'],['QA Conclusion','neutral']]){
+    assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-'+expected);
+  }
+  assert.equal(snapshotConclusion(null),'BAU');
+  assert.equal(snapshotConclusion('BAU'),'BAU');
+});

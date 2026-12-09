@@ -249,6 +249,13 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
+  // C362: neutral fallback is readable and Conclusion text remains present.
+  const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
+  assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
+  await bauRow.getByRole('cell',{name:'BAU',exact:true}).waitFor();
+  const unknownRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  assert.match(await unknownRow.getAttribute('class'),/snapshot-conclusion-neutral/);
+  await unknownRow.getByRole('cell',{name:'QA Conclusion',exact:true}).waitFor();
   // C361: hiding a display column must not change scope, totals or the detail action.
   await snapshot.getByRole('button',{name:'Pengaturan kolom',exact:true}).click();
   const columnOptions=page.getByRole('group',{name:'Kolom ditampilkan',exact:true});
