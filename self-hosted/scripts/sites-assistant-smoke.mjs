@@ -186,7 +186,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[12]=0;v[18]=10;return v};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]='QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]='QA PM';v[29]='QA Owner';v[30]='QA Conclusion';v[31]='QA Keterangan';return v};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -208,6 +208,19 @@ try {
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
   const invoiceDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await invoiceDialog.getByRole('heading',{name:'Workbook QA A',exact:true}).waitFor();
+  // C340: one workbook detail, one actual, decoded document status and no raw Excel section.
+  const mainInfo=invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true});
+  for(const value of ['Client A','QA Alias','QA Division','QA Subpilar','QA PM','QA Owner'])await mainInfo.getByText(value,{exact:true}).waitFor();
+  const financeDetail=invoiceDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
+  assert.equal(await financeDetail.getByText('Realisasi periode',{exact:true}).count(),1);
+  assert.equal(await invoiceDialog.getByText('Realisasi tahunan',{exact:true}).count(),0);
+  assert.equal(await financeDetail.getByText('Rp 20.000.000',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 100.000.000',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 80.000.000',{exact:true}).count(),1);
+  const documentDetail=invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true});
+  for(const value of ['Ya','Lengkap','QA Conclusion'])await documentDetail.getByText(value,{exact:true}).waitFor();
+  assert.equal(await invoiceDialog.getByText('Data asli Excel',{exact:true}).count(),0);
+  await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).getByText('QA Keterangan',{exact:true}).waitFor();
   const invoice=invoiceDialog.locator('.monthly-invoice');
   const invoiceTable=invoice.getByRole('table',{name:'Rincian invoice bulanan 2027'});
   assert.equal(await invoice.evaluate(el=>el.open),true);
@@ -237,6 +250,28 @@ try {
   await page.reload();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,2);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
+  // A second immutable synthetic snapshot with unknown principal amounts.
+  const missingValues=fixture('QA-MISSING','Workbook QA Missing','Client C',null);
+  missingValues[10]=null;
+  const missingSave=await page.request.post(origin+'/api/v1/projects/portfolio-snapshot',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{year:2027,month:5,expectedSnapshotId:null,rows:[{row:2,values:missingValues}]}});
+  assert.equal(missingSave.status(),201);
+  const missingSnapshot=(await missingSave.json()).snapshot;
+  await page.reload();
+  await snapshot.getByLabel('Periode snapshot').selectOption(missingSnapshot.id);
+  await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).click();
+  const missingDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
+  const missingFinance=missingDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
+  for(const label of ['Kontrak porsi 2027','Realisasi periode','BA yang dikejar']){
+    const fact=missingFinance.locator('dl>div').filter({has:page.getByText(label,{exact:true})});
+    assert.equal(await fact.locator('dd').innerText(),'—');
+  }
+  assert.equal(await missingDialog.locator('.monthly-invoice tbody tr').count(),12);
+  await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('Lengkap',{exact:true}).waitFor();
+  await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
+  await missingDialog.waitFor({state:'hidden'});
+  await snapshot.getByLabel('Periode snapshot').selectOption({label:'Juni 2027 · revisi 1'});
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);

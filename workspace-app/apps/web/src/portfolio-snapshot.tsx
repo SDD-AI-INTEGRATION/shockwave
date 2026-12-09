@@ -108,7 +108,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{v}</option>)}</Select></FormField>)}</div>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <div className="field-grid"><div><small>Kontrak porsi tahun</small><p><strong>{snapshotMoney(contract)}</strong></p></div><div><small>Realisasi workbook</small><p><strong>{snapshotMoney(actual)}</strong></p></div><div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div><div><small>Target kumulatif korporat</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div><div><small>Achievement korporat (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div></div>
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
@@ -121,11 +121,9 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
           {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
             aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
         ]}/>
-        {detail&&<Dialog title="Detail proyek workbook" restoreFocus close={()=>setDetailRow(undefined)}>
-          <div className="dialog-content portfolio-drawer">
-            <h2>{String(detail.source_values[2]??detail.project_code)}</h2>
-            <p className="muted">{detail.project_code} · Snapshot {months[report.snapshot.month-1]} {report.snapshot.year} · revisi {report.snapshot.revision}</p>
-            <MonthlyInvoice key={report.snapshot.id+':'+detail.source_row} year={report.snapshot.year} values={detail.monthly_amounts}/>
+        {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
+          <div className="dialog-content project-detail portfolio-drawer">
+            <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>
           </div>
           <div className="dialog-actions"><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button></div>
         </Dialog>}
@@ -134,6 +132,60 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
+function snapshotDisplay(field:Filter,value:string){
+  const code=value.trim().toUpperCase();
+  if(field==='docs'&&code==='LKP')return 'Lengkap';
+  if(field==='billing')return code==='Y'?'Ya':code==='N'?'Tidak':value;
+  return value;
+}
+
+function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHeader}){
+  const source=(index:number)=>String(row.source_values[index]??'').trim()||'—';
+  const contract=row.contract_amount===null?null:BigInt(row.contract_amount);
+  const actual=row.actual_amount===null?null:BigInt(row.actual_amount);
+  const remaining=contract!==null&&actual!==null?contract-actual:null;
+  const balance=remaining===null?null:remaining>0n?remaining:0n;
+  const forecast=snapshotForecast([row],period.month);
+  return <>
+    <h2>{source(2)}</h2>
+    <p className="muted">{row.project_code} · Snapshot {months[period.month-1]} {period.year} · revisi {period.revision}</p>
+    <section className="project-facts" aria-label="Informasi utama">
+      <h3>Informasi utama</h3>
+      <dl className="detail-grid">{[
+        ['Pelanggan',source(4)],['Project Manager',source(28)],['Alias',source(3)],
+        ['Divisi',source(5)],['Pilar',source(6)],['Subpilar',source(7)],
+        ['Periode awal',source(8)],['Periode akhir',source(9)],['Unit pemegang proyek',source(29)],
+        ['Status proyek',source(24)],
+      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+    <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
+      <h3>Keuangan {period.year}</h3>
+      <dl className="detail-grid">
+        <div><dt>Kontrak porsi {period.year}</dt><dd>{snapshotMoney(contract)}</dd></div>
+        <div><dt>Realisasi periode</dt><dd><strong>{snapshotMoney(actual)}</strong></dd></div>
+        <div><dt>BA yang dikejar</dt><dd>{snapshotMoney(balance)}</dd></div>
+        <div><dt>Prognosa bulan setelah cutoff</dt><dd>{snapshotMoney(forecast)}</dd></div>
+      </dl>
+      <MonthlyInvoice year={period.year} values={row.monthly_amounts}/>
+    </section>
+    <section className="project-facts" aria-label="Penagihan dan dokumen">
+      <h3>Penagihan dan dokumen</h3>
+      <dl className="detail-grid">{[
+        ['Status penagihan',snapshotDisplay('billing',source(25))],
+        ['Kelengkapan dokumen',snapshotDisplay('docs',source(26))],
+        ['Conclusion',source(30)],
+      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+    <section className="project-facts" aria-label="Informasi tambahan">
+      <h3>Informasi tambahan</h3>
+      <dl className="detail-grid">
+        <div><dt>Sales</dt><dd>{source(27)}</dd></div>
+        <div><dt>Keterangan</dt><dd className="preserve-lines">{source(31)}</dd></div>
+      </dl>
+    </section>
+  </>;
+}
+
 export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]}){
   const entries=months.map((label,index)=>({label,value:values[index]??null}));
   const withAmount=entries.filter(({value})=>value!==null&&BigInt(value)!==0n).length;
