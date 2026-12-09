@@ -83,8 +83,7 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
   </div>;
 }
 
-// C358: reuse SearchableSelect's search normalization, popover and keyboard pattern.
-// Keep single-select callers unchanged.
+// C370: Sites v133 checkbox picker presentation with the existing combobox keyboard contract.
 export function SearchableMultiSelect({label,options,value,onChange}:{label:string;options:SearchOption[];value:string[];onChange:(values:string[])=>void}){
   const listId=useId();
   const trigger=useRef<HTMLButtonElement>(null);
@@ -92,11 +91,18 @@ export function SearchableMultiSelect({label,options,value,onChange}:{label:stri
   const [query,setQuery]=useState('');
   const [active,setActive]=useState(0);
   const search=normalizedProjectName(query);
-  const visible=options.filter(option=>!search||normalizedProjectName([option.label,option.group,option.keywords].filter(Boolean).join(' ')).includes(search));
+  const visible=options.filter(option=>!search||normalizedProjectName([option.id,option.label,option.group,option.keywords].filter(Boolean).join(' ')).includes(search));
   const selected=new Set(value);
-  const display=value.length?options.filter(option=>selected.has(option.id)).map(option=>option.label).join(', '):'Semua';
+  const count=visible.filter(option=>selected.has(option.id)).length;
+  const all=visible.length>0&&count===visible.length;
+  const display=value.length===1?(options.find(option=>option.id===value[0])?.label??value[0]):value.length>1?value.length+' dipilih':'Semua';
   function close(){setOpen(false);setQuery('');setActive(0)}
   function toggle(id:string){onChange(selected.has(id)?value.filter(item=>item!==id):[...value,id])}
+  function bulk(checked:boolean){
+    const next=new Set(value);
+    for(const option of visible){if(checked)next.add(option.id);else next.delete(option.id)}
+    onChange([...next]);
+  }
   function navigate(event:KeyboardEvent<HTMLElement>){
     if(event.key==='Enter'){
       event.preventDefault();
@@ -110,28 +116,28 @@ export function SearchableMultiSelect({label,options,value,onChange}:{label:stri
     setActive(index);
     document.getElementById(listId+'-'+index)?.scrollIntoView({block:'nearest'});
   }
-  return <div className="search-select">
-    <button type="button" ref={trigger} className="search-select-trigger" aria-label={label} aria-expanded={open}
+  return <div className="portfolio-multi-filter">
+    <button type="button" ref={trigger} className={'button portfolio-multi-trigger'+(value.length?' is-active':'')} aria-label={label} aria-expanded={open}
       aria-haspopup="listbox" aria-controls={open?listId:undefined} onClick={()=>open?close():setOpen(true)}
       onKeyDown={event=>{if(!open&&event.key==='ArrowDown'){event.preventDefault();setOpen(true)}}}>
-      <span className={!value.length?'field-example':undefined}>{display}</span><ChevronDown aria-hidden="true" size={16}/>
+      <span>{display}</span><ChevronDown aria-hidden="true" size={15}/>
     </button>
-    {value.length>0&&<SelectClear label={'Hapus nilai '+label} onClear={()=>{onChange([]);close();trigger.current?.focus()}}/>}
-    {open&&<FloatingPopover anchor={trigger} onDismiss={close} className="search-select-menu">
-      <div className="search-box"><Search size={15} aria-hidden="true"/>
-        <TextInput type="search" data-popover-focus="" role="combobox" aria-label={'Cari '+label.toLowerCase()} aria-expanded="true"
-          aria-controls={listId} aria-autocomplete="list" aria-activedescendant={visible[active]?listId+'-'+active:undefined}
-          value={query} onChange={event=>{setQuery(event.target.value);setActive(0)}} onKeyDown={navigate}/>
-      </div>
-      <button type="button" onClick={()=>onChange(options.map(option=>option.id))} disabled={!options.length}>Pilih semua</button>
-      <button type="button" onClick={()=>onChange([])} disabled={!value.length}>Hapus semua pilihan</button>
+    {open&&<FloatingPopover anchor={trigger} onDismiss={close} className="portfolio-multi-options portfolio-filter-options" minimumWidth={230} label={label}>
+      <TextInput type="search" data-popover-focus="" role="combobox" aria-label={'Cari '+label.toLowerCase()} aria-expanded="true"
+        aria-controls={listId} aria-autocomplete="list" aria-activedescendant={visible[active]?listId+'-'+active:undefined}
+        placeholder={'Cari '+label.toLowerCase()+'…'} value={query} onChange={event=>{setQuery(event.target.value);setActive(0)}} onKeyDown={navigate}/>
+      {visible.length>0&&<label className="design-checkbox portfolio-select-all">
+        <input type="checkbox" checked={all} ref={node=>{if(node)node.indeterminate=count>0&&!all}} onChange={event=>bulk(event.target.checked)}/>
+        <span>{search?'Pilih semua hasil':'Pilih semua'}</span>
+      </label>}
       <ul id={listId} role="listbox" aria-label={label} aria-multiselectable="true">
         {visible.map((option,index)=><li key={option.id} id={listId+'-'+index} role="option" aria-selected={selected.has(option.id)}
           className={index===active?'highlighted':undefined} onPointerDown={event=>event.preventDefault()} onClick={()=>toggle(option.id)}>
-          <span aria-hidden="true">{selected.has(option.id)?'☑':'☐'} </span>{option.label}
+          <span className="portfolio-option-check" aria-hidden="true">{selected.has(option.id)?'✓':''}</span><span>{option.label}{option.keywords&&<small>{option.keywords}</small>}</span>
         </li>)}
       </ul>
       {!visible.length&&<p className="muted" role="status">Tidak ada hasil.</p>}
+      {value.length>0&&<button type="button" className="button compact" onClick={()=>onChange([])}>Hapus semua pilihan</button>}
     </FloatingPopover>}
   </div>;
 }

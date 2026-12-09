@@ -363,12 +363,29 @@ try {
   await filterTrigger('Pelanggan').click();
   await filterSearch('Pelanggan').fill('no matching customer');
   await page.getByText('Tidak ada hasil.',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Pilih semua',exact:true}).click();
+  assert.equal(await page.getByRole('checkbox',{name:/^Pilih semua/}).count(),0);
+  // C370 v133: bulk selection acts on search matches, never on hidden options.
+  await filterSearch('Pelanggan').fill('client a');
+  await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).check();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),1);
   await filterSearch('Pelanggan').fill('');
+  const selectAllCustomers=page.getByRole('checkbox',{name:'Pilih semua',exact:true});
+  assert.equal(await selectAllCustomers.evaluate(el=>el.indeterminate),true);
+  await selectAllCustomers.check();
   assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),2);
+  assert.equal(await filterTrigger('Pelanggan').innerText(),'2 dipilih');
+  assert.match(await filterTrigger('Pelanggan').getAttribute('class'),/is-active/);
+  await filterSearch('Pelanggan').fill('CLIENT B');
+  await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
+  await filterSearch('Pelanggan').fill('');
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client A',exact:true,selected:true}).count(),1);
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true,selected:false}).count(),1);
+  await capture('C370-searchable-filter');
   await page.getByRole('button',{name:'Hapus semua pilihan',exact:true}).click();
   assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),0);
   await filterSearch('Pelanggan').press('Escape');
+  assert.equal(await filterTrigger('Pelanggan').innerText(),'Semua');
+  assert.equal(await filterTrigger('Pelanggan').evaluate(el=>document.activeElement===el),true);
   // C359: use immutable workbook project codes, even for unlinked rows.
   await filterTrigger('ID proyek').click();
   await filterSearch('ID proyek').fill('workbook qa a');

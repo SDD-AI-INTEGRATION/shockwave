@@ -1491,3 +1491,11 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-filter-dock>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
 .portfolio-filter-dock .chips { max-height:32vh; overflow:auto; gap:4px; }
 .portfolio-filter-dock .chip { height:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+
+/* C370: v133 checkbox-like listbox rows retain combobox keyboard semantics. */
+.portfolio-filter-options ul{list-style:none;padding:0;margin:0 0 4px;max-height:12rem;overflow:auto}
+.portfolio-filter-options li{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:8px;min-height:var(--compact-action-height);padding:4px 5px;border-radius:var(--control-radius);color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.portfolio-filter-options li:is(:hover,.highlighted,[aria-selected=true]){background:var(--active)}
+.portfolio-filter-options li small{display:block;color:var(--muted)}
+.portfolio-option-check{width:16px;height:16px;border:1px solid var(--line);border-radius:3px;background:var(--field);display:grid;place-items:center;font-size:12px;line-height:1}
+.portfolio-filter-options li[aria-selected=true] .portfolio-option-check{background:var(--blue);border-color:var(--blue);color:white}
