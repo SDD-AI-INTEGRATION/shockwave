@@ -562,7 +562,7 @@ try {
   assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
   assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
-  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom','finance'],edit:false}));
+  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
   await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
   // Link only the QA fixture, leaving QA-W2 unlinked. Do not alter production data.
   await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
@@ -591,6 +591,33 @@ try {
     else assert.equal(await row.count(),0);
     const restricted=await memberPage.request.put(origin+'/api/v1/documents/mom/'+mom,{headers:{Origin:origin},data:{version:1,data:{projectId:project.id,fields:{}}}});
     assert.equal(restricted.status(),403);
+    const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
+    assert.equal(memberHistory.status(),index===0?200:404);
+    const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
+    assert.equal((await docs.json()).length,index===0?1:0);
+    await memberPage.close();
+  }
+  // C374b: use the built-in Finance-enabled group for both non-admins,
+  // preserving the original read-only custom-group regression above.
+  const financeGroup=(await pool.query("SELECT id FROM access_groups WHERE name='Manajer PMO' AND 'finance'=ANY(menus)")).rows[0];
+  assert.ok(financeGroup,'Expected built-in Finance-enabled Manajer PMO group');
+  for(const [index,member] of members.rows.entries()){
+    const previousGroup=(await pool.query('SELECT access_group_id FROM users WHERE id=$1',[member.id])).rows[0].access_group_id;
+    await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[financeGroup.id,member.id]);
+    const memberPage=await browser.newPage();
+    try{
+      await memberPage.goto(origin);
+      await memberPage.locator('#login-id').fill(member.email);
+      await memberPage.locator('#login-password').fill(password);
+      await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
+      await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+      const financeResponse=await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6&revision=1');
+      assert.equal(financeResponse.status(),200);
+      const financeReport=await financeResponse.json();
+      assert.equal(financeReport.scope,'visible');
+      assert.deepEqual(financeReport.rows.map(row=>row.project_id),index===0?[project.id]:[]);
+      await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'}).waitFor();
+      if(index!==0)await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'}).getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
     // C374b: existing protected project resource must reject direct access, not just hide the row.
     const direct=await memberPage.request.get(origin+'/api/v1/documents/operations/'+project.id);
     assert.equal(index===0?direct.status()===200:[403,404].includes(direct.status()),true);
@@ -611,11 +638,10 @@ try {
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
       assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
     }
-    const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
-    assert.equal(memberHistory.status(),index===0?200:404);
-    const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
-    assert.equal((await docs.json()).length,index===0?1:0);
-    await memberPage.close();
+    }finally{
+      await memberPage.close();
+      await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[previousGroup,member.id]);
+    }
   }
   await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
