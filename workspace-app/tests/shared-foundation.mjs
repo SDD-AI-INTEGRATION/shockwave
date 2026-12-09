@@ -81,3 +81,20 @@ test('C330: outstanding BA is the sum of known positive project balances, not ne
   assert.equal(snapshotOutstanding([...rows,row(null,'0')]),80000000n);
   assert.equal(snapshotOutstanding([row('900719925474099399','1')]),900719925474099398n);
 });
+
+test('C335: period and annual achievement preserve full scope and unknown versus zero',async()=>{
+  const {snapshotTargetProgress}=await import(canonical('portfolio-snapshot'));
+  const {cumulativeTarget}=await import(canonical('corporate-target'));
+  const target={year:2027,amount:120000000,weights:[25,25,25,25],monthly:[[20,30,50],[25,25,50],[20,30,50],[10,20,70]]};
+  assert.equal(cumulativeTarget(target,1),6000000);
+  assert.equal(cumulativeTarget(target,6),60000000);
+  assert.equal(cumulativeTarget(target,12),target.amount);
+  const rows=[{actual_amount:'20000000'},{actual_amount:'10000000'}];
+  assert.deepEqual(snapshotTargetProgress(rows,true,120000000n,60000000n),{annual:25,period:50});
+  assert.deepEqual(snapshotTargetProgress(rows,false,120000000n,60000000n),{annual:null,period:null});
+  assert.deepEqual(snapshotTargetProgress([...rows,{actual_amount:null}],true,120000000n,60000000n),{annual:null,period:null});
+  assert.deepEqual(snapshotTargetProgress(rows,true,null,null),{annual:null,period:null});
+  assert.deepEqual(snapshotTargetProgress(rows,true,120000000n,0n),{annual:25,period:null});
+  assert.deepEqual(snapshotTargetProgress([{actual_amount:'0'}],true,120000000n,60000000n),{annual:0,period:0});
+  assert.deepEqual(snapshotTargetProgress([],true,120000000n,60000000n),{annual:null,period:null});
+});

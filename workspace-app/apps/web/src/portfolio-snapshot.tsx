@@ -6,7 +6,7 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 
 const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
@@ -109,8 +109,11 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const incompleteBalance=rows.some(r=>r.contract_amount===null||r.actual_amount===null);
   const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
+  const annual=ready&&target?.target?BigInt(target.target.amount):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
-  const achievement=report?.scope==='all'&&rows.length===all.length&&completeActual&&actual!==null&&cumulative!==null&&cumulative>0n?Number(actual*1000n/cumulative)/10:null;
+  const fullScope=ready&&report?.scope==='all'&&!Object.values(filters).some(Boolean);
+  const progress=snapshotTargetProgress(rows,Boolean(fullScope),annual,cumulative);
+  const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
   async function exportRows(kind:'data'|'template'){
     if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!rows.length)))return;
     setExporting(true);setError('');
@@ -138,12 +141,16 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
           <div className="field-grid">
             <div><small>Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(actual)}</strong></p></div>
             <div><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
-            <div><small>Capaian target periode (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div>
+            <div><small>Capaian target periode (cakupan lengkap)</small><p><strong>{percent(progress.period)}</strong></p></div>
+            <div><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
+            <div><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
             <div><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
             <div><small>BA yang dikejar</small><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
             <div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
           </div>
         </section>
+        {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
+        {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{snapshotMoney(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[
