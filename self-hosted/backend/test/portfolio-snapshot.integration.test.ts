@@ -28,7 +28,7 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     await pool.query(`INSERT INTO billing_milestones(project_id,name,amount,paid_amount,paid_date,invoice_date)
       VALUES($1,'Before cutoff',10000000,3000000,'2027-06-15','2027-06-01'),($1,'After cutoff',10000000,4000000,'2027-07-15','2027-07-01')`,[linked.id]);
     await app.listen(0,'127.0.0.1');const url=await app.getUrl();
-    const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',q='?year=2027&month=6';
+    const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',master='/v1/projects/master-project-history',q='?year=2027&month=6';
     const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
     async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const c=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(c);return c;}
     const ac=await login(admin.email),sc=await login(staff.email),fc=await login(finance.email),nc=await login(ungrouped.email);
@@ -38,6 +38,11 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const write=(data:unknown,cookie=ac)=>call(endpoint,'POST',data,cookie);
     const read=(cookie=ac,revision='')=>call(endpoint+q+revision,'GET',undefined,cookie);
     assert.equal((await call(period)).status,401);
+    assert.equal((await call(master)).status,401);
+    for(const c of [fc,sc,nc])assert.equal((await call(master,'GET',undefined,c)).status,403);
+    const emptyMaster=await call(master,'GET',undefined,ac);
+    assert.equal(emptyMaster.status,200);
+    assert.deepEqual(await emptyMaster.json(),{entries:[]});
     for(const c of [sc,nc])assert.equal((await read(c)).status,403);
     for(const c of [fc,sc,nc])assert.equal((await write(input,c)).status,403);
     assert.equal((await call(endpoint,'POST',input,ac,'https://invalid.example.test')).status,403);
@@ -59,6 +64,16 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const history=await read(ac,'&revision=1');assert.equal((await history.json()).rows.length,3);
     assert.equal((await (await read()).json()).rows[0].actual_amount,'25000000');
     assert.equal((await (await call(period,'GET',undefined,ac)).json()).length,2);
+    const masterResponse=await call(master,'GET',undefined,ac);
+    assert.equal(masterResponse.status,200);
+    const masterEntries=(await masterResponse.json()).entries;
+    assert.deepEqual(masterEntries.map((entry:any)=>[entry.year,entry.month,entry.revision,entry.project_count,entry.latest_for_period,entry.uploaded_by]),[
+      [2027,6,2,1,true,'Admin'],[2027,6,1,3,false,'Admin']
+    ]);
+    assert.equal(masterEntries[1].id,saved.snapshot.id);
+    assert.ok(Number.isFinite(Date.parse(masterEntries[0].created_at)));
+    assert.deepEqual(Object.keys(masterEntries[0]).sort(),['created_at','id','latest_for_period','month','project_count','revision','uploaded_by','year']);
+    assert.equal((await call(master,'GET',undefined,fc)).status,403);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,4);
     assert.equal(Number((await pool.query('SELECT revenue_actual FROM projects WHERE id=$1',[linked.id])).rows[0].revenue_actual),700);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM billing_milestones')).rows[0].n,2);

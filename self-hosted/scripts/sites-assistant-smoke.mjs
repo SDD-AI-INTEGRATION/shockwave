@@ -160,7 +160,11 @@ try {
   if(desktopViewport)await page.setViewportSize(desktopViewport);
   await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
   const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
-  assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Target korporat']);
+  assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Master Project','Target korporat']);
+  await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
+  const masterProjectRegion=page.getByRole('region',{name:'Master Project',exact:true});
+  await masterProjectRegion.getByText('Belum ada riwayat snapshot workbook.',{exact:true}).waitFor();
+  assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await masterTabs.getByRole('tab',{name:'Unit',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Unit',exact:true});
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();

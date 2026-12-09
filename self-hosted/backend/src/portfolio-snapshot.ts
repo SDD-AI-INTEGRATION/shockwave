@@ -24,6 +24,18 @@ const scope="($1='admin' OR ("+visibleProjects+"))";
 @Controller('api/v1/projects')
 export class PortfolioSnapshotController{
   constructor(@Inject('DB') private readonly db:Pool){}
+  // G5.1: expose only persisted metadata. No file bytes, project data, or new access grants.
+  @Get('master-project-history') async masterHistory(@Req() req:Request){
+    const u=await currentUser(this.db,req);
+    if(u.role!=='admin')throw new ForbiddenException();
+    const {rows}=await this.db.query(`SELECT s.id,s.year,s.month,s.revision,s.created_at,
+      u.name AS uploaded_by,
+      (SELECT count(*)::int FROM portfolio_snapshot_rows r WHERE r.snapshot_id=s.id) AS project_count,
+      (s.revision=max(s.revision) OVER(PARTITION BY s.year,s.month)) AS latest_for_period
+      FROM portfolio_snapshots s LEFT JOIN users u ON u.id=s.created_by
+      ORDER BY s.year DESC,s.month DESC,s.revision DESC`);
+    return {entries:rows};
+  }
   @Get('portfolio-periods') async periods(@Req() req:Request){
     const u=await currentUser(this.db,req);allowed(u);
     const result=await this.db.query(`SELECT s.id,s.year,s.month,s.revision,s.created_at FROM portfolio_snapshots s
