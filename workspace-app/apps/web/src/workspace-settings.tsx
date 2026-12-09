@@ -104,7 +104,7 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
     });
   }
   function confirmDelete(kind:'groups'|'users',item:WorkspaceGroup|WorkspacePerson){
-    if(item.builtin||('pendingActivation' in item&&item.pendingActivation)||(kind==='users'&&item.id===currentUserId))return;
+    if (item.builtin || ('pendingActivation' in item && item.pendingActivation) || (kind === 'users' && item.id === currentUserId)) return;
     const isGroup=kind==='groups',label=isGroup?'grup':'pengguna';
     setError('');
     setPending({
