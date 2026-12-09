@@ -12,7 +12,8 @@ import { ProjectFields } from './project-fields';
 import { DiscardProjectChanges, projectDraftChanged, useProjectEditGuard } from './project-edit-guard';
 import { spreadsheetType } from './workspace-workbooks';
 import { ProjectImport } from './project-import';
-import { Button, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, rupiah, type Column, type TableState } from './ui';
+import { ProjectArchive } from './project-archive';
+import { Button, ConfirmDialog, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, rupiah, type Column, type TableState } from './ui';
 
 const palette = ['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string};
@@ -40,7 +41,12 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     window.addEventListener('scroll',remember,{passive:true});
     return ()=>window.removeEventListener('scroll',remember);
   },[scroll]);
-  const [overlay,setOverlay]=useState<'add'|'import'>();
+  const [overlay,setOverlay]=useState<'add'|'import'|'archive'>();
+  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canImport;
+  const [remove,setRemove]=useState<ProjectRow>();
+  const [removePending,setRemovePending]=useState(false);
+  const [removeError,setRemoveError]=useState('');
+  const removalInFlight=useRef(false);
   const [exporting,setExporting]=useState(false);
   const exportPending=useRef(false);
   const active=projects.filter(p=>p.status==='Aktif').length;
@@ -95,6 +101,7 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
       <small>{p.planAvailable?'Prognosa '+rupiah(p.plan):'Prognosa belum tersedia'}</small></div>},
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
+    ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
   return <>
@@ -104,6 +111,7 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
         <FormatIcon format="Excel"/> Ekspor Excel
       </PendingButton>
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
+      {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
@@ -153,6 +161,19 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
       finally{setOverlay(undefined)}
     }}/>}
+    {archiveAllowed&&overlay==='archive'&&<ProjectArchive close={()=>setOverlay(undefined)} reload={reload} notify={notify}/>}
+    {archiveAllowed&&remove&&<ConfirmDialog title="Hapus proyek dari daftar?" object={remove.detail.name}
+      consequence="Proyek dipindahkan ke Arsip proyek. Dokumen dan histori tidak dihapus. Administrator dapat memulihkan proyek dari arsip."
+      confirmLabel="Pindahkan ke arsip" danger error={removeError} pending={removePending?'Memindahkan proyek…':undefined}
+      onCancel={()=>{if(!removalInFlight.current)setRemove(undefined)}} onConfirm={async()=>{
+        if(removalInFlight.current)return;
+        removalInFlight.current=true;setRemovePending(true);setRemoveError('');
+        try{
+          await api('/projects/'+encodeURIComponent(remove.id),'DELETE');
+          setRemove(undefined);
+          try{await reload();notify('Proyek dipindahkan ke arsip.')}catch{notify('Proyek diarsipkan. Muat ulang untuk melihat perubahan.')}
+        }catch(e){setRemoveError((e as Error).message)}finally{removalInFlight.current=false;setRemovePending(false)}
+      }}/>}
     {catalog&&overlay==='import'&&<ProjectImport catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reload} notify={notify}/>}
   </>;
 }

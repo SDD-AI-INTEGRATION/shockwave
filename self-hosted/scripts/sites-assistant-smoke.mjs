@@ -388,6 +388,27 @@ try {
     assert.equal(revisions[0].version,1);assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
     assert.equal((await send(path,'PUT',{version:0,data})).status(),409);
   }
+  // C326 v107: archive and restore reuse existing soft-delete endpoints; no migration or permission changes.
+  const archiveButton=page.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true});
+  await archiveButton.click();
+  const archiveConfirm=page.getByRole('dialog',{name:'Hapus proyek dari daftar?'});
+  await archiveConfirm.getByRole('button',{name:'Batal',exact:true}).click();
+  await archiveConfirm.waitFor({state:'hidden'});
+  assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+  await archiveButton.click();
+  await archiveConfirm.getByRole('button',{name:'Pindahkan ke arsip',exact:true}).click();
+  await archiveConfirm.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor({state:'hidden'});
+  assert.ok((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at);
+  await page.getByRole('button',{name:'Arsip proyek',exact:true}).click();
+  const projectArchive=page.getByRole('dialog',{name:'Arsip proyek'});
+  await projectArchive.getByRole('button',{name:'Pulihkan Proyek Bersama QA',exact:true}).click();
+  await projectArchive.getByText('Arsip kosong.',{exact:true}).waitFor();
+  await projectArchive.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+  assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
   const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
   await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
   const exportEvent=page.waitForEvent('download');
@@ -400,6 +421,9 @@ try {
     await memberPage.locator('#login-password').fill(password);
     await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
     await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+    assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
+    assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
+    assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);
     const row=memberPage.getByText('Proyek Bersama QA',{exact:true});
     if(index===0)await row.first().waitFor();
     else assert.equal(await row.count(),0);
