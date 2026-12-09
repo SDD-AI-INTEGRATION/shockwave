@@ -192,6 +192,7 @@ try {
   await editTarget.waitFor();
   assert.equal(await editTarget.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
   assert.equal(await editTarget.locator('input[name^="month-"]').count(),0);
+  assert.equal(await editTarget.locator('input[name=amount]').inputValue(),'1.000.000');
   await editTarget.locator('input[name=amount]').fill('2000000');
   await editTarget.locator('input[name=quarter-0]').fill('40');
   await editTarget.locator('input[name=quarter-1]').fill('10');
@@ -209,7 +210,7 @@ try {
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   const targetSummary=page.getByRole('region',{name:'Target pendapatan korporat'});
   await targetSummary.getByLabel('Bulan target').selectOption('6');
-  await targetSummary.getByText('Rp 60.000.000',{exact:true}).waitFor();
+  await targetSummary.getByText('Rp 60 juta',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT amount FROM corporate_targets WHERE year=2027')).rows[0].amount,'120000000');
   // Import a real minimal XLSX through the UI. No operational projects are created.
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
@@ -242,12 +243,12 @@ try {
   await snapshot.getByText('50%',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
   const metric=(label)=>portfolioSummary.locator('[data-portfolio-metric]').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
-  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105.000.000');
-  assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120.000.000');
-  assert.equal(await metric('Target kumulatif s.d. Juni 2027').innerText(),'Rp 60.000.000');
+  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
+  assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120 juta');
+  assert.equal(await metric('Target kumulatif s.d. Juni 2027').innerText(),'Rp 60 juta');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
   // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
   assert.equal(await portfolioSummary.locator('.overview-stats [data-portfolio-metric]').count(),3);
   const pillarComposition=portfolioSummary.getByRole('group',{name:'Realisasi per pilar dalam cakupan'});
@@ -257,7 +258,7 @@ try {
   assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client B');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0');
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0 juta');
   assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 10 juta');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
@@ -274,8 +275,8 @@ try {
   assert.equal(await financeDetail.getByText('Realisasi periode',{exact:true}).count(),1);
   assert.equal(await invoiceDialog.getByText('Realisasi tahunan',{exact:true}).count(),0);
   assert.equal(await financeDetail.getByText('Rp 20 juta',{exact:true}).count(),1);
-  assert.equal(await financeDetail.getByText('Rp 100.000.000',{exact:true}).count(),1);
-  assert.equal(await financeDetail.getByText('Rp 80.000.000',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 100 juta',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 80 juta',{exact:true}).count(),1);
   const documentDetail=invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true});
   for(const value of ['Ya','Lengkap','QA Conclusion'])await documentDetail.getByText(value,{exact:true}).waitFor();
   assert.equal(await invoiceDialog.getByText('Data asli Excel',{exact:true}).count(),0);
@@ -285,10 +286,10 @@ try {
   assert.equal(await invoice.evaluate(el=>el.open),true);
   assert.equal(await invoiceTable.locator('tbody tr').count(),12);
   assert.deepEqual(await invoiceTable.locator('tbody th').allTextContents(),['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']);
-  assert.equal(await invoiceTable.locator('tbody tr').nth(0).locator('td').innerText(),'Rp 0');
+  assert.equal(await invoiceTable.locator('tbody tr').nth(0).locator('td').innerText(),'Rp 0 juta');
   assert.match(await invoiceTable.locator('tbody tr').nth(1).locator('td').textContent(),/Belum tersedia/);
-  assert.equal(await invoiceTable.locator('tbody tr').nth(6).locator('td').innerText(),'Rp 10.000.000');
-  assert.equal(await invoice.locator('.monthly-invoice-total strong').innerText(),'Rp 10.000.000');
+  assert.equal(await invoiceTable.locator('tbody tr').nth(6).locator('td').innerText(),'Rp 10 juta');
+  assert.equal(await invoice.locator('.monthly-invoice-total strong').innerText(),'Rp 10 juta');
   assert.deepEqual(await invoice.evaluate(el=>['.monthly-invoice-label strong','.monthly-invoice-total strong','summary small'].map(s=>getComputedStyle(el.querySelector(s)).fontWeight)),['650','700','500']);
   assert.equal(await invoiceDialog.getByText('Tampilkan semua bulan',{exact:true}).count(),0);
   await invoice.locator('summary').click();
@@ -299,7 +300,7 @@ try {
   await invoiceDialog.waitFor({state:'hidden'});
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
   const snapshotDownload=page.waitForEvent('download');
   await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
   await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
@@ -372,11 +373,25 @@ try {
   const form=page.getByRole('dialog',{name:'Tambah proyek'});
   await form.locator('input[name=name]').fill('Proyek Bersama QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
+  await form.locator('input[name=value]').fill('1234567');
   await form.getByRole('button',{name:'Simpan proyek'}).click();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   await page.reload();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   const {rows:[project]}=await pool.query("SELECT id FROM projects WHERE name='Proyek Bersama QA'");
+  const contractEquals=async amount=>(await pool.query('SELECT contract_value=$2::numeric AS correct FROM projects WHERE id=$1',[project.id,amount])).rows[0].correct;
+  assert.equal(await contractEquals(1234567),true);
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).click();
+  const projectDetail=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  await projectDetail.getByText('Rp 1,23 juta',{exact:true}).waitFor();
+  await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).click();
+  const projectEdit=page.getByRole('dialog',{name:'Ubah detail proyek',exact:true});
+  assert.equal(await projectEdit.locator('input[name=value]').inputValue(),'1.234.567');
+  await projectEdit.locator('input[name=value]').fill('7654321');
+  await projectEdit.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  assert.equal(await contractEquals(7654321),true);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,members.rows[0].id]);
   const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data});
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
@@ -514,12 +529,17 @@ try {
     if(await confirm.count())await confirm.click();
     const title='QA '+template;
     await page.getByLabel('Nama pekerjaan',{exact:true}).fill(title);
+    if(template==='BAST Pekerjaan'){
+      await page.getByLabel('Total tagihan (Rp)',{exact:true}).first().fill('1234567');
+      await page.locator('.bast-paper tbody').getByText('Rp 1.234.567',{exact:true}).first().waitFor();
+    }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
     await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
     const response=await pendingSave;
     assert.equal(response.status(),200,await response.text());
     const row=await response.json();
     assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
+    if(template==='BAST Pekerjaan')assert.equal(row.data.billing[0].amount,'1.234.567');
     await page.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
     savedBast.push({template,title,row});
     for(const format of ['Word','PDF']){

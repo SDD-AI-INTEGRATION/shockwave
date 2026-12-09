@@ -7,7 +7,7 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 import {pillars,resolvePillar} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
@@ -162,14 +162,14 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
             {unclassified&&<p className="muted">Sebagian proyek belum terpetakan ke tiga pilar; realisasi total tetap mencakup seluruh baris dalam cakupan.</p>}
           </div>
           <div className="overview-stats">
-            <div className="overview-stat" data-portfolio-metric><span>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</span><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
+            <div className="overview-stat" data-portfolio-metric><span>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</span><p><strong>{rupiahJuta(cumulative)}</strong></p></div>
             <div className="overview-stat" data-portfolio-metric><span>Capaian target periode (cakupan lengkap)</span><p><strong>{percent(progress.period)}</strong></p></div>
-            <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
+            <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong>{rupiahJuta(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
           </div>
           <div className="field-grid snapshot-portfolio-secondary">
-            <div data-portfolio-metric><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
+            <div data-portfolio-metric><small>Target tahunan {report.snapshot.year}</small><p><strong>{rupiahJuta(annual)}</strong></p></div>
             <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
-            <div data-portfolio-metric><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
+            <div data-portfolio-metric><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{rupiahJuta(contract)}</strong></p></div>
             <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong>{rupiahJuta(forecast)}</strong></p></div>
           </div>
         </section>
@@ -179,8 +179,8 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[
           {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
-          {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
-          {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>snapshotDecimal(r.paid_through_cutoff)},
+          {id:'contract',label:'Kontrak porsi',render:r=>rupiahJuta(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
+          {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>rupiahJuta(r.paid_through_cutoff)},
           {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
           {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
             aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
@@ -225,9 +225,9 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
     <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
       <h3>Keuangan {period.year}</h3>
       <dl className="detail-grid">
-        <div><dt>Kontrak porsi {period.year}</dt><dd>{snapshotMoney(contract)}</dd></div>
+        <div><dt>Kontrak porsi {period.year}</dt><dd>{rupiahJuta(contract)}</dd></div>
         <div><dt>Realisasi periode</dt><dd><strong>{rupiahJuta(actual)}</strong></dd></div>
-        <div><dt>BA yang dikejar</dt><dd>{snapshotMoney(balance)}</dd></div>
+        <div><dt>BA yang dikejar</dt><dd>{rupiahJuta(balance)}</dd></div>
         <div><dt>Prognosa bulan setelah cutoff</dt><dd>{rupiahJuta(forecast)}</dd></div>
       </dl>
       <MonthlyInvoice year={period.year} values={row.monthly_amounts}/>
@@ -260,7 +260,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
         <strong>Invoice bulanan {year}</strong>
         <small>{total!==null?withAmount+' bulan dengan nominal':'Data invoice belum tersedia'}</small>
       </span>
-      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong>{snapshotMoney(total)}</strong></span>}
+      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong>{rupiahJuta(total)}</strong></span>}
       <ChevronDown className="monthly-invoice-chevron" size={16} aria-hidden="true"/>
     </summary>
     <div className="monthly-invoice-content">
@@ -268,7 +268,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
         <thead><tr><th scope="col">Bulan</th><th scope="col">Nominal invoice</th></tr></thead>
         <tbody>{entries.map(({label,value})=><tr key={label}>
           <th scope="row">{label}</th>
-          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:snapshotMoney(value)}</td>
+          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:rupiahJuta(value)}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -302,7 +302,7 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
       <Button disabled={busy} onClick={()=>void template().catch(e=>setError(e.message))}>Unduh template snapshot</Button>
       <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
       <FormField label="Bulan cutoff"><Select aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{setMonth(Number(e.target.value));setConfirmed(false)}}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select></FormField>
-      {data&&<><p>{data.rows.length} baris valid · tahun {data.year}. {prior?'Membuat revisi '+(prior.revision+1)+', revisi lama dipertahankan.':'Membuat snapshot baru.'}</p><div className="table-scroll"><table><thead><tr><th>No project</th><th>Nama</th><th>Realisasi (juta Rp)</th></tr></thead><tbody>{data.rows.map(r=><tr key={r.row}><td>{String(r.values[1])}</td><td>{String(r.values[2])}</td><td>{String(r.values[11]??'—')}</td></tr>)}</tbody></table></div><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode dan seluruh baris sumber.</label></>}
+      {data&&<><p>{data.rows.length} baris valid · tahun {data.year}. {prior?'Membuat revisi '+(prior.revision+1)+', revisi lama dipertahankan.':'Membuat snapshot baru.'}</p><div className="table-scroll"><table><thead><tr><th>No project</th><th>Nama</th><th>Realisasi (Rp juta)</th></tr></thead><tbody>{data.rows.map(r=><tr key={r.row}><td>{String(r.values[1])}</td><td>{String(r.values[2])}</td><td>{typeof r.values[11]==='number'?rupiahJuta(Math.round(r.values[11]*1_000_000)):'—'}</td></tr>)}</tbody></table></div><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode dan seluruh baris sumber.</label></>}
       {error&&<ErrorBox message={error}/>}
     </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!confirmed||busy} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
   </Dialog>;

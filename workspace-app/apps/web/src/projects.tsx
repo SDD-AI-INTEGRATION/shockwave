@@ -5,7 +5,7 @@ import { FormatIcon } from './download-menu';
 import { TextInput } from './form-controls';
 import { ChevronLeft, ChevronRight, FolderOpen, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
-import { formatContractValue, pillars, type Pillar, type ProjectRow } from '../../../packages/shared/domain';
+import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
 import { projectCustomer, selectProjectRows } from '../../../packages/shared/project-list';
 import { downloadFile } from './download';
@@ -329,7 +329,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
         </div><h2 ref={identity} tabIndex={-1}>{detail.name}</h2></div>
         <ProjectFacts title="Informasi utama" facts={[
           ['Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
-          ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',formatContractValue(detail.value)],
+          ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):rupiahJuta(contractAmount(detail.value))],
         ]}/>
         <section className="project-facts">
           <h3>Pendapatan 2026</h3>
