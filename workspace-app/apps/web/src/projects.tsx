@@ -1,5 +1,6 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
+import { useColumnSettings } from './column-settings';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
 import { TextInput } from './form-controls';
@@ -105,6 +106,7 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
+  const columnSettings=useColumnSettings(columns,['name','open','archive']);
   return <>
     <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
       <PendingStatus hidden message={exporting?'Menyiapkan Excel…':undefined}/>
@@ -149,7 +151,8 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
         </div>
         <div className="search-box"><Search size={16}/><TextInput type="search" placeholder="Cari proyek…" value={q} onChange={e=>filter({query:e.target.value})} aria-label="Cari dalam daftar proyek"/>{q&&<button type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></button>}</div>
       </div>
-      <DataTable rows={filtered} columns={columns} rowKey={row=>row.id} onRow={openProject} state={list}
+      {columnSettings.control}
+      <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRow={openProject} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderDrawer}
         empty={<><FolderOpen size={26}/><strong>{projects.length?(q.trim()?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{projects.length?(q.trim()?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>

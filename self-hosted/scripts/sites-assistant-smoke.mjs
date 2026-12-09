@@ -249,6 +249,18 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
+  // C361: hiding a display column must not change scope, totals or the detail action.
+  await snapshot.getByRole('button',{name:'Pengaturan kolom',exact:true}).click();
+  const columnOptions=page.getByRole('group',{name:'Kolom ditampilkan',exact:true});
+  await columnOptions.getByRole('checkbox',{name:'Kontrak porsi',exact:true}).uncheck();
+  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.getByRole('columnheader',{name:'No project',exact:true}).count(),1);
+  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Reset kolom',exact:true}).click();
+  await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Reset kolom',exact:true}).press('Escape');
+  await columnOptions.waitFor({state:'hidden'});
   // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
   assert.equal(await portfolioSummary.locator('.overview-stats [data-portfolio-metric]').count(),3);
   const pillarComposition=portfolioSummary.getByRole('group',{name:'Realisasi per pilar dalam cakupan'});
