@@ -226,6 +226,13 @@ try {
   const snapshot=page.getByRole('region',{name:'Snapshot portofolio keuangan'});
   await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor snapshot workbook'});
+  // C331: normalized duplicate numbers must fail before save, with no persisted snapshot.
+  const duplicateArchive=unzipSync(xlsx);
+  duplicateArchive['xl/worksheets/sheet1.xml']=strToU8(strFromU8(duplicateArchive['xl/worksheets/sheet1.xml']).replace('QA-W2',' qa-w1 '));
+  await importer.getByLabel('Workbook snapshot').setInputFiles({name:'duplicate.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(zipSync(duplicateArchive))});
+  await importer.getByText(/nomor proyek duplikat/).waitFor();
+  assert.equal(await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).isDisabled(),true);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshots')).rows[0].n,0);
   await importer.getByLabel('Workbook snapshot').setInputFiles({name:'snapshot.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(xlsx)});
   await importer.getByText(/2 baris valid/).waitFor();
   await importer.getByLabel('Bulan cutoff').selectOption('6');
@@ -283,12 +290,27 @@ try {
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
   const snapshotDownload=page.waitForEvent('download');
-  await snapshot.getByRole('button',{name:'Ekspor snapshot Excel',exact:true}).click();
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
   const snapshotFile=await snapshotDownload;
   assert.match(snapshotFile.suggestedFilename(),/^Portfolio-2027-6-r1\.xlsx$/);
   const snapshotXml=unzipSync(await buffer(await snapshotFile.createReadStream()));
   assert.match(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA A/);
   assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  // Download a header-only template even with a customer filter active.
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const emptyTemplateDownload=page.waitForEvent('download');
+  await snapshot.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click();
+  const emptyTemplateFile=await emptyTemplateDownload;
+  assert.equal(emptyTemplateFile.suggestedFilename(),'Template-Kosong-Data-Proyek.xlsx');
+  const emptyTemplateXml=unzipSync(await buffer(await emptyTemplateFile.createReadStream()));
+  const templateSheet=strFromU8(emptyTemplateXml['xl/worksheets/sheet1.xml']);
+  const templateStrings=strFromU8(emptyTemplateXml['xl/sharedStrings.xml']);
+  assert.equal((templateSheet.match(/<row\b/g)||[]).length,1);
+  assert.equal((templateSheet.match(/<c\b/g)||[]).length,32);
+  const headerValues=[...templateStrings.matchAll(/<si><t(?: [^>]*)?>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
+  assert.deepEqual(headerValues.slice(0,32),headers);
+  assert.doesNotMatch(templateStrings,/Workbook QA [AB]/);
   await page.reload();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,2);

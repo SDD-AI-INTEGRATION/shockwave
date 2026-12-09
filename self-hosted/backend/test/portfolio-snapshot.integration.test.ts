@@ -42,6 +42,8 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     for(const c of [fc,sc,nc])assert.equal((await write(input,c)).status,403);
     assert.equal((await call(endpoint,'POST',input,ac,'https://invalid.example.test')).status,403);
     assert.equal((await write({...input,rows:[rows[0],{...rows[0],row:3}]})).status,400);
+    assert.equal((await write({...input,rows:[rows[0],make(' s001 ','Duplicate normalized code',10,3)]})).status,400);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshots')).rows[0].n,0);
     assert.equal((await write({...input,rows:[{row:2,values:['invalid']}]})).status,400);
     const invalid=make('BAD','Bad',1,2);invalid.values[11]='20';
     assert.equal((await write({...input,rows:[invalid]})).status,400);

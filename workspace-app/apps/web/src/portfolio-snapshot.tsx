@@ -1,5 +1,7 @@
 import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
+import {ActionMenu} from './action-menu';
+import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
@@ -61,6 +63,19 @@ async function downloadWorkbook(year:number,rows:SnapshotRow[],month:number,revi
   const buffer=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(buffer)],{type:spreadsheetType}),'Portfolio-'+year+'-'+month+'-r'+revision+'.xlsx');
 }
+// Header definition is shared with the retained Sites v122 source, not a guessed attachment.
+async function downloadTemplate(year:number){
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();
+  const headers=projectDataHeaders(year);
+  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,i)=>i===0?8:i===2?50:i===4||i===31?34:22));
+  sheet.getColumn(2).numFmt='@';
+  for(const col of [9,10])sheet.getColumn(col).numFmt='yyyy-mm-dd';
+  for(let col=11;col<=24;col++)sheet.getColumn(col).numFmt='#,##0.000000';
+  addGuide(book,['Ubah tahun pada judul Kontrak porsi YYYY.','Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.']);
+  const bytes=await book.xlsx.writeBuffer();
+  downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
+}
 export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
@@ -96,15 +111,21 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
   const achievement=report?.scope==='all'&&rows.length===all.length&&completeActual&&actual!==null&&cumulative!==null&&cumulative>0n?Number(actual*1000n/cumulative)/10:null;
-  async function exportRows(){
-    if(!ready||!report?.snapshot||exporting)return;
+  async function exportRows(kind:'data'|'template'){
+    if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!rows.length)))return;
     setExporting(true);setError('');
-    try{await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target)}catch(e){setError((e as Error).message)}finally{setExporting(false)}
+    try{
+      if(kind==='template'){await downloadTemplate(year??new Date().getFullYear());return}
+      if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target);
+    }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
   return <section className="panel padded" aria-label="Snapshot portofolio keuangan">
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
-      <PendingButton disabled={!rows.length||exporting} pending={exporting?'Menyiapkan Excel…':undefined} onClick={()=>void exportRows()}>Ekspor snapshot Excel</PendingButton>
+      <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
+        {id:'data',label:Object.values(filters).some(Boolean)?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
+        {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
+      ]}/>
     </div></div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
@@ -240,10 +261,9 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
     try{const r=await api<{snapshot:SnapshotHeader}>('/projects/portfolio-snapshot','POST',{...data,month,expectedSnapshotId:prior?.id??null});saved(r.snapshot.id)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   async function template(){
-    const {default:ExcelJS}=await import('exceljs');const book=new ExcelJS.Workbook();
-    const headers=projectDataHeaders(new Date().getFullYear());const sheet=workbookTable(book,projectDataSheet,headers,headers.map(()=>23));
-    sheet.getColumn(2).numFmt='@';addGuide(book,['Ubah tahun pada judul Kontrak porsi YYYY.','Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.']);
-    const bytes=await book.xlsx.writeBuffer();downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Snapshot.xlsx');
+    setBusy(true);setError('');
+    try{await downloadTemplate(data?.year??periods[0]?.year??new Date().getFullYear())}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
