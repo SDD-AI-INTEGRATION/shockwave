@@ -4,6 +4,7 @@ import {ChevronDown} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
 import {FilterDock} from './filter-dock';
+import {SnapshotRiskChart,matchesSnapshotRisk,type SnapshotRiskCategory} from './snapshot-risk-chart';
 import {useColumnSettings} from './column-settings';
 import type {Column} from './ui';
 import {FormatIcon} from './download-menu';
@@ -108,6 +109,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const [target,setTarget]=useState<PortfolioTargetInfo>();
   const [filters,setFilters]=useState<SnapshotFilters>({});
   const [advancedOpen,setAdvancedOpen]=useState(false);
+  const [risk,setRisk]=useState<SnapshotRiskCategory>();
   const advancedId=useId();
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -122,7 +124,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const selected=periods?.find(p=>p.id===selection);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
-    setReport(undefined);setTarget(undefined);setFilters({});setDetailRow(undefined);
+    setReport(undefined);setTarget(undefined);setFilters({});setRisk(undefined);setDetailRow(undefined);
     if(year===undefined||month===undefined||revision===undefined)return;
     let live=true;const query='?year='+year+'&month='+month;
     Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
@@ -153,11 +155,13 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         ];
   const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
-  const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
+  const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],scope=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
+  const rows=risk?scope.filter(row=>matchesSnapshotRisk(row,risk)):scope;
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
     key:JSON.stringify([field,value]),label:labels[field]+': '+snapshotDisplay(field,value),
     remove:()=>setFilters(previous=>changeSnapshotFilter(all,previous,field,(previous[field]??[]).filter(item=>item!==value))),
   })));
+  if(risk)activeChoices.push({key:'risk-chart',label:'Risiko · '+risk,remove:()=>setRisk(undefined)});
   const advancedCount=filterGroups.flatMap(group=>group.fields).filter(field=>filters[field]?.length).length;
   function renderFilter(field:Filter){
     const candidates=field==='pm'?eligiblePMRows(all,filters):all;
@@ -181,7 +185,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
   const annual=ready&&target?.target?BigInt(target.target.amount):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
-  const fullScope=ready&&report?.scope==='all'&&!Object.values(filters).some(values=>Boolean(values?.length));
+  const fullScope=ready&&report?.scope==='all'&&!risk&&!Object.values(filters).some(values=>Boolean(values?.length));
   const progress=snapshotTargetProgress(rows,Boolean(fullScope),annual,cumulative);
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
   async function exportRows(kind:'data'|'template'){
@@ -196,7 +200,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
-        {id:'data',label:Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
+        {id:'data',label:risk||Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
         {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
       ]}/>
     </div></div>
@@ -211,7 +215,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
                 Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
               </Button>
-              <Button type="button" disabled={!activeChoices.length} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
+              <Button type="button" disabled={!activeChoices.length} onClick={()=>{setFilters({});setRisk(undefined)}}>Reset filter portofolio</Button>
             </div>
           </div>
           <div id={advancedId} className="portfolio-filter-grid" hidden={!advancedOpen}>
@@ -222,7 +226,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
           </div>
         </div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
-        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={()=>setFilters({})}/>
+        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={()=>{setFilters({});setRisk(undefined)}}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
           <div className="revenue-main">
@@ -252,9 +256,10 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
+        <SnapshotRiskChart scope={scope} active={risk} choose={category=>{setRisk(previous=>previous===category?undefined:category);setDetailRow(undefined)}}/>
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         {columnSettings.control}
-        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,risk])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>

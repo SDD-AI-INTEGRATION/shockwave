@@ -1519,3 +1519,30 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 @media(max-width:900px){.portfolio-filter-toolbar{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.portfolio-controls .portfolio-filter-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.portfolio-snapshot-quick{grid-template-columns:minmax(0,1fr)}}
+
+/* G2: v133 collection risk chart */
+.collection-risk h3 { display:flex; align-items:center; gap:8px; }
+.collection-risk h3 svg { color:var(--blue); }
+.collection-risk-layout { display:grid; grid-template-columns:minmax(150px,1fr) minmax(0,3fr); align-items:center; gap:16px; margin-top:16px; }
+.collection-risk-ring { display:grid; grid-template:1fr / 1fr; place-items:center; width:min(100%,210px); aspect-ratio:1; justify-self:center; }
+.collection-risk-ring>* { grid-area:1 / 1; }
+.collection-risk-ring svg { display:block; width:100%; height:auto; }
+.collection-risk-ring-label { display:grid; text-align:center; gap:3px; max-width:65%; }
+.collection-risk-ring-label strong { font-size:clamp(1.45rem,3vw,1.9rem); line-height:1; font-variant-numeric:tabular-nums; }
+.collection-risk-ring-label span { color:var(--muted); font-size:var(--type-ui); }
+.collection-risk-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.collection-risk-card { display:grid; align-content:start; gap:6px; padding:12px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:var(--control-radius); text-align:start; font:inherit; font-size:var(--type-ui); }
+.collection-risk-card>strong { display:flex; align-items:center; gap:7px; }
+.collection-risk-card strong i { width:9px; height:9px; flex:none; border-radius:2px; }
+.collection-risk-card[aria-pressed="true"] { background:var(--active); border-color:var(--focus); }
+.collection-risk-card:not(:disabled):hover { border-color:var(--focus); }
+.collection-risk-card:disabled { opacity:1; }
+.collection-risk-metric { font-variant-numeric:tabular-nums; }
+.collection-risk .collection-risk-footnote { margin:14px 0 0; font-size:var(--type-meta); }
+@media (max-width:680px) {
+  .collection-risk-layout { grid-template-columns:1fr; }
+  .collection-risk-ring { width:min(100%,175px); }
+}
+@media (max-width:430px) {
+  .collection-risk-cards { grid-template-columns:1fr; }
+}

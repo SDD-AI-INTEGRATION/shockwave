@@ -249,6 +249,23 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
+  // G2: risk chart includes only positive balances, retaining exact snapshot amounts.
+  const riskChart=snapshot.getByRole('region',{name:'Risiko penagihan menurut Conclusion'});
+  const otherRisk=riskChart.getByRole('button',{name:'Risiko Lainnya',exact:true});
+  await otherRisk.waitFor();
+  assert.equal(await otherRisk.locator('b').innerText(),'Rp 80 juta');
+  assert.match(await otherRisk.innerText(),/100% · 1 proyek/);
+  assert.equal(await riskChart.getByRole('button',{name:'Risiko BAU',exact:true}).isDisabled(),true);
+  await otherRisk.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'true');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+  await capture('G2-collection-risk');
+  await otherRisk.click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   // C362: neutral fallback is readable and Conclusion text remains present.
   const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
   assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
@@ -579,6 +596,8 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   await portfolioSummary.getByText('Total sisa positif per proyek · sebagian data belum tersedia',{exact:true}).waitFor();
+  await riskChart.getByText('Belum ada BA positif',{exact:true}).waitFor();
+  await riskChart.getByText(/1 proyek belum memiliki pasangan nilai lengkap/).waitFor();
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).click();
   const missingDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   const missingFinance=missingDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
