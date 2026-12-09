@@ -1,9 +1,12 @@
 import {useEffect,useState} from 'react';
+import {ChevronDown} from 'lucide-react';
+import {ActionMenu} from './action-menu';
+import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 
 const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
@@ -60,6 +63,19 @@ async function downloadWorkbook(year:number,rows:SnapshotRow[],month:number,revi
   const buffer=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(buffer)],{type:spreadsheetType}),'Portfolio-'+year+'-'+month+'-r'+revision+'.xlsx');
 }
+// Header definition is shared with the retained Sites v122 source, not a guessed attachment.
+async function downloadTemplate(year:number){
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();
+  const headers=projectDataHeaders(year);
+  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,i)=>i===0?8:i===2?50:i===4||i===31?34:22));
+  sheet.getColumn(2).numFmt='@';
+  for(const col of [9,10])sheet.getColumn(col).numFmt='yyyy-mm-dd';
+  for(let col=11;col<=24;col++)sheet.getColumn(col).numFmt='#,##0.000000';
+  addGuide(book,['Ubah tahun pada judul Kontrak porsi YYYY.','Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.']);
+  const bytes=await book.xlsx.writeBuffer();
+  downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
+}
 export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
@@ -70,6 +86,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const [attempt,setAttempt]=useState(0);
   const [importing,setImporting]=useState(false);
   const [exporting,setExporting]=useState(false);
+  const [detailRow,setDetailRow]=useState<number>();
   useEffect(()=>{
     let live=true;setError('');
     api<SnapshotHeader[]>('/projects/portfolio-periods').then(rows=>{if(live){setPeriods(rows);setSelection(p=>rows.some(r=>r.id===p)?p:rows[0]?.id??'')}}).catch(e=>{if(live)setError(e.message)});
@@ -78,7 +95,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const selected=periods?.find(p=>p.id===selection);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
-    setReport(undefined);setTarget(undefined);setFilters({});
+    setReport(undefined);setTarget(undefined);setFilters({});setDetailRow(undefined);
     if(year===undefined||month===undefined||revision===undefined)return;
     let live=true;const query='?year='+year+'&month='+month;
     Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
@@ -86,41 +103,154 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   },[year,month,revision,attempt]);
   const ready=report?.snapshot?.id===selection;
   const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
+  const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
+  const outstanding=snapshotOutstanding(rows);
+  const incompleteBalance=rows.some(r=>r.contract_amount===null||r.actual_amount===null);
   const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
+  const annual=ready&&target?.target?BigInt(target.target.amount):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
-  const achievement=report?.scope==='all'&&rows.length===all.length&&completeActual&&actual!==null&&cumulative!==null&&cumulative>0n?Number(actual*1000n/cumulative)/10:null;
-  async function exportRows(){
-    if(!ready||!report?.snapshot||exporting)return;
+  const fullScope=ready&&report?.scope==='all'&&!Object.values(filters).some(Boolean);
+  const progress=snapshotTargetProgress(rows,Boolean(fullScope),annual,cumulative);
+  const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
+  async function exportRows(kind:'data'|'template'){
+    if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!rows.length)))return;
     setExporting(true);setError('');
-    try{await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target)}catch(e){setError((e as Error).message)}finally{setExporting(false)}
+    try{
+      if(kind==='template'){await downloadTemplate(year??new Date().getFullYear());return}
+      if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target);
+    }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
   return <section className="panel padded" aria-label="Snapshot portofolio keuangan">
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
-      <PendingButton disabled={!rows.length||exporting} pending={exporting?'Menyiapkan Excel…':undefined} onClick={()=>void exportRows()}>Ekspor snapshot Excel</PendingButton>
+      <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
+        {id:'data',label:Object.values(filters).some(Boolean)?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
+        {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
+      ]}/>
     </div></div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{v}</option>)}</Select></FormField>)}</div>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
-        <div className="field-grid"><div><small>Kontrak porsi tahun</small><p><strong>{snapshotMoney(contract)}</strong></p></div><div><small>Realisasi workbook</small><p><strong>{snapshotMoney(actual)}</strong></p></div><div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div><div><small>Target kumulatif korporat</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div><div><small>Achievement korporat (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div></div>
+        <section className="project-facts" aria-label={'Ringkasan '+report.snapshot.year}>
+          <h3>Ringkasan {report.snapshot.year}</h3>
+          <div className="field-grid">
+            <div><small>Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(actual)}</strong></p></div>
+            <div><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
+            <div><small>Capaian target periode (cakupan lengkap)</small><p><strong>{percent(progress.period)}</strong></p></div>
+            <div><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
+            <div><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
+            <div><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
+            <div><small>BA yang dikejar</small><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
+            <div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
+          </div>
+        </section>
+        {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
+        {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{snapshotMoney(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[
           {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
           {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>snapshotMoney(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>snapshotDecimal(r.paid_through_cutoff)},
-          {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'}
+          {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
+          {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
+            aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
         ]}/>
+        {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
+          <div className="dialog-content project-detail portfolio-drawer">
+            <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>
+          </div>
+          <div className="dialog-actions"><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button></div>
+        </Dialog>}
       </>:<p role="status">Memuat snapshot periode…</p>}
     </>}
     {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
+function snapshotDisplay(field:Filter,value:string){
+  const code=value.trim().toUpperCase();
+  if(field==='docs'&&code==='LKP')return 'Lengkap';
+  if(field==='billing')return code==='Y'?'Ya':code==='N'?'Tidak':value;
+  return value;
+}
+
+function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHeader}){
+  const source=(index:number)=>String(row.source_values[index]??'').trim()||'—';
+  const contract=row.contract_amount===null?null:BigInt(row.contract_amount);
+  const actual=row.actual_amount===null?null:BigInt(row.actual_amount);
+  const remaining=contract!==null&&actual!==null?contract-actual:null;
+  const balance=remaining===null?null:remaining>0n?remaining:0n;
+  const forecast=snapshotForecast([row],period.month);
+  return <>
+    <h2>{source(2)}</h2>
+    <p className="muted">{row.project_code} · Snapshot {months[period.month-1]} {period.year} · revisi {period.revision}</p>
+    <section className="project-facts" aria-label="Informasi utama">
+      <h3>Informasi utama</h3>
+      <dl className="detail-grid">{[
+        ['Pelanggan',source(4)],['Project Manager',source(28)],['Alias',source(3)],
+        ['Divisi',source(5)],['Pilar',source(6)],['Subpilar',source(7)],
+        ['Periode awal',source(8)],['Periode akhir',source(9)],['Unit pemegang proyek',source(29)],
+        ['Status proyek',source(24)],
+      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+    <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
+      <h3>Keuangan {period.year}</h3>
+      <dl className="detail-grid">
+        <div><dt>Kontrak porsi {period.year}</dt><dd>{snapshotMoney(contract)}</dd></div>
+        <div><dt>Realisasi periode</dt><dd><strong>{snapshotMoney(actual)}</strong></dd></div>
+        <div><dt>BA yang dikejar</dt><dd>{snapshotMoney(balance)}</dd></div>
+        <div><dt>Prognosa bulan setelah cutoff</dt><dd>{snapshotMoney(forecast)}</dd></div>
+      </dl>
+      <MonthlyInvoice year={period.year} values={row.monthly_amounts}/>
+    </section>
+    <section className="project-facts" aria-label="Penagihan dan dokumen">
+      <h3>Penagihan dan dokumen</h3>
+      <dl className="detail-grid">{[
+        ['Status penagihan',snapshotDisplay('billing',source(25))],
+        ['Kelengkapan dokumen',snapshotDisplay('docs',source(26))],
+        ['Conclusion',source(30)],
+      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+    <section className="project-facts" aria-label="Informasi tambahan">
+      <h3>Informasi tambahan</h3>
+      <dl className="detail-grid">
+        <div><dt>Sales</dt><dd>{source(27)}</dd></div>
+        <div><dt>Keterangan</dt><dd className="preserve-lines">{source(31)}</dd></div>
+      </dl>
+    </section>
+  </>;
+}
+
+export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]}){
+  const entries=months.map((label,index)=>({label,value:values[index]??null}));
+  const withAmount=entries.filter(({value})=>value!==null&&BigInt(value)!==0n).length;
+  const total=sumKnown(entries.map(({value})=>value));
+  return <details className="monthly-invoice" open>
+    <summary>
+      <span className="monthly-invoice-label">
+        <strong>Invoice bulanan {year}</strong>
+        <small>{total!==null?withAmount+' bulan dengan nominal':'Data invoice belum tersedia'}</small>
+      </span>
+      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong>{snapshotMoney(total)}</strong></span>}
+      <ChevronDown className="monthly-invoice-chevron" size={16} aria-hidden="true"/>
+    </summary>
+    <div className="monthly-invoice-content">
+      <table aria-label={'Rincian invoice bulanan '+year}>
+        <thead><tr><th scope="col">Bulan</th><th scope="col">Nominal invoice</th></tr></thead>
+        <tbody>{entries.map(({label,value})=><tr key={label}>
+          <th scope="row">{label}</th>
+          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:snapshotMoney(value)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
+}
+
 function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
   const [data,setData]=useState<{year:number;rows:SnapshotSource[]}>();
   const [month,setMonth]=useState(12);
@@ -138,10 +268,9 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
     try{const r=await api<{snapshot:SnapshotHeader}>('/projects/portfolio-snapshot','POST',{...data,month,expectedSnapshotId:prior?.id??null});saved(r.snapshot.id)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   async function template(){
-    const {default:ExcelJS}=await import('exceljs');const book=new ExcelJS.Workbook();
-    const headers=projectDataHeaders(new Date().getFullYear());const sheet=workbookTable(book,projectDataSheet,headers,headers.map(()=>23));
-    sheet.getColumn(2).numFmt='@';addGuide(book,['Ubah tahun pada judul Kontrak porsi YYYY.','Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.']);
-    const bytes=await book.xlsx.writeBuffer();downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Snapshot.xlsx');
+    setBusy(true);setError('');
+    try{await downloadTemplate(data?.year??periods[0]?.year??new Date().getFullYear())}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">

@@ -335,6 +335,44 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       assert.equal((await apply(preview.digest)).status, 409);
       assert.equal((await apply((await syncPreview()).digest)).status, 200);
       assert.equal((await pool.query("SELECT name FROM projects WHERE code='SIM-1'")).rows[0].name, "Updated from feed");
+
+      await t.test("C316 logical deletion revokes sessions and preserves references; groups with members cannot be removed", async()=>{
+        const root="/v1/workspace";
+        const remove=(path:string,cookie=adminCookie)=>call(root+path,"DELETE",undefined,cookie);
+        const occupied=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('C316 occupied',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
+        const empty=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('C316 empty',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
+        const victim=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('c316@pmo.test','C316 Fixture',$1,'pm',$2) RETURNING id,email",[hash,occupied])).rows[0];
+        const victimCookie=await login(victim.email);
+        const historicalProject=(await pool.query("SELECT id FROM projects WHERE code='SIM-1'")).rows[0].id;
+        await pool.query("INSERT INTO project_members(project_id,user_id) VALUES($1,$2)",[historicalProject,victim.id]);
+        const masterId=(await pool.query("INSERT INTO master_entries(kind,name,user_id) VALUES('sales','C316 Fixture',$1) RETURNING id",[victim.id])).rows[0].id;
+        await pool.query("INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'c316.fixture',$2)",[victim.id,historicalProject]);
+        assert.equal((await remove("/users/"+victim.id,staffCookie)).status,403);
+        assert.equal((await remove("/groups/"+empty,"")).status,401);
+        const badOrigin=await realFetch(url+"/api"+root+"/users/"+victim.id,{method:"DELETE",headers:{Origin:"https://invalid.example.test",Cookie:adminCookie}});
+        assert.equal(badOrigin.status,403);
+        assert.equal((await remove("/users/"+admin.id)).status,403);
+        assert.equal((await remove("/users/"+admin.id.toUpperCase())).status,403);
+        assert.equal((await remove("/groups/workspace-super-admin")).status,403);
+        assert.equal((await remove("/groups/workspace-admin")).status,403);
+        assert.equal((await remove("/groups/"+occupied)).status,409);
+        assert.equal((await remove("/users/"+victim.id)).status,200);
+        assert.equal((await call("/auth/me","GET",undefined,victimCookie)).status,401);
+        const stored=(await pool.query("SELECT active,role,access_group_id FROM users WHERE id=$1",[victim.id])).rows[0];
+        assert.deepEqual(stored,{active:false,role:"pm",access_group_id:occupied});
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM sessions WHERE user_id=$1",[victim.id])).rows[0].n,0);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM project_members WHERE project_id=$1 AND user_id=$2",[historicalProject,victim.id])).rows[0].n,1);
+        assert.equal((await pool.query("SELECT user_id FROM master_entries WHERE id=$1",[masterId])).rows[0].user_id,victim.id);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE user_id=$1 AND action='c316.fixture'",[victim.id])).rows[0].n,1);
+        const directory=await (await call(root,"GET",undefined,adminCookie)).json();
+        assert.ok(!directory.people.some((person:{id:string})=>person.id===victim.id));
+        assert.equal((await remove("/groups/"+occupied)).status,409,"inactive members still protect the group");
+        assert.equal((await remove("/groups/"+empty)).status,200);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM access_groups WHERE id=$1",[empty])).rows[0].n,0);
+        assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE user_id=$1 AND ((action='user.deleted' AND resource_id=$2) OR (action='group.deleted' AND resource_id=$3))",[admin.id,victim.id,empty])).rows[0].n,2);
+        assert.equal((await remove("/users/"+victim.id)).status,400);
+        assert.equal((await call("/auth/me","GET",undefined,adminCookie)).status,200);
+      });
     } finally {
       await app.close();
       await pool.end();

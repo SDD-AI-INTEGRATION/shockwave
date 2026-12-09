@@ -27,3 +27,20 @@ export function sumKnown(values:(string|null)[]){
 }
 export function snapshotTotal(rows:SnapshotRow[],field:'contract_amount'|'actual_amount'){return sumKnown(rows.map(r=>r[field]))}
 export function snapshotForecast(rows:SnapshotRow[],month:number){return sumKnown(rows.flatMap(r=>r.monthly_amounts.slice(month)))}
+
+// C330: sum each positive balance, not the net of contracts and actuals.
+export function snapshotOutstanding(rows:Pick<SnapshotRow,'contract_amount'|'actual_amount'>[]){
+  return sumKnown(rows.map(row=>{
+    if(row.contract_amount===null||row.actual_amount===null)return null;
+    const balance=BigInt(row.contract_amount)-BigInt(row.actual_amount);
+    return (balance>0n?balance:0n).toString();
+  }));
+}
+
+// C335: cutoff actual is compared to both the period and annual targets.
+// Do not report a corporate-wide percentage for a filtered or ACL-limited view.
+export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],fullScope:boolean,annual:bigint|null,period:bigint|null){
+  const actual=fullScope&&rows.length&&rows.every(r=>r.actual_amount!==null)?sumKnown(rows.map(r=>r.actual_amount)):null;
+  const percentage=(denominator:bigint|null)=>actual!==null&&denominator!==null&&denominator>0n?Number(actual*1000n/denominator)/10:null;
+  return {annual:percentage(annual),period:percentage(period)};
+}

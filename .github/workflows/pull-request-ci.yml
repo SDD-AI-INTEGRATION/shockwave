@@ -1,6 +1,9 @@
 name: Shockwave PR CI
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [ "release/v122" ]
 
 permissions:
   contents: read

@@ -2,7 +2,7 @@ import { NavIcon } from './nav-icon';
 import { TabWorkspace } from './choice-bar';
 import { SettingsSectionHeading } from './settings-section';
 import { PasswordField, TextInput, Select } from './form-controls';
-import { WorkspaceSettings } from './workspace-settings';
+import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings';
 import { MasterSettings } from './master-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Moon, Plus, Sun } from 'lucide-react';
@@ -264,12 +264,18 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
 }
 
 export function Account({user,appearance,changeAppearance,notify,passkeyAvailable}: {user:User;passkeyAvailable:boolean;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void}) {
-  const [category,setCategory]=useState<'personal'|'workspace'|'master'|'target'>('personal');
-  const settingsTabs:Array<{id:'personal'|'workspace'|'master'|'target';label:string}>=[{id:'personal',label:'Personal'}];
-  if(user.workspaceAdmin)settingsTabs.push({id:'workspace',label:'Administrasi workspace'});
-  if(user.workspaceAdmin&&import.meta.env.MODE==='self-hosted')settingsTabs.push({id:'master',label:'Master Data'});
-  const canReadTarget=import.meta.env.MODE==='self-hosted'&&(user.workspaceAdmin||user.financeAccess);
-  if(canReadTarget)settingsTabs.push({id:'target',label:'Target korporat'});
+  type Category='personal'|'access'|'master'|'documents'|'target';
+  const [category,setCategory]=useState<Category>('personal');
+  const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
+  const selfHosted=import.meta.env.MODE==='self-hosted';
+  if(user.workspaceAdmin){
+    settingsTabs.push({id:'access',label:'Akun & akses'});
+    if(selfHosted)settingsTabs.push({id:'master',label:'Data master'});
+    settingsTabs.push({id:'documents',label:'Dokumen'});
+  }
+  // Keep the existing read-only target access for finance users without admin access.
+  const canReadTarget=selfHosted&&Boolean(user.financeAccess);
+  if(!user.workspaceAdmin&&canReadTarget)settingsTabs.push({id:'target',label:'Target korporat'});
   const [password,setPassword]=useState(false);
   const [security,setSecurity]=useState<Security|null>(null);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
@@ -288,7 +294,11 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
   const showPasskey=passkeyAvailable&&!user.demo;
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={settingsTabs.some(t=>t.id===category)?category:'personal'} onChange={setCategory}>
-    {category==='target'&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={Boolean(user.workspaceAdmin)}/>:category==='master'&&user.workspaceAdmin&&import.meta.env.MODE==='self-hosted'?<MasterSettings notify={notify} changed={()=>{}}/>:category==='workspace'&&user.workspaceAdmin?<WorkspaceSettings notify={notify} currentUserId={user.id}/>:<div className="settings-sections">
+    {category==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
+      :category==='master'&&user.workspaceAdmin&&selfHosted?<MasterSettings notify={notify} changed={()=>{}}/>
+      :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id}/>
+      :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
+      :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
       <section className="panel padded">
