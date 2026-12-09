@@ -256,45 +256,78 @@ try {
   assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 30 juta');
   assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'Managed Services'}).locator('strong').innerText(),'—');
   assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client B');
+  // C358: interact with the real searchable multi-select, never hidden native selects.
+  const filterTrigger=label=>snapshot.getByRole('button',{name:'Filter '+label,exact:true});
+  const filterList=label=>page.getByRole('listbox',{name:'Filter '+label,exact:true});
+  const filterSearch=label=>page.getByRole('combobox',{name:'Cari filter '+label.toLowerCase(),exact:true});
+  async function chooseFilter(label,values){
+    await filterTrigger(label).click();
+    const list=filterList(label);
+    await list.waitFor();
+    while(await list.getByRole('option',{selected:true}).count())await list.getByRole('option',{selected:true}).first().click();
+    for(const value of values)await list.getByRole('option',{name:value,exact:true}).click();
+    await filterSearch(label).press('Escape');
+    await list.waitFor({state:'hidden'});
+  }
+  await chooseFilter('Pelanggan',['Client B']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0 juta');
   assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 10 juta');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
-  await snapshot.getByLabel('Filter Pelanggan').selectOption([]);
+  await chooseFilter('Pelanggan',[]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   // C349: OR within each category, AND across categories; reset and empty preserve the full scope.
-  const customers=snapshot.getByLabel('Filter Pelanggan');
-  const conclusions=snapshot.getByLabel('Filter Conclusion');
-  await customers.selectOption(['Client A','Client B']);
+  await filterTrigger('Pelanggan').click();
+  await filterSearch('Pelanggan').fill('client a');
+  await filterList('Pelanggan').getByRole('option',{name:'Client A',exact:true}).waitFor();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true}).count(),0);
+  await filterSearch('Pelanggan').press('Enter');
+  await filterSearch('Pelanggan').fill('CLIENT B');
+  await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true}).click();
+  await filterSearch('Pelanggan').fill('');
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),2);
+  await filterSearch('Pelanggan').press('Escape');
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
-  await conclusions.selectOption(['BAU']);
+  await chooseFilter('Conclusion',['BAU']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
-  await customers.selectOption(['Client A']);
+  await chooseFilter('Pelanggan',['Client A']);
   await snapshot.getByText('0 / 2 baris dalam cakupan',{exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
-  assert.deepEqual(await customers.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[]);
-  assert.deepEqual(await conclusions.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[]);
+  for(const label of ['Pelanggan','Conclusion']){
+    await filterTrigger(label).click();
+    assert.equal(await filterList(label).getByRole('option',{selected:true}).count(),0);
+    await filterSearch(label).press('Escape');
+  }
+  await filterTrigger('Pelanggan').click();
+  await filterSearch('Pelanggan').fill('no matching customer');
+  await page.getByText('Tidak ada hasil.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Pilih semua',exact:true}).click();
+  await filterSearch('Pelanggan').fill('');
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),2);
+  await page.getByRole('button',{name:'Hapus semua pilihan',exact:true}).click();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),0);
+  await filterSearch('Pelanggan').press('Escape');
   // C347: the BAU alias selects the original source category without rewriting it.
-  const conclusionFilter=snapshot.getByLabel('Filter Conclusion');
-  await conclusionFilter.selectOption({label:'BAU'});
+  await chooseFilter('Conclusion',['BAU']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   await snapshot.getByText('Workbook QA B',{exact:true}).waitFor();
   assert.equal(await snapshot.getByText('Workbook QA A',{exact:true}).count(),0);
-  assert.equal(await conclusionFilter.locator('option').filter({hasText:'Tanpa Conclusion'}).count(),0);
+  await filterTrigger('Conclusion').click();
+  assert.equal(await filterList('Conclusion').getByRole('option',{name:'Tanpa Conclusion',exact:true}).count(),0);
+  await filterSearch('Conclusion').press('Escape');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
   const bauDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).getByText('BAU',{exact:true}).waitFor();
   await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await bauDialog.waitFor({state:'hidden'});
   assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
-  await conclusionFilter.selectOption([]);
+  await chooseFilter('Conclusion',[]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   // C341: the selected workbook row shows all months, including explicit zero and missing data.
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
@@ -330,7 +363,7 @@ try {
   assert.equal(await invoice.evaluate(el=>el.open),true);
   await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await invoiceDialog.waitFor({state:'hidden'});
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
+  await chooseFilter('Pelanggan',['Client A']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
   const snapshotDownload=page.waitForEvent('download');
@@ -385,7 +418,7 @@ try {
   await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('BAU',{exact:true}).waitFor();
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
-  await snapshot.getByLabel('Filter Conclusion').selectOption(['BAU']);
+  await chooseFilter('Conclusion',['BAU']);
   await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
   await snapshot.getByText('Workbook QA Missing',{exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();

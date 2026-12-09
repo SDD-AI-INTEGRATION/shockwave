@@ -2,6 +2,7 @@ import {rupiahJuta} from '../../../packages/shared/money-display';
 import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {ActionMenu} from './action-menu';
+import {SearchableMultiSelect} from './search-select';
 import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
@@ -145,7 +146,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select multiple size={4} aria-label={'Filter '+labels[k]} value={filters[k]??[]} onChange={e=>{const values=Array.from(e.currentTarget.selectedOptions,option=>option.value);setFilters(f=>({...f,[k]:values}))}}>{[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><div key={k} className="field"><span>{labels[k]}</span><SearchableMultiSelect label={'Filter '+labels[k]} value={filters[k]??[]} onChange={values=>setFilters(f=>({...f,[k]:values}))} options={[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=>({id:v,label:snapshotDisplay(k,v)}))}/></div>)}</div>
         <Button type="button" disabled={!Object.values(filters).some(values=>Boolean(values?.length))} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
