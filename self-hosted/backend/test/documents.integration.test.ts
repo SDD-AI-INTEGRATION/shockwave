@@ -436,6 +436,48 @@ test(
         ).status,
         201,
       );
+      // C326 v107: normal restore, idempotence, name conflict, authorization and missing ID.
+      const restorePath = `/admin/archives/${p.id}/restore`;
+      const archivedAt = async () =>
+        (await pool.query("SELECT archived_at FROM projects WHERE id=$1", [p.id]))
+          .rows[0].archived_at;
+      const restoredCount = async () =>
+        (await pool.query(
+          "SELECT count(*)::int AS n FROM audit_logs WHERE action='project.restored' AND resource_id=$1",
+          [p.id],
+        )).rows[0].n;
+      assert.equal(await archivedAt(), null);
+      assert.equal(await restoredCount(), 1);
+      assert.equal((await call(restorePath, "POST", undefined, admin)).status, 201);
+      assert.equal(await restoredCount(), 1);
+      assert.equal((await call(`/projects/${p.id}`, "DELETE", undefined, admin)).status, 200);
+      const archivedBeforeConflict = await archivedAt();
+      assert.ok(archivedBeforeConflict);
+      // A differently cased, space-padded name must still conflict.
+      const { rows: [duplicate] } = await pool.query(
+        "INSERT INTO projects(code,name,customer,start_date,end_date,manager_id) SELECT 'DOC-CONFLICT','  dOcUmEnT pRoJeCt  ',customer,start_date,end_date,manager_id FROM projects WHERE id=$1 RETURNING id",
+        [p.id],
+      );
+      const conflict = await call(restorePath, "POST", undefined, admin);
+      assert.equal(conflict.status, 409);
+      assert.match((await conflict.json()).message, /nama yang sama.*proyek aktif/i);
+      assert.deepEqual(await archivedAt(), archivedBeforeConflict);
+      assert.equal(await restoredCount(), 1);
+      for (const cookie of [viewer, pm]) {
+        assert.equal((await call(restorePath, "POST", undefined, cookie)).status, 403);
+      }
+      assert.equal(
+        (await call(`/admin/archives/${randomUUID()}/restore`, "POST", undefined, admin)).status,
+        404,
+      );
+      assert.deepEqual(await archivedAt(), archivedBeforeConflict);
+      assert.equal(await restoredCount(), 1);
+      assert.equal((await call(`/projects/${duplicate.id}`, "DELETE", undefined, admin)).status, 200);
+      assert.equal((await call(restorePath, "POST", undefined, admin)).status, 201);
+      assert.equal(await archivedAt(), null);
+      assert.equal(await restoredCount(), 2);
+      assert.equal((await call(restorePath, "POST", undefined, admin)).status, 201);
+      assert.equal(await restoredCount(), 2);
       assert.ok(
         (
           await pool.query(
