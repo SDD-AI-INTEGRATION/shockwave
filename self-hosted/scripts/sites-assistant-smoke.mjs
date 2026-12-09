@@ -400,6 +400,37 @@ try {
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
   const invoiceDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await invoiceDialog.getByRole('heading',{name:'Workbook QA A',exact:true}).waitFor();
+  // C374 v133: geometry, shared identity/footer, theme and narrow viewport.
+  const originalDrawerViewport=page.viewportSize();
+  const assertDrawerGeometry=async drawer=>{
+    await drawer.evaluate(async element=>{await Promise.all(element.getAnimations().map(animation=>animation.finished.catch(()=>{})))});
+    const geometry=await drawer.evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      const footer=element.querySelector('.project-drawer-footer').getBoundingClientRect();
+      const content=element.querySelector('.dialog-content');
+      return {width:rect.width,right:rect.right,top:rect.top,height:rect.height,viewportWidth:innerWidth,viewportHeight:innerHeight,footerBottom:footer.bottom,overflow:getComputedStyle(content).overflowY};
+    });
+    assert.ok(Math.abs(geometry.width-Math.min(620,geometry.viewportWidth))<=1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.right-geometry.viewportWidth)<=1&&Math.abs(geometry.top)<=1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.height-geometry.viewportHeight)<=1&&Math.abs(geometry.footerBottom-geometry.height)<=1,JSON.stringify(geometry));
+    assert.equal(geometry.overflow,'auto');
+  };
+  assert.equal(await invoiceDialog.locator('.project-identity .project-id').count(),1);
+  assert.equal(await invoiceDialog.locator('.project-identity h2').innerText(),'Workbook QA A');
+  await assertDrawerGeometry(invoiceDialog);
+  await capture('C374-workbook-desktop');
+  await page.setViewportSize({width:390,height:844});
+  await assertDrawerGeometry(invoiceDialog);
+  await capture('C374-workbook-mobile');
+  const oldDrawerTheme=await page.locator('html').getAttribute('data-theme');
+  try{
+    await page.locator('html').evaluate(el=>el.setAttribute('data-theme','dark'));
+    await assertDrawerGeometry(invoiceDialog);
+    await capture('C374-workbook-dark-mobile');
+  }finally{
+    await page.locator('html').evaluate((el,theme)=>theme===null?el.removeAttribute('data-theme'):el.setAttribute('data-theme',theme),oldDrawerTheme);
+    if(originalDrawerViewport)await page.setViewportSize(originalDrawerViewport);
+  }
   // C374b: unlinked workbook details deliberately expose financial snapshot data only.
   assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),0);
   assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
@@ -533,6 +564,10 @@ try {
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).click();
   const projectDetail=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await projectDetail.getByText('Rp 1,23 juta',{exact:true}).waitFor();
+  await assertDrawerGeometry(projectDetail);
+  assert.equal(await projectDetail.locator('.project-identity h2').innerText(),'Proyek Bersama QA');
+  await projectDetail.getByRole('navigation',{name:'Navigasi detail proyek'}).waitFor();
+  await capture('C374-operational-desktop');
   await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).click();
   const projectEdit=page.getByRole('dialog',{name:'Ubah detail proyek',exact:true});
   assert.equal(await projectEdit.locator('input[name=value]').inputValue(),'1.234.567');

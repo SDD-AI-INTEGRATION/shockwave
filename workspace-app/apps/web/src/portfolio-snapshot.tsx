@@ -208,10 +208,10 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         {columnSettings.control}
         <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
-          <div className="dialog-content project-detail portfolio-drawer">
+          <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>
           </div>
-          <div className="dialog-actions"><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button></div>
+          <div className="dialog-actions project-drawer-footer"><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button></div>
         </Dialog>}
       </>:<p role="status">Memuat snapshot periode…</p>}
     </>}
@@ -238,8 +238,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
   const balance=remaining===null?null:remaining>0n?remaining:0n;
   const forecast=snapshotForecast([row],period.month);
   return <>
-    <h2>{source(2)}</h2>
-    <p className="muted">{row.project_code} · Snapshot {months[period.month-1]} {period.year} · revisi {period.revision}</p>
+    <div className="project-identity"><div className="detail-tags"><span className="project-id">{row.project_code} · Snapshot {months[period.month-1]} {period.year} · revisi {period.revision}</span></div><h2>{source(2)}</h2></div>
     {row.project_id&&<section className="project-facts" aria-label="Informasi utama">
       <h3>Informasi utama</h3>
       <dl className="detail-grid">{[
