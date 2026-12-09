@@ -1434,3 +1434,27 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
   .monthly-invoice-total { grid-row:2; grid-column:1; justify-items:start; text-align:start; }
   .monthly-invoice-chevron { grid-row:1; }
 }
+
+/* C309: Sites v122 portfolio summary pattern, retaining the v111 financial meanings. */
+.snapshot-portfolio-summary { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); row-gap:14px; margin:0; }
+.snapshot-portfolio-summary-heading { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+.snapshot-portfolio-summary-heading h3 { margin:0; font-size:1rem; }
+.snapshot-portfolio-summary .overview-stat { justify-content:flex-start; }
+.snapshot-portfolio-summary .overview-stat strong { font-size:clamp(1.25rem,2.2vw,2rem); overflow-wrap:anywhere; }
+.snapshot-portfolio-secondary { grid-column:1/-1; border-top:1px solid var(--line); padding-top:12px; }
+@media(max-width:1100px) {
+  .snapshot-portfolio-summary { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .snapshot-portfolio-summary .revenue-main { padding:0; }
+  .snapshot-portfolio-summary .overview-stats { border-top:1px solid var(--line); padding-top:10px; }
+  .snapshot-portfolio-summary .overview-stat:first-child { border-left:0; padding-left:0; }
+}
+@media(max-width:640px) {
+  .snapshot-portfolio-summary .overview-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .snapshot-portfolio-summary .overview-stat:nth-child(odd) { border-left:0; padding-left:0; }
+  .snapshot-portfolio-summary .overview-stat:nth-child(n+3) { border-top:1px solid var(--line); }
+}
+@media(max-width:420px) {
+  .snapshot-portfolio-summary .composition-labels,.snapshot-portfolio-summary .overview-stats { grid-template-columns:minmax(0,1fr); }
+  .snapshot-portfolio-summary .overview-stat { border-left:0; padding-inline:0; }
+  .snapshot-portfolio-summary .overview-stat+.overview-stat { border-top:1px solid var(--line); }
+}

@@ -241,17 +241,24 @@ try {
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   await snapshot.getByText('50%',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
-  const metric=(label)=>portfolioSummary.locator('.field-grid>div').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
+  const metric=(label)=>portfolioSummary.locator('[data-portfolio-metric]').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
   assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105.000.000');
   assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120.000.000');
   assert.equal(await metric('Target kumulatif s.d. Juni 2027').innerText(),'Rp 60.000.000');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30.000.000');
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
+  // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
+  assert.equal(await portfolioSummary.locator('.overview-stats [data-portfolio-metric]').count(),3);
+  const pillarComposition=portfolioSummary.getByRole('group',{name:'Realisasi per pilar dalam cakupan'});
+  assert.equal(await pillarComposition.locator(':scope > div').count(),3);
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 30.000.000');
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'Managed Services'}).locator('strong').innerText(),'—');
   assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client B');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0');
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 10.000.000');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   await snapshot.getByLabel('Filter Pelanggan').selectOption('');

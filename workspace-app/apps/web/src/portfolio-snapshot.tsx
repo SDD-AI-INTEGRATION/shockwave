@@ -8,6 +8,8 @@ import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
 import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
+import {pillars,resolvePillar} from '../../../packages/shared/domain';
+const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 
 const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
 type Filter=keyof typeof snapshotFilters;
@@ -105,6 +107,14 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
   const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
+  // C309: show the same ACL-filtered workbook totals in one summary panel.
+  const pillarRows=rows.map(row=>({row,pillar:resolvePillar(String(row.source_values[snapshotFilters.pillar]??''))?.label}));
+  const pillarSummary=pillars.map((pillar,index)=>({
+    pillar,color:summaryPillarColors[index],
+    value:snapshotTotal(pillarRows.filter(item=>item.pillar===pillar).map(item=>item.row),'actual_amount')
+  }));
+  const unclassified=pillarRows.some(item=>!item.pillar);
+  const showComposition=actual!==null&&actual>0n&&!unclassified&&rows.every(row=>row.actual_amount!==null&&BigInt(row.actual_amount)>=0n);
   const outstanding=snapshotOutstanding(rows);
   const incompleteBalance=rows.some(r=>r.contract_amount===null||r.actual_amount===null);
   const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
@@ -136,17 +146,30 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
         <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
-        <section className="project-facts" aria-label={'Ringkasan '+report.snapshot.year}>
-          <h3>Ringkasan {report.snapshot.year}</h3>
-          <div className="field-grid">
-            <div><small>Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(actual)}</strong></p></div>
-            <div><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
-            <div><small>Capaian target periode (cakupan lengkap)</small><p><strong>{percent(progress.period)}</strong></p></div>
-            <div><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
-            <div><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
-            <div><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
-            <div><small>BA yang dikejar</small><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
-            <div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
+        <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
+          <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
+          <div className="revenue-main">
+            <div data-portfolio-metric>
+              <div className="revenue-label">Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</div>
+              <p className="hero-number"><strong>{snapshotMoney(actual)}</strong></p>
+            </div>
+            {showComposition&&<div className="composition" aria-hidden="true">{pillarSummary.map(({pillar,color,value})=>
+              <span key={pillar} style={{width:Number((value??0n)*10000n/actual!)/100+'%',background:color}}/>)}</div>}
+            <div className="composition-labels" role="group" aria-label="Realisasi per pilar dalam cakupan">
+              {pillarSummary.map(({pillar,color,value})=><div key={pillar}><i style={{background:color}} aria-hidden="true"/><span>{pillar}</span><strong>{snapshotMoney(value)}</strong></div>)}
+            </div>
+            {unclassified&&<p className="muted">Sebagian proyek belum terpetakan ke tiga pilar; realisasi total tetap mencakup seluruh baris dalam cakupan.</p>}
+          </div>
+          <div className="overview-stats">
+            <div className="overview-stat" data-portfolio-metric><span>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</span><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
+            <div className="overview-stat" data-portfolio-metric><span>Capaian target periode (cakupan lengkap)</span><p><strong>{percent(progress.period)}</strong></p></div>
+            <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
+          </div>
+          <div className="field-grid snapshot-portfolio-secondary">
+            <div data-portfolio-metric><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
+            <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
+            <div data-portfolio-metric><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
+            <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
           </div>
         </section>
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}

@@ -29,3 +29,6 @@ Record exact commit, test runs, screenshots, known deviations, backup timestamp,
 - Archive melalui API self-hosted tetap diizinkan bagi PM pemilik proyek sesuai otorisasi lama. Sites v122 membatasi archive/restore kepada Super Admin dengan akses menu Proyek. UI archive/restore baru tetap khusus administrator. Tidak ada perubahan RBAC; keputusan penyelarasan API menunggu PMO.
 - Proteksi khusus proyek Shockwave PMO ditunda sampai UUID resmi diberikan oleh release owner; tidak menggunakan pencocokan nama.
 - Restore menolak konflik nama aktif (case-insensitive, trim) di transaksi tanpa migration atau unique constraint; restore ulang atas proyek yang sudah aktif tidak menambah audit log. Lock mengikuti jalur create/edit Sites. Jalur penulis legacy yang tidak memakai lock tersebut tetap di luar scope perubahan ini.
+
+## C309 v87 — summary layout
+- Adopt the v122 summary layout pattern for the real, ACL-filtered portfolio snapshot. Keep v111 BA yang dikejar (sum of positive per-project balances), all existing metrics and complete-scope target achievement protections; do not restore v87 BA bersih or demo data. Three primary metrics sit next to realization and pillar composition; remaining existing metrics stay in the same panel. Exact v87/v133 appearance remains pending Sites screenshots and UAT.
