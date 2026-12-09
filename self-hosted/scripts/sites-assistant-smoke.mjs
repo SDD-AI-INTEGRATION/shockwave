@@ -313,6 +313,34 @@ try {
   await page.getByRole('button',{name:'Hapus semua pilihan',exact:true}).click();
   assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),0);
   await filterSearch('Pelanggan').press('Escape');
+  // C359: use immutable workbook project codes, even for unlinked rows.
+  await filterTrigger('ID proyek').click();
+  await filterSearch('ID proyek').fill('workbook qa a');
+  await filterList('ID proyek').getByRole('option',{name:'QA-W1',exact:true}).waitFor();
+  assert.equal(await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).count(),0);
+  await filterSearch('ID proyek').press('Enter');
+  await filterSearch('ID proyek').fill('qa-w2');
+  await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).click();
+  await filterSearch('ID proyek').press('Escape');
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  await chooseFilter('ID proyek',['QA-W2']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  await chooseFilter('Pelanggan',['Client A']);
+  await snapshot.getByText('0 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await chooseFilter('ID proyek',[]);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await chooseFilter('ID proyek',['QA-W1','QA-W2']);
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  for(const label of ['ID proyek','Pelanggan']){
+    await filterTrigger(label).click();
+    assert.equal(await filterList(label).getByRole('option',{selected:true}).count(),0);
+    await filterSearch(label).press('Escape');
+  }
   // C347: the BAU alias selects the original source category without rewriting it.
   await chooseFilter('Conclusion',['BAU']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();

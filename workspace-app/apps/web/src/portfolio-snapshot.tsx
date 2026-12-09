@@ -13,8 +13,8 @@ import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../package
 import {pillars,resolvePillar} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 
-const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
-type Filter=keyof typeof snapshotFilters;
+const labels={project:'ID proyek',pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
+type Filter=keyof typeof labels;
 async function parseWorkbook(file:File){
   if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw Error('Pilih .xlsx maksimal 5 MB.');
   const {default:ExcelJS}=await import('exceljs');
@@ -146,7 +146,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><div key={k} className="field"><span>{labels[k]}</span><SearchableMultiSelect label={'Filter '+labels[k]} value={filters[k]??[]} onChange={values=>setFilters(f=>({...f,[k]:values}))} options={[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=>({id:v,label:snapshotDisplay(k,v)}))}/></div>)}</div>
+        <div className="field-grid">{(Object.keys(labels) as Filter[]).map(k=><div key={k} className="field"><span>{labels[k]}</span><SearchableMultiSelect label={'Filter '+labels[k]} value={filters[k]??[]} onChange={values=>setFilters(f=>({...f,[k]:values}))} options={k==='project'?all.map(r=>({id:r.project_code,label:r.project_code,keywords:String(r.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=>({id:v,label:snapshotDisplay(k,v)}))}/></div>)}</div>
         <Button type="button" disabled={!Object.values(filters).some(values=>Boolean(values?.length))} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
@@ -199,6 +199,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   </section>;
 }
 function snapshotFilterValue(field:Filter,row:SnapshotRow){
+  if(field==='project')return row.project_code;
   const raw=row.source_values[snapshotFilters[field]];
   return field==='conclusion'?snapshotConclusion(raw):String(raw??'');
 }
