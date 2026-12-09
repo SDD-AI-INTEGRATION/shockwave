@@ -1,6 +1,6 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
 import {useEffect,useId,useState} from 'react';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown,X} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
 import {FilterDock} from './filter-dock';
@@ -8,6 +8,7 @@ import {SnapshotRiskChart,matchesSnapshotRisk,type SnapshotRiskCategory} from '.
 import {SnapshotInvoiceChart,matchesSnapshotInvoice} from './snapshot-invoice-chart';
 import {SnapshotPillarChart,matchesSnapshotPillar,sameSnapshotPillar,snapshotPillarLabel,type SnapshotPillarDrill} from './snapshot-pillar-chart';
 import {SnapshotOperationalChart,matchesSnapshotStatus,sameSnapshotStatus,snapshotStatusLabel,type SnapshotStatusDrill} from './snapshot-operational-chart';
+import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
 import {useColumnSettings} from './column-settings';
 import type {Column} from './ui';
 import {FormatIcon} from './download-menu';
@@ -23,6 +24,31 @@ const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)
 const labels={project:'ID proyek',pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
 type SnapshotFilters=Partial<Record<Filter,string[]>>;
+type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'invoice';value:number}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice};
+function drillMatches(row:SnapshotRow,drill:SnapshotDrill,cutoff:number){
+  switch(drill.kind){
+    case 'risk':return matchesSnapshotRisk(row,drill.value);
+    case 'invoice':return matchesSnapshotInvoice(row,drill.value);
+    case 'pillar':return matchesSnapshotPillar(row,drill.value);
+    case 'status':return matchesSnapshotStatus(row,drill.value);
+    case 'period':return matchesSnapshotPeriod(row,drill.value,cutoff);
+  }
+}
+function drillLabel(drill:SnapshotDrill,cutoff:number){
+  switch(drill.kind){
+    case 'risk':return 'Risiko · '+drill.value;
+    case 'invoice':return 'Invoice · '+months[drill.value];
+    case 'pillar':return snapshotPillarLabel(drill.value);
+    case 'status':return snapshotStatusLabel(drill.value);
+    case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,cutoff)+(drill.value==='cutoff'?' (cutoff)':'');
+  }
+}
+function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
+  if(!a||a.kind!==b.kind)return false;
+  if(a.kind==='pillar'&&b.kind==='pillar')return sameSnapshotPillar(a.value,b.value);
+  if(a.kind==='status'&&b.kind==='status')return sameSnapshotStatus(a.value,b.value);
+  return a.value===b.value;
+}
 const filterGroups:{label:string;fields:Filter[]}[]=[
   {label:'Informasi proyek',fields:['customer','division','subpillar']},
   {label:'Penagihan dan dokumen',fields:['billing','docs','conclusion']},
@@ -112,10 +138,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const [target,setTarget]=useState<PortfolioTargetInfo>();
   const [filters,setFilters]=useState<SnapshotFilters>({});
   const [advancedOpen,setAdvancedOpen]=useState(false);
-  const [risk,setRisk]=useState<SnapshotRiskCategory>();
-  const [invoiceMonth,setInvoiceMonth]=useState<number>();
-  const [pillarDrill,setPillarDrill]=useState<SnapshotPillarDrill>();
-  const [statusDrill,setStatusDrill]=useState<SnapshotStatusDrill>();
+  const [drill,setDrill]=useState<SnapshotDrill>();
   const advancedId=useId();
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -130,7 +153,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const selected=periods?.find(p=>p.id===selection);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
-    setReport(undefined);setTarget(undefined);setFilters({});setRisk(undefined);setInvoiceMonth(undefined);setPillarDrill(undefined);setStatusDrill(undefined);setDetailRow(undefined);
+    setReport(undefined);setTarget(undefined);setFilters({});setDrill(undefined);setDetailRow(undefined);
     if(year===undefined||month===undefined||revision===undefined)return;
     let live=true;const query='?year='+year+'&month='+month;
     Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
@@ -162,21 +185,24 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],scope=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
-  const rows=risk?scope.filter(row=>matchesSnapshotRisk(row,risk)):invoiceMonth!==undefined?scope.filter(row=>matchesSnapshotInvoice(row,invoiceMonth)):pillarDrill?scope.filter(row=>matchesSnapshotPillar(row,pillarDrill)):statusDrill?scope.filter(row=>matchesSnapshotStatus(row,statusDrill)):scope;
+  const cutoff=report?.snapshot?.month??12;
+  const rows=drill?scope.filter(row=>drillMatches(row,drill,cutoff)):scope;
+  const activeDrillLabel=drill?drillLabel(drill,cutoff):undefined;
+  function clearDrill(){setDrill(undefined);setDetailRow(undefined)}
+  function chooseDrill(choice:SnapshotDrill){setDrill(previous=>sameDrill(previous,choice)?undefined:choice);setDetailRow(undefined)}
+  function updateFilter(field:Filter,values:string[]){clearDrill();setFilters(previous=>changeSnapshotFilter(all,previous,field,values))}
+  function resetFilters(){clearDrill();setFilters({})}
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
     key:JSON.stringify([field,value]),label:labels[field]+': '+snapshotDisplay(field,value),
-    remove:()=>setFilters(previous=>changeSnapshotFilter(all,previous,field,(previous[field]??[]).filter(item=>item!==value))),
+    remove:()=>updateFilter(field,(filters[field]??[]).filter(item=>item!==value)),
   })));
-  if(risk)activeChoices.push({key:'risk-chart',label:'Risiko · '+risk,remove:()=>setRisk(undefined)});
-  if(invoiceMonth!==undefined)activeChoices.push({key:'invoice-chart',label:'Invoice · '+months[invoiceMonth],remove:()=>setInvoiceMonth(undefined)});
-  if(pillarDrill)activeChoices.push({key:'pillar-chart',label:snapshotPillarLabel(pillarDrill),remove:()=>setPillarDrill(undefined)});
-  if(statusDrill)activeChoices.push({key:'status-chart',label:snapshotStatusLabel(statusDrill),remove:()=>setStatusDrill(undefined)});
+  if(activeDrillLabel)activeChoices.push({key:'chart',label:activeDrillLabel,remove:clearDrill});
   const advancedCount=filterGroups.flatMap(group=>group.fields).filter(field=>filters[field]?.length).length;
   function renderFilter(field:Filter){
     const candidates=field==='pm'?eligiblePMRows(all,filters):all;
     const options=field==='project'?all.map(row=>({id:row.project_code,label:row.project_code,keywords:String(row.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):
       [...new Set(candidates.map(row=>snapshotFilterValue(field,row)).filter(Boolean))].sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({id:value,label:snapshotDisplay(field,value)}));
-    return <div key={field} className="field"><span>{labels[field]}</span><SearchableMultiSelect label={'Filter '+labels[field]} value={filters[field]??[]} onChange={values=>setFilters(previous=>changeSnapshotFilter(all,previous,field,values))} options={options}/></div>;
+    return <div key={field} className="field"><span>{labels[field]}</span><SearchableMultiSelect label={'Filter '+labels[field]} value={filters[field]??[]} onChange={values=>updateFilter(field,values)} options={options}/></div>;
   }
   const detail=canImport&&report?.scope==='all'?rows.find(r=>!r.project_id&&r.source_row===detailRow):undefined;
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
@@ -194,7 +220,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
   const annual=ready&&target?.target?BigInt(target.target.amount):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
-  const fullScope=ready&&report?.scope==='all'&&!risk&&invoiceMonth===undefined&&!pillarDrill&&!statusDrill&&!Object.values(filters).some(values=>Boolean(values?.length));
+  const fullScope=ready&&report?.scope==='all'&&!drill&&!Object.values(filters).some(values=>Boolean(values?.length));
   const progress=snapshotTargetProgress(rows,Boolean(fullScope),annual,cumulative);
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
   async function exportRows(kind:'data'|'template'){
@@ -209,7 +235,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
-        {id:'data',label:risk||invoiceMonth!==undefined||pillarDrill||statusDrill||Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
+        {id:'data',label:drill||Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
         {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
       ]}/>
     </div></div>
@@ -224,7 +250,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
                 Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
               </Button>
-              <Button type="button" disabled={!activeChoices.length} onClick={()=>{setFilters({});setRisk(undefined);setInvoiceMonth(undefined);setPillarDrill(undefined);setStatusDrill(undefined)}}>Reset filter portofolio</Button>
+              <Button type="button" disabled={!activeChoices.length} onClick={resetFilters}>Reset filter portofolio</Button>
             </div>
           </div>
           <div id={advancedId} className="portfolio-filter-grid" hidden={!advancedOpen}>
@@ -235,7 +261,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
           </div>
         </div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
-        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={()=>{setFilters({});setRisk(undefined);setInvoiceMonth(undefined);setPillarDrill(undefined);setStatusDrill(undefined)}}/>
+        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
           <div className="revenue-main">
@@ -265,13 +291,18 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
-        <SnapshotRiskChart scope={scope} active={risk} choose={category=>{setStatusDrill(undefined);setPillarDrill(undefined);setInvoiceMonth(undefined);setRisk(previous=>previous===category?undefined:category);setDetailRow(undefined)}}/>
-        <SnapshotInvoiceChart scope={scope} year={report.snapshot.year} active={invoiceMonth} choose={index=>{setStatusDrill(undefined);setPillarDrill(undefined);setRisk(undefined);setInvoiceMonth(previous=>previous===index?undefined:index);setDetailRow(undefined)}}/>
-        <SnapshotPillarChart scope={scope} active={pillarDrill} choose={choice=>{setStatusDrill(undefined);setRisk(undefined);setInvoiceMonth(undefined);setPillarDrill(previous=>sameSnapshotPillar(previous,choice)?undefined:choice);setDetailRow(undefined)}}/>
-        <SnapshotOperationalChart scope={scope} active={statusDrill} choose={choice=>{setRisk(undefined);setInvoiceMonth(undefined);setPillarDrill(undefined);setStatusDrill(previous=>sameSnapshotStatus(previous,choice)?undefined:choice);setDetailRow(undefined)}}/>
+        <SnapshotRiskChart scope={scope} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>
+        <SnapshotPeriodChart scope={scope} cutoff={cutoff} active={drill?.kind==='period'?drill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
+        <SnapshotInvoiceChart scope={scope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})}/>
+        <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
+        <SnapshotOperationalChart scope={scope} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
+        <div className="portfolio-result-scope">
+          <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
+          {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
+        </div>
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         {columnSettings.control}
-        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,risk,invoiceMonth,pillarDrill,statusDrill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot}/>

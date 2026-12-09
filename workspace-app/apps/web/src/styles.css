@@ -1616,3 +1616,11 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-status-dot { width:9px; height:9px; flex:none; border-radius:2px; }
 .portfolio-operational h4{margin:0}
 .portfolio-operational .portfolio-choice>span{min-width:0;overflow-wrap:anywhere}
+
+/* G2.5: result scope and BA period chart */
+.portfolio-result-scope { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; }
+.portfolio-result-scope button { height:auto; white-space:normal; }
+.portfolio-result-scope .filter-selected{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:100%}
+.portfolio-period h3{margin:0}
+.portfolio-period .portfolio-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(26px,1fr) auto}
+@media(max-width:480px){.portfolio-period .portfolio-choice{grid-template-columns:minmax(0,1fr) auto}.portfolio-period .portfolio-track{grid-column:1/-1;grid-row:2}}
