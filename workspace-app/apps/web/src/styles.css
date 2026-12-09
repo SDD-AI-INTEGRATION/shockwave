@@ -1459,10 +1459,14 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
   .snapshot-portfolio-summary .overview-stat+.overview-stat { border-top:1px solid var(--line); }
 }
 
-/* C362: v122 risk palette (project-portfolio.tsx:15,201-207).
-   Retain the theme's original text/background contrast. */
-.data-table tr.snapshot-conclusion-red{--snapshot-conclusion-color:#B74149}
-.data-table tr.snapshot-conclusion-amber{--snapshot-conclusion-color:#B56512}
-.data-table tr.snapshot-conclusion-green{--snapshot-conclusion-color:#16806A}
-.data-table tr.snapshot-conclusion-neutral{--snapshot-conclusion-color:var(--line)}
-.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green,.snapshot-conclusion-neutral)>td:first-child{box-shadow:inset 4px 0 var(--snapshot-conclusion-color)}
+/* C362: Sites v133 project-portfolio.css:243-251.
+   Same light/dark theme tokens and cell background mix; BAU is untinted. */
+.data-table tr.snapshot-conclusion-red{--risk-row:var(--red-bg)}
+.data-table tr.snapshot-conclusion-amber{--risk-row:var(--amber-bg)}
+.data-table tr.snapshot-conclusion-green{--risk-row:var(--green-bg)}
+.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green)>td{
+  background:color-mix(in srgb,var(--risk-row) 72%,var(--panel));
+}
+.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green):hover>td{
+  background:color-mix(in srgb,var(--risk-row) 85%,var(--panel));
+}

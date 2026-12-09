@@ -177,3 +177,19 @@ test('C374a: DataTable row activation is opt-in and skips interactive descendant
   assert.ok(ui.includes('rowActivation(onRowClick?()=>onRowClick(row):undefined)'));
   assert.ok(ui.includes('onClick={!onRowClick&&onRow?'));
 });
+
+test('C362 v133: Conclusion aliases and theme-aware row backgrounds match the staged reference',async()=>{
+  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  for(const value of ['',null,'BAU','Tanpa Conclusion','Tidak ada conclusion','Business as usual','—','–','-']){
+    assert.equal(snapshotConclusion(value),'BAU');assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-neutral');
+  }
+  assert.equal(snapshotConclusion(' merah '),'Merah');
+  assert.equal(snapshotConclusion('KUNING'),'Kuning');
+  assert.equal(snapshotConclusion('hijau'),'Hijau');
+  const active=await readFile(new URL('../apps/web/src/styles.css',import.meta.url),'utf8');
+  const reference=await readFile(new URL('../sites-v133/apps/web/src/project-portfolio.css',import.meta.url),'utf8');
+  for(const token of ['var(--red-bg)','var(--amber-bg)','var(--green-bg)','color-mix(in srgb,var(--risk-row) 72%,var(--panel))','color-mix(in srgb,var(--risk-row) 85%,var(--panel))']){
+    assert.ok(reference.includes(token));assert.ok(active.slice(active.indexOf('/* C362: Sites v133')).includes(token));
+  }
+  assert.ok(!active.slice(active.indexOf('/* C362: Sites v133')).includes('snapshot-conclusion-neutral'));
+});

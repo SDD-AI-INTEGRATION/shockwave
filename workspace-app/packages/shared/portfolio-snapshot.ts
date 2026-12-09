@@ -48,7 +48,8 @@ export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],
 // C347: display/filter aliases only; source workbook values remain immutable.
 export function snapshotConclusion(value:SnapshotSource['values'][number]|undefined):string {
   const label=String(value??'').trim();
-  return !label||label==='—'||/^tanpa\s+conclusion$/i.test(label)||/^bau$/i.test(label)?'BAU':label;
+  if(!label||/^(?:tanpa\s+conclusion|tidak ada conclusion|bau|business as usual|[—–-])$/i.test(label))return 'BAU';
+  return ['Merah','Kuning','Hijau'].find(risk=>risk.toLowerCase()===label.toLowerCase())??label;
 }
 
 // C362: use only known v122 risk categories; BAU and unknown labels are neutral.
