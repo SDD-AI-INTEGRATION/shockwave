@@ -98,3 +98,17 @@ test('C335: period and annual achievement preserve full scope and unknown versus
   assert.deepEqual(snapshotTargetProgress([{actual_amount:'0'}],true,120000000n,60000000n),{annual:0,period:0});
   assert.deepEqual(snapshotTargetProgress([],true,120000000n,60000000n),{annual:null,period:null});
 });
+
+test('C342: presentation in million Rupiah does not alter full-Rupiah inputs or BAST',async()=>{
+  const {rupiahJuta}=await import(canonical('money-display'));
+  const {parseRupiahInput,formatRupiah,formatMoneyNumber}=await import(canonical('money'));
+  for(const [amount,expected] of [[1250000,'Rp 1,25 juta'],[1234567,'Rp 1,23 juta'],[1000000000,'Rp 1.000 juta'],[0,'Rp 0 juta'],[-1250000,'-Rp 1,25 juta']]){
+    assert.equal(rupiahJuta(amount),expected);
+    assert.equal(rupiahJuta(BigInt(amount)),expected);
+  }
+  assert.equal(rupiahJuta('1255000.00'),'Rp 1,26 juta');
+  assert.equal(rupiahJuta(null),'—');
+  assert.equal(parseRupiahInput(formatMoneyNumber(1234567)),1234567);
+  assert.equal(parseRupiahInput('Rp 1,25 juta'),null);
+  assert.equal(formatRupiah(1234567),'Rp 1.234.567');
+});

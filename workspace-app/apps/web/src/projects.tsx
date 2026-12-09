@@ -1,3 +1,4 @@
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
@@ -13,7 +14,7 @@ import { DiscardProjectChanges, projectDraftChanged, useProjectEditGuard } from 
 import { spreadsheetType } from './workspace-workbooks';
 import { ProjectImport } from './project-import';
 import { ProjectArchive } from './project-archive';
-import { Button, ConfirmDialog, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, rupiah, type Column, type TableState } from './ui';
+import { Button, ConfirmDialog, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, type Column, type TableState } from './ui';
 
 const palette = ['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string};
@@ -97,9 +98,9 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     {id:'customer',label:'Pelanggan',className:'col-customer',sortable:true,render:p=><span title={projectCustomer(p)||undefined}>{projectCustomer(p)||'—'}</span>},
     {id:'pm',label:'PM',className:'col-pm',sortable:true,render:p=><span className="project-ellipsis" title={p.detail.pm||undefined}>{p.detail.pm||'—'}</span>},
     {id:'end',label:'Berakhir',className:'col-end',sortable:true,render:p=>dateLabel(p.end,'month')},
-    {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiah(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
+    {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
-      <small>{p.planAvailable?'Prognosa '+rupiah(p.plan):'Prognosa belum tersedia'}</small></div>},
+      <small>{p.planAvailable?'Prognosa '+rupiahJuta(p.plan):'Prognosa belum tersedia'}</small></div>},
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
@@ -119,14 +120,14 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     <section className="panel project-overview" aria-label="Ringkasan portofolio">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
-        <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiah}/></div>
-        <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={rupiah}/></strong></div>
+        <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiahJuta}/></div>
+        <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={rupiahJuta}/></strong></div>
         {actual>0&&<div className="composition" aria-hidden="true">{composition.map((items,index)=>{
           const total=items.reduce((sum,p)=>sum+p.actual,0);
           return total>0&&<span key={pillars[index]} style={{width:(100*total/actual)+'%',background:palette[index]}}/>;
         })}</div>}
         <div className="composition-labels">{composition.map((items,index)=><div key={pillars[index]}>
-          <i style={{background:palette[index]}}/><span>{pillars[index]}</span><strong><CountUp value={items.length?items.reduce((sum,p)=>sum+p.actual,0):null} format={rupiah}/></strong></div>)}</div>
+          <i style={{background:palette[index]}}/><span>{pillars[index]}</span><strong><CountUp value={items.length?items.reduce((sum,p)=>sum+p.actual,0):null} format={rupiahJuta}/></strong></div>)}</div>
       </div>
       <div className="overview-stats">
         <button className="overview-stat" onClick={()=>filter({status:status==='Aktif'?'':'Aktif'})} aria-pressed={status==='Aktif'}><span>Proyek aktif</span><strong><CountUp value={active}/></strong><small>Dari {projects.length} proyek</small></button>
@@ -332,9 +333,9 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
         ]}/>
         <section className="project-facts">
           <h3>Pendapatan 2026</h3>
-          <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?rupiah(project.actual):'Belum tersedia'}</strong>
+          <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?rupiahJuta(project.actual):'Belum tersedia'}</strong>
             {project.actualAvailable&&project.planAvailable&&project.plan>0&&' · '+project.percent+'%'}</dd></div>
-            <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiah(project.plan):'Belum tersedia'}</dd></div></dl>
+            <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiahJuta(project.plan):'Belum tersedia'}</dd></div></dl>
           {project.actualAvailable&&project.planAvailable&&project.plan>0&&<Meter value={project.percent}/>}
         </section>
         <ProjectFacts title="Informasi tambahan" facts={[

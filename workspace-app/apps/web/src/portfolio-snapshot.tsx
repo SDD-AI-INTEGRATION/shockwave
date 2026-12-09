@@ -1,3 +1,4 @@
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {ActionMenu} from './action-menu';
@@ -151,12 +152,12 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
           <div className="revenue-main">
             <div data-portfolio-metric>
               <div className="revenue-label">Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</div>
-              <p className="hero-number"><strong>{snapshotMoney(actual)}</strong></p>
+              <p className="hero-number"><strong>{rupiahJuta(actual)}</strong></p>
             </div>
             {showComposition&&<div className="composition" aria-hidden="true">{pillarSummary.map(({pillar,color,value})=>
               <span key={pillar} style={{width:Number((value??0n)*10000n/actual!)/100+'%',background:color}}/>)}</div>}
             <div className="composition-labels" role="group" aria-label="Realisasi per pilar dalam cakupan">
-              {pillarSummary.map(({pillar,color,value})=><div key={pillar}><i style={{background:color}} aria-hidden="true"/><span>{pillar}</span><strong>{snapshotMoney(value)}</strong></div>)}
+              {pillarSummary.map(({pillar,color,value})=><div key={pillar}><i style={{background:color}} aria-hidden="true"/><span>{pillar}</span><strong>{rupiahJuta(value)}</strong></div>)}
             </div>
             {unclassified&&<p className="muted">Sebagian proyek belum terpetakan ke tiga pilar; realisasi total tetap mencakup seluruh baris dalam cakupan.</p>}
           </div>
@@ -169,16 +170,16 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
             <div data-portfolio-metric><small>Target tahunan {report.snapshot.year}</small><p><strong>{snapshotMoney(annual)}</strong></p></div>
             <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi s.d. cutoff dibanding target setahun</small></div>
             <div data-portfolio-metric><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
-            <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
+            <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong>{rupiahJuta(forecast)}</strong></p></div>
           </div>
         </section>
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
-        <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{snapshotMoney(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
+        <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[
           {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
-          {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>snapshotMoney(r.actual_amount)},
+          {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>snapshotDecimal(r.paid_through_cutoff)},
           {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
           {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
@@ -225,9 +226,9 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
       <h3>Keuangan {period.year}</h3>
       <dl className="detail-grid">
         <div><dt>Kontrak porsi {period.year}</dt><dd>{snapshotMoney(contract)}</dd></div>
-        <div><dt>Realisasi periode</dt><dd><strong>{snapshotMoney(actual)}</strong></dd></div>
+        <div><dt>Realisasi periode</dt><dd><strong>{rupiahJuta(actual)}</strong></dd></div>
         <div><dt>BA yang dikejar</dt><dd>{snapshotMoney(balance)}</dd></div>
-        <div><dt>Prognosa bulan setelah cutoff</dt><dd>{snapshotMoney(forecast)}</dd></div>
+        <div><dt>Prognosa bulan setelah cutoff</dt><dd>{rupiahJuta(forecast)}</dd></div>
       </dl>
       <MonthlyInvoice year={period.year} values={row.monthly_amounts}/>
     </section>
