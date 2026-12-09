@@ -216,7 +216,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;if(code==='QA-W2')v[13]=-2;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]=code==='QA-W2'?'QA Subpilar B':'QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;if(code==='QA-W2')v[13]=-2;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]=code==='QA-W2'?'QA Subpilar B':'QA Subpilar';v[24]=code==='QA-W2'?'selesai':'Aktif';v[25]=code==='QA-W2'?'N':'Y';v[26]=code==='QA-W2'?'pks':'LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -348,6 +348,50 @@ try {
     assert.equal(await pillarChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     await capture('G2.3-pillar-composition-mobile');
   }finally{if(pillarViewport)await page.setViewportSize(pillarViewport)}
+  // G2.4: workbook status composition and single active chart drill.
+  const operationalChart=snapshot.getByRole('region',{name:'Status operasional',exact:true});
+  const statusChoice=name=>operationalChart.getByRole('button',{name,exact:true});
+  const activeStatus=statusChoice('Status proyek · Aktif'),billingNo=statusChoice('Status penagihan · Tidak'),docsPKS=statusChoice('Kelengkapan dokumen · PKS');
+  for(const choice of [activeStatus,billingNo,docsPKS,statusChoice('Status proyek · Selesai'),statusChoice('Status penagihan · Ya'),statusChoice('Kelengkapan dokumen · Lengkap')])assert.equal(await choice.locator('strong').innerText(),'1 · 50%');
+  assert.deepEqual(await operationalChart.locator('.portfolio-operational-kpi strong').allTextContents(),['50%','50%','50%']);
+  assert.equal(await statusChoice('Kelengkapan dokumen · SPK').isDisabled(),true);
+  await billingNo.click();
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  const statusDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  const statusXml=unzipSync(await buffer(await (await statusDownload).createReadStream()));
+  assert.match(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  assert.doesNotMatch(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await activeStatus.click();
+  assert.equal(await billingNo.getAttribute('aria-pressed'),'false');
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await docsPKS.click();
+  assert.equal(await activeStatus.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await docsPKS.getAttribute('aria-pressed'),'false');
+  await billingNo.click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await monthChoice('Februari').click();
+  assert.equal(await billingNo.getAttribute('aria-pressed'),'false');
+  await activeStatus.click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
+  await otherRisk.click();
+  assert.equal(await activeStatus.getAttribute('aria-pressed'),'false');
+  await activeStatus.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas Status proyek · Aktif',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  await capture('G2.4-operational-status-desktop');
+  const statusViewport=page.viewportSize();
+  try{
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await operationalChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+    await capture('G2.4-operational-status-mobile');
+  }finally{if(statusViewport)await page.setViewportSize(statusViewport)}
   // C362: neutral fallback is readable and Conclusion text remains present.
   const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
   assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
@@ -669,6 +713,9 @@ try {
   missingValues[6]='QA Unmapped';
   missingValues[7]=null;
   missingValues[10]=null;
+  missingValues[24]=null;
+  missingValues[25]='QA Unknown';
+  missingValues[26]=0;
   missingValues[30]=null;
   const missingSave=await page.request.post(origin+'/api/v1/projects/portfolio-snapshot',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{year:2027,month:5,expectedSnapshotId:null,rows:[{row:2,values:missingValues}]}});
   assert.equal(missingSave.status(),201);
@@ -683,6 +730,10 @@ try {
   await riskChart.getByText('Belum ada BA positif',{exact:true}).waitFor();
   await riskChart.getByText(/1 proyek belum memiliki pasangan nilai lengkap/).waitFor();
   await monthlyChart.getByText(/Persentase tidak tersedia: selisih kontrak dan realisasi/).waitFor();
+  for(const name of ['Status proyek · Belum tersedia','Status penagihan · QA Unknown','Kelengkapan dokumen · Kode 0'])assert.equal(await statusChoice(name).locator('strong').innerText(),'1 · 100%');
+  await statusChoice('Kelengkapan dokumen · Kode 0').click();
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await pillarChoice('Pilar belum terpetakan').waitFor();
   assert.equal(await pillarChoice('Pilar belum terpetakan').locator('strong').innerText(),'1 · 100%');
   assert.equal(await pillarChoice('Pilar belum terpetakan · Belum tersedia').locator('strong').innerText(),'1 · 100%');
@@ -854,6 +905,10 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+      const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
+      assert.equal(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),'1 · 100%');
+      assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
+      assert.equal(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),'0 · 0%');
       const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
       await linked.getByRole('cell',{name:'QA-W1',exact:true}).click();
       const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
