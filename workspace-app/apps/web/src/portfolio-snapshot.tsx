@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {ChevronDown} from 'lucide-react';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
@@ -70,6 +71,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const [attempt,setAttempt]=useState(0);
   const [importing,setImporting]=useState(false);
   const [exporting,setExporting]=useState(false);
+  const [detailRow,setDetailRow]=useState<number>();
   useEffect(()=>{
     let live=true;setError('');
     api<SnapshotHeader[]>('/projects/portfolio-periods').then(rows=>{if(live){setPeriods(rows);setSelection(p=>rows.some(r=>r.id===p)?p:rows[0]?.id??'')}}).catch(e=>{if(live)setError(e.message)});
@@ -78,7 +80,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const selected=periods?.find(p=>p.id===selection);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
-    setReport(undefined);setTarget(undefined);setFilters({});
+    setReport(undefined);setTarget(undefined);setFilters({});setDetailRow(undefined);
     if(year===undefined||month===undefined||revision===undefined)return;
     let live=true;const query='?year='+year+'&month='+month;
     Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
@@ -86,6 +88,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   },[year,month,revision,attempt]);
   const ready=report?.snapshot?.id===selection;
   const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
+  const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
@@ -114,13 +117,48 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
           {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=>String(r.source_values[2]??'')},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
           {id:'contract',label:'Kontrak porsi',render:r=>snapshotMoney(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>snapshotMoney(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>snapshotDecimal(r.paid_through_cutoff)},
-          {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'}
+          {id:'link',label:'Relasi operasional',render:r=>r.project_id?'Terhubung':'Belum terhubung'},
+          {id:'detail',label:'Tindakan',render:r=><Button type="button" className="button compact" onClick={()=>setDetailRow(r.source_row)}
+            aria-label={'Detail proyek '+r.project_code}>Detail proyek</Button>}
         ]}/>
+        {detail&&<Dialog title="Detail proyek workbook" restoreFocus close={()=>setDetailRow(undefined)}>
+          <div className="dialog-content portfolio-drawer">
+            <h2>{String(detail.source_values[2]??detail.project_code)}</h2>
+            <p className="muted">{detail.project_code} · Snapshot {months[report.snapshot.month-1]} {report.snapshot.year} · revisi {report.snapshot.revision}</p>
+            <MonthlyInvoice key={report.snapshot.id+':'+detail.source_row} year={report.snapshot.year} values={detail.monthly_amounts}/>
+          </div>
+          <div className="dialog-actions"><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button></div>
+        </Dialog>}
       </>:<p role="status">Memuat snapshot periode…</p>}
     </>}
     {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
+export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]}){
+  const entries=months.map((label,index)=>({label,value:values[index]??null}));
+  const withAmount=entries.filter(({value})=>value!==null&&BigInt(value)!==0n).length;
+  const total=sumKnown(entries.map(({value})=>value));
+  return <details className="monthly-invoice" open>
+    <summary>
+      <span className="monthly-invoice-label">
+        <strong>Invoice bulanan {year}</strong>
+        <small>{total!==null?withAmount+' bulan dengan nominal':'Data invoice belum tersedia'}</small>
+      </span>
+      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong>{snapshotMoney(total)}</strong></span>}
+      <ChevronDown className="monthly-invoice-chevron" size={16} aria-hidden="true"/>
+    </summary>
+    <div className="monthly-invoice-content">
+      <table aria-label={'Rincian invoice bulanan '+year}>
+        <thead><tr><th scope="col">Bulan</th><th scope="col">Nominal invoice</th></tr></thead>
+        <tbody>{entries.map(({label,value})=><tr key={label}>
+          <th scope="row">{label}</th>
+          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:snapshotMoney(value)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
+}
+
 function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
   const [data,setData]=useState<{year:number;rows:SnapshotSource[]}>();
   const [month,setMonth]=useState(12);

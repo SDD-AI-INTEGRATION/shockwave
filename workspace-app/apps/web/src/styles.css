@@ -1394,3 +1394,43 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 
 .settings-admin .workspace-groups small{margin-block:var(--space-2)}
 .settings-admin :is(.history-row,.data-table) .heading-actions{flex-wrap:wrap}
+
+/* C341: monthly invoice details from Sites v122. */
+.monthly-invoice {
+  margin-top:var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--control-radius);
+}
+.portfolio-drawer .monthly-invoice>summary {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto 16px;
+  align-items:center;
+  gap:var(--space-3);
+  padding:var(--space-3);
+  border-radius:inherit;
+  background:var(--soft);
+  color:var(--ink);
+  list-style:none;
+}
+.monthly-invoice>summary::-webkit-details-marker { display:none; }
+.monthly-invoice>summary:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.monthly-invoice[open]>summary { border-end-start-radius:0; border-end-end-radius:0; }
+.monthly-invoice-label,.monthly-invoice-total { display:grid; gap:2px; min-width:0; }
+.monthly-invoice-total { justify-items:end; text-align:end; font-variant-numeric:tabular-nums; }
+.monthly-invoice-label strong { font-weight:650; }
+.monthly-invoice-total strong { font-weight:700; }
+.monthly-invoice summary small { color:var(--muted); font-size:var(--type-meta); font-weight:500; }
+.monthly-invoice-chevron { grid-column:-2; color:var(--muted); }
+.monthly-invoice[open] .monthly-invoice-chevron { transform:rotate(180deg); }
+.monthly-invoice-content { border-top:1px solid var(--line); }
+.monthly-invoice table { width:100%; border-collapse:collapse; font-size:var(--type-ui); }
+.monthly-invoice :is(th,td) { padding:7px var(--space-3); text-align:start; }
+.monthly-invoice thead th { color:var(--muted); font-size:var(--type-meta); font-weight:650; }
+.monthly-invoice tbody th { font-weight:550; }
+.monthly-invoice tbody tr { border-top:1px solid var(--line); }
+.monthly-invoice :is(th,td):last-child { text-align:end; font-variant-numeric:tabular-nums; }
+@media (max-width:460px) {
+  .portfolio-drawer .monthly-invoice>summary { grid-template-columns:minmax(0,1fr) 16px; row-gap:var(--space-2); }
+  .monthly-invoice-total { grid-row:2; grid-column:1; justify-items:start; text-align:start; }
+  .monthly-invoice-chevron { grid-row:1; }
+}

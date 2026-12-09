@@ -186,7 +186,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[18]=10;return v};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=100;v[11]=actual;v[12]=0;v[18]=10;return v};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -204,6 +204,27 @@ try {
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   await snapshot.getByText('50%',{exact:true}).waitFor();
+  // C341: the selected workbook row shows all months, including explicit zero and missing data.
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
+  const invoiceDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
+  await invoiceDialog.getByRole('heading',{name:'Workbook QA A',exact:true}).waitFor();
+  const invoice=invoiceDialog.locator('.monthly-invoice');
+  const invoiceTable=invoice.getByRole('table',{name:'Rincian invoice bulanan 2027'});
+  assert.equal(await invoice.evaluate(el=>el.open),true);
+  assert.equal(await invoiceTable.locator('tbody tr').count(),12);
+  assert.deepEqual(await invoiceTable.locator('tbody th').allTextContents(),['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']);
+  assert.equal(await invoiceTable.locator('tbody tr').nth(0).locator('td').innerText(),'Rp 0');
+  assert.match(await invoiceTable.locator('tbody tr').nth(1).locator('td').textContent(),/Belum tersedia/);
+  assert.equal(await invoiceTable.locator('tbody tr').nth(6).locator('td').innerText(),'Rp 10.000.000');
+  assert.equal(await invoice.locator('.monthly-invoice-total strong').innerText(),'Rp 10.000.000');
+  assert.deepEqual(await invoice.evaluate(el=>['.monthly-invoice-label strong','.monthly-invoice-total strong','summary small'].map(s=>getComputedStyle(el.querySelector(s)).fontWeight)),['650','700','500']);
+  assert.equal(await invoiceDialog.getByText('Tampilkan semua bulan',{exact:true}).count(),0);
+  await invoice.locator('summary').click();
+  assert.equal(await invoice.evaluate(el=>el.open),false);
+  await invoice.locator('summary').click();
+  assert.equal(await invoice.evaluate(el=>el.open),true);
+  await invoiceDialog.getByRole('button',{name:'Tutup',exact:true}).click();
+  await invoiceDialog.waitFor({state:'hidden'});
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   const snapshotDownload=page.waitForEvent('download');
