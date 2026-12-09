@@ -141,3 +141,39 @@ test('C362: Conclusion row classes use v122 categories and neutral fallback',asy
   assert.equal(snapshotConclusion(null),'BAU');
   assert.equal(snapshotConclusion('BAU'),'BAU');
 });
+
+test('C374a: DataTable row activation is opt-in and skips interactive descendants',async()=>{
+  const {rowActivation}=await import(new URL('../apps/web/src/table-row-activation.ts',import.meta.url));
+  assert.deepEqual(rowActivation(),{});
+  // Model the DOM containment/closest contract without requiring a browser for unit tests.
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'Element');
+  class TestElement {
+    constructor(tag,parent=null){this.tag=tag;this.parent=parent}
+    contains(node){for(let p=node;p;p=p.parent)if(p===this)return true;return false}
+    closest(selector){for(let p=this;p;p=p.parent)if(selector.split(',').includes(p.tag))return p;return null}
+  }
+  Object.defineProperty(globalThis,'Element',{value:TestElement,configurable:true,writable:true});
+  try{
+    const row=new TestElement('[tabindex]'),cell=new TestElement('td',row);
+    let opens=0,prevented=0;
+    const props=rowActivation(()=>opens++);
+    assert.equal(props.tabIndex,0);
+    props.onClick({target:cell,currentTarget:row});assert.equal(opens,1);
+    for(const tag of ['button','a','input','select','textarea','label','summary','[role="button"]','[role="checkbox"]','[tabindex]']){
+      const control=new TestElement(tag,cell),child=new TestElement('span',control);
+      props.onClick({target:control,currentTarget:row});
+      props.onClick({target:child,currentTarget:row});
+      props.onKeyDown({target:control,currentTarget:row,key:'Enter',repeat:false,preventDefault:()=>prevented++});
+    }
+    props.onClick({target:new TestElement('button'),currentTarget:row});
+    assert.equal(opens,1);assert.equal(prevented,0);
+    for(const key of ['Enter',' '])props.onKeyDown({target:row,currentTarget:row,key,repeat:false,preventDefault:()=>prevented++});
+    assert.equal(opens,3);assert.equal(prevented,2);
+    props.onKeyDown({target:row,currentTarget:row,key:' ',repeat:true,preventDefault:()=>prevented++});
+    props.onKeyDown({target:row,currentTarget:row,key:'Tab',repeat:false,preventDefault:()=>prevented++});
+    assert.equal(opens,3);assert.equal(prevented,3);
+  }finally{if(previous)Object.defineProperty(globalThis,'Element',previous);else delete globalThis.Element}
+  const ui=await readFile(new URL('../apps/web/src/ui.tsx',import.meta.url),'utf8');
+  assert.ok(ui.includes('rowActivation(onRowClick?()=>onRowClick(row):undefined)'));
+  assert.ok(ui.includes('onClick={!onRowClick&&onRow?'));
+});
