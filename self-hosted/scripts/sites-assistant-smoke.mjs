@@ -314,6 +314,25 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   await chooseFilter('Pelanggan',[]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  // C360: dock follows the exact selected values, independently of table columns.
+  const filterDock=snapshot.getByRole('complementary',{name:'Filter aktif portofolio'});
+  assert.equal(await filterDock.count(),0);
+  await chooseFilter('Pelanggan',['Client A','Client B']);
+  await chooseFilter('ID proyek',['QA-W1','QA-W2']);
+  await filterDock.getByText('Filter aktif · 4',{exact:true}).waitFor();
+  assert.equal(await filterDock.getByRole('button',{name:/^Lepas /}).count(),3);
+  await filterDock.getByRole('button',{name:'+1',exact:true}).click();
+  assert.equal(await filterDock.getByRole('button',{name:/^Lepas /}).count(),4);
+  await filterDock.getByRole('button',{name:'Lepas ID proyek: QA-W2',exact:true}).click();
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  assert.equal(await filterDock.evaluate(el=>getComputedStyle(el).position),'fixed');
+  await capture('C360-active-filter-dock');
+  await filterDock.getByRole('button',{name:'Reset semua filter portofolio',exact:true}).click();
+  await filterDock.waitFor({state:'hidden'});
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
   // C349: OR within each category, AND across categories; reset and empty preserve the full scope.
   await filterTrigger('Pelanggan').click();
   await filterSearch('Pelanggan').fill('client a');

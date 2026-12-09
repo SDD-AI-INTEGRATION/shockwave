@@ -1,6 +1,7 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { useColumnSettings } from './column-settings';
+import { FilterDock } from './filter-dock';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
 import { TextInput } from './form-controls';
@@ -69,6 +70,11 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const filtered=selectProjectRows(projects,params,true);
   const filters=params.toString();
   const hasFilters=status!==initialProjectListState.status||selected.length>0;
+  const activeChoices=[
+    ...(q.trim()?[{key:'q',label:'Pencarian: '+q.trim(),remove:()=>filter({query:''})}]:[]),
+    ...(status?[{key:'status',label:'Status: '+status,remove:()=>filter({status:''})}]:[]),
+    ...selected.map(pillar=>({key:'pillar-'+pillar,label:'Pilar: '+pillar,remove:()=>togglePillar(pillar)})),
+  ];
   const defaultStatus=useRef<HTMLButtonElement>(null);
   function clear(){
     filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars});
@@ -165,6 +171,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
+    {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={()=>{filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:''});defaultStatus.current?.focus({preventScroll:true})}}/>}
     {catalog&&overlay==='add'&&<ProjectForm catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reload();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}

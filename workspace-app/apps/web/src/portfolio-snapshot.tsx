@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
+import {FilterDock} from './filter-dock';
 import {useColumnSettings} from './column-settings';
 import type {Column} from './ui';
 import {FormatIcon} from './download-menu';
@@ -133,6 +134,10 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
+  const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
+    key:JSON.stringify([field,value]),label:labels[field]+': '+snapshotDisplay(field,value),
+    remove:()=>setFilters(previous=>({...previous,[field]:(previous[field]??[]).filter(item=>item!==value)})),
+  })));
   const detail=canImport&&report?.scope==='all'?rows.find(r=>!r.project_id&&r.source_row===detailRow):undefined;
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
@@ -175,6 +180,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         <div className="field-grid">{(Object.keys(labels) as Filter[]).map(k=><div key={k} className="field"><span>{labels[k]}</span><SearchableMultiSelect label={'Filter '+labels[k]} value={filters[k]??[]} onChange={values=>setFilters(f=>({...f,[k]:values}))} options={k==='project'?all.map(r=>({id:r.project_code,label:r.project_code,keywords:String(r.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=>({id:v,label:snapshotDisplay(k,v)}))}/></div>)}</div>
         <Button type="button" disabled={!Object.values(filters).some(values=>Boolean(values?.length))} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
+        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={()=>setFilters({})}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
           <div className="revenue-main">

@@ -1485,3 +1485,9 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-multi-options .design-checkbox:hover,.portfolio-multi-options .design-checkbox:has(input:checked) { background:var(--active); }
 .portfolio-multi-options .design-checkbox small { color:var(--muted); }
 .portfolio-multi-options .portfolio-select-all { font-weight:650; border-bottom:1px solid var(--line); border-radius:0; margin-bottom:4px; }
+
+/* C360: Sites v133 active filter dock. */
+.portfolio-filter-dock { position:fixed; z-index:12; inset-inline-end:16px; bottom:16px; width:min(360px,calc(100vw - 32px)); padding:9px; box-shadow:var(--elevation-popover); }
+.portfolio-filter-dock>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.portfolio-filter-dock .chips { max-height:32vh; overflow:auto; gap:4px; }
+.portfolio-filter-dock .chip { height:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
