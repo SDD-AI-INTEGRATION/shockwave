@@ -240,8 +240,8 @@ try {
   await importer.getByRole('checkbox').check();
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
-  await snapshot.getByText('50%',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
+  await portfolioSummary.getByText('50%',{exact:true}).waitFor();
   const metric=(label)=>portfolioSummary.locator('[data-portfolio-metric]').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
   assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
   assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120 juta');
