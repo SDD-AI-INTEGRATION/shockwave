@@ -7,7 +7,7 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotConclusion,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 import {pillars,resolvePillar} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
@@ -105,7 +105,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     return ()=>{live=false};
   },[year,month,revision,attempt]);
   const ready=report?.snapshot?.id===selection;
-  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
+  const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||snapshotFilterValue(k,r)===filters[k]));
   const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
@@ -145,7 +145,7 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
+        <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
@@ -196,6 +196,10 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
     {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
+function snapshotFilterValue(field:Filter,row:SnapshotRow){
+  const raw=row.source_values[snapshotFilters[field]];
+  return field==='conclusion'?snapshotConclusion(raw):String(raw??'');
+}
 function snapshotDisplay(field:Filter,value:string){
   const code=value.trim().toUpperCase();
   if(field==='docs'&&code==='LKP')return 'Lengkap';
@@ -237,7 +241,7 @@ function SnapshotProjectDetail({row,period}:{row:SnapshotRow;period:SnapshotHead
       <dl className="detail-grid">{[
         ['Status penagihan',snapshotDisplay('billing',source(25))],
         ['Kelengkapan dokumen',snapshotDisplay('docs',source(26))],
-        ['Conclusion',source(30)],
+        ['Conclusion',snapshotConclusion(row.source_values[30])],
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
     <section className="project-facts" aria-label="Informasi tambahan">

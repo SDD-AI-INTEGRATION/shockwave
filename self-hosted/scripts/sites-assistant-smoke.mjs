@@ -216,7 +216,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]='QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]='QA PM';v[29]='QA Owner';v[30]='QA Conclusion';v[31]='QA Keterangan';return v;};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]='QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]='QA PM';v[29]='QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -263,6 +263,21 @@ try {
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   await snapshot.getByLabel('Filter Pelanggan').selectOption('');
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  // C347: the BAU alias selects the original source category without rewriting it.
+  const conclusionFilter=snapshot.getByLabel('Filter Conclusion');
+  await conclusionFilter.selectOption({label:'BAU'});
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByText('Workbook QA B',{exact:true}).waitFor();
+  assert.equal(await snapshot.getByText('Workbook QA A',{exact:true}).count(),0);
+  assert.equal(await conclusionFilter.locator('option').filter({hasText:'Tanpa Conclusion'}).count(),0);
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
+  const bauDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
+  await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).getByText('BAU',{exact:true}).waitFor();
+  await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
+  await bauDialog.waitFor({state:'hidden'});
+  assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
+  await conclusionFilter.selectOption('');
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   // C341: the selected workbook row shows all months, including explicit zero and missing data.
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
@@ -330,6 +345,7 @@ try {
   // A second immutable synthetic snapshot with unknown principal amounts.
   const missingValues=fixture('QA-MISSING','Workbook QA Missing','Client C',null);
   missingValues[10]=null;
+  missingValues[30]=null;
   const missingSave=await page.request.post(origin+'/api/v1/projects/portfolio-snapshot',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{year:2027,month:5,expectedSnapshotId:null,rows:[{row:2,values:missingValues}]}});
   assert.equal(missingSave.status(),201);
   const missingSnapshot=(await missingSave.json()).snapshot;
@@ -349,6 +365,7 @@ try {
   }
   assert.equal(await missingDialog.locator('.monthly-invoice tbody tr').count(),12);
   await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('Lengkap',{exact:true}).waitFor();
+  await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('BAU',{exact:true}).waitFor();
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
   await snapshot.getByLabel('Periode snapshot').selectOption({label:'Juni 2027 · revisi 1'});

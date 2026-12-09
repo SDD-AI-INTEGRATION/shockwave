@@ -32,3 +32,7 @@ Record exact commit, test runs, screenshots, known deviations, backup timestamp,
 
 ## C309 v87 — summary layout
 - Adopt the v122 summary layout pattern for the real, ACL-filtered portfolio snapshot. Keep v111 BA yang dikejar (sum of positive per-project balances), all existing metrics and complete-scope target achievement protections; do not restore v87 BA bersih or demo data. Three primary metrics sit next to realization and pillar composition; remaining existing metrics stay in the same panel. Exact v87/v133 appearance remains pending Sites screenshots and UAT.
+
+## G1 — Draft PR notes (menunggu konfirmasi tim)
+- Corporate meeting archives are rendered from stored PostgreSQL snapshots. d6a3ff6 changes presentation only, not stored meeting/review data. The existing final-lock test rejects mutation/deletion, but there is no dedicated assertion comparing the final archive hash before and after reopening. Re-exported meeting documents can differ in formatting and hash; this is not evidence of a stored-data mutation.
+- AI revenue reports and assistant-reports PDF/Word formatting remain unchanged pending team confirmation. G2 dashboard panels require Sites v133 screenshots S01–S07.

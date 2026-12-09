@@ -44,3 +44,9 @@ export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],
   const percentage=(denominator:bigint|null)=>actual!==null&&denominator!==null&&denominator>0n?Number(actual*1000n/denominator)/10:null;
   return {annual:percentage(annual),period:percentage(period)};
 }
+
+// C347: display/filter aliases only; source workbook values remain immutable.
+export function snapshotConclusion(value:SnapshotSource['values'][number]|undefined):string {
+  const label=String(value??'').trim();
+  return !label||label==='—'||/^tanpa\s+conclusion$/i.test(label)||/^bau$/i.test(label)?'BAU':label;
+}
