@@ -54,7 +54,6 @@ export function CorporateTargetSettings({notify,canEdit}:{notify:(message:string
 function TargetForm({entry,close,saved}:{entry:CorporateTarget|null;close:()=>void;saved:(entries:CorporateTarget[])=>void}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [customMonthly,setCustomMonthly]=useState(Boolean(entry?.monthly));
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy)return;
@@ -64,10 +63,10 @@ function TargetForm({entry,close,saved}:{entry:CorporateTarget|null;close:()=>vo
     const target=corporateTargetSchema.safeParse({
       year:entry?.year??Number(fields.get('year')),amount:/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(rawAmount)?parseRupiahInput(rawAmount):null,
       weights:[0,1,2,3].map(i=>weight('quarter-'+i)),
-      monthly:customMonthly?[0,1,2,3].map(q=>[0,1,2].map(m=>weight('month-'+(q*3+m)))):undefined,
+      monthly:entry?.monthly,
     });
     if(!target.success){
-      setError('Isi target tahunan dalam rupiah. Total bobot Q1–Q4 dan pembagian bulan pada setiap kuartal harus 100%.');
+      setError('Isi target tahunan dalam rupiah. Total bobot Q1–Q4 harus 100%.');
       return;
     }
     setBusy(true);setError('');
@@ -85,8 +84,6 @@ function TargetForm({entry,close,saved}:{entry:CorporateTarget|null;close:()=>vo
         <div className="field-grid">{[0,1,2,3].map(i=><FormField label={'Bobot Q'+(i+1)+' (%)'} required key={i}>
           <TextInput name={'quarter-'+i} inputMode="decimal" required defaultValue={entry?String(entry.weights[i]).replace('.',','):''} disabled={busy}/>
         </FormField>)}</div>
-        <label><input type="checkbox" checked={customMonthly} onChange={e=>setCustomMonthly(e.target.checked)} disabled={busy}/> Atur bobot bulanan per kuartal</label>
-        {customMonthly&&[0,1,2,3].map(q=><fieldset key={q}><legend>Q{q+1} (total 100%)</legend><div className="field-grid">{[0,1,2].map(m=><FormField key={m} label={months[q*3+m]+' (%)'} required><TextInput name={'month-'+(q*3+m)} inputMode="decimal" required disabled={busy} defaultValue={String(entry?.monthly?.[q]?.[m]??[33.33,33.33,33.34][m]).replace('.',',')}/></FormField>)}</div></fieldset>)}
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions">

@@ -28,6 +28,9 @@ try {
   // C329: eleven units and ten earlier targets, isolated disposable fixtures.
   await pool.query("INSERT INTO master_units(name,code) SELECT 'Pagination Unit '||lpad(n::text,2,'0'),'PAG-'||n FROM generate_series(1,10) n");
   await pool.query("INSERT INTO corporate_targets(year,amount,weights) SELECT n,1000000,ARRAY[2500,2500,2500,2500] FROM generate_series(2000,2009) n");
+  // C336: preserve a pre-existing custom allocation when editing annual/quarterly targets.
+  const existingMonthly=[2000,3000,5000,1000,4000,5000,2500,2500,5000,5000,3000,2000];
+  await pool.query('UPDATE corporate_targets SET monthly=$1 WHERE year=2000',[existingMonthly]);
   process.env.OPENAI_API_KEY='synthetic-key-for-status-only';
   process.env.OPENAI_MODEL='auto';
   process.env.ASSISTANT_AI='on';
@@ -143,6 +146,8 @@ try {
   await masterTabs.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
+  assert.equal(await targetForm.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
+  assert.equal(await targetForm.locator('input[name^="month-"]').count(),0);
   await targetForm.locator('input[name=year]').fill('2027');
   await targetForm.locator('input[name=amount]').fill('120000000');
   for(let i=0;i<4;i++)await targetForm.locator('input[name=quarter-'+i+']').fill('25');
@@ -153,6 +158,22 @@ try {
   assert.equal(await targetRegion.locator('.pagination').count(),0);
   await targetRegion.getByRole('button',{name:'Urutkan menurut Tahun',exact:true}).click();
   assert.equal(await targetRegion.locator('tbody tr').first().locator('td').first().innerText(),'2000');
+  await targetRegion.getByRole('button',{name:'Ubah target 2000',exact:true}).click();
+  const editTarget=page.getByRole('dialog',{name:'Ubah target 2000'});
+  await editTarget.waitFor();
+  assert.equal(await editTarget.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
+  assert.equal(await editTarget.locator('input[name^="month-"]').count(),0);
+  await editTarget.locator('input[name=amount]').fill('2000000');
+  await editTarget.locator('input[name=quarter-0]').fill('40');
+  await editTarget.locator('input[name=quarter-1]').fill('10');
+  await editTarget.getByRole('button',{name:'Simpan',exact:true}).click();
+  await editTarget.waitFor({state:'hidden'});
+  const editedTarget=(await pool.query('SELECT amount,weights,monthly,version FROM corporate_targets WHERE year=2000')).rows[0];
+  assert.equal(editedTarget.amount,'2000000');
+  assert.deepEqual(editedTarget.weights,[4000,1000,2500,2500]);
+  assert.deepEqual(editedTarget.monthly,existingMonthly,'C336 must preserve the stored monthly allocation');
+  assert.equal(editedTarget.version,2);
+  assert.equal((await pool.query('SELECT monthly FROM corporate_targets WHERE year=2027')).rows[0].monthly,null);
   await targetRegion.getByRole('searchbox',{name:'Cari tahun'}).fill('2027');
   assert.equal(await targetRegion.locator('tbody tr').count(),1);
   await pool.query('DELETE FROM corporate_targets WHERE year BETWEEN 2000 AND 2009');
