@@ -31,7 +31,7 @@ export function CorporateTargetSettings({notify,canEdit}:{notify:(message:string
       <Button type="button" className="button" onClick={()=>{setError('');void load()}}>Coba lagi</Button>
     </div>}
     {!targets&&!error&&<p className="muted padded" role="status">Memuat target korporat…</p>}
-    {rows&&<DataTable rows={rows} rowKey={target=>String(target.year)} searchKey={yearQuery}
+    {rows&&<DataTable rows={rows} rowKey={target=>String(target.year)} searchKey={yearQuery} paginate={false}
       empty={yearQuery?'Tidak ada tahun yang cocok.':'Belum ada target korporat.'} columns={[
         {id:'year',label:'Tahun',sort:target=>target.year,render:target=><strong>{target.year}</strong>},
         {id:'amount',label:'Target tahunan',render:target=>rupiah(target.amount)},

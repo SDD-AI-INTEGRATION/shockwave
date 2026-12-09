@@ -141,8 +141,8 @@ export type Column<T> = {id:string; label:string; className?:string; sort?:(row:
 export type TableState = {page:number;size:number;sort:{id:string;direction:number}};
 export const initialTableState:TableState = {page:1,size:10,sort:{id:'',direction:1}};
 
-export function DataTable<T>({rows, columns, rowKey, onRow, rowClass, empty, searchKey, renderAfter, state, onStateChange,stickyHeader=false}: {
-  rows:T[]; columns:Column<T>[]; rowKey:(row:T)=>string; onRow?:(row:T)=>void; rowClass?:(row:T)=>string; empty?:ReactNode; searchKey?:string; renderAfter?:(ordered:T[])=>ReactNode; state?:TableState; stickyHeader?:boolean; onStateChange?:(state:TableState)=>void;
+export function DataTable<T>({rows, columns, rowKey, onRow, rowClass, empty, searchKey, renderAfter, state, onStateChange,stickyHeader=false,paginate=true}: {
+  rows:T[]; columns:Column<T>[]; rowKey:(row:T)=>string; onRow?:(row:T)=>void; rowClass?:(row:T)=>string; empty?:ReactNode; searchKey?:string; renderAfter?:(ordered:T[])=>ReactNode; state?:TableState; stickyHeader?:boolean; onStateChange?:(state:TableState)=>void; paginate?:boolean;
 }) {
   const [local,setLocal] = useState(initialTableState);
   const {size,page,sort} = state??local;
@@ -160,11 +160,12 @@ export function DataTable<T>({rows, columns, rowKey, onRow, rowClass, empty, sea
   }) : rows;
   const pages = Math.max(1,Math.ceil(rows.length / size));
   const activePage = Math.min(page,pages);
-  const from = (activePage-1)*size;
+  const from = paginate?(activePage-1)*size:0;
+  const visibleRows = paginate?sorted.slice(from,from+size):sorted;
   return <>
     <div className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className="data-table"><thead><tr>{columns.map(column=><th key={column.id} className={column.className} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}>{(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+column.label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{column.label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:column.label}</th>)}</tr></thead>
-    <tbody>{sorted.slice(from,from+size).map((row,index)=><tr key={rowKey(row)} onClick={onRow?e=>{if(!(e.target as HTMLElement).closest('button,a,input,select')) onRow(row)}:undefined} className={(onRow?'clickable ':'')+(rowClass?.(row)??'')}>{columns.map(column=><td key={column.id} data-label={column.label} className={column.className}>{column.render(row,from+index)}</td>)}</tr>)}</tbody></table></div>
-    {rows.length===0 ? <Empty>{empty || 'Tidak ada data yang cocok.'}</Empty> : <div className="pagination"><span>Menampilkan {from+1}–{Math.min(from+size,rows.length)} dari {rows.length}</span><div><label>Baris <Select value={size} onChange={e=>setSize(+e.target.value)} aria-label="Baris per halaman">{[10,25,50].map(value=><option key={value}>{value}</option>)}</Select></label>{pages>1&&<><button className="icon-button" disabled={activePage===1} onClick={()=>setPage(activePage-1)} aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><ChevronLeft size={17}/></button><span>{activePage} / {pages}</span><button className="icon-button" disabled={activePage===pages} onClick={()=>setPage(activePage+1)} aria-label="Halaman berikutnya" title="Halaman berikutnya"><ChevronRight size={17}/></button></>}</div></div>}
+    <tbody>{visibleRows.map((row,index)=><tr key={rowKey(row)} onClick={onRow?e=>{if(!(e.target as HTMLElement).closest('button,a,input,select')) onRow(row)}:undefined} className={(onRow?'clickable ':'')+(rowClass?.(row)??'')}>{columns.map(column=><td key={column.id} data-label={column.label} className={column.className}>{column.render(row,from+index)}</td>)}</tr>)}</tbody></table></div>
+    {rows.length===0 ? <Empty>{empty || 'Tidak ada data yang cocok.'}</Empty> : paginate&&<div className="pagination"><span>Menampilkan {from+1}–{Math.min(from+size,rows.length)} dari {rows.length}</span><div><label>Baris <Select value={size} onChange={e=>setSize(+e.target.value)} aria-label="Baris per halaman">{[10,25,50].map(value=><option key={value}>{value}</option>)}</Select></label>{pages>1&&<><button className="icon-button" disabled={activePage===1} onClick={()=>setPage(activePage-1)} aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><ChevronLeft size={17}/></button><span>{activePage} / {pages}</span><button className="icon-button" disabled={activePage===pages} onClick={()=>setPage(activePage+1)} aria-label="Halaman berikutnya" title="Halaman berikutnya"><ChevronRight size={17}/></button></>}</div></div>}
     {renderAfter?.(sorted)}
   </>;
 }

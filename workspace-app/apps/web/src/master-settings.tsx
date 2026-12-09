@@ -105,7 +105,7 @@ function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps
         </Select>
       </div>
       {error&&editing===undefined&&!confirmation&&<div className="padded"><ErrorBox message={error}/></div>}
-      <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter}
+      <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} paginate={false}
         empty={search||filter!=='all'?'Tidak ada data yang cocok.':'Belum ada data '+label+'.'} columns={[
           {id:'name',label:'Nama',sort:row=>row.name,render:row=><><strong>{row.name}</strong>
             {row.userId&&<small className="block muted">{directory.people.find(person=>person.id===row.userId)?.email}</small>}</>},

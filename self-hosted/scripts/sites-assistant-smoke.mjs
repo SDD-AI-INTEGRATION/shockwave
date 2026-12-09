@@ -25,6 +25,9 @@ try {
   // Synthetic unit fixture for C318, in the disposable test schema only.
   const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
   await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
+  // C329: eleven units and ten earlier targets, isolated disposable fixtures.
+  await pool.query("INSERT INTO master_units(name,code) SELECT 'Pagination Unit '||lpad(n::text,2,'0'),'PAG-'||n FROM generate_series(1,10) n");
+  await pool.query("INSERT INTO corporate_targets(year,amount,weights) SELECT n,1000000,ARRAY[2500,2500,2500,2500] FROM generate_series(2000,2009) n");
   process.env.OPENAI_API_KEY='synthetic-key-for-status-only';
   process.env.OPENAI_MODEL='auto';
   process.env.ASSISTANT_AI='on';
@@ -126,6 +129,17 @@ try {
   await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
   const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
   assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Target korporat']);
+  await masterTabs.getByRole('tab',{name:'Unit',exact:true}).click();
+  const unitRegion=page.getByRole('region',{name:'Unit',exact:true});
+  await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
+  assert.equal(await unitRegion.locator('tbody tr').count(),11);
+  assert.equal(await unitRegion.locator('.pagination').count(),0);
+  await unitRegion.getByRole('button',{name:'Urutkan menurut Nama',exact:true}).click();
+  assert.equal(await unitRegion.locator('tbody tr').first().locator('td').first().innerText(),'Pagination Unit 01');
+  await unitRegion.getByRole('searchbox',{name:'Cari Unit'}).fill('Pagination Unit 10');
+  await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
+  assert.equal(await unitRegion.locator('tbody tr').count(),1);
+  await unitRegion.getByRole('searchbox',{name:'Cari Unit'}).fill('');
   await masterTabs.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
@@ -134,6 +148,14 @@ try {
   for(let i=0;i<4;i++)await targetForm.locator('input[name=quarter-'+i+']').fill('25');
   await targetForm.getByRole('button',{name:'Simpan',exact:true}).click();
   await page.getByRole('button',{name:'Ubah target 2027'}).waitFor();
+  const targetRegion=page.getByRole('region',{name:'Target korporat',exact:true});
+  assert.equal(await targetRegion.locator('tbody tr').count(),11);
+  assert.equal(await targetRegion.locator('.pagination').count(),0);
+  await targetRegion.getByRole('button',{name:'Urutkan menurut Tahun',exact:true}).click();
+  assert.equal(await targetRegion.locator('tbody tr').first().locator('td').first().innerText(),'2000');
+  await targetRegion.getByRole('searchbox',{name:'Cari tahun'}).fill('2027');
+  assert.equal(await targetRegion.locator('tbody tr').count(),1);
+  await pool.query('DELETE FROM corporate_targets WHERE year BETWEEN 2000 AND 2009');
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   const targetSummary=page.getByRole('region',{name:'Target pendapatan korporat'});
   await targetSummary.getByLabel('Bulan target').selectOption('6');
