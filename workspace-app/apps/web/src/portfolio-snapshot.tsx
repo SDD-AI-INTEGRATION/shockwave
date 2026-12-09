@@ -4,7 +4,7 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotMoney,snapshotDecimal,snapshotTotal,snapshotForecast,snapshotOutstanding,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 
 const labels={pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
@@ -90,6 +90,8 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
   const all=ready?report?.rows??[]:[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]||String(r.source_values[snapshotFilters[k]]??'')===filters[k]));
   const detail=rows.find(r=>r.source_row===detailRow);
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
+  const outstanding=snapshotOutstanding(rows);
+  const incompleteBalance=rows.some(r=>r.contract_amount===null||r.actual_amount===null);
   const forecast=ready&&report?.snapshot?snapshotForecast(rows,report.snapshot.month):null;
   const cumulative=ready&&target?.target?BigInt(cumulativeTarget(target.target,target.period.month)):null;
   const completeActual=rows.length>0&&rows.every(r=>r.actual_amount!==null);
@@ -110,7 +112,17 @@ export function PortfolioSnapshot({canImport}:{canImport:boolean}){
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
         <div className="field-grid">{(Object.keys(snapshotFilters) as Filter[]).map(k=><FormField key={k} label={labels[k]}><Select aria-label={'Filter '+labels[k]} value={filters[k]??''} onChange={e=>setFilters(f=>({...f,[k]:e.target.value}))}><option value="">Semua</option>{[...new Set(all.map(r=>String(r.source_values[snapshotFilters[k]]??'')).filter(Boolean))].sort().map(v=><option key={v} value={v}>{snapshotDisplay(k,v)}</option>)}</Select></FormField>)}</div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
-        <div className="field-grid"><div><small>Kontrak porsi tahun</small><p><strong>{snapshotMoney(contract)}</strong></p></div><div><small>Realisasi workbook</small><p><strong>{snapshotMoney(actual)}</strong></p></div><div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div><div><small>Target kumulatif korporat</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div><div><small>Achievement korporat (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div></div>
+        <section className="project-facts" aria-label={'Ringkasan '+report.snapshot.year}>
+          <h3>Ringkasan {report.snapshot.year}</h3>
+          <div className="field-grid">
+            <div><small>Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(actual)}</strong></p></div>
+            <div><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong>{snapshotMoney(cumulative)}</strong></p></div>
+            <div><small>Capaian target periode (cakupan lengkap)</small><p><strong>{achievement===null?'—':achievement.toLocaleString('id-ID')+'%'}</strong></p></div>
+            <div><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{snapshotMoney(contract)}</strong></p></div>
+            <div><small>BA yang dikejar</small><p><strong>{snapshotMoney(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
+            <div><small>Prognosa bulan setelah cutoff</small><p><strong>{snapshotMoney(forecast)}</strong></p></div>
+          </div>
+        </section>
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{snapshotMoney(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         <DataTable rows={rows} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify(filters)} empty="Tidak ada baris sesuai filter." columns={[

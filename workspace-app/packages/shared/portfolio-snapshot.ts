@@ -27,3 +27,12 @@ export function sumKnown(values:(string|null)[]){
 }
 export function snapshotTotal(rows:SnapshotRow[],field:'contract_amount'|'actual_amount'){return sumKnown(rows.map(r=>r[field]))}
 export function snapshotForecast(rows:SnapshotRow[],month:number){return sumKnown(rows.flatMap(r=>r.monthly_amounts.slice(month)))}
+
+// C330: sum each positive balance, not the net of contracts and actuals.
+export function snapshotOutstanding(rows:Pick<SnapshotRow,'contract_amount'|'actual_amount'>[]){
+  return sumKnown(rows.map(row=>{
+    if(row.contract_amount===null||row.actual_amount===null)return null;
+    const balance=BigInt(row.contract_amount)-BigInt(row.actual_amount);
+    return (balance>0n?balance:0n).toString();
+  }));
+}
