@@ -486,6 +486,51 @@ try {
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  // G2.6: target allocation and responsive dashboard geometry in both themes.
+  const allocation=snapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
+  assert.deepEqual(await allocation.getByRole('list',{name:'Nominal target per kuartal'}).locator('li strong').allTextContents(),Array(4).fill('Rp 30 juta'));
+  assert.equal(await allocation.locator('.portfolio-target-marker').innerText(),'Juni · 50%');
+  assert.deepEqual(await allocation.locator('.portfolio-target-results dd').allTextContents(),['Rp 60 juta','Rp 30 juta','50%']);
+  await otherRisk.click();
+  assert.deepEqual(await allocation.locator('.portfolio-target-results dd').allTextContents(),['Rp 60 juta','—','—']);
+  await otherRisk.click();
+  await chooseFilter('ID proyek',['QA-W1']);
+  await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).getByText('ID proyek: QA-W1',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  assert.equal(await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).count(),0);
+  const visualViewport=page.viewportSize();
+  const visualTheme=await page.locator('html').getAttribute('data-theme');
+  try{
+    for(const theme of ['light','dark']){
+      await page.locator('html').evaluate((el,t)=>el.setAttribute('data-theme',t),theme);
+      for(const width of [1440,1024,768,390]){
+        await page.setViewportSize({width,height:900});
+        const geometry=await snapshot.locator('.snapshot-dashboard-charts').evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:rect.width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,sections:[...el.children].map(section=>{
+            const r=section.getBoundingClientRect();
+            return {name:section.getAttribute('aria-label'),left:r.left,right:r.right,scrollWidth:section.scrollWidth,clientWidth:section.clientWidth};
+          }),left:rect.left,right:rect.right};
+        });
+        assert.equal(geometry.sections.length,6);
+        assert.ok(geometry.scrollWidth<=geometry.clientWidth+2,JSON.stringify(geometry));
+        for(const section of geometry.sections){
+          assert.ok(section.left>=geometry.left-1&&section.right<=geometry.right+1,JSON.stringify(section));
+          assert.ok(section.scrollWidth<=section.clientWidth+2,JSON.stringify(section));
+        }
+        const colors=await allocation.evaluate(el=>({panel:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el.querySelector('h3')).color}));
+        assert.notEqual(colors.panel,colors.ink);
+        if(width===390){
+          assert.equal(await allocation.locator('.portfolio-target-legend').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+          assert.equal(await monthlyChart.locator('.portfolio-months').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+        }
+        if(evidence)await snapshot.locator('.snapshot-dashboard-charts').screenshot({path:resolve(evidence,'G2.6-'+theme+'-'+width+'.png'),animations:'disabled'});
+      }
+    }
+  }finally{
+    await page.locator('html').evaluate((el,t)=>t===null?el.removeAttribute('data-theme'):el.setAttribute('data-theme',t),visualTheme);
+    if(visualViewport)await page.setViewportSize(visualViewport);
+  }
   assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
   await advancedToggle.click();
   for(const name of ['Informasi proyek','Penagihan dan dokumen','Unit dan penanggung jawab'])await snapshot.getByRole('group',{name,exact:true}).waitFor();

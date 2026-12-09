@@ -4,6 +4,7 @@ import {ChevronDown,X} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
 import {FilterDock} from './filter-dock';
+import {SnapshotTargetChart} from './snapshot-target-chart';
 import {SnapshotRiskChart,matchesSnapshotRisk,type SnapshotRiskCategory} from './snapshot-risk-chart';
 import {SnapshotInvoiceChart,matchesSnapshotInvoice} from './snapshot-invoice-chart';
 import {SnapshotPillarChart,matchesSnapshotPillar,sameSnapshotPillar,snapshotPillarLabel,type SnapshotPillarDrill} from './snapshot-pillar-chart';
@@ -231,7 +232,7 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
       if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
-  return <section className="panel padded" aria-label="Snapshot portofolio keuangan">
+  return <section className="panel padded snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
     <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
@@ -263,12 +264,13 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
-          <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3></header>
+          <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3><span>{fullScope?'Seluruh portofolio · ':''}Nominal dalam Rp juta</span></header>
           <div className="revenue-main">
             <div data-portfolio-metric>
               <div className="revenue-label">Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</div>
               <p className="hero-number"><strong>{rupiahJuta(actual)}</strong></p>
             </div>
+            {activeChoices.length>0&&<ul className="portfolio-active-filters" aria-label="Filter ringkasan aktif">{activeChoices.map(choice=><li key={choice.key}>{choice.label}</li>)}</ul>}
             {showComposition&&<div className="composition" aria-hidden="true">{pillarSummary.map(({pillar,color,value})=>
               <span key={pillar} style={{width:Number((value??0n)*10000n/actual!)/100+'%',background:color}}/>)}</div>}
             <div className="composition-labels" role="group" aria-label="Realisasi per pilar dalam cakupan">
@@ -291,11 +293,14 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!fullScope&&<p className="muted">Capaian korporat hanya dihitung untuk seluruh portofolio tanpa filter.</p>}
         {!completeActual&&rows.length>0&&<p className="muted">Realisasi sebagian baris kosong; achievement tidak dihitung.</p>}
+        <div className="snapshot-dashboard-charts">
+        {target?.target&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={completeActual?actual:null} fullScope={Boolean(fullScope)} achievement={progress.period}/>}
         <SnapshotRiskChart scope={scope} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>
         <SnapshotPeriodChart scope={scope} cutoff={cutoff} active={drill?.kind==='period'?drill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
         <SnapshotInvoiceChart scope={scope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})}/>
         <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
         <SnapshotOperationalChart scope={scope} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
+        </div>
         <div className="portfolio-result-scope">
           <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
           {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}

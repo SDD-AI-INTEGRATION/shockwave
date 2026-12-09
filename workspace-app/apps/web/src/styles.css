@@ -1624,3 +1624,59 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-period h3{margin:0}
 .portfolio-period .portfolio-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(26px,1fr) auto}
 @media(max-width:480px){.portfolio-period .portfolio-choice{grid-template-columns:minmax(0,1fr) auto}.portfolio-period .portfolio-track{grid-column:1/-1;grid-row:2}}
+
+
+/* G2.6: v133 dashboard composition, scoped to the workbook snapshot. */
+.snapshot-portfolio-page{display:grid;gap:14px;min-width:0}
+.snapshot-portfolio-page>.table-heading{padding:0;flex-wrap:wrap}
+.snapshot-portfolio-page>.table-heading>div{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.snapshot-portfolio-page>.field{min-width:0}
+.snapshot-dashboard-charts{display:grid;gap:14px;min-width:0;container-type:inline-size}
+.snapshot-dashboard-charts>section{min-width:0;margin:0;padding:15px 16px}
+.snapshot-dashboard-charts h3{margin:0;font-size:1rem}
+.snapshot-dashboard-charts h3+p{margin:5px 0 10px;color:var(--muted);font-size:var(--type-ui)}
+.snapshot-dashboard-charts .portfolio-choice:focus-visible,.snapshot-dashboard-charts .collection-risk-card:focus-visible,.snapshot-portfolio-page .portfolio-result-scope button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.snapshot-dashboard-charts .portfolio-choice:not(:disabled):hover{border-color:var(--focus)}
+.snapshot-dashboard-charts .portfolio-choice:disabled,.snapshot-dashboard-charts .portfolio-months button:disabled{opacity:1;color:var(--muted);border-color:transparent}
+.snapshot-dashboard-charts .portfolio-choice>span,.snapshot-dashboard-charts .portfolio-month-annotation strong,.snapshot-dashboard-charts .collection-risk-metric,.snapshot-dashboard-charts .collection-risk-ring-label strong{min-width:0;overflow-wrap:anywhere}
+.snapshot-dashboard-charts .portfolio-choice strong{white-space:normal;text-align:end;overflow-wrap:anywhere}
+.snapshot-dashboard-charts .portfolio-months button[aria-pressed="true"] .portfolio-month-column i{background:var(--focus)}
+.snapshot-dashboard-charts .portfolio-months button[aria-pressed="true"] .portfolio-month-column i[data-negative="true"]{background:var(--amber)}
+.snapshot-dashboard-charts .portfolio-month-annotation{font-size:var(--type-meta)}
+.snapshot-portfolio-summary-heading>span{font-size:var(--type-meta);color:var(--muted)}
+.snapshot-portfolio-summary .portfolio-active-filters{display:flex;flex-wrap:wrap;gap:5px 6px;margin:7px 0;padding:0;list-style:none}
+.snapshot-portfolio-summary .portfolio-active-filters li{max-width:100%;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--active);color:var(--ink);font-size:var(--type-meta);font-weight:650;overflow-wrap:anywhere}
+.snapshot-portfolio-summary .composition-labels span{overflow-wrap:anywhere;min-width:0}
+.snapshot-portfolio-secondary>div{min-width:0;overflow-wrap:anywhere}
+.snapshot-portfolio-page .table-scroll{min-width:0;max-width:100%}
+.snapshot-portfolio-page .portfolio-result-scope{min-width:0}
+.snapshot-portfolio-page .portfolio-result-scope p{overflow-wrap:anywhere}
+.portfolio-target-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 12px; }
+.portfolio-target-heading>div { color:var(--muted); font-size:var(--type-ui); }
+.portfolio-target-heading strong { margin-inline-start:4px; color:var(--ink); }
+.portfolio-target { position:relative; padding-top:27px; margin:8px 0 12px; }
+.portfolio-target-track { display:flex; gap:3px; }
+.portfolio-target-track span,.portfolio-target-legend li { --quarter-color:#e6eeff; }
+.portfolio-target-track span:nth-child(2),.portfolio-target-legend li:nth-child(2) { --quarter-color:#bbd2f6; }
+.portfolio-target-track span:nth-child(3),.portfolio-target-legend li:nth-child(3) { --quarter-color:#4279cf; }
+.portfolio-target-track span:nth-child(4),.portfolio-target-legend li:nth-child(4) { --quarter-color:#225ac8; }
+.portfolio-target-track span { min-width:0; text-align:center; background:var(--quarter-color); padding:7px 2px; border-radius:4px; font-size:.8rem; font-weight:700; color:#173667; }
+.portfolio-target-track span:nth-child(n+3) { color:#fff; }
+.portfolio-target-marker { position:absolute; top:0; left:clamp(4.5rem,var(--target-position),calc(100% - 4.5rem)); transform:translateX(-50%); padding:3px 7px; border-radius:5px; background:var(--active); color:var(--blue); font-size:var(--type-meta); font-weight:700; white-space:nowrap; }
+.portfolio-target>i { position:absolute; top:24px; bottom:-4px; left:var(--target-position); width:2px; transform:translateX(-50%); background:var(--ink); }
+.portfolio-target-legend { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 12px; margin:0; padding:0; list-style:none; }
+.portfolio-target-legend li { display:grid; grid-template-columns:8px minmax(0,1fr); gap:2px 6px; align-items:center; color:var(--muted); font-size:var(--type-ui); }
+.portfolio-target-legend i { width:8px; height:8px; border-radius:2px; background:var(--quarter-color); }
+.portfolio-target-legend strong { grid-column:2; color:var(--ink); font-variant-numeric:tabular-nums; }
+.portfolio-target-results { grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--line); padding-top:12px; }
+.portfolio-target-results dd { font-weight:700; }
+.portfolio-target-panel{container-type:inline-size}
+.portfolio-target-panel p{margin:5px 0 10px;color:var(--muted);font-size:var(--type-ui)}
+.portfolio-target-track span{overflow:hidden;white-space:nowrap}
+.portfolio-target-legend li span,.portfolio-target-legend strong{overflow-wrap:anywhere}
+.portfolio-target-results>div{min-width:0}
+@container (max-width:680px){.portfolio-target-legend{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-target-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:420px){.portfolio-target-track span{font-size:.72rem;padding-inline:0}.portfolio-target-results{grid-template-columns:1fr}.portfolio-target-marker{font-size:var(--type-meta)}}
+@container (max-width:560px){.snapshot-dashboard-charts>section{padding:12px}.snapshot-dashboard-charts .collection-risk-layout{grid-template-columns:1fr}.snapshot-dashboard-charts .collection-risk-cards{grid-template-columns:1fr}}
+@media(max-width:480px){.snapshot-portfolio-page{padding:12px;gap:12px}.snapshot-dashboard-charts{gap:12px}.snapshot-portfolio-summary{padding:12px}.snapshot-portfolio-secondary{grid-template-columns:minmax(0,1fr)}.snapshot-portfolio-page>.table-heading>div{width:100%}.snapshot-portfolio-page>.table-heading>div>.button{white-space:normal}}
+@media(pointer:coarse){.snapshot-dashboard-charts .portfolio-choice,.snapshot-dashboard-charts .collection-risk-card,.snapshot-portfolio-page .portfolio-result-scope button{min-height:var(--touch-target,44px)}}
