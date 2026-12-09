@@ -46,7 +46,10 @@ export class PortfolioSnapshotController{
   @Get('portfolio-snapshot') async read(@Req() req:Request,@Query() query:unknown){
     const u=await currentUser(this.db,req);allowed(u);const p=parse(querySchema,query);
     const result=await this.db.query(`WITH selected AS (SELECT * FROM portfolio_snapshots WHERE year=$3 AND month=$4 AND ($5::integer IS NULL OR revision=$5) ORDER BY revision DESC LIMIT 1)
-      SELECT s.id,s.year,s.month,s.revision,s.created_at,r.source_row,r.project_code,r.project_id,r.source_values,
+      SELECT s.id,s.year,s.month,s.revision,s.created_at,r.source_row,r.project_code,
+        CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN r.project_id ELSE NULL END AS project_id,
+        CASE WHEN r.project_id IS NULL THEN 'unlinked' WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable' ELSE 'linked' END AS link_state,
+        r.source_values,
         r.contract_amount::text,r.actual_amount::text,ARRAY(SELECT v::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS a(v,n) ORDER BY n) AS monthly_amounts,
         CASE WHEN r.project_id IS NULL OR p.id IS NULL OR p.archived_at IS NOT NULL THEN NULL ELSE
           (SELECT coalesce(sum(m.paid_amount),0)::text FROM billing_milestones m WHERE m.project_id=r.project_id

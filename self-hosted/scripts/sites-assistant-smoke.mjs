@@ -723,6 +723,7 @@ try {
   }
   // C374b: unlinked workbook details deliberately expose financial snapshot data only.
   assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),0);
+  assert.equal(await invoiceDialog.getByRole('button',{name:'Buka proyek operasional',exact:true}).count(),0);
   assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   const financeDetail=invoiceDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
   assert.equal(await financeDetail.getByText('Realisasi periode',{exact:true}).count(),1);
@@ -936,6 +937,20 @@ try {
   await linkedRow.getByRole('cell',{name:'QA-W1',exact:true}).click();
   await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
   assert.equal(await page.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  const historicalBefore=(await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows;
+  await linkedRow.getByRole('button',{name:'Lihat workbook QA-W1',exact:true}).click();
+  const linkedWorkbook=page.getByRole('dialog',{name:'Detail proyek workbook',exact:true});
+  await linkedWorkbook.getByRole('region',{name:'Informasi utama',exact:true}).getByText('QA Subpilar',{exact:true}).waitFor();
+  assert.equal(await linkedWorkbook.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
+  await linkedWorkbook.getByRole('button',{name:'Buka proyek operasional',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).click();
+  await projectEdit.locator('input[name=value]').fill('8765432');
+  await projectEdit.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
+  await projectDetail.getByText('Rp 8,77 juta',{exact:true}).waitFor();
+  assert.equal(await contractEquals(8765432),true);
+  assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   const exportEvent=page.waitForEvent('download');
   await page.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
