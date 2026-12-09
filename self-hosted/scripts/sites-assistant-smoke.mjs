@@ -233,12 +233,12 @@ try {
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   await snapshot.getByText('50%',{exact:true}).waitFor();
-  const summary= snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
-  const metric=(label)=>summary.locator('.field-grid>div').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
+  const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
+  const metric=(label)=>portfolioSummary.locator('.field-grid>div').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
   assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105.000.000');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30.000.000');
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
-  assert.equal(await summary.getByText('Data demo',{exact:true}).count(),0);
+  assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
   await snapshot.getByLabel('Filter Pelanggan').selectOption('Client B');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0');
@@ -303,7 +303,7 @@ try {
   await snapshot.getByLabel('Periode snapshot').selectOption(missingSnapshot.id);
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'—');
-  await summary.getByText('Total sisa positif per proyek · sebagian data belum tersedia',{exact:true}).waitFor();
+  await portfolioSummary.getByText('Total sisa positif per proyek · sebagian data belum tersedia',{exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).click();
   const missingDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   const missingFinance=missingDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
