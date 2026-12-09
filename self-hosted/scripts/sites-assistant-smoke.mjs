@@ -216,7 +216,7 @@ try {
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]='QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]='QA PM';v[29]='QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -297,7 +297,9 @@ try {
   const filterTrigger=label=>snapshot.getByRole('button',{name:'Filter '+label,exact:true});
   const filterList=label=>page.getByRole('listbox',{name:'Filter '+label,exact:true});
   const filterSearch=label=>page.getByRole('combobox',{name:'Cari filter '+label.toLowerCase(),exact:true});
+  const advancedToggle=snapshot.getByRole('button',{name:/^Filter lanjutan/});
   async function chooseFilter(label,values){
+    if(!['ID proyek','Pilar'].includes(label)&&await advancedToggle.getAttribute('aria-expanded')==='false')await advancedToggle.click();
     await filterTrigger(label).click();
     const list=filterList(label);
     await list.waitFor();
@@ -306,6 +308,31 @@ try {
     await filterSearch(label).press('Escape');
     await list.waitFor({state:'hidden'});
   }
+  assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
+  await advancedToggle.click();
+  for(const name of ['Informasi proyek','Penagihan dan dokumen','Unit dan penanggung jawab'])await snapshot.getByRole('group',{name,exact:true}).waitFor();
+  await chooseFilter('PM',['QA PM B']);
+  await chooseFilter('Divisi',['QA Division']);
+  assert.equal(await filterTrigger('PM').innerText(),'Semua');
+  await filterTrigger('PM').click();
+  assert.equal(await filterList('PM').getByRole('option',{name:'QA PM B',exact:true}).count(),0);
+  await filterSearch('PM').press('Escape');
+  await chooseFilter('Sales',['QA Sales']);
+  await chooseFilter('Unit',['QA Owner']);
+  assert.equal(await filterTrigger('Sales').count(),0);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await advancedToggle.click();
+  assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await advancedToggle.click();
+  assert.equal(await filterTrigger('Sales').innerText(),'Semua');
+  const filterViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await snapshot.locator('.portfolio-filter-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+  await capture('C372-advanced-filters-mobile');
+  if(filterViewport)await page.setViewportSize(filterViewport);
   await chooseFilter('Pelanggan',['Client B']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0 juta');

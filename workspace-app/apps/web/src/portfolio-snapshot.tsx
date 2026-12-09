@@ -1,5 +1,5 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
-import {useEffect,useState} from 'react';
+import {useEffect,useId,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
@@ -18,6 +18,24 @@ const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)
 
 const labels={project:'ID proyek',pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
+type SnapshotFilters=Partial<Record<Filter,string[]>>;
+const filterGroups:{label:string;fields:Filter[]}[]=[
+  {label:'Informasi proyek',fields:['customer','division','subpillar']},
+  {label:'Penagihan dan dokumen',fields:['billing','docs','conclusion']},
+  {label:'Unit dan penanggung jawab',fields:['owner','pm','sales']},
+];
+function eligiblePMRows(rows:SnapshotRow[],filters:SnapshotFilters){
+  return rows.filter(row=>(['division','owner'] as const).every(field=>!filters[field]?.length||filters[field]!.includes(snapshotFilterValue(field,row))));
+}
+function changeSnapshotFilter(rows:SnapshotRow[],previous:SnapshotFilters,field:Filter,values:string[]):SnapshotFilters{
+  const next={...previous,[field]:values};
+  if(field==='division'||field==='owner'){
+    const available=new Set(eligiblePMRows(rows,next).map(row=>snapshotFilterValue('pm',row)));
+    next.pm=previous.pm?.filter(value=>available.has(value));
+    if(next.owner?.length)next.sales=[];
+  }
+  return next;
+}
 async function parseWorkbook(file:File){
   if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw Error('Pilih .xlsx maksimal 5 MB.');
   const {default:ExcelJS}=await import('exceljs');
@@ -88,7 +106,9 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
   const [target,setTarget]=useState<PortfolioTargetInfo>();
-  const [filters,setFilters]=useState<Partial<Record<Filter,string[]>>>({});
+  const [filters,setFilters]=useState<SnapshotFilters>({});
+  const [advancedOpen,setAdvancedOpen]=useState(false);
+  const advancedId=useId();
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
   const [importing,setImporting]=useState(false);
@@ -136,8 +156,15 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
   const all=ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],rows=all.filter(r=>(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,r))));
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
     key:JSON.stringify([field,value]),label:labels[field]+': '+snapshotDisplay(field,value),
-    remove:()=>setFilters(previous=>({...previous,[field]:(previous[field]??[]).filter(item=>item!==value)})),
+    remove:()=>setFilters(previous=>changeSnapshotFilter(all,previous,field,(previous[field]??[]).filter(item=>item!==value))),
   })));
+  const advancedCount=filterGroups.flatMap(group=>group.fields).filter(field=>filters[field]?.length).length;
+  function renderFilter(field:Filter){
+    const candidates=field==='pm'?eligiblePMRows(all,filters):all;
+    const options=field==='project'?all.map(row=>({id:row.project_code,label:row.project_code,keywords:String(row.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):
+      [...new Set(candidates.map(row=>snapshotFilterValue(field,row)).filter(Boolean))].sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({id:value,label:snapshotDisplay(field,value)}));
+    return <div key={field} className="field"><span>{labels[field]}</span><SearchableMultiSelect label={'Filter '+labels[field]} value={filters[field]??[]} onChange={values=>setFilters(previous=>changeSnapshotFilter(all,previous,field,values))} options={options}/></div>;
+  }
   const detail=canImport&&report?.scope==='all'?rows.find(r=>!r.project_id&&r.source_row===detailRow):undefined;
   const actual=snapshotTotal(rows,'actual_amount'),contract=snapshotTotal(rows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
@@ -177,8 +204,23 @@ export function PortfolioSnapshot({userId,canImport,openOperational}:{userId:str
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
-        <div className="field-grid">{(Object.keys(labels) as Filter[]).map(k=><div key={k} className="field"><span>{labels[k]}</span><SearchableMultiSelect label={'Filter '+labels[k]} value={filters[k]??[]} onChange={values=>setFilters(f=>({...f,[k]:values}))} options={k==='project'?all.map(r=>({id:r.project_code,label:r.project_code,keywords:String(r.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):[...new Set(all.map(r=>snapshotFilterValue(k,r)).filter(Boolean))].sort().map(v=>({id:v,label:snapshotDisplay(k,v)}))}/></div>)}</div>
-        <Button type="button" disabled={!Object.values(filters).some(values=>Boolean(values?.length))} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
+        <div className="panel portfolio-controls">
+          <div className="portfolio-filter-toolbar">
+            <div className="portfolio-snapshot-quick">{renderFilter('project')}{renderFilter('pillar')}</div>
+            <div className="portfolio-filter-actions">
+              <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
+                Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
+              </Button>
+              <Button type="button" disabled={!activeChoices.length} onClick={()=>setFilters({})}>Reset filter portofolio</Button>
+            </div>
+          </div>
+          <div id={advancedId} className="portfolio-filter-grid" hidden={!advancedOpen}>
+            {filterGroups.map(group=><fieldset className="portfolio-filter-section" key={group.label}>
+              <legend>{group.label}</legend>
+              {group.fields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter)}
+            </fieldset>)}
+          </div>
+        </div>
         <p>{rows.length} / {all.length} baris dalam cakupan</p>
         <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={()=>setFilters({})}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>

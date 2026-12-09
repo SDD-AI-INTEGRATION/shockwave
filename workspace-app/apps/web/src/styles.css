@@ -1499,3 +1499,23 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-filter-options li small{display:block;color:var(--muted)}
 .portfolio-option-check{width:16px;height:16px;border:1px solid var(--line);border-radius:3px;background:var(--field);display:grid;place-items:center;font-size:12px;line-height:1}
 .portfolio-filter-options li[aria-selected=true] .portfolio-option-check{background:var(--blue);border-color:var(--blue);color:white}
+
+/* C372: Sites v133 filter panel, adapted to snapshot quick controls. */
+.portfolio-controls { display:grid; gap:14px; padding:16px; }
+.portfolio-filter-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; }
+.portfolio-filter-toolbar .search-box,.portfolio-filter-actions .button { min-height:var(--field-height); }
+.portfolio-filter-toolbar .search-box input { font-size:var(--type-ui); }
+.portfolio-filter-toolbar .search-box:focus-within { border-color:var(--focus); }
+.portfolio-filter-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.portfolio-filter-actions .portfolio-filter-toggle[aria-expanded="true"] { background:var(--active); border-color:var(--focus); color:var(--ink); }
+.portfolio-filter-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
+.portfolio-filter-count { min-width:20px; padding-inline:4px; border:1px solid var(--line); border-radius:999px; background:var(--panel); text-align:center; font-size:var(--type-meta); }
+.portfolio-controls .project-filter-groups { align-items:start; gap:12px 16px; }
+.portfolio-controls .portfolio-filter-grid { display:grid; align-items:start; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding-top:14px; border-top:1px solid var(--line); }
+.portfolio-controls .portfolio-filter-grid[hidden] { display:none; }
+.portfolio-filter-section { align-content:start; min-width:0; margin:0; padding:0; border:0; display:grid; gap:10px; }
+.portfolio-filter-section legend { margin-bottom:8px; padding:0; color:var(--ink); font-size:var(--type-ui); font-weight:700; }
+.portfolio-snapshot-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+@media(max-width:900px){.portfolio-filter-toolbar{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.portfolio-controls .portfolio-filter-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.portfolio-snapshot-quick{grid-template-columns:minmax(0,1fr)}}
