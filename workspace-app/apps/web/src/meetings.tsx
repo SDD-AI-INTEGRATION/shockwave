@@ -1,4 +1,5 @@
 import { NavIcon } from './nav-icon';
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { defaultDocumentLogo } from './document-logo';
 import { SearchableSelect } from './search-select';
@@ -8,7 +9,7 @@ import { ShellBack } from './shell-back';
 import { FormField, TextInput, Textarea, Select } from './form-controls';
 import { ArrowLeft, ArrowRight, Check, FileText, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { actionStatuses, categoryOptions, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
+import { actionStatuses, categoryOptions, contractAmount, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
 import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, Empty, ErrorBox, Heading, Meter, Pill, PendingButton, PendingStatus, type User } from './ui';
 import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
@@ -455,7 +456,7 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
   const tableHead=['No','Proyek','Tindak lanjut rapat lalu','Status & tindak lanjut s.d. '+dateLabel(meeting.date,'short')];
   const projectNotes=(p:Meeting['projects'][number])=>[
     p.detail.name,'Pelanggan: '+(p.detail.customer||'—'),'Periode: '+(p.detail.period||'—'),'PM: '+(p.detail.pm||'—'),
-    'Nilai: '+formatContractValue(p.detail.value),'Penagihan: '+(p.detail.billing||'—'),...(legacy&&p.verification?['Perlu verifikasi']:[]),
+    'Nilai: '+(contractAmount(p.detail.value)===null?formatContractValue(p.detail.value):rupiahJuta(contractAmount(p.detail.value))),'Penagihan: '+(p.detail.billing||'—'),...(legacy&&p.verification?['Perlu verifikasi']:[]),
   ].join('\n');
   const reviewBody=(p:Meeting['projects'][number])=>p.review.status==='updated'?reviewText({...p.review,health:'Belum dinilai'},p.previousText):reviewText(p.review,p.previousText);
   const paper=useRef<HTMLElement>(null);
