@@ -1546,3 +1546,39 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 @media (max-width:430px) {
   .collection-risk-cards { grid-template-columns:1fr; }
 }
+
+/* G2.2: Sites v133 monthly invoice chart. */
+.portfolio-invoice { container-type:inline-size; }
+.portfolio-invoice-meta { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; margin:4px 0 10px; color:var(--muted); font-size:var(--type-meta); }
+.portfolio-invoice-meta p { margin:0; font-size:inherit; }
+.portfolio-months { --axis-width:46px; --plot-height:116px; --annotation-space:48px; display:grid; grid-template-columns:calc((100% - var(--axis-width))/4 + var(--axis-width)) repeat(3,minmax(0,1fr)); gap:0; }
+.portfolio-month-group { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; }
+.portfolio-month-group:first-child { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+.portfolio-month-axis { display:none; position:relative; margin-top:var(--annotation-space); height:var(--plot-height); color:var(--muted); font-size:var(--type-meta); }
+.portfolio-month-group:first-child .portfolio-month-axis { display:block; }
+.portfolio-month-axis span { position:absolute; right:6px; transform:translateY(50%); white-space:nowrap; }
+.portfolio-month-plot { position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.portfolio-month-guides { position:absolute; inset:var(--annotation-space) 0 auto; height:var(--plot-height); pointer-events:none; }
+.portfolio-month-guides i { position:absolute; inset-inline:0; border-top:1px solid var(--line); }
+.portfolio-month-guides i[data-zero="true"] { border-color:var(--muted); }
+.portfolio-months button { z-index:1; min-width:0; display:grid; gap:6px; justify-items:center; padding:0 1px 4px; border:1px solid transparent; border-radius:var(--control-radius); background:none; color:inherit; font:inherit; font-size:var(--type-compact); cursor:pointer; }
+.portfolio-month-column { position:relative; display:block; margin-top:calc(var(--annotation-space) - 1px); height:var(--plot-height); width:100%; }
+.portfolio-month-annotation { display:grid; justify-items:center; position:absolute; inset-inline:0; padding-bottom:3px; color:var(--ink); line-height:1.2; text-align:center; font:600 var(--type-meta)/1.2 var(--font-body); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.portfolio-month-annotation small { font-size:inherit; font-weight:500; }
+.portfolio-month-column i { position:absolute; left:25%; width:50%; border-radius:4px 4px 0 0; background:var(--brand-highlight); }
+.portfolio-month-column i[data-negative="true"] { border-radius:0 0 4px 4px; background:var(--amber); }
+.portfolio-months button[aria-pressed="true"] i { background:var(--brand); }
+@container (max-width:945px) {
+  .portfolio-months { grid-template-columns:calc((100% - var(--axis-width))/2 + var(--axis-width)) minmax(0,1fr); row-gap:12px; }
+  .portfolio-month-group:nth-child(odd) { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+  .portfolio-month-group:nth-child(odd) .portfolio-month-axis { display:block; }
+}
+@container (max-width:490px) {
+  .portfolio-months { grid-template-columns:1fr; }
+  .portfolio-month-group:nth-child(n) { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+  .portfolio-month-group:nth-child(n) .portfolio-month-axis { display:block; }
+}
+.portfolio-months button:not(:disabled):hover,.portfolio-months button[aria-pressed="true"] { border-color:var(--focus); }
+.portfolio-months button[aria-pressed="true"] { background:var(--active); }
+.portfolio-months button:disabled { cursor:default; }
+.portfolio-months button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
