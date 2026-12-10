@@ -2,11 +2,13 @@ import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { useColumnSettings } from './column-settings';
 import { FilterDock } from './filter-dock';
+import { CheckOptions, matchingChecks } from './searchable-checks';
+import { FloatingPopover } from './floating-popover';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
 import { TextInput, Textarea, FormField } from './form-controls';
 import { ChevronLeft, ChevronRight, FolderOpen, Search, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
 import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
 import { projectCustomer, selectProjectRows } from '../../../packages/shared/project-list';
@@ -19,8 +21,8 @@ import { ProjectArchive } from './project-archive';
 import { Button, ConfirmDialog, api, ApiError, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, type Column, type TableState } from './ui';
 
 const palette = ['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
-export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string};
-export const initialProjectListState:ProjectListState={...initialTableState,status:'',pillars:[],query:''};
+export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string;projectIds:string[]};
+export const initialProjectListState:ProjectListState={...initialTableState,status:'',pillars:[],query:'',projectIds:[]};
 
 function ActionIcon({name}:{name:'download'|'upload'|'add'}){
   return <span className={'project-action-icon '+name} aria-hidden="true"/>;
@@ -33,7 +35,15 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
-  const {status,pillars:selected,query:q,sort}=list;
+  const {status,pillars:selected,query:q,sort,projectIds}=list;
+  const pickerEnabled=import.meta.env.MODE==='self-hosted';
+  const searchAnchor=useRef<HTMLDivElement>(null);
+  const searchId=useId();
+  const [searchOpen,setSearchOpen]=useState(false);
+  const selectedIds=new Set(projectIds);
+  const projectOptions=projects.map(project=>({value:project.id,label:project.detail.name,detail:project.id}));
+  const pickedProjects=projectOptions.filter(option=>selectedIds.has(option.value));
+  const query=selectedIds.size?'':q.trim();
   const showPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
   function filter(change:Partial<ProjectListState>){updateList({...list,...change,page:1})}
@@ -93,19 +103,21 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const params=new URLSearchParams();
   if(status) params.set('status',status);
   for(const pillar of pillars)if(selected.includes(pillar))params.append('pillar',pillar);
-  if(q.trim())params.set('q',q.trim());
+  if(query)params.set('q',query);
   if(sort.id){params.set('sort',sort.id);params.set('direction',sort.direction===-1?'desc':'asc')}
-  const filtered=selectProjectRows(projects,params,true);
+  const filtered=selectProjectRows(projects,params,true).filter(project=>!selectedIds.size||selectedIds.has(project.id));
   const filters=params.toString();
-  const hasFilters=status!==initialProjectListState.status||selected.length>0;
+  const hasFilters=Boolean(status||selected.length||q.trim()||projectIds.length);
   const activeChoices=[
-    ...(q.trim()?[{key:'q',label:'Pencarian: '+q.trim(),remove:()=>filter({query:''})}]:[]),
+    ...(query?[{key:'q',label:'Pencarian: '+query,remove:()=>filter({query:''})}]:[]),
+    ...pickedProjects.map(option=>({key:'project-'+option.value,label:'Proyek: '+option.label,remove:()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})})),
     ...(status?[{key:'status',label:'Status: '+status,remove:()=>filter({status:''})}]:[]),
     ...selected.map(pillar=>({key:'pillar-'+pillar,label:'Pilar: '+pillar,remove:()=>togglePillar(pillar)})),
   ];
   const defaultStatus=useRef<HTMLButtonElement>(null);
   function clear(){
-    filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars});
+    setSearchOpen(false);
+    filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:'',projectIds:[]});
     defaultStatus.current?.focus({preventScroll:true});
   }
   async function exportProjects(){
@@ -203,14 +215,36 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           </div></div>
           <button type="button" className="subtle-button" disabled={!hasFilters} aria-hidden={!hasFilters||undefined} onClick={clear}>Reset filter</button>
         </div>
-        <div className="search-box"><Search size={16}/><TextInput type="search" placeholder="Cari proyek…" value={q} onChange={e=>filter({query:e.target.value})} aria-label="Cari dalam daftar proyek"/>{q&&<button type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></button>}</div>
+        <div className="search-box" ref={searchAnchor} tabIndex={-1}>
+          <Search size={16} aria-hidden="true"/>
+          <TextInput type="search" placeholder="Cari proyek…" value={q} aria-label="Cari dalam daftar proyek"
+            aria-controls={pickerEnabled&&searchOpen?searchId:undefined}
+            onFocus={()=>{if(pickerEnabled)setSearchOpen(true)}}
+            onClick={()=>{if(pickerEnabled)setSearchOpen(true)}}
+            onKeyDown={event=>{
+              if(event.key==='Escape')setSearchOpen(false);
+              if(event.key==='ArrowDown'&&pickerEnabled){
+                event.preventDefault();
+                if(searchOpen)document.getElementById(searchId)?.querySelector<HTMLInputElement>('input')?.focus();
+                else setSearchOpen(true);
+              }
+            }}
+            onChange={event=>{filter({query:event.target.value});if(pickerEnabled)setSearchOpen(true)}}/>
+          {q&&<button type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></button>}
+          {pickerEnabled&&searchOpen&&<FloatingPopover anchor={searchAnchor} onDismiss={()=>setSearchOpen(false)} className="portfolio-multi-options" id={searchId} label="Pilihan proyek operasional">
+            <CheckOptions options={matchingChecks(projectOptions,q)} selected={projectIds} change={value=>filter({projectIds:value})} narrowed={Boolean(q.trim())}/>
+          </FloatingPopover>}
+        </div>
       </div>
+      {financeAccess&&pickedProjects.length>0&&<div className="chips padded" role="group" aria-label="Proyek operasional terpilih">
+        {pickedProjects.map(option=><button key={option.value} type="button" className="chip filter-selected" aria-label={'Lepas Proyek: '+option.label} onClick={()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})}>{option.label} <X size={12} aria-hidden="true"/></button>)}
+      </div>}
       {columnSettings.control}
       <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRow={openProject} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderDrawer}
-        empty={<><FolderOpen size={26}/><strong>{projects.length?(q.trim()?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
-          <span>{projects.length?(q.trim()?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
-          {projects.length?(q.trim()?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>):
+        empty={<><FolderOpen size={26}/><strong>{projects.length?(query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
+          <span>{projects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
+          {projects.length?(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>):
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
@@ -220,7 +254,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       confirmLabel={rolloverStale?'Periksa ulang':'Pindahkan semua'} error={rolloverError} pending={rolloverBusy?'Memindahkan keterangan…':undefined}
       onCancel={()=>{if(!rolloverWork.current){setRollover(undefined);setRolloverError('');setRolloverStale(false)}}}
       onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
-    {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={()=>{filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:''});defaultStatus.current?.focus({preventScroll:true})}}/>}
+    {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={clear}/>}
     {catalog&&overlay==='add'&&<ProjectForm catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reload();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
