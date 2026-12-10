@@ -180,6 +180,20 @@ try {
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
   assert.equal(await unitRegion.locator('tbody tr').count(),1);
   await unitRegion.getByRole('searchbox',{name:'Cari Unit'}).fill('');
+  // v133: a saved master change refreshes the project catalog immediately,
+  // while the user is still on the settings page.
+  async function renameMasterUnit(previous,next){
+    await unitRegion.getByRole('button',{name:'Edit '+previous,exact:true}).click();
+    const editor=page.getByRole('dialog',{name:'Edit Unit',exact:true});
+    await editor.locator('input[name=name]').fill(next);
+    const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/projects/catalog'&&r.request().method()==='GET'&&r.ok());
+    await editor.getByRole('button',{name:'Simpan',exact:true}).click();
+    await editor.waitFor({state:'hidden'});
+    await refreshed;
+    await unitRegion.getByRole('button',{name:'Edit '+next,exact:true}).waitFor();
+  }
+  await renameMasterUnit('Pagination Unit 10','Pagination Unit 10 QA');
+  await renameMasterUnit('Pagination Unit 10 QA','Pagination Unit 10');
   await masterTabs.getByRole('tab',{name:'Target korporat',exact:true}).click();
   await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
@@ -914,6 +928,33 @@ try {
   await page.getByRole('log').getByText(/belum ada proyek|Portofolio:|tidak ada proyek/i).first().waitFor();
   const denied=await page.request.post(origin+'/api/assistant/ask',{headers:{Origin:origin},data:{question:'Ringkas progres',model:'unconfigured'}});
   assert.equal(denied.status(),400);
+  // Published v133 groups the sample MoM participants by party in the actual Word file.
+  // The deterministic sample must not send any question or project data to an AI provider.
+  const momRequests=[];
+  const trackMomRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')momRequests.push(request.url())};
+  page.on('request',trackMomRequest);
+  try{
+    await page.getByLabel('Pesan',{exact:true}).fill('Buatkan contoh notulen rapat (MOM) proyek dalam file Word.');
+    await page.getByRole('button',{name:'Kirim',exact:true}).click();
+    const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
+    await result.getByText('Contoh MOM untuk rapat persiapan UAT sudah siap.',{exact:false}).waitFor();
+    const downloadButton=result.getByRole('button',{name:'Unduh Word',exact:true});
+    await downloadButton.waitFor();
+    const pendingFile=page.waitForEvent('download');
+    await downloadButton.click();
+    const file=await pendingFile;
+    assert.equal(file.suggestedFilename(),'Contoh-Notulen-Rapat.docx');
+    const xml=strFromU8(unzipSync(await buffer(await file.createReadStream()))['word/document.xml']);
+    const ordered=['>Internal<','>Naya Fiktif · Project Manager<','>Rani Fiktif · Lead QA<','>Pelanggan<','>Ardi Fiktif · Perwakilan pelanggan<'];
+    let cursor=-1;
+    for(const item of ordered){
+      const next=xml.indexOf(item,cursor+1);
+      assert.ok(next>cursor,'MoM participant heading/name missing or out of order: '+item);
+      cursor=next;
+    }
+    assert.ok(!xml.includes('>Belum dikelompokkan<'),'Empty legacy participant section must not appear');
+    assert.deepEqual(momRequests,[]);
+  }finally{page.off('request',trackMomRequest)}
   // A project written by one session is readable by a member and hidden from an unrelated user.
   const members=await pool.query(
     "INSERT INTO users(email,name,password_hash,role) VALUES ('member@example.test','Member',$1,'pm'),('other@example.test','Other',$1,'pm') RETURNING id,email",

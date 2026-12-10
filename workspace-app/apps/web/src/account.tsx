@@ -263,7 +263,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,passkeyAvailable}: {user:User;passkeyAvailable:boolean;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void}) {
+export function Account({user,appearance,changeAppearance,notify,passkeyAvailable,masterChanged}: {masterChanged:()=>void;user:User;passkeyAvailable:boolean;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void}) {
   type Category='personal'|'access'|'master'|'documents'|'target';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
@@ -295,7 +295,7 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={settingsTabs.some(t=>t.id===category)?category:'personal'} onChange={setCategory}>
     {category==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
-      :category==='master'&&user.workspaceAdmin&&selfHosted?<MasterSettings notify={notify} changed={()=>{}}/>
+      :category==='master'&&user.workspaceAdmin&&selfHosted?<MasterSettings notify={notify} changed={masterChanged}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
       :<div className="settings-sections">

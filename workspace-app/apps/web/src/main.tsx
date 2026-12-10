@@ -78,6 +78,7 @@ function App() {
   const projectScroll=useRef(0);
   const [projects,setProjects]=useState<ProjectRow[]>([]);
   const [projectCatalog,setProjectCatalog]=useState<ProjectCatalog>();
+  const [masterRevision,setMasterRevision]=useState(0);
   const [catalogError,setCatalogError]=useState('');
   const [draftBadge,setDraftBadge]=useState<{count:number;date:string}|null>(null);
   const [ready,setReady]=useState(false);
@@ -222,7 +223,7 @@ function App() {
       .catch(error=>{if(live)setCatalogError(error.message)});
     return ()=>{live=false};
   // hash is initialized before the login render; currentPage is computed only after authentication.
-  },[user,hash]);
+  },[user,hash,masterRevision]);
   function changeAppearance(next:Appearance){
     const patch:Partial<Appearance>={};
     if(next.theme!==appearanceRef.current.theme)patch.theme=next.theme;
@@ -373,7 +374,7 @@ function App() {
         {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&currentPage==='account'&&<Account passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
+        {ready&&currentPage==='account'&&<Account masterChanged={()=>setMasterRevision(revision=>revision+1)} passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
       </main></ShellBackTarget.Provider>
     </div>
