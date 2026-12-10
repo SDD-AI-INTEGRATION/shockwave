@@ -117,6 +117,34 @@ try {
   const unitValue=qaRow.getByRole('cell').nth(2).locator('.workspace-unit-value');
   await unitValue.filter({hasText:/^QA Unit$/}).waitFor();
   assert.equal(await unitValue.innerText(),'QA Unit');
+  // Published v133: assign a user's unit directly in Akun & akses.
+  const unitParityUser=masterDirectory.people.find(person=>person.email==='sites@example.test');
+  const unitParityAlternate=masterDirectory.entries.find(entry=>entry.kind==='unit'&&entry.name==='Pagination Unit 01');
+  assert.ok(unitParityUser&&unitParityAlternate);
+  const unitParityButton=qaRow.getByRole('button',{name:'Ubah unit Sites QA',exact:true});
+  const unitParityEditor=page.getByRole('dialog',{name:'Ubah unit pengguna',exact:true});
+  async function changeUserUnitForParity(previous,next,label){
+    await unitParityButton.click();
+    const select=unitParityEditor.locator('select[name=unitId]');
+    await select.waitFor();
+    assert.equal(await select.inputValue(),previous);
+    await select.selectOption(next);
+    const updated=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname==='/api/v1/workspace/user-unit');
+    const catalogRefreshed=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname==='/api/v1/projects/catalog'&&response.ok());
+    await unitParityEditor.getByRole('button',{name:'Simpan unit',exact:true}).click();
+    const result=await updated;
+    assert.equal(result.status(),200,await result.text());
+    await unitParityEditor.waitFor({state:'hidden'});
+    await catalogRefreshed;
+    await unitValue.filter({hasText:label}).waitFor();
+    assert.equal(await unitValue.innerText(),label);
+    assert.equal((await pool.query('SELECT master_unit_id FROM users WHERE id=$1',[unitParityUser.id])).rows[0].master_unit_id,next);
+  }
+  await changeUserUnitForParity(qaUnit,unitParityAlternate.id,'Pagination Unit 01');
+  await changeUserUnitForParity(unitParityAlternate.id,qaUnit,'QA Unit');
+  const rejectedUnit=await page.request.patch(origin+'/api/v1/workspace/user-unit',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{userId:unitParityUser.id,unitId:randomUUID()}});
+  assert.equal(rejectedUnit.status(),400);
+  assert.equal((await pool.query('SELECT master_unit_id FROM users WHERE id=$1',[unitParityUser.id])).rows[0].master_unit_id,qaUnit);
   assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
   assert.equal(await qaRow.getByRole('cell').count(),5);
   assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
@@ -171,6 +199,7 @@ try {
   assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await masterTabs.getByRole('tab',{name:'Unit',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Unit',exact:true});
+  assert.equal(await page.getByRole('heading',{name:'Unit pengguna',exact:true}).count(),0,'The assignment control is now in Akun & akses');
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
   assert.equal(await unitRegion.locator('tbody tr').count(),11);
   assert.equal(await unitRegion.locator('.pagination').count(),0);
@@ -1212,6 +1241,7 @@ try {
     await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
     await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
     assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
+    assert.equal((await memberPage.request.patch(origin+'/api/v1/workspace/user-unit',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{userId:member.id,unitId:qaUnit}})).status(),403,'Non-admins cannot assign user units');
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
     assert.ok(nonFinanceProjects.every(p=>!Object.hasOwn(p,'weekly_notes')));
     assert.equal(await memberPage.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true}).count(),0);
