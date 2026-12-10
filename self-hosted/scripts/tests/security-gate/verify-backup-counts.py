@@ -3,7 +3,8 @@ import json
 import re
 import sys
 
-actual = json.load(open(sys.argv[1], encoding="utf-8"))
+with open(sys.argv[1], encoding="utf-8") as metadata:
+    actual = json.load(metadata)
 expected = {}
 table = None
 for line in sys.stdin.buffer:
