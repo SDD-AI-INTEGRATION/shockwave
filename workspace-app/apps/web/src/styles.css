@@ -1680,3 +1680,21 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 @container (max-width:560px){.snapshot-dashboard-charts>section{padding:12px}.snapshot-dashboard-charts .collection-risk-layout{grid-template-columns:1fr}.snapshot-dashboard-charts .collection-risk-cards{grid-template-columns:1fr}}
 @media(max-width:480px){.snapshot-portfolio-page{padding:12px;gap:12px}.snapshot-dashboard-charts{gap:12px}.snapshot-portfolio-summary{padding:12px}.snapshot-portfolio-secondary{grid-template-columns:minmax(0,1fr)}.snapshot-portfolio-page>.table-heading>div{width:100%}.snapshot-portfolio-page>.table-heading>div>.button{white-space:normal}}
 @media(pointer:coarse){.snapshot-dashboard-charts .portfolio-choice,.snapshot-dashboard-charts .collection-risk-card,.snapshot-portfolio-page .portfolio-result-scope button{min-height:var(--touch-target,44px)}}
+
+/* Sites v133 dashboard hierarchy: full-width independent panels, with an
+   explicit data-source boundary before live operational projects. */
+.snapshot-portfolio-page>.portfolio-source-heading{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius,12px)}
+.portfolio-source-heading>div:first-child{display:grid;gap:2px}
+.portfolio-source-heading h2,.portfolio-operational-heading h2{margin:0;font-size:var(--type-section)}
+.portfolio-operational-heading{margin:20px 0 8px;min-width:0}
+.portfolio-operational-heading p{margin:4px 0;color:var(--muted);font-size:var(--type-meta)}
+.portfolio-workbook-list{display:grid;gap:12px;min-width:0}
+.portfolio-workbook-list h3{margin:0}
+.portfolio-empty-dashboard{display:grid;gap:14px;min-width:0}
+.portfolio-empty-notice p{margin:6px 0 0;color:var(--muted)}
+.portfolio-empty-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.portfolio-empty-metrics>div{display:grid;gap:8px;min-width:0;padding:4px 8px;border-inline-start:1px solid var(--line)}
+.portfolio-empty-metrics span,.portfolio-empty-chart p{font-size:var(--type-meta);color:var(--muted)}
+.portfolio-empty-metrics strong{font-size:1.35rem}
+.portfolio-empty-track{height:8px;background:var(--line);border-radius:999px;width:100%;margin-top:10px}
+@media(max-width:760px){.portfolio-empty-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

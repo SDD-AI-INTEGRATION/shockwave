@@ -192,6 +192,29 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.snapshot.published'")).rows[0].n,3);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.workbook.rejected'")).rows[0].n,1);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
+    // Demo-sized, genuine XLSX: exceed both the former 200-row and 96 KiB
+    // metadata ceilings, but stay under the new independently bounded limits.
+    const largeRows=Array.from({length:400},(_,i)=>{
+      const v=Array(34).fill(null);v[1]='DEMO-'+(i+1);v[2]='Synthetic project '+(i+1);
+      v[10]=10;v[11]=2;v[12]=1;v[24]='Aktif';v[31]='Previous '+i;
+      v[32]='Synthetic current note '.repeat(8)+i;v[33]='Contract note';
+      return {row:i+2,values:v};
+    });
+    const largeDraft={year:2027,month:11,rows:largeRows};
+    assert.ok(Buffer.byteLength(JSON.stringify(largeDraft))>96*1024);
+    const largeImpact=await preview(largeDraft);
+    assert.equal(largeImpact.count,400);
+    const largeOriginal=portfolioFixture(largeDraft);
+    const largeResult=await upload(largeOriginal,confirm(largeDraft,largeImpact),ac,'Demo-size.xlsx');
+    assert.equal(largeResult.status,201,await largeResult.clone().text());
+    const largeSnapshot=(await largeResult.json()).snapshot;
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[largeSnapshot.id])).rows[0].n,400);
+    assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,largeSnapshot.id);
+    assert.equal((await (await get('/api/v1/projects/portfolio-snapshot?year=2027&month=11')).json()).rows.length,400);
+    assert.equal(await verifyRestoredWorkbooks(pool,folder),4);
+    const tooMany={...largeDraft,rows:Array.from({length:1001},(_,i)=>({row:i+2,values:largeRows[0].values.map((v,j)=>j===1?'OVER-'+i:v)}))};
+    assert.equal((await previewRequest(tooMany)).status,400);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   }finally{
     await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();
     await new Promise<void>(resolve=>scanner.close(()=>resolve()));

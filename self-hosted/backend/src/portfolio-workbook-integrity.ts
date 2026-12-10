@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {posix} from 'node:path';
 import {unzipSync,zipSync,strToU8} from 'fflate';
 import {readSheet} from 'read-excel-file/node';
+import {workbookRowMax} from './portfolio-workbook.js';
 
 type Attrs=Record<string,string>;
 type Sax={
@@ -161,7 +162,7 @@ export async function parsePortfolioWorkbook(bytes:Buffer):Promise<Source>{
         throw invalid();
       });
       if(values.every(v=>v===null))continue;
-      if(parsed.length>=200||values.some(v=>typeof v==='string'&&(v.length>4000||v.includes('\u0000'))))throw invalid();
+      if(parsed.length>=workbookRowMax||values.some(v=>typeof v==='string'&&(v.length>4000||v.includes('\u0000'))))throw invalid();
       parsed.push({row:i+1,values});
     }
     if(!parsed.length)throw invalid();

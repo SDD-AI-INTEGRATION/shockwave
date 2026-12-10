@@ -17,12 +17,12 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 import {pillars,resolvePillar} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 
-const labels={project:'ID proyek',pillar:'Pilar',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
+const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
 type SnapshotFilters=Partial<Record<Filter,string[]>>;
 type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'invoice';value:number}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice};
@@ -87,7 +87,7 @@ async function parseWorkbook(file:File){
     if(n===1)return;
     const cells=indices.map(i=>row.getCell(i));
     if(cells.every(c=>!c.text.trim()))return;
-    if(rows.length>=200)throw Error('Maksimal 200 baris.');
+    if(rows.length>=portfolioWorkbookRowMax)throw Error('Maksimal '+portfolioWorkbookRowMax+' baris.');
     const values=cells.map((c,i)=>{
       const text=workbookText(c);
       if(!text)return null;
@@ -106,7 +106,7 @@ async function parseWorkbook(file:File){
     codes.add(code);rows.push({row:n,values});
   });
   if(!rows.length)throw Error('Workbook kosong.');
-  if(new TextEncoder().encode(JSON.stringify({year:years[0],rows})).length>90000)throw Error('Data melebihi batas permintaan aman 90 KB; kurangi teks sumber. Snapshot harus tetap lengkap.');
+  if(new TextEncoder().encode(JSON.stringify({year:years[0],rows})).length>portfolioWorkbookMetadataMax)throw Error('Metadata melebihi batas aman 1 MB. Snapshot harus tetap lengkap.');
   return {year:years[0],rows};
 }
 async function downloadWorkbook(year:number,rows:SnapshotRow[],month:number,revision:number,target:PortfolioTargetInfo|undefined){
@@ -253,8 +253,8 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
       if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
-  return <section className="panel padded snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
-    <div className="table-heading split"><h2>Snapshot portofolio keuangan</h2><div>
+  return <section className="snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
+    <div className="table-heading split portfolio-source-heading"><div><h2>Ringkasan portofolio</h2><p>Snapshot portofolio keuangan · Sumber workbook</p></div><div>
       {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
         {id:'data',label:drill||Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
@@ -262,13 +262,13 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
       ]}/>
     </div></div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
-    {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<p>Belum ada snapshot workbook.</p>:<>
+    {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport}/>:<>
       <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
       <p className="muted" role="status">{selected?.is_active?'Versi workbook aktif':periods.some(p=>p.is_active)?'Revisi historis · bukan versi aktif':'Revisi tersedia · tidak ada versi aktif dalam cakupan Anda'}</p>
       {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini.</p>
         <div className="panel portfolio-controls">
           <div className="portfolio-filter-toolbar">
-            <div className="portfolio-snapshot-quick">{renderFilter('project')}{renderFilter('pillar')}</div>
+            <div className="portfolio-snapshot-quick">{renderFilter('project')}{renderFilter('pillar')}{renderFilter('status')}</div>
             <div className="portfolio-filter-actions">
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
                 Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
@@ -323,6 +323,8 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
         <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
         <SnapshotOperationalChart scope={scope} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
+        <div className="panel padded portfolio-workbook-list">
+        <h3>Daftar proyek workbook</h3>
         <div className="portfolio-result-scope">
           <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
           {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
@@ -330,6 +332,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         {columnSettings.control}
         <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+        </div>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot} linked={detailLinked}/>
@@ -343,8 +346,25 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
     {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
+// A missing workbook is not a zero-valued financial report. Keep the
+// reference dashboard structure visible without inventing data or sharing
+// the existence of an inaccessible administrator-only publication.
+function EmptyPortfolio({canImport}:{canImport:boolean}){
+  const metrics=['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
+  const panels=['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Invoice bulanan workbook','Proyek per pilar dan subpilar','Status operasional'];
+  return <div className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
+    <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project untuk menampilkan laporan portofolio lengkap. File asli dan seluruh baris akan diverifikasi sebelum publikasi.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
+    <div className="panel padded portfolio-empty-metrics">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</div>
+    <div className="snapshot-dashboard-charts">{panels.map(title=><section key={title} className="panel padded portfolio-empty-chart" aria-label={title}><h3>{title}</h3><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></section>)}</div>
+  </div>;
+}
+
 function snapshotFilterValue(field:Filter,row:SnapshotRow){
   if(field==='project')return row.project_code;
+  if(field==='status'){
+    const status=String(row.source_values[24]??'').trim();
+    return status.toUpperCase()==='AKTIF'?'Aktif':status.toUpperCase()==='SELESAI'?'Selesai':status||'Belum tersedia';
+  }
   const raw=row.source_values[snapshotFilters[field]];
   return field==='conclusion'?snapshotConclusion(raw):String(raw??'');
 }
@@ -482,7 +502,7 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
   }
   return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
-      <p>Gunakan lembar Data proyek format v122 atau v133, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai. Publikasi mengganti versi workbook aktif, bukan proyek operasional, target atau termin pembayaran.</p>
+      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi mengganti versi workbook aktif, bukan proyek operasional, target atau termin pembayaran.</p>
       <div className="heading-actions"><Button disabled={busy} onClick={()=>void template()}>Unduh template snapshot</Button>
       <Button disabled={busy} onClick={()=>void template(true)}>Unduh template v133</Button></div>
       <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>

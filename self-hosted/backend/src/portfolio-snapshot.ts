@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,validId} from './access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
-import {workbookMime,workbookMax,workbookMetadataMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
+import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
 import {verifyPortfolioWorkbook} from './portfolio-workbook-integrity.js';
 import {positiveSetting} from './limits.js';
@@ -16,7 +16,7 @@ import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates
 
 const cell=z.union([z.string().max(4000),z.number().finite(),z.boolean(),z.null()]);
 const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).min(32).max(34)}).strict();
-const payload=z.object({year:z.number().int().min(2000).max(2099),month:z.number().int().min(1).max(12),expectedSnapshotId:z.uuid().nullable(),rows:z.array(source).min(1).max(200)}).strict();
+const payload=z.object({year:z.number().int().min(2000).max(2099),month:z.number().int().min(1).max(12),expectedSnapshotId:z.uuid().nullable(),rows:z.array(source).min(1).max(workbookRowMax)}).strict();
 const previewPayload=payload.omit({expectedSnapshotId:true});
 const publishPayload=payload.extend({expectedActiveSnapshotId:z.uuid().nullable(),previewToken:z.string().regex(/^[a-f0-9]{64}$/)});
 type Original={name:string;bytes:Buffer;scan:'clean'|'disabled';expectedActiveSnapshotId:string|null;previewToken:string};
@@ -34,6 +34,10 @@ function amount(value:unknown){
 function allowed(u:User){if(u.role!=='admin'&&u.access_group?.menus.includes('finance')!==true)throw new ForbiddenException();}
 const scope="($1='admin' OR ("+visibleProjects+"))";
 function validatedRows(input:SourceInput){
+    // Bound both preview and historical JSON callers, not just binary metadata.
+    // Reserve 4 KiB for cutoff, expected revision, and confirmation fields.
+    if(Buffer.byteLength(JSON.stringify({year:input.year,rows:input.rows}),'utf8')>workbookMetadataMax-4096)
+      throw new BadRequestException('Metadata workbook melebihi batas aman 1 MB.');
     const codes=new Set<string>(),rowNumbers=new Set<number>();
     if(new Set(input.rows.map(row=>row.values.length)).size!==1)throw new BadRequestException('Gunakan satu format kolom per workbook.');
     const rows=input.rows.map(row=>{
