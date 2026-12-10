@@ -8,7 +8,7 @@ import { migrate } from '../src/migrate.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
-const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql'];
+const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -43,6 +43,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,applied);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.master_units'])).rows[0].name,null);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.portfolio_snapshot_files'])).rows[0].name,null);
+    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.project_weekly_notes'])).rows[0].name,null);
     await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify(legacyLesson)]);
     await migrate(pool);
     const after=await snapshot();
@@ -55,6 +56,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
     assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files')).rows[0].n,0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_weekly_notes')).rows[0].n,0);
     const risk=(await pool.query("SELECT version,event,content_hash FROM workspace_document_revisions WHERE kind='risk' AND document_id=$1",[docId])).rows[0];
     const payload=(await pool.query("SELECT data::text AS payload FROM workspace_documents WHERE kind='risk' AND id=$1",[docId])).rows[0].payload;
     assert.deepEqual(risk,{version:7,event:'baseline',content_hash:createHash('sha256').update(payload,'utf8').digest('hex')});

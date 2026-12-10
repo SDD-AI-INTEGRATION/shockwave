@@ -6,6 +6,7 @@ import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './acces
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
 import {mayUse} from './menu-access.js';
+import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes} from './project-weekly-notes.js';
 
 const text=z.string().trim().max(16000);
 const amount=z.number().finite().nonnegative().max(1e15);
@@ -76,6 +77,12 @@ export class SitesProjectsController {
   @Post() async create(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     return transaction(this.db,c=>this.write(c,u,parse(input,body),null,'manual'));
+  }
+  @Patch(':id/weekly-notes') async weeklyNotes(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
+    if(!mayReadWeeklyNotes(u))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
+    const changes=parse(weeklyNotesInput,body);
+    return transaction(this.db,c=>updateWeeklyNotes(c,u,validId(id),changes));
   }
   @Patch(':id') async edit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);

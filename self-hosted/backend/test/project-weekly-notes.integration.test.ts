@@ -1,0 +1,81 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import argon2 from 'argon2';
+import {Pool} from 'pg';
+import {createApp} from '../src/app.js';
+import {migrate} from '../src/migrate.js';
+
+test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutable source',{skip:!process.env.DATABASE_URL},async()=>{
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const db=new Pool({connectionString:process.env.DATABASE_URL});
+  await db.query('CREATE SCHEMA '+schema);
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+  const origin='http://localhost:3000';process.env.APP_ORIGIN=origin;
+  const app=await createApp(pool);
+  try{
+    await migrate(pool);
+    const password=randomUUID();
+    const {rows:[admin,owner,staff,other,viewer]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
+      ('admin@weekly.test','Admin','admin',$1,NULL),
+      ('owner@weekly.test','Owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
+      ('staff@weekly.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
+      ('other@weekly.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
+      ('viewer@weekly.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[p,manual]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date)
+      VALUES('W-001','Weekly Project','Client',$1,'2027-01-01','2027-12-31'),
+      ('W-002','Manual Project','Client',$1,'2027-01-01','2027-12-31') RETURNING id,code`,[owner.id]);
+    await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)',[p.id,staff.id,viewer.id]);
+    await app.listen(0,'127.0.0.1');const base=await app.getUrl();
+    const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(base+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
+    async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());return r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))!.split(';')[0];}
+    const [ac,oc,sc,xc,vc]=await Promise.all([admin,owner,staff,other,viewer].map(u=>login(u.email)));
+    const source=Array(32).fill(null);source[1]=p.code;source[2]='Weekly Project';source[31]='  Source week  ';
+    const upload=(expectedSnapshotId:string|null,notes:string)=>call('/v1/projects/portfolio-snapshot','POST',{year:2027,month:6,expectedSnapshotId,rows:[{row:2,values:source.map((v,i)=>i===31?notes:v)}]},ac);
+    const first=await upload(null,source[31]);assert.equal(first.status,201,await first.clone().text());
+    const snapshot=(await first.json()).snapshot;
+    const list=async(cookie:string)=> (await (await call('/projects','GET',undefined,cookie)).json()).projects;
+    const notes=async(cookie=oc,id=p.id)=>(await list(cookie)).find((row:{id:string})=>row.id===id)?.weekly_notes;
+    const path='/v1/projects/'+p.id+'/weekly-notes';
+    const change=(data:unknown,cookie=oc,requestOrigin=origin)=>call(path,'PATCH',data,cookie,requestOrigin);
+    const initial={lastWeek:'',currentWeek:'Source week'};
+    assert.deepEqual(await notes(),initial);
+    assert.deepEqual(await notes(ac),initial);
+    assert.deepEqual(await notes(vc),initial);
+    assert.equal(await notes(sc),undefined);assert.equal(await notes(xc),undefined);
+    assert.deepEqual(await notes(oc,manual.id),{lastWeek:'',currentWeek:''});
+    assert.equal((await change({...initial,weeklyBaseline:initial},'')).status,401);
+    for(const cookie of [sc,xc,vc])assert.equal((await change({...initial,currentWeek:'denied',weeklyBaseline:initial},cookie)).status,403);
+    assert.equal((await change({currentWeek:'denied',weeklyBaseline:initial},oc,'https://invalid.example.test')).status,403);
+    assert.equal((await change({currentWeek:'x'})).status,400);
+    assert.equal((await change({currentWeek:'x'.repeat(16001),weeklyBaseline:initial})).status,400);
+    assert.equal((await change({currentWeek:'x',weeklyBaseline:initial,name:'forged'})).status,400);
+    const oldRows=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows;
+    const oldProject=(await pool.query('SELECT * FROM projects WHERE id=$1',[p.id])).rows[0];
+    const saved=await change({currentWeek:'  Current note  ',weeklyBaseline:initial});
+    assert.equal(saved.status,200,await saved.clone().text());
+    assert.deepEqual(await saved.json(),{lastWeek:'',currentWeek:'Current note'});
+    assert.deepEqual(await notes(),{lastWeek:'',currentWeek:'Current note'});
+    // Concurrent change of an untouched field is preserved. Changing a stale
+    // field is rejected, including when both fields are sent by the UI.
+    const merge=await change({lastWeek:'Last note',currentWeek:initial.currentWeek,weeklyBaseline:initial},ac);
+    assert.equal(merge.status,200,await merge.clone().text());
+    const current={lastWeek:'Last note',currentWeek:'Current note'};
+    assert.deepEqual(await merge.json(),current);
+    assert.equal((await change({currentWeek:'stale edit',weeklyBaseline:initial})).status,409);
+    assert.deepEqual(await notes(),current);
+    assert.equal((await change({...current,weeklyBaseline:current})).status,200);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='project.weekly-notes.updated' AND resource_id=$1",[p.id])).rows[0].n,2);
+    const cleared=await change({currentWeek:'',weeklyBaseline:current});assert.equal(cleared.status,200);
+    const revision=await upload(snapshot.id,'New source note');assert.equal(revision.status,201,await revision.clone().text());
+    assert.deepEqual(await notes(),{lastWeek:'Last note',currentWeek:''});
+    assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows,oldRows);
+    assert.deepEqual((await pool.query('SELECT * FROM projects WHERE id=$1',[p.id])).rows[0],oldProject);
+    await pool.query('UPDATE projects SET archived_at=now() WHERE id=$1',[p.id]);
+    assert.equal(await notes(),undefined);
+    assert.equal((await change({currentWeek:'archived',weeklyBaseline:{lastWeek:'Last note',currentWeek:''}},ac)).status,403);
+    await pool.query('UPDATE projects SET archived_at=NULL WHERE id=$1',[p.id]);
+    assert.deepEqual(await notes(),{lastWeek:'Last note',currentWeek:''});
+  }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
+});

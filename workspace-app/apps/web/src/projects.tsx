@@ -4,10 +4,10 @@ import { useColumnSettings } from './column-settings';
 import { FilterDock } from './filter-dock';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
-import { TextInput } from './form-controls';
+import { TextInput, Textarea, FormField } from './form-controls';
 import { ChevronLeft, ChevronRight, FolderOpen, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
-import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow } from '../../../packages/shared/domain';
+import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
 import { projectCustomer, selectProjectRows } from '../../../packages/shared/project-list';
 import { downloadFile } from './download';
@@ -109,6 +109,10 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     {id:'billing',label:'Penagihan',render:p=>p.detail.billing||'—'},
     {id:'start',label:'Periode awal',render:p=>p.contractDates?dateLabel(p.contractDates[0],'short'):'—'},
     {id:'note',label:'Keterangan SPK / PKS',render:p=>p.detail.notes||'—'},
+    ...(projects.some(p=>p.weeklyNotes)?[
+      {id:'last-week',label:'Keterangan Minggu Lalu',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.lastWeek||'—'}</span>},
+      {id:'current-week',label:'Keterangan Saat Ini',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.currentWeek||'—'}</span>},
+    ]:[]),
     {id:'end',label:'Berakhir',className:'col-end',sortable:true,render:p=>dateLabel(p.end,'month')},
     {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
@@ -264,6 +268,8 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   saved:(project:ProjectRow)=>void;
 }) {
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
+  const [weeklyDraft,setWeeklyDraft]=useState<WeeklyNotes|null>(null);
+  const weeklyBaseline=useRef<WeeklyNotes|null>(null);
   const baseline=useRef<ProjectDraft|null>(null);
   const [invalidDates,setInvalidDates]=useState({start:false,end:false});
   const [errors,setErrors] = useState<ProjectErrors>({});
@@ -273,20 +279,24 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   const pending = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
   const identity = useRef<HTMLHeadingElement>(null);
-  const editing = draft !== null;
-  const dirty=Boolean(draft&&baseline.current&&
+  const editing = draft !== null||weeklyDraft!==null;
+  const weeklyDirty=Boolean(weeklyDraft&&weeklyBaseline.current&&
+    (weeklyDraft.lastWeek!==weeklyBaseline.current.lastWeek||weeklyDraft.currentWeek!==weeklyBaseline.current.currentWeek));
+  const dirty=weeklyDirty||Boolean(draft&&baseline.current&&
     (invalidDates.start||invalidDates.end||projectDraftChanged(baseline.current,draft)));
   const guard=useProjectEditGuard(dirty,()=>pending.current,close);
   const index = ordered.findIndex(row=>row.id===project.id);
   const detail = project.detail;
 
   useEffect(()=>{
-    if(editing) nameField.current?.focus({preventScroll:true});
+    if(draft) nameField.current?.focus({preventScroll:true});
     else identity.current?.focus({preventScroll:true});
   },[editing,project.id]);
 
   function toView() {
     baseline.current=null;
+    weeklyBaseline.current=null;
+    setWeeklyDraft(null);
     setDraft(null);
     setInvalidDates({start:false,end:false});
     setErrors({});
@@ -322,8 +332,29 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
     }
   }
 
-  return <Dialog restoreFocus title={editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
-    {draft&&catalog ? <form className="project-drawer-form motion-project-mode" onSubmit={submit} noValidate>
+  async function submitWeekly(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!weeklyDraft||!weeklyBaseline.current||!project.weeklyNotes||!canManage||pending.current||guard.confirming)return;
+    if(!weeklyDirty){toView();return}
+    pending.current=true;setBusy(true);setError('');
+    try{
+      const updated=await api<WeeklyNotes>('/projects/'+project.id+'/weekly-notes','PATCH',{...weeklyDraft,weeklyBaseline:weeklyBaseline.current});
+      saved({...project,weeklyNotes:updated});setSavedId(project.id);toView();
+    }catch(e){setError((e as Error).message)}
+    finally{pending.current=false;setBusy(false)}
+  }
+
+  return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
+    {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
+      <div className="dialog-content fields">
+        <h3>{detail.name}</h3><p className="muted">Perubahan disimpan pada proyek operasional, tanpa mengubah file Excel atau arsip workbook.</p>
+        <FormField label="Keterangan Minggu Lalu"><Textarea autoFocus grow="paragraph" maxLength={16000} value={weeklyDraft.lastWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,lastWeek:e.target.value})}/></FormField>
+        <FormField label="Keterangan Saat Ini"><Textarea grow="paragraph" maxLength={16000} value={weeklyDraft.currentWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,currentWeek:e.target.value})}/></FormField>
+        {error&&<ErrorBox message={error}/>}
+      </div>
+      <div className="dialog-actions project-drawer-footer"><Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
+        <PendingButton className="button primary" pending={busy?'Menyimpan keterangan…':undefined}>Simpan keterangan</PendingButton></div>
+    </form>:draft&&catalog ? <form className="project-drawer-form motion-project-mode" onSubmit={submit} noValidate>
       <div className="dialog-content">
         <ProjectFields draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
@@ -354,6 +385,11 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
             <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiahJuta(project.plan):'Belum tersedia'}</dd></div></dl>
           {project.actualAvailable&&project.planAvailable&&project.plan>0&&<Meter value={project.percent}/>}
         </section>
+        {project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
+          <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
+          <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
+          {canManage&&<Button type="button" className="button" onClick={()=>{setSavedId(null);weeklyBaseline.current={...project.weeklyNotes!};setWeeklyDraft({...weeklyBaseline.current})}}>Ubah keterangan mingguan</Button>}
+        </section>}
         <ProjectFacts title="Informasi tambahan" facts={[
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],

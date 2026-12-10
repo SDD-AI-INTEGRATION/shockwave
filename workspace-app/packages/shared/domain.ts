@@ -28,6 +28,7 @@ export const detailSchema = z.object({
   resourceCount: z.union([text,z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)]),
 });
 export type ProjectDetail = z.infer<typeof detailSchema>;
+export type WeeklyNotes = {lastWeek:string;currentWeek:string};
 export const projectSchema = z.object({detail: detailSchema, verification: z.boolean()});
 export type Project = z.infer<typeof projectSchema> & {
   id: string; number: number; latestText: string; priorText: string; importedRevenue?: {plan?:number;actual?:number};
@@ -35,6 +36,7 @@ export type Project = z.infer<typeof projectSchema> & {
   contractDates?: [string,string];
   manualStatus?: typeof projectStatuses[number];
   entrySource?: 'manual'|'excel';
+  weeklyNotes?: WeeklyNotes;
   createdAt?: string;
   updatedAt?: string;
 };

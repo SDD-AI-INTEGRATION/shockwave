@@ -1,9 +1,10 @@
-import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review, type PmUnit } from '../../../packages/shared/domain';
+import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review, type PmUnit, type WeeklyNotes } from '../../../packages/shared/domain';
 import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow,type ProjectCatalog } from '../../../packages/shared/project-entry';
 
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
   pm_unit?:PmUnit|null;
+  weekly_notes?:WeeklyNotes;
   master_pm_id?:string|null;master_customer_id?:string|null;master_sales_id?:string|null;master_pm_name?:string;
   status:string;pillar?:string;sub_pillar?:string;start_date?:string;end_date?:string;
   revenue_forecast?:number|string;revenue_actual?:number|string;resource_count?:number;
@@ -14,6 +15,7 @@ function projectRow(row:Row,index:number) {
   const pillar=resolvePillar(row.pillar??'');
   const project:Project={
     id:row.id,number:index+1,verification:false,latestText:'',priorText:'',
+    weeklyNotes:row.weekly_notes,
     contractDates:start&&end?[start,end]:undefined,manualStatus:row.status==='completed'?'Selesai':'Aktif',
     detail:{name:row.name,customer:row.customer??'',pm:row.master_pm_id?row.master_pm_name??'':row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
       period:start&&end?formatContractDates(start,end):'',value:row.contract_value??'',
@@ -51,6 +53,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if((path==='/projects/portfolio-target'||path.startsWith('/projects/portfolio-target?'))&&method==='GET')return fetch('/api/v1'+path);
   if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   // Reuse the existing administrative endpoints; their authorization and origin checks remain authoritative.
   if(path==='/projects/archive'&&method==='GET')return fetch('/api/admin/archives');
   const restore=/^\/projects\/([^/]+)\/restore$/.exec(path);
