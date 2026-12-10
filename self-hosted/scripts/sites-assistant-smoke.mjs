@@ -233,7 +233,12 @@ try {
     'xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,headers)+xmlRow(2,fixture('QA-W1','Workbook QA A','Client A',20))+xmlRow(3,fixture('QA-W2','Workbook QA B','Client B',10))+'</sheetData></worksheet>'
   }).map(([k,v])=>[k,strToU8(v)])));
   const snapshot=page.getByRole('region',{name:'Snapshot portofolio keuangan'});
+  const projectHeader=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Proyek',exact:true})});
   await snapshot.getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Unduh Excel',exact:true}).count(),1);
+  assert.equal(await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Ekspor Excel',exact:true}).count(),1);
   await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).waitFor();
   for(const title of ['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Invoice bulanan workbook','Proyek per pilar dan subpilar','Status operasional'])
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
@@ -339,8 +344,8 @@ try {
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
   const invoiceChartDownload=page.waitForEvent('download');
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
   const invoiceChartXml=unzipSync(await buffer(await (await invoiceChartDownload).createReadStream()));
   assert.match(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA B/);
   assert.doesNotMatch(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA A/);
@@ -378,8 +383,8 @@ try {
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
   assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
   const pillarDownload=page.waitForEvent('download');
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
   const pillarXml=unzipSync(await buffer(await (await pillarDownload).createReadStream()));
   assert.match(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA B/);
   assert.doesNotMatch(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA A/);
@@ -416,8 +421,8 @@ try {
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   const statusDownload=page.waitForEvent('download');
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
   const statusXml=unzipSync(await buffer(await (await statusDownload).createReadStream()));
   assert.match(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA B/);
   assert.doesNotMatch(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA A/);
@@ -820,17 +825,17 @@ try {
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
   const snapshotDownload=page.waitForEvent('download');
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
   const snapshotFile=await snapshotDownload;
   assert.match(snapshotFile.suggestedFilename(),/^Portfolio-2027-6-r1\.xlsx$/);
   const snapshotXml=unzipSync(await buffer(await snapshotFile.createReadStream()));
   assert.match(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA A/);
   assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
   // Download a header-only template even with a customer filter active.
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
   const emptyTemplateDownload=page.waitForEvent('download');
-  await snapshot.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click();
   const emptyTemplateFile=await emptyTemplateDownload;
   assert.equal(emptyTemplateFile.suggestedFilename(),'Template-Kosong-Data-Proyek.xlsx');
   const emptyTemplateXml=unzipSync(await buffer(await emptyTemplateFile.createReadStream()));
@@ -1375,9 +1380,9 @@ try {
     return saved;
   }
   const splitFirst=await publishSplit(splitBytes,'split-v133.xlsx',1);
-  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
   const splitExportEvent=page.waitForEvent('download');
-  await snapshot.getByRole('menuitem',{name:'Data proyek (.xlsx)',exact:true}).click();
+  await projectHeader.getByRole('menuitem',{name:'Data proyek (.xlsx)',exact:true}).click();
   const splitExport=await splitExportEvent;
   const splitExportBytes=await buffer(await splitExport.createReadStream());
   const exportedSplit=unzipSync(splitExportBytes);

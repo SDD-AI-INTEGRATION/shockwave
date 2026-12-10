@@ -1,5 +1,6 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
 import {useEffect,useId,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {ChevronDown,X} from 'lucide-react';
 import {ActionMenu} from './action-menu';
 import {SearchableMultiSelect} from './search-select';
@@ -137,7 +138,7 @@ async function downloadTemplate(year:number,weekly=false){
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
-export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOperational}:{userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void}){
+export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOperational,downloadTarget}:{userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -254,12 +255,16 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
   return <section className="snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
-    <div className="table-heading split portfolio-source-heading"><div><h2>Ringkasan portofolio</h2><p>Snapshot portofolio keuangan · Sumber workbook</p></div><div>
-      {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
-      <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
+    {downloadTarget&&createPortal(
+<ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
         {id:'data',label:drill||Object.values(filters).some(values=>Boolean(values?.length))?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!rows.length,run:()=>void exportRows('data')},
         {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
-      ]}/>
+      ]}/>,
+      downloadTarget
+    )}
+    <div className="table-heading split portfolio-source-heading"><div><h2>Ringkasan portofolio</h2><p>Snapshot portofolio keuangan · Sumber workbook</p></div><div>
+      {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
+
     </div></div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport}/>:<>

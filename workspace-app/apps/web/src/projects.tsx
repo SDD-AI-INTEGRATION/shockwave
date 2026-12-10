@@ -34,6 +34,8 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort}=list;
+  const showPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
+  const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
   function filter(change:Partial<ProjectListState>){updateList({...list,...change,page:1})}
   function togglePillar(pillar:Pillar){
     filter({pillars:selected.includes(pillar)?selected.filter(value=>value!==pillar):[...selected,pillar]});
@@ -148,19 +150,22 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
   const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
-  return <>
-    <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
+  const operationalExport=<>
       <PendingStatus hidden message={exporting?'Menyiapkan Excel…':undefined}/>
       <PendingButton className="button" pending={exporting?'Menyiapkan Excel…':undefined} onClick={()=>void exportProjects()}>
         <FormatIcon format="Excel"/> Ekspor Excel
       </PendingButton>
+  </>;
+  return <>
+    <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
+      {showPortfolio?<div className="heading-actions" ref={setPortfolioDownloadTarget}/>:operationalExport}
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
       {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
-    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>Data proyek, dokumen dan aktivitas yang dikelola di Shockwave. Terpisah dari revisi workbook.</p></div>}
+    {showPortfolio&&<><CorporateTargetSummary/><PortfolioSnapshot downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
+    {showPortfolio&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>Data proyek, dokumen dan aktivitas yang dikelola di Shockwave. Terpisah dari revisi workbook.</p></div>}
     <section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
@@ -181,8 +186,11 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     </section>
     <section className="panel projects-panel" aria-label="Daftar proyek">
       <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {projects.length} proyek dalam hasil</p></div>
-        {rolloverAllowed&&<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
-          pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>}
+        <div className="heading-actions">
+          {showPortfolio&&operationalExport}
+          {rolloverAllowed&&<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
+            pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>}
+        </div>
       </div>
       {rolloverError&&!rollover&&<div className="padded"><ErrorBox message={rolloverError}/></div>}
       <div className="table-toolbar">
