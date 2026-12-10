@@ -1,0 +1,35 @@
+# Published Sites v133 handoff — parity inventory
+
+Status: draft candidate, not full-parity acceptance or deployment approval.
+
+Source: supplied published handoff ZIP; Sites publish succeeded 2026-12-09 16:58:44 WIB at source commit `def87cdf2d2556a78178f790c91b386a264ec280`. ZIP SHA-256: `d3ee7dd13704b1783beab9f93f608be8830c3fd08209cf09adb918253786f28d`. ZIP CRC validation passed; 213 entries, including 68 dist files. The handoff reports passing three suites on its original build, not a new test of this branch. No runtime data, credentials, review seed, dist archive, or original ZIP is published by this change.
+
+Baseline: main `01dc56bdc1076a2da42d3d11105565adfd261956`.
+
+## Frontend blob inventory
+
+Compared all 61 handoff files in apps/web/src using Git blob SHA-1 against the two GitHub directories:
+
+| Target | Identical | Different | Missing same-name path | Additional files |
+| --- | ---: | ---: | ---: | ---: |
+| workspace-app/sites-v133/apps/web/src | 42 | 19 | 0 | 2 |
+| workspace-app/apps/web/src | 31 | 26 | 4 | 17 |
+
+Different active files: account.tsx, assistant-mom-word.ts, assistant-reports.tsx, bast.tsx, corporate-target-settings.tsx, document-logo.tsx, executive-memo.tsx, lesson-learned.tsx, main.tsx, master-settings.tsx, meetings.tsx, modules.tsx, mom-editors.tsx, passkeys.tsx, project-fields.tsx, project-import.tsx, project-workbook.ts, projects.tsx, review-ready.ts, risk-register.tsx, search-select.tsx, searchable-checks.tsx, styles.css, ui.tsx, weekly-logbook.tsx, workspace-settings.tsx.
+
+Missing same-name active files: project-import-history.tsx, project-migration.tsx, project-portfolio.css, project-portfolio.tsx. Existing server-backed components may implement equivalent behavior; filename/hash mismatch is not proof of missing functionality.
+
+Retained reference differences: account.tsx, assistant-files.ts, assistant-mom-word.ts, bast.tsx, document-export.tsx, document-logo.tsx, floating-popover.tsx, lesson-learned.tsx, main.tsx, meetings.tsx, modules.tsx, mom-document.tsx, mom-editors.tsx, passkeys.tsx, project-fields.tsx, risk-register.tsx, weekly-logbook.tsx, workspace-settings.tsx, workspace-workbooks.ts. Preserve security fixes and distinguish source adaptation from UX drift.
+
+## Candidate changes
+
+- Correct preview build and reference test selection from sites-v122 to sites-v133. The self-hosted mode still builds the server-connected UI and excludes review-api.js. No rollback of dependency overrides, CSP or security controls.
+- Place the existing workbook download menu in the Proyek page header, matching the published reference. Keep the distinct authorized operational export in the operational list header for finance-enabled users; users without finance access keep their original export action. This preserves both existing export paths and does not unify data sources or invent new features.
+- Extend the existing browser test to assert one workbook download control in the page header, preserve the operational export, and exercise existing filtered workbook and template download flows in the new location.
+
+## Release blockers
+
+- Full visual and functional parity across all modules and roles is still unverified. Review the inventory at component and behavior level. Do not blindly replace production UI with the review worker or browser-local storage. Retain independent workbook and operational lifecycles.
+- Original Shockwave security gate is on unmerged PR #20, workflow run 47631090101; OCR HIGH/CRITICAL scan and aggregate gate failed. Main currently does not contain that aggregate gate. No security checks or workflow rules are weakened by this candidate. Integrate/remediate the original gate separately and require a passing result on the final release commit.
+- Complete CI, CodeQL, capacity and restore verification, open-alert review, real authorized workbook reconciliation, role-based UAT and visual comparison before production deployment.
+- No changes to PostgreSQL, schema, permissions, authentication, Docker, deployment scripts or scheduler in this candidate.

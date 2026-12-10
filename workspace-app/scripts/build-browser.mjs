@@ -36,11 +36,12 @@ await build({
   ],
 });
 
-// Both deployments render the same pages. Only Sites uses the browser-local API.
+// The retained published v133 is the preview baseline. The self-hosted build
+// uses the production UI and never bundles the browser-local review API.
 const selfHosted = process.argv.includes('--self-hosted');
 const legacySites = process.argv.includes('--legacy-sites');
 const mode = selfHosted ? 'self-hosted' : legacySites ? 'legacy-sites' : 'production';
-const sourceRoot = selfHosted || legacySites ? '.' : 'sites-v122';
+const sourceRoot = selfHosted || legacySites ? '.' : 'sites-v133';
 const outDir = selfHosted ? 'dist-self-hosted' : legacySites ? 'dist-legacy' : 'dist';
 await buildSite({
   mode,

@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 export default defineConfig(({mode})=>{
-  const root=resolve(mode==='self-hosted'||mode==='legacy-sites'?'apps/web':'sites-v122/apps/web');
+  const root=resolve(mode==='self-hosted'||mode==='legacy-sites'?'apps/web':'sites-v133/apps/web');
   return {
   root,
   plugins:[react(), {
