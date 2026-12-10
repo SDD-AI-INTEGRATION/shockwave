@@ -246,9 +246,20 @@ try {
   await importer.getByText(/2 baris valid/).waitFor();
   await importer.getByLabel('Bulan cutoff').selectOption('6');
   await importer.getByRole('checkbox').check();
+  // The import preview contains the same project name as the persisted table.
+  // Wait for the actual publish response, then the closed dialog and rendered
+  // report before reading PostgreSQL. Do not mistake preview text for a save.
+  const publishResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
-  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
-  const originalId=(await pool.query("SELECT snapshot_id FROM portfolio_snapshot_files WHERE name='snapshot.xlsx'")).rows[0].snapshot_id;
+  const published=await publishResponse;
+  assert.equal(published.status(),201,await published.text());
+  const publication=await published.json();
+  await importer.waitFor({state:'hidden'});
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  const originals=await pool.query("SELECT snapshot_id,name FROM portfolio_snapshot_files WHERE snapshot_id=$1",[publication.snapshot.id]);
+  assert.equal(originals.rowCount,1,'Successful import must persist exactly one original workbook');
+  assert.equal(originals.rows[0].name,'snapshot.xlsx');
+  const originalId=originals.rows[0].snapshot_id;
   const originalResponse=await page.request.get(origin+'/api/v1/projects/master-project-history/'+originalId+'/file');
   assert.equal(originalResponse.status(),200);
   assert.deepEqual(await originalResponse.body(),Buffer.from(xlsx));
