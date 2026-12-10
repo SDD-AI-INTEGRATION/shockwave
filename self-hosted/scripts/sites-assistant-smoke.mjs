@@ -990,7 +990,7 @@ try {
     assert.equal(revisions[0].version,1);assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
     assert.equal((await send(path,'PUT',{version:0,data})).status(),409);
   }
-  // C326 v107: archive and restore reuse existing soft-delete endpoints; no migration or permission changes.
+  // C326 v107 / G5.9: Super Admin soft archive and restore preserve project data.
   const archiveButton=page.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true});
   await archiveButton.click();
   const archiveConfirm=page.getByRole('dialog',{name:'Hapus proyek dari daftar?'});
@@ -1121,6 +1121,9 @@ try {
     assert.equal((await memberPage.request.patch(origin+'/api/v1/projects/'+project.id+'/weekly-notes',{headers:{Origin:origin},data:{lastWeek:'forbidden',weeklyBaseline:{lastWeek:'',currentWeek:''}}})).status(),403);
     assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
     assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);
+    assert.equal((await memberPage.request.delete(origin+'/api/projects/'+project.id,{headers:{Origin:origin}})).status(),403);
+    assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
+    assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
     const row=memberPage.getByText('Proyek Bersama QA',{exact:true});
     if(index===0)await row.first().waitFor();
     else assert.equal(await row.count(),0);
@@ -1159,6 +1162,11 @@ try {
     const memberSnapshot=memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'});
     const memberOperational=memberPage.getByRole('region',{name:'Daftar proyek'});
     assert.equal(await memberOperational.getByRole('button',{name:'Proyek Bersama QA',exact:true}).count(),index===0?1:0);
+    assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
+    assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
+    assert.equal((await memberPage.request.delete(origin+'/api/projects/'+project.id,{headers:{Origin:origin}})).status(),403);
+    assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
+    assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);

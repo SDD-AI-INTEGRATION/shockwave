@@ -366,11 +366,10 @@ export class AdministrationController {
     @Req() req: Request,
     @Param("id") id: string,
   ) {
-    checkOrigin(req);
-    const u = await currentUser(this.db, req),
-      p = await projectAccess(this.db, u, id);
-    if (u.role !== "admin" && p.manager_id !== u.id)
-      throw new ForbiddenException("Khusus admin atau manager proyek.");
+    // G5.9: match Sites v133; ownership and group edit/approval permissions
+    // do not grant the administrative archive operation.
+    const u = await this.admin(req, true);
+    await projectAccess(this.db, u, id);
     return this.tx(async (c) => {
       await c.query("UPDATE projects SET archived_at=now() WHERE id=$1", [id]);
       await this.audit(c, u, "project.archived", id);
