@@ -386,14 +386,12 @@ test(
       const imported = (await pool.query("SELECT id,pillar FROM projects WHERE code=$1", [draft.code])).rows[0];
       assert.equal(imported.pillar, "Infrastructure");
       assert.equal((await pool.query("SELECT id FROM progress_updates WHERE project_id=$1", [imported.id])).rowCount, 1);
-      assert.equal(
-        (
-          await pool.query(
-            "SELECT * FROM audit_logs WHERE action='meeting.finalized'",
-          )
-        ).rowCount,
-        1,
-      );
+      // Both successful finalizations must emit exactly one audit event.
+      // The failed moderator check and the deleted third draft must emit none.
+      const finalizedAudit=(await pool.query(
+        "SELECT resource_id FROM audit_logs WHERE action='meeting.finalized' ORDER BY resource_id"
+      )).rows.map(row=>row.resource_id);
+      assert.deepEqual(finalizedAudit,[meeting.id,second.id].sort());
     } finally {
       await app.close();
       await pool.end();
