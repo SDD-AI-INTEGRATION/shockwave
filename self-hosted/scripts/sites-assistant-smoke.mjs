@@ -1384,6 +1384,22 @@ try {
   await meetingInfo.getByRole('button',{name:'Simpan',exact:true}).click();
   await meetingInfo.locator('dd').filter({hasText:'Tinjauan proyek QA'}).waitFor();
   await meetingInfo.getByRole('button',{name:'Tutup',exact:true}).click();
+  // v133 uses full Rupiah in the actual meeting summary document; the
+  // review workspace can still show millions. Exercise the rendered paper
+  // and the downloaded DOCX, without changing any stored contract value.
+  await page.getByRole('button',{name:'Pratinjau dokumen',exact:true}).click();
+  const meetingPaper=page.locator('.meeting-paper-table');
+  const meetingProjectRow=meetingPaper.getByRole('row').filter({hasText:'Proyek Bersama QA'});
+  await meetingProjectRow.waitFor();
+  assert.match(await meetingProjectRow.innerText(),/Nilai: Rp 8\.765\.432/);
+  await page.getByRole('button',{name:'Unduh',exact:true}).click();
+  const meetingWordEvent=page.waitForEvent('download');
+  await page.getByRole('menuitem',{name:/Word/}).click();
+  const meetingWord=await meetingWordEvent;
+  assert.match(meetingWord.suggestedFilename(),/\.docx$/);
+  const meetingWordXml=strFromU8(unzipSync(await buffer(await meetingWord.createReadStream()))['word/document.xml']);
+  assert.ok(meetingWordXml.includes('Rp 8.765.432'));
+  assert.equal(await contractEquals(8765432),true);
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   const failures=[];
   page.on('pageerror',e=>failures.push(e.message));
@@ -1408,6 +1424,10 @@ try {
   const savedBast=[];
   for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
     await page.getByRole('tab',{name:template,exact:true}).click();
+    if(template==='BAST Pekerjaan'){
+      await page.getByPlaceholder('PT Contoh Dokumen 01',{exact:true}).waitFor();
+      assert.equal(await page.getByPlaceholder('PT Nusantara Digital',{exact:true}).count(),0);
+    }
     await page.getByRole('button',{name:'Muat contoh',exact:true}).click();
     const confirm=page.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
     if(await confirm.count())await confirm.click();
