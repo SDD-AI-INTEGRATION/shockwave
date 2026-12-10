@@ -1098,7 +1098,20 @@ try {
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
     assert.ok(nonFinanceProjects.every(p=>!Object.hasOwn(p,'weekly_notes')));
     assert.equal(await memberPage.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true}).count(),0);
-    assert.equal((await memberPage.request.get(origin+'/api/v1/projects/weekly-notes/rollover')).status(),403);
+    // The first fixture has an explicit read-only group without Finance.
+    // The second retains the legacy ungrouped PM policy, but has no visible
+    // projects. Its valid preview must therefore reveal zero candidates.
+    const memberPreview=await memberPage.request.get(origin+'/api/v1/projects/weekly-notes/rollover');
+    assert.equal(memberPreview.status(),index===0?403:200,await memberPreview.text());
+    if(index!==0){
+      const impact=await memberPreview.json();
+      assert.equal(impact.count,0);
+      assert.equal(impact.replaced,0);
+      assert.match(impact.token,/^[a-f0-9]{64}$/);
+      const noChange=await memberPage.request.post(origin+'/api/v1/projects/weekly-notes/rollover',{headers:{Origin:origin},data:{token:impact.token}});
+      assert.equal(noChange.status(),200,await noChange.text());
+      assert.deepEqual(await noChange.json(),{count:0});
+    }
     assert.equal((await memberPage.request.patch(origin+'/api/v1/projects/'+project.id+'/weekly-notes',{headers:{Origin:origin},data:{lastWeek:'forbidden',weeklyBaseline:{lastWeek:'',currentWeek:''}}})).status(),403);
     assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
     assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);

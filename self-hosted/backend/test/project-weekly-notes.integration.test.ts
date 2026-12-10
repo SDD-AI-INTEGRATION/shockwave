@@ -17,12 +17,13 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
   try{
     await migrate(pool);
     const password=randomUUID();
-    const {rows:[admin,owner,staff,other,viewer]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
+    const {rows:[admin,owner,staff,other,viewer,legacy]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
       ('admin@weekly.test','Admin','admin',$1,NULL),
       ('owner@weekly.test','Owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
       ('staff@weekly.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
       ('other@weekly.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('viewer@weekly.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')) RETURNING id,email`,[await argon2.hash(password)]);
+      ('viewer@weekly.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
+      ('legacy@weekly.test','Legacy ungrouped PM','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[p,manual]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date)
       VALUES('W-001','Weekly Project','Client',$1,'2027-01-01','2027-12-31'),
       ('W-002','Manual Project','Client',$1,'2027-01-01','2027-12-31') RETURNING id,code`,[owner.id]);
@@ -30,7 +31,7 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     await app.listen(0,'127.0.0.1');const base=await app.getUrl();
     const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(base+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
     async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());return r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))!.split(';')[0];}
-    const [ac,oc,sc,xc,vc]=await Promise.all([admin,owner,staff,other,viewer].map(u=>login(u.email)));
+    const [ac,oc,sc,xc,vc,lc]=await Promise.all([admin,owner,staff,other,viewer,legacy].map(u=>login(u.email)));
     const source=Array(32).fill(null);source[1]=p.code;source[2]='Weekly Project';source[31]='  Source week  ';
     const upload=(expectedSnapshotId:string|null,notes:string)=>call('/v1/projects/portfolio-snapshot','POST',{year:2027,month:6,expectedSnapshotId,rows:[{row:2,values:source.map((v,i)=>i===31?notes:v)}]},ac);
     const first=await upload(null,source[31]);assert.equal(first.status,201,await first.clone().text());
@@ -113,6 +114,14 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     assert.equal(beforeRollover.count,3);assert.equal(beforeRollover.replaced,1);
     assert.equal((await preview(ac)).count,4);
     assert.equal((await preview(xc)).count,1);
+    // Legacy ungrouped accounts retain mayUse compatibility, not global
+    // project access. The preview and no-op confirmation must be empty.
+    const legacyImpact=await preview(lc);
+    assert.equal(legacyImpact.count,0);
+    assert.equal(legacyImpact.replaced,0);
+    assert.notEqual(legacyImpact.token,beforeRollover.token);
+    assert.deepEqual(await (await apply(legacyImpact.token,lc)).json(),{count:0});
+    assert.equal((await apply(beforeRollover.token,lc)).status,409);
     assert.equal((await apply(beforeRollover.token,xc)).status,409);
     assert.equal((await apply(beforeRollover.token,oc,'https://invalid.example.test')).status,403);
     assert.equal((await apply('bad')).status,400);
