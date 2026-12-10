@@ -5,6 +5,7 @@ on:
     paths:
       - self-hosted/scripts/tests/**
       - self-hosted/backend/**
+      - self-hosted/ocr/**
       - self-hosted/database/**
       - self-hosted/deploy/**
       - self-hosted/package-lock.json
@@ -56,6 +57,11 @@ jobs:
             for(const [key,value] of Object.entries({COOKIE_SECURE:"true",LOCAL_HTTP:"false",LAN_HTTP:"false"}))assert.equal(String(s.backend.environment[key]),value);
             assert.equal(String(s.frontend.environment.CSP_REPORT_ONLY),"false");
             for(const name of ["database","backend","ocr","clamav"])assert.equal(s[name].ports?.length??0,0);
+            assert.ok(s.clamav.image.startsWith("shockwave-clamav:"));
+            assert.notEqual(s.clamav.image,s.ocr.image);
+            assert.equal(s.clamav.build.dockerfile,"Dockerfile.clamav");
+            assert.equal(s.clamav.user,"clamav");
+            assert.ok(s.clamav.cap_drop.includes("ALL"));
             assert.ok(s.frontend.ports?.length);
             assert.ok(s.frontend.ports.every(p=>p.host_ip==="127.0.0.1"));
             console.log("Debian HTTPS configuration passed");
@@ -63,11 +69,13 @@ jobs:
       - name: Build and wait for production services
         run: |
           docker compose config --quiet
-          docker compose build backend ocr
+          docker compose build --pull backend ocr clamav
           docker compose up -d --wait --wait-timeout 300 database backend frontend ocr
           docker compose exec -T -e ADMIN_EMAIL=capacity@example.test -e ADMIN_PASSWORD backend node backend/dist/create-admin.js
           docker compose exec -T ocr sh -c 'cd /tmp && python -' < <(sed "s@Path('/fixtures')@Path('/tmp/fixtures')@" self-hosted/ocr/make_fixtures.py)
           docker compose cp ocr:/tmp/fixtures/bast-text.pdf "$FIXTURE_PDF"
+      - name: Verify isolated ClamAV INSTREAM protocol with the actual OCR worker
+        run: bash self-hosted/scripts/tests/security-gate/clamav-roundtrip.sh
       - name: Measure import, export, OCR worker and concurrent load
         run: |
           echo startup > "$PHASE_FILE"

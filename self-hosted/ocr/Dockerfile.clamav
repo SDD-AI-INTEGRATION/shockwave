@@ -1,0 +1,11 @@
+# ClamAV is an independent service, not a Python runtime dependency.
+# Alpine 3.24 clamav 1.4.7-r0 patches the CVEs reported on Debian 13.
+FROM alpine:3.24
+RUN apk upgrade --no-cache \
+    && apk add --no-cache 'clamav-daemon>=1.4.7-r0' 'freshclam>=1.4.7-r0' clamav-libunrar \
+    && mkdir -p /var/lib/clamav \
+    && chown clamav:clamav /var/lib/clamav
+WORKDIR /app
+COPY clamd-service.sh ./
+USER clamav
+CMD ["sh","/app/clamd-service.sh"]

@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [application, ocr]
+        image: [application, ocr, clamav]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -145,18 +145,24 @@ jobs:
       - name: Build application image
         if: matrix.image == 'application'
         run: docker buildx build --pull --no-cache --load --build-context sites_ui=workspace-app -f self-hosted/deploy/Dockerfile -t shockwave-scan:ci self-hosted
-      - name: Build OCR and scanner image
+      - name: Build OCR image
         if: matrix.image == 'ocr'
         run: docker build --pull --no-cache -t shockwave-scan:ci self-hosted/ocr
+      - name: Build patched ClamAV image
+        if: matrix.image == 'clamav'
+        run: docker build --pull --no-cache -f self-hosted/ocr/Dockerfile.clamav -t shockwave-scan:ci self-hosted/ocr
       - name: Verify application runtime and backup tooling
         if: matrix.image == 'application'
         run: |
           docker run --rm --entrypoint sh shockwave-scan:ci -ec 'node --version; ! command -v npm; test ! -e /usr/local/lib/node_modules/npm/node_modules/tar/package.json; test -f /app/backend/dist/main.js; test -f /app/node_modules/next/dist/bin/next; tar --help >/dev/null'
-      - name: Verify OCR runtime and scanner tooling
+      - name: Verify OCR native runtime
         if: matrix.image == 'ocr'
         run: |
-          docker run --rm --entrypoint python shockwave-scan:ci -c "from importlib.metadata import version; from packaging.version import Version; expected={'msgpack':'1.2.3','setuptools':'78.1.1','urllib3':'2.8.0'}; print({k:version(k) for k in expected}); assert all(Version(version(k)) >= Version(v) for k,v in expected.items()); import paddleocr, paddle, pypdfium2, psycopg"
-          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'clamd --version; freshclam --version'
+          docker run --rm --entrypoint python shockwave-scan:ci -c "from importlib.metadata import version; from packaging.version import Version; expected={'msgpack':'1.2.3','setuptools':'78.1.1','urllib3':'2.8.0'}; print({k:version(k) for k in expected}); assert all(Version(version(k)) >= Version(v) for k,v in expected.items()); import paddleocr, paddle, pypdfium2, psycopg, cv2, numpy; paddle.set_device('cpu'); assert paddle.ones([2,2]).numpy().sum() == 4; assert cv2.cvtColor(numpy.zeros((4,4,3),dtype=numpy.uint8),cv2.COLOR_BGR2GRAY).shape == (4,4)"
+      - name: Verify ClamAV runtime
+        if: matrix.image == 'clamav'
+        run: |
+          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'test "$(id -un)" = clamav; test -w /var/lib/clamav; apk info -v clamav-daemon; clamd --version; freshclam --version'
       - name: Check for high and critical vulnerabilities
         if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25

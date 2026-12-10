@@ -102,13 +102,16 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
   clamav:
-    image: shockwave-ocr:${SHOCKWAVE_REVISION:-local}
+    image: shockwave-clamav:${SHOCKWAVE_REVISION:-local}
+    build:
+      context: ./ocr
+      dockerfile: Dockerfile.clamav
     pull_policy: never
     user: clamav
     command: ["sh","/app/clamd-service.sh"]
     environment:
       CLAMAV_MIRROR: ${CLAMAV_MIRROR:-}
-    volumes: ["clamav_signatures:/var/lib/clamav"]
+    volumes: ["clamav_signatures_alpine:/var/lib/clamav"]
     mem_limit: 3g
     cpus: 2
     pids_limit: 80
@@ -132,7 +135,8 @@ services:
     cap_drop: ["ALL"]
     restart: unless-stopped
 volumes:
-  clamav_signatures:
+  # Retain the old Docker volume on existing installations for rollback; do not delete it.
+  clamav_signatures_alpine:
   production_database:
   production_documents:
   production_models:

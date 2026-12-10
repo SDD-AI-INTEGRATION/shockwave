@@ -43,7 +43,7 @@ systemctl enable --now docker
 docker compose version
 ```
 
-Host memakai Docker untuk Node, PostgreSQL dan Python OCR. Server perlu akses keluar ke GitHub, registri image, registri npm/Python saat build, dan penyedia model OCR saat pertama dipakai. Akses ke Google, OpenAI, atau SIMPRO mengikuti integrasi yang diaktifkan.
+Host memakai Docker untuk Node, PostgreSQL, Python OCR dan ClamAV. Server perlu akses keluar ke GitHub, Docker Hub, `cgr.dev`, `packages.wolfi.dev`, mirror paket Alpine, registri npm/Python saat build, penyedia model OCR saat pertama dipakai, serta mirror signature ClamAV yang disetujui. Akses ke Google, OpenAI, atau SIMPRO mengikuti integrasi yang diaktifkan.
 
 ## 3. Pasang paket deploy dan ambil sumber
 
@@ -66,6 +66,8 @@ install -m 0644 compose.https.yaml /etc/shockwave/compose.https.yaml
 ```
 
 ### Upgrade updater pada server yang sudah berjalan
+
+Untuk rilis dengan image ClamAV terpisah, **wajib pasang updater baru sebelum deployment**, termasuk sebelum timer otomatis berikutnya. Updater lama hanya membangun backend dan OCR. Updater baru membangun ketiga image; volume database/dokumen dan jadwal timer tetap sama. Signature scanner Alpine memakai volume cache baru `clamav_signatures_alpine` agar UID/GID Debian lama tidak menyebabkan kegagalan akses. Volume signature lama tidak dihapus. Pastikan mirror signature dapat dijangkau dan verifikasi `/api/ready` serta upload PDF bersih setelah rilis. Jangan menonaktifkan ClamAV untuk melewati pemeriksaan kesiapan.
 
 Setelah PR versi Sites masuk ke `main`, jalankan sekali sebagai root. Updater ini mengambil `workspace-app` dan `self-hosted` pada commit yang sama. Docker memakai Compose v2.17 atau lebih baru dengan BuildKit untuk membangun aset Sites dari source tersebut.
 
