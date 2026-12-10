@@ -31,7 +31,11 @@ const key=(v:unknown)=>String(v??'').trim().toLowerCase();
 function xml(bytes:Uint8Array,visit:(name:string,a:Attrs,parent:string|undefined)=>void){
   const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   const parser=new Parser();
-  parser.ns({[main]:'x',[rel]:'r',[pkgRel]:'p'});
+  // XML reserves the xml prefix implicitly (e.g. xml:space="preserve" in
+  // inline and shared Excel strings). Saxen 11 seeds its namespace matrix
+  // from this map, so register the reserved namespace explicitly rather than
+  // suppressing parser warnings or rewriting the input document.
+  parser.ns({[main]:'x',[rel]:'r',[pkgRel]:'p','http://www.w3.org/XML/1998/namespace':'xml'});
   const parents:string[]=[];
   let roots=0,tags=0;
   parser.on('error',()=>{throw invalid()});

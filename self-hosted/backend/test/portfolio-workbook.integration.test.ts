@@ -209,3 +209,20 @@ test('A1 parses v122 and v133 literal workbook values with original row position
     assert.deepEqual(await parsePortfolioWorkbook(portfolioFixture(input)),input);
   }
 });
+
+test('A1 accepts the implicit XML namespace but rejects unknown prefixes and invalid XML namespace bindings',async()=>{
+  const values=Array(32).fill(null);values[1]='QA-XML';values[2]='QA & Company';values[31]='Preserved text';
+  const input={year:2027,rows:[{row:2,values}]};
+  const original=portfolioFixture(input);
+  assert.deepEqual(await parsePortfolioWorkbook(original),input);
+  const path='xl/worksheets/sheet1.xml';
+  const parts=unzipSync(original),xml=strFromU8(parts[path]);
+  assert.ok(xml.includes('xml:space="preserve"'));
+  for(const invalid of [
+    xml.replace('xml:space="preserve"','unbound:space="preserve"'),
+    xml.replace('<worksheet xmlns=','<worksheet xmlns:xml="urn:invalid" xmlns='),
+  ]){
+    const bytes=Buffer.from(zipSync({...parts,[path]:strToU8(invalid)}));
+    await assert.rejects(parsePortfolioWorkbook(bytes),/Struktur Data proyek tidak valid/);
+  }
+});
