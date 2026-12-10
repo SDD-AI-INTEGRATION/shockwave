@@ -1,9 +1,10 @@
 import { SessionDocumentLogo } from './document-branding';
+import { MasterUnitSelect } from './master-settings';
 import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
-import { Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { superAdminId, workspaceMenus, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
@@ -19,10 +20,11 @@ export function DocumentSettings(){
   </section>;
 }
 
-export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:string;notify:(message:string)=>void}){
+export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{currentUserId:string;notify:(message:string)=>void;masterChanged:()=>void}){
   const [directory,setDirectory]=useState<Directory>();
   const [unitDirectory,setUnitDirectory]=useState<MasterDirectory>();
   const [unitError,setUnitError]=useState(false);
+  const [unitOwnerId,setUnitOwnerId]=useState<string>();
   const [openUser,setOpenUser]=useState(false);
   const [activation,setActivation]=useState<WorkspacePerson>();
   const [editGroup,setEditGroup]=useState<WorkspaceGroup|null>();
@@ -34,6 +36,7 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
   const [pending,setPending]=useState<{title:string;object:string;consequence:string;confirmLabel:string;deleteAction?:boolean;run:()=>Promise<void>}>();
   const userField=useId();
   const target=directory?.people.find(person=>person.id===assignment?.id);
+  const unitOwner=unitDirectory?.people.find(person=>person.id===unitOwnerId);
   const groups=directory?.groups??[];
 
   async function refresh(){
@@ -117,6 +120,18 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
       },
     });
   }
+  function saveUnit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!unitOwner)return;
+    const unitId=String(new FormData(event.currentTarget).get('unitId')??'');
+    void run(async()=>{
+      await api('/workspace/user-unit','PATCH',{userId:unitOwner.id,unitId});
+      setUnitOwnerId(undefined);
+      masterChanged();
+      notify('Unit pengguna diperbarui.');
+      await refresh();
+    });
+  }
   function activate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(!activation)return;
@@ -133,7 +148,7 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
     });
   }
   return <div className="settings-sections settings-admin">
-    {error&&!openUser&&!activation&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
+    {error&&!openUser&&!activation&&!unitOwner&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
     <section className="panel padded">
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="users" description="Lihat akun dan grup pengguna di workspace."/><Button type="button" className="button primary" disabled={busy||!directory} onClick={()=>{
         setError('');setOpenUser(true);
@@ -161,6 +176,8 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
             disabled={busy} aria-label={'Ubah grup '+person.name} title="Ubah grup" onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId})}}>
             <Pencil size={16}/>
           </Button>}
+          {import.meta.env.MODE==='self-hosted'&&!person.pendingActivation&&unitDirectory?.people.some(item=>item.id===person.id)&&<Button type="button" className="icon-button" disabled={busy||unitError}
+            aria-label={'Ubah unit '+person.name} title="Ubah unit" onClick={()=>{setError('');setUnitOwnerId(person.id)}}><Building2 size={16} aria-hidden="true"/></Button>}
           {import.meta.env.MODE==='self-hosted'&&!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger" disabled={busy}
             aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
           </div>
@@ -170,7 +187,11 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
     <section className="panel padded">
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
       {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
-        {directory.groups.map(item=><div className="history-row" key={item.id}><div><div className="heading-actions"><strong>{item.name}</strong></div><small className="block muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small><Pill tone={item.edit?'violet':'neutral'}>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</Pill></div>
+        {directory.groups.map(item=><div className="history-row" key={item.id}>
+          <div className="workspace-group-info"><strong>{item.name}</strong>
+            <span>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</span>
+            <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
+          </div>
           {!item.builtin&&<div className="row-actions">
             <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
             {import.meta.env.MODE==='self-hosted'&&<Button type="button" className="icon-button danger" disabled={busy}
@@ -195,6 +216,16 @@ export function WorkspaceAccessSettings({notify,currentUserId}:{currentUserId:st
           {error&&!pending&&<ErrorBox message={error}/>}
         </div>
         <div className="dialog-actions"><Button type="submit" className="button primary" disabled={!target||target.groupId===assignment.groupId||busy}>Simpan grup</Button></div>
+      </form>
+    </Dialog>}
+    {unitOwner&&unitDirectory&&<Dialog title="Ubah unit pengguna" restoreFocus close={()=>{if(!busy){setUnitOwnerId(undefined);setError('')}}}>
+      <form onSubmit={saveUnit}>
+        <div className="dialog-content fields">
+          <p><strong>{unitOwner.name}</strong></p>
+          <FormField label="Unit"><MasterUnitSelect key={unitOwner.id+':'+unitOwner.unitId} entries={unitDirectory.entries} current={unitOwner.unitId} disabled={busy}/></FormField>
+          {error&&<ErrorBox message={error}/>}
+        </div>
+        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan unit</Button></div>
       </form>
     </Dialog>}
     {activation&&<Dialog title="Aktifkan Super Admin" restoreFocus close={()=>{if(!busy)setActivation(undefined)}}><form onSubmit={activate}>

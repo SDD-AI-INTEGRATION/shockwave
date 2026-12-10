@@ -41,7 +41,6 @@ export function MasterSettings({notify,changed}:MasterSettingsProps){
       {masterKinds.map(item=><div key={item} hidden={item!==kind}>
         <MasterList kind={item} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>
       </div>)}
-      {kind==='unit'&&<UserUnitSettings directory={directory} reload={load} notify={notify}/>}
     </>}
   </TabWorkspace>;
 }
@@ -154,25 +153,4 @@ function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps
         {kind:confirmation.row.kind,id:confirmation.row.id,...(!confirmation.remove&&{active:!confirmation.row.active})},
         confirmation.remove?'Data '+label+' dihapus.':'Status '+label+' diperbarui.')}/>}
   </>;
-}
-
-function UserUnitSettings({directory,reload,notify}:{directory:MasterDirectory;reload:()=>Promise<void>;notify:(message:string)=>void}){
-  const [person,setPerson]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const selected=directory.people.find(row=>row.id===person);
-  async function save(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();
-    if(!selected||busy)return;
-    const unitId=String(new FormData(event.currentTarget).get('unitId')??'');
-    setBusy(true);setError('');
-    try{await api('/workspace/user-unit','PATCH',{userId:person,unitId});await reload();notify('Unit pengguna diperbarui.')}
-    catch(e){setError((e as Error).message)}
-    finally{setBusy(false)}
-  }
-  return <section className="panel padded"><h2>Unit pengguna</h2><form onSubmit={save} className="fields">
-    <FormField label="Pengguna"><Select value={person} onChange={e=>setPerson(e.target.value)} disabled={busy}><option value="">Pilih pengguna</option>{directory.people.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>
-    {selected&&<FormField label="Unit"><MasterUnitSelect key={selected.id+':'+selected.unitId} entries={directory.entries} current={selected.unitId} disabled={busy}/></FormField>}
-    {error&&<ErrorBox message={error}/>}<PendingButton type="submit" className="button primary" disabled={!selected||busy} pending={busy?'Menyimpan…':undefined}>Simpan unit</PendingButton>
-  </form></section>
 }

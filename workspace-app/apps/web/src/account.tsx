@@ -296,7 +296,7 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={settingsTabs.some(t=>t.id===category)?category:'personal'} onChange={setCategory}>
     {category==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='master'&&user.workspaceAdmin&&selfHosted?<MasterSettings notify={notify} changed={masterChanged}/>
-      :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id}/>
+      :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
