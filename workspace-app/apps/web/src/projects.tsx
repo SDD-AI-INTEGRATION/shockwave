@@ -160,7 +160,8 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
     {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
-    <section className="panel project-overview" aria-label="Ringkasan portofolio">
+    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>Data proyek, dokumen dan aktivitas yang dikelola di Shockwave. Terpisah dari revisi workbook.</p></div>}
+    <section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
         <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiahJuta}/></div>

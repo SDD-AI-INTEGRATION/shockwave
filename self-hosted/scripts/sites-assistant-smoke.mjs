@@ -233,6 +233,11 @@ try {
     'xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,headers)+xmlRow(2,fixture('QA-W1','Workbook QA A','Client A',20))+xmlRow(3,fixture('QA-W2','Workbook QA B','Client B',10))+'</sheetData></worksheet>'
   }).map(([k,v])=>[k,strToU8(v)])));
   const snapshot=page.getByRole('region',{name:'Snapshot portofolio keuangan'});
+  await snapshot.getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
+  await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).waitFor();
+  for(const title of ['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Invoice bulanan workbook','Proyek per pilar dan subpilar','Status operasional'])
+    await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
   await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor snapshot workbook'});
   // C331: normalized duplicate numbers must fail before save, with no persisted snapshot.
@@ -259,6 +264,18 @@ try {
   const publication=await published.json();
   await importer.waitFor({state:'hidden'});
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).count(),0);
+  await snapshot.getByRole('heading',{name:'Daftar proyek workbook',exact:true}).waitFor();
+  // SearchableMultiSelect uses a button trigger; the search combobox exists
+  // only inside its opened popover and has a different accessible name.
+  const workbookStatusFilter=snapshot.getByRole('button',{name:'Filter Status proyek',exact:true});
+  await workbookStatusFilter.click();
+  await page.getByRole('listbox',{name:'Filter Status proyek',exact:true}).getByRole('option',{name:'Aktif',exact:true}).click();
+  await workbookStatusFilter.click();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor({state:'hidden'});
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   const originals=await pool.query("SELECT snapshot_id,name FROM portfolio_snapshot_files WHERE snapshot_id=$1",[publication.snapshot.id]);
   assert.equal(originals.rowCount,1,'Successful import must persist exactly one original workbook');
   assert.equal(originals.rows[0].name,'snapshot.xlsx');

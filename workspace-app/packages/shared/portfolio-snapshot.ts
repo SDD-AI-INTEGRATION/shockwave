@@ -12,6 +12,8 @@ export const projectDataHeaders=(year:number,weekly=false,contractNotes=false)=>
   (weekly?[...projectDataColumns.slice(0,-1),...sourceColumns.slice(-2),...(contractNotes?['Catatan SPK / PKS']:[])]:projectDataColumns)
     .map((label,index)=>index===10?'Kontrak porsi '+year:label);
 export const projectDataMoneyUnit=1_000_000;
+export const portfolioWorkbookRowMax=1000;
+export const portfolioWorkbookMetadataMax=1024*1024-4096;
 
 export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
 export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string;is_active?:boolean};

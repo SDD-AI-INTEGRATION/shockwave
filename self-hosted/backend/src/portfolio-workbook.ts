@@ -3,7 +3,10 @@ import {unzipSync,strFromU8} from 'fflate';
 
 export const workbookMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const workbookMax=5*1024*1024;
-export const workbookMetadataMax=96*1024;
+// Keep the 5 MiB file ceiling, bounded ZIP expansion and upload screening.
+// 1 MiB metadata fits the existing 2 MiB global JSON preview limit.
+export const workbookMetadataMax=1024*1024;
+export const workbookRowMax=1000;
 const invalid=()=>new BadRequestException('Workbook XLSX tidak valid atau melebihi batas isi yang diizinkan.');
 
 // Reuse the bounded ZIP preflight used by the existing Log Book workbook
