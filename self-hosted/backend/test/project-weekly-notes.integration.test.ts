@@ -103,6 +103,15 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     const fallbackValues=Array(32).fill(null);fallbackValues[1]=fallback.code;fallbackValues[2]='Fallback Scope';fallbackValues[31]='Source only';
     const imported=await call('/v1/projects/portfolio-snapshot','POST',{year:2027,month:7,expectedSnapshotId:null,rows:[{row:2,values:fallbackValues}]},ac);
     assert.equal(imported.status,201,await imported.clone().text());
+    // A3: an active linked publication takes precedence over a later JSON-only
+    // historical append; explicit operational notes still win.
+    const active=(await imported.json()).snapshot;
+    await pool.query('INSERT INTO portfolio_active_publication(singleton,snapshot_id) VALUES(true,$1)',[active.id]);
+    const historicalValues=fallbackValues.slice();historicalValues[31]='Historical append must not replace active note';
+    const later=await call('/v1/projects/portfolio-snapshot','POST',{year:2027,month:8,expectedSnapshotId:null,rows:[{row:2,values:historicalValues}]},ac);
+    assert.equal(later.status,201,await later.clone().text());
+    assert.deepEqual(await notes(oc,fallback.id),{lastWeek:'',currentWeek:'Source only'});
+    assert.deepEqual(await notes(),{lastWeek:'Last note',currentWeek:'Week A'});
     const snapshotRows=(await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id,source_row')).rows;
     const auditCount=async()=> (await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='project.weekly-notes.rolled-over'")).rows[0].n;
     assert.equal((await call(rollover)).status,401);

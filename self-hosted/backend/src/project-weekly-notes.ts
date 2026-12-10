@@ -16,8 +16,10 @@ type WeeklyNotes=z.infer<typeof baseline>;
 type Input=z.infer<typeof weeklyNotesInput>;
 export const mayReadWeeklyNotes=(user:User)=>mayUse(user.access_group,'projects')&&mayUse(user.access_group,'finance');
 
-// Source fallback is the last uploaded linked revision, not the selected
-// historical period. Until a user edits it, the original source stays read-only.
+// Active publication takes priority for linked projects. Projects outside
+// the active workbook (or databases with no active publication) retain the
+// newest linked historical source rather than losing their existing notes.
+ // Until a user edits it, the original source stays read-only.
 // Explicit empty strings are meaningful and never fall back to an old workbook.
 export const weeklyNotesJoins=`
   LEFT JOIN project_weekly_notes wn ON wn.project_id=p.id
@@ -25,8 +27,9 @@ export const weeklyNotesJoins=`
     SELECT regexp_replace(coalesce(r.source_values->>31,''),'^[[:space:]]+|[[:space:]]+$','','g') AS legacy,
       r.source_values||r.source_extra_values AS source_values
     FROM portfolio_snapshot_rows r JOIN portfolio_snapshots s ON s.id=r.snapshot_id
+    LEFT JOIN portfolio_active_publication a ON a.snapshot_id=s.id
     WHERE r.project_id=p.id AND wn.project_id IS NULL
-    ORDER BY s.created_at DESC,s.revision DESC,s.id DESC,r.source_row LIMIT 1
+    ORDER BY (a.snapshot_id IS NOT NULL) DESC,s.created_at DESC,s.revision DESC,s.id DESC,r.source_row LIMIT 1
   ) ws ON true`;
 const sourceText=(sql:string)=>`CASE WHEN (${sql}) IN ('—','–','-') THEN '' ELSE (${sql}) END`;
 const clean=(index:number)=>sourceText(`regexp_replace(coalesce(ws.source_values->>${index},''),'^[[:space:]]+|[[:space:]]+$','','g')`);

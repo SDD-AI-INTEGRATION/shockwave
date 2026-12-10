@@ -6,7 +6,10 @@ import {mkdtemp,rm,readdir,writeFile,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:net';
-import {zipSync,strToU8} from 'fflate';
+import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate';
+import {portfolioFixture} from './portfolio-fixture.js';
+import {parsePortfolioWorkbook} from '../src/portfolio-workbook-integrity.js';
+import {verifyRestoredWorkbooks} from '../../scripts/verify-restored-workbooks.mjs';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
 import {createApp} from '../src/app.js';
@@ -74,9 +77,8 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.deepEqual([firstImpact.added,firstImpact.updated,firstImpact.removed,firstImpact.unchanged,firstImpact.count,firstImpact.nextRevision],[1,0,0,0,1,1]);
     assert.equal(firstImpact.active,null);
     const input=confirm(draft,firstImpact);
-    const manifest='<Types><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>';
-    const parts={'[Content_Types].xml':strToU8(manifest),'xl/workbook.xml':strToU8('<workbook/>'),'xl/worksheets/sheet1.xml':strToU8('<worksheet/>')};
-    const original=Buffer.from(zipSync(parts));
+    const original=portfolioFixture(draft);
+    const parts=unzipSync(original);
     const upload=(bytes=original,metadata=input,cookie=ac,name='Original QA.xlsx',requestOrigin=origin)=>{
       const data=Buffer.from(JSON.stringify(metadata)),prefix=Buffer.alloc(4);prefix.writeUInt32BE(data.length);
       return fetch(base+endpoint,{method:'POST',headers:{Origin:requestOrigin,Cookie:cookie,'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(name),'X-Shockwave-Request':'1'},body:Buffer.concat([prefix,data,bytes])});
@@ -96,6 +98,19 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files')).rows[0].n,0);
     assert.deepEqual(await readdir(folder),[]);
     reply='stream: OK\0';
+    const modified=values.slice();modified[11]=999;
+    const mismatch=await upload(portfolioFixture({...draft,rows:[{row:2,values:modified}]}));
+    assert.equal(mismatch.status,409,await mismatch.clone().text());
+    assert.match((await mismatch.json()).message,/Isi workbook asli/);
+    assert.equal((await upload(portfolioFixture({...draft,year:2028}))).status,409);
+    const wrongRow=await upload(portfolioFixture({...draft,rows:[{row:3,values}]}));
+    assert.equal(wrongRow.status,409,await wrongRow.clone().text());
+    const formulaParts=unzipSync(original);
+    formulaParts['xl/worksheets/sheet1.xml']=strToU8(strFromU8(formulaParts['xl/worksheets/sheet1.xml']).replace('<v>2</v>','<f>1+1</f><v>2</v>'));
+    assert.equal((await upload(Buffer.from(zipSync(formulaParts)))).status,400);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_active_publication')).rows[0].n,0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshots')).rows[0].n,0);
+    assert.deepEqual(await readdir(folder),[]);
     const created=await upload();assert.equal(created.status,201,await created.clone().text());
     assert.deepEqual(scanned.at(-1),original);
     const saved=(await created.json()).snapshot;
@@ -123,14 +138,16 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.equal(revisionImpact.active.id,saved.id);
     const revisionInput=confirm(revisionDraft,revisionImpact);
     assert.equal((await upload(original,{...revisionInput,rows:[{row:2,values}]})).status,409,'Preview must bind confirmed row contents');
+    const revisionFile=portfolioFixture(revisionDraft);
+    assert.equal((await upload(original,revisionInput)).status,409,'Confirmed metadata must match actual XLSX');
     process.env.UPLOAD_FILES_PER_HOUR='1';
-    const quotaDenied=await upload(original,revisionInput);
+    const quotaDenied=await upload(revisionFile,revisionInput);
     assert.equal(quotaDenied.status,429,await quotaDenied.clone().text());
     assert.match((await quotaDenied.json()).message,/Kuota unggahan/);
     delete process.env.UPLOAD_FILES_PER_HOUR;
     assert.deepEqual(await readdir(join(folder,'workbooks')),[saved.id+'.xlsx']);
     assert.equal((await (await get(history)).json()).entries[0].is_active,true);
-    const second=await upload(original,revisionInput,ac,'Revision 2.xlsx');
+    const second=await upload(revisionFile,revisionInput,ac,'Revision 2.xlsx');
     assert.equal(second.status,201,await second.clone().text());
     const secondSnapshot=(await second.json()).snapshot;
     assert.equal(secondSnapshot.revision,2);
@@ -142,7 +159,7 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     const olderDraft={...oldPeriod,rows:[{row:2,values:extra}]};
     const olderImpact=await preview(olderDraft);
     assert.deepEqual([olderImpact.added,olderImpact.updated,olderImpact.removed,olderImpact.unchanged,olderImpact.nextRevision],[0,0,1,1,1]);
-    const older=await upload(original,confirm(olderDraft,olderImpact),ac,'Older cutoff.xlsx');
+    const older=await upload(portfolioFixture(olderDraft),confirm(olderDraft,olderImpact),ac,'Older cutoff.xlsx');
     assert.equal(older.status,201,await older.clone().text());
     const olderSnapshot=(await older.json()).snapshot;
     const entries=(await (await get(history)).json()).entries;
@@ -162,8 +179,14 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.deepEqual((await pool.query('SELECT source_values,source_extra_values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[splitRead.snapshot.id])).rows[0],{source_values:split.slice(0,32),source_extra_values:split.slice(32)});
     assert.deepEqual((await (await get(history)).json()).entries.filter((e:any)=>e.is_active).map((e:any)=>e.id),[olderSnapshot.id]);
     assert.deepEqual(Buffer.from(await (await get(path)).arrayBuffer()),original);
+    assert.equal(await verifyRestoredWorkbooks(pool,folder),3);
     await writeFile(join(folder,stored.storage_key),Buffer.from('tampered'));
+    await assert.rejects(verifyRestoredWorkbooks(pool,folder),/Workbook.*mismatch/i);
     assert.equal((await get(path)).status,409);
+    await writeFile(join(folder,stored.storage_key),original);
+    assert.equal(await verifyRestoredWorkbooks(pool,folder),3);
+    await rm(join(folder,stored.storage_key));
+    await assert.rejects(verifyRestoredWorkbooks(pool,folder),/Workbook.*missing/i);
     await writeFile(join(folder,stored.storage_key),original);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.workbook.uploaded'")).rows[0].n,3);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.snapshot.published'")).rows[0].n,3);
@@ -174,5 +197,15 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     await new Promise<void>(resolve=>scanner.close(()=>resolve()));
     for(const key of envKeys){if(before[key]===undefined)delete process.env[key];else process.env[key]=before[key];}
     await rm(folder,{recursive:true,force:true});
+  }
+});
+
+test('A1 parses v122 and v133 literal workbook values with original row positions',async()=>{
+  for(const length of [32,33,34]){
+    const values=Array(length).fill(null);values[1]='001';values[2]='QA & Company';values[10]=1.25;values[11]=0;values[12]=-0.125;values[24]=true;values[31]='First note';
+    if(length>32)values[32]='Second note';
+    if(length>33)values[33]='Contract note';
+    const input={year:2027,rows:[{row:2,values},{row:4,values:values.map((v,i)=>i===1?'002':v)}]};
+    assert.deepEqual(await parsePortfolioWorkbook(portfolioFixture(input)),input);
   }
 });

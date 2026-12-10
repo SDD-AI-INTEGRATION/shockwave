@@ -7,6 +7,7 @@ import {checkOrigin,currentUser,validId} from './access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
+import {verifyPortfolioWorkbook} from './portfolio-workbook-integrity.js';
 import {positiveSetting} from './limits.js';
 import {putObject,getObject,removeObject} from './storage.js';
 import {audit,parse,transaction,visibleProjects} from './db.js';
@@ -170,7 +171,8 @@ export class PortfolioSnapshotController{
       throw new UnprocessableEntityException('Workbook ditolak oleh pemindai. Tidak ada revisi yang diterbitkan.');
     }
     checkWorkbookContainer(bytes);
-    return this.publish(u,input,{name,bytes,scan,expectedActiveSnapshotId,previewToken:token});
+    const verified=await verifyPortfolioWorkbook(bytes,input);
+    return this.publish(u,{...input,...verified},{name,bytes,scan,expectedActiveSnapshotId,previewToken:token});
   }
   private async publish(u:User,input:z.infer<typeof payload>,original?:Original){
     const rows=validatedRows(input);

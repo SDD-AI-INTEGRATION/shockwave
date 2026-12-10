@@ -1328,6 +1328,47 @@ try {
   await page.getByText('Draf tersimpan · versi 2',{exact:true}).waitFor();
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast'")).rows[0].n,3);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast'")).rows[0].n,4);
+  // A4: real v133 XLSX with split weekly notes and contract-note suffix,
+  // publish through the browser, re-export, and import the actual export.
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
+  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).waitFor();
+  const splitHeaders=[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS'];
+  const splitValues=fixture('QA-V133','Workbook split QA','Client A',20);
+  splitValues[31]='QA Previous week';splitValues.push('QA Current week','QA Contract note');
+  const splitParts=unzipSync(xlsx);
+  splitParts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,splitValues)+'</sheetData></worksheet>');
+  const splitBytes=Buffer.from(zipSync(splitParts));
+  async function publishSplit(bytes,name,revision){
+    await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
+    await importer.getByLabel('Workbook snapshot').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
+    await importer.getByText(/1 baris valid/).waitFor();
+    await importer.getByLabel('Bulan cutoff').selectOption('9');
+    await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · September 2027 · revisi '+revision,exact:true}).waitFor();
+    await importer.getByRole('checkbox').check();
+    const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
+    await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+    const result=await response;assert.equal(result.status(),201,await result.text());
+    const saved=(await result.json()).snapshot;
+    await importer.waitFor({state:'hidden'});
+    await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor();
+    assert.equal(saved.revision,revision);
+    assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[saved.id])).rows[0].values,splitValues);
+    const download=await page.request.get(origin+'/api/v1/projects/master-project-history/'+saved.id+'/file');
+    assert.equal(download.status(),200);assert.deepEqual(await download.body(),bytes);
+    return saved;
+  }
+  const splitFirst=await publishSplit(splitBytes,'split-v133.xlsx',1);
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const splitExportEvent=page.waitForEvent('download');
+  await snapshot.getByRole('menuitem',{name:'Data proyek (.xlsx)',exact:true}).click();
+  const splitExport=await splitExportEvent;
+  const splitExportBytes=await buffer(await splitExport.createReadStream());
+  const exportedSplit=unzipSync(splitExportBytes);
+  const splitStrings=strFromU8(exportedSplit['xl/sharedStrings.xml']);
+  for(const name of ['Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','QA Previous week','QA Current week','QA Contract note'])assert.ok(splitStrings.includes(name),name);
+  const splitSecond=await publishSplit(splitExportBytes,'split-export-v133.xlsx',2);
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,splitSecond.id);
+  assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[splitFirst.id])).rows[0].values,splitValues);
   assert.deepEqual(failures,[]);
   assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);
