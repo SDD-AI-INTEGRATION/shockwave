@@ -144,11 +144,21 @@ jobs:
           persist-credentials: false
       - name: Build application image
         if: matrix.image == 'application'
-        run: docker buildx build --load --build-context sites_ui=workspace-app -f self-hosted/deploy/Dockerfile -t shockwave-scan:ci self-hosted
+        run: docker buildx build --pull --no-cache --load --build-context sites_ui=workspace-app -f self-hosted/deploy/Dockerfile -t shockwave-scan:ci self-hosted
       - name: Build OCR and scanner image
         if: matrix.image == 'ocr'
-        run: docker build -t shockwave-scan:ci self-hosted/ocr
+        run: docker build --pull --no-cache -t shockwave-scan:ci self-hosted/ocr
+      - name: Verify application runtime and backup tooling
+        if: matrix.image == 'application'
+        run: |
+          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'node --version; ! command -v npm; test ! -e /usr/local/lib/node_modules/npm/node_modules/tar/package.json; test -f /app/backend/dist/main.js; test -f /app/node_modules/next/dist/bin/next; tar --help >/dev/null'
+      - name: Verify OCR runtime and scanner tooling
+        if: matrix.image == 'ocr'
+        run: |
+          docker run --rm --entrypoint python shockwave-scan:ci -c "from importlib.metadata import version; from packaging.version import Version; expected={'msgpack':'1.2.3','setuptools':'78.1.1','urllib3':'2.8.0'}; print({k:version(k) for k in expected}); assert all(Version(version(k)) >= Version(v) for k,v in expected.items()); import paddleocr, paddle, pypdfium2, psycopg"
+          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'clamd --version; freshclam --version'
       - name: Check for high and critical vulnerabilities
+        if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: shockwave-scan:ci
@@ -163,7 +173,7 @@ jobs:
         run: |
           if test -s trivy-report.json; then
             jq -r '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity)[] | "::notice title=Trivy " + .[0].Severity + "::" + (length|tostring) + " package findings; " + ([.[].PkgName]|unique|join(", ")|.[0:1000])' trivy-report.json
-            jq -r '[.Results[]?.Vulnerabilities[]?] | "Findings: " + (length|tostring), (.[] | [.Severity,.VulnerabilityID,.PkgName,.InstalledVersion,(.FixedVersion // "")] | @tsv)' trivy-report.json >> "$GITHUB_STEP_SUMMARY"
+            jq -r '[.Results[]?.Vulnerabilities[]?] | "Findings: " + (length|tostring), (.[] | [.Severity,.VulnerabilityID,.PkgName,.InstalledVersion,(.FixedVersion // "not available"),(.Status // "unknown"),(.PkgPath // "not reported")] | @tsv)' trivy-report.json | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "::error::Trivy did not produce a vulnerability report. Inspect scanner setup, database download and image scan logs."
           fi
