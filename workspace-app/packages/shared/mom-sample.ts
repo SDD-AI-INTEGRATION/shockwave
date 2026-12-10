@@ -14,7 +14,7 @@ export function sampleMomReply(message:string) {
       purpose:'Meninjau kesiapan uji penerimaan pengguna (UAT) Portal Layanan Aurora.',
       start:'09:00', end:'10:00', location:'Ruang Rapat Aurora, Jakarta',
       internal:'Tim PMO dan tim implementasi', customer:'Koperasi Cahaya Fiktif',
-      attendees:'Naya Fiktif · Project Manager\nRani Fiktif · Lead QA\nArdi Fiktif · Perwakilan pelanggan',
+      attendeesInternal:'Naya Fiktif · Project Manager\nRani Fiktif · Lead QA', attendeesCustomer:'Ardi Fiktif · Perwakilan pelanggan',
       previous:'# Status rapat sebelumnya\n- Skenario UAT disepakati pada rapat 9 November 2026.',
       result:'# Pembahasan\n> Kesiapan UAT\n- Tim menyelesaikan 18 dari 20 skenario pengujian internal.\n- Dua skenario menunggu aktivasi akun penguji pelanggan.\n\n# Keputusan\n1. UAT dijadwalkan pada 23 November 2026.\n2. UAT dimulai setelah akun penguji aktif dan semua skenario internal lulus.',
       revisionDate:'2026-11-18', revisionNote:'Sampaikan koreksi notulen kepada notulis sebelum batas pengajuan.',

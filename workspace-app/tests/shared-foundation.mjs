@@ -243,3 +243,18 @@ test('G5.10 revenue report preserves exact totals and scope, while narrative and
   assert.equal(assistantReportReply('Buat ringkasan pendapatan proyek P103 PDF',rows.slice(0,2)).revenueExport,undefined);
   assert.deepEqual(rows,before);
 });
+
+test('v133 assistant MOM sample and participant groups match the published reference', async () => {
+  const active=await import(canonical('mom-sample'));
+  const reference=await import(new URL('../sites-v133/packages/shared/mom-sample.ts',import.meta.url));
+  const {participantGroups,participantNames}=await import(canonical('document-workflow'));
+  const reply=active.sampleMomReply(active.momSamplePrompt);
+  assert.deepEqual(reply,reference.sampleMomReply(reference.momSamplePrompt));
+  assert.deepEqual(participantGroups.map(({key,label})=>[label,participantNames(reply.mom.fields[key])]),[
+    ['Internal',['Naya Fiktif · Project Manager','Rani Fiktif · Lead QA']],
+    ['Pelanggan',['Ardi Fiktif · Perwakilan pelanggan']],
+    ['Belum dikelompokkan',[]],
+  ]);
+  assert.deepEqual(participantNames('A; B\r\nC'),['A','B','C']);
+  assert.equal(active.sampleMomReply('Ringkas progres'),null);
+});

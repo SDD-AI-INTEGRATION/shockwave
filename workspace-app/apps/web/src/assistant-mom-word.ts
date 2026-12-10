@@ -1,3 +1,4 @@
+import { participantGroups, participantNames } from '../../../packages/shared/document-workflow';
 import { defaultDocumentLogo } from './document-logo';
 import type { MomData } from '../../../packages/shared/mom-sample';
 import { downloadFile } from './download';
@@ -80,7 +81,6 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
   ];
   const followupWidths=[520,3936,1480,1690,2280];
   const followupHeaders=['No.','Tindak lanjut','Pihak','PIC','Tenggat'];
-  const attendees=(f.attendees||'').split(/\r?\n/).map(name=>name.trim()).filter(Boolean);
   const discussion=[f.previous,f.result].filter(Boolean).flatMap(readOutcome);
   const children:Part[]=[
     new Paragraph({spacing:{after:48},children:[new ImageRun({type:'png',data:imageData,transformation:{width:widthPx,height:heightPx}})]}),
@@ -105,7 +105,12 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
       ...(f.customer?[run('Pelanggan  ',{bold:true,color:navy}),run(f.customer)]:[]),
     ],
   }));
-  attendees.forEach(attendee=>children.push(new Paragraph({numbering:{reference:'mom-bullets',level:0},spacing:{after:22},children:[run(attendee)]})));
+  for(const {key,label} of participantGroups){
+    const names=participantNames(f[key]);
+    if(!names.length)continue;
+    children.push(new Paragraph({keepNext:true,spacing:{before:48,after:22},children:[run(label,{bold:true,color:navy})]}));
+    names.forEach(attendee=>children.push(new Paragraph({numbering:{reference:'mom-bullets',level:0},spacing:{after:22},children:[run(attendee)]})));
+  }
 
   if(discussion.length){
     children.push(heading('Pembahasan dan keputusan'));
