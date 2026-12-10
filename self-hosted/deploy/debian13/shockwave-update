@@ -56,7 +56,7 @@ elif [[ ! -d "$root/releases/$target/workspace-app" ]]; then
 fi
 compose "$target" config --quiet
 compose "$target" pull database
-compose "$target" build backend ocr
+compose "$target" build --pull backend ocr clamav
 
 if [[ -n "$current" ]]; then
   backup=$(mktemp -d "$state/backups/$(date -u +%Y%m%dT%H%M%SZ)-${current:0:12}.XXXXXXXX")

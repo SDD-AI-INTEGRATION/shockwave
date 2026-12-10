@@ -1698,3 +1698,15 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-empty-metrics strong{font-size:1.35rem}
 .portfolio-empty-track{height:8px;background:var(--line);border-radius:999px;width:100%;margin-top:10px}
 @media(max-width:760px){.portfolio-empty-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Published v133: project-name-first lookup and persistent project identity
+   in the horizontally scrollable workbook table. Keep snapshot risk tint. */
+.portfolio-snapshot-quick>.field:first-child{grid-column:1/-1}
+.portfolio-workbook-list h3[tabindex]{scroll-margin-block-start:1rem}
+.portfolio-workbook-list .data-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.portfolio-workbook-list .data-table .col-project{position:sticky;inset-inline-start:0;width:clamp(126px,32vw,220px);min-width:clamp(126px,32vw,220px);max-width:220px;box-shadow:inset -1px 0 var(--line)}
+.portfolio-workbook-list .col-project .table-link{overflow-wrap:anywhere}
+.portfolio-workbook-list .data-table th.col-project{z-index:3;white-space:normal;box-shadow:inset -1px -1px var(--line)}
+.portfolio-workbook-list .data-table td.col-project{z-index:1}
+.portfolio-workbook-list .data-table tr:not(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green)>td.col-project{background:var(--panel)}
+.portfolio-workbook-list .data-table tr:not(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green):hover>td.col-project{background:var(--soft)}

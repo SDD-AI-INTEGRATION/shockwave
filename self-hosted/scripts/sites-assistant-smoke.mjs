@@ -337,6 +337,7 @@ try {
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+  await riskChart.scrollIntoViewIfNeeded();
   await capture('G2-collection-risk');
   await otherRisk.click();
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
@@ -363,6 +364,7 @@ try {
   const invoiceChartXml=unzipSync(await buffer(await (await invoiceChartDownload).createReadStream()));
   assert.match(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA B/);
   assert.doesNotMatch(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await monthlyChart.scrollIntoViewIfNeeded();
   await capture('G2.2-monthly-invoice-desktop');
   await otherRisk.click();
   assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
@@ -522,7 +524,12 @@ try {
     const list=filterList(label);
     await list.waitFor();
     while(await list.getByRole('option',{selected:true}).count())await list.getByRole('option',{selected:true}).first().click();
-    for(const value of values)await list.getByRole('option',{name:value,exact:true}).click();
+    for(const value of values){
+      const option=label==='ID proyek'
+        ?list.locator('[role="option"][aria-description='+JSON.stringify(value)+']')
+        :list.getByRole('option',{name:value,exact:true});
+      await option.click();
+    }
     await filterSearch(label).press('Escape');
     await list.waitFor({state:'hidden'});
   }
@@ -538,7 +545,14 @@ try {
   assert.equal(await decemberChoice.isDisabled(),true);
   await cutoffChoice.click();
   assert.equal(await cutoffChoice.getAttribute('aria-pressed'),'true');
+  const resultHeading=snapshot.getByRole('heading',{name:'Daftar proyek workbook',exact:true});
+  assert.equal(await resultHeading.evaluate(el=>document.activeElement===el),true,'Chart selection must focus the filtered workbook results, as in Sites v133');
   await resultScope.getByText('1 dari 2 proyek dalam hasil · BA · Sampai dengan Juni (cutoff)',{exact:true}).waitFor();
+  const workbookScroller=snapshot.locator('.portfolio-workbook-list .table-sticky');
+  const workbookNameHeader=workbookScroller.locator('th.col-project');
+  assert.equal(await workbookNameHeader.evaluate(el=>getComputedStyle(el).position),'sticky');
+  assert.equal(await workbookScroller.locator('td.col-project').first().evaluate(el=>getComputedStyle(el).position),'sticky');
+  assert.equal(await workbookScroller.evaluate(el=>el.scrollWidth>el.clientWidth),true,'Workbook table must scroll inside its own container');
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
   await resultScope.getByRole('button',{name:'Hapus filter grafik BA · Sampai dengan Juni (cutoff)',exact:true}).click();
   await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
@@ -714,11 +728,15 @@ try {
   // C359: use immutable workbook project codes, even for unlinked rows.
   await filterTrigger('ID proyek').click();
   await filterSearch('ID proyek').fill('workbook qa a');
-  await filterList('ID proyek').getByRole('option',{name:'QA-W1',exact:true}).waitFor();
-  assert.equal(await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).count(),0);
+  const namedProjectOption=filterList('ID proyek').getByRole('option',{name:'Workbook QA A',exact:true});
+  await namedProjectOption.waitFor();
+  assert.equal(await namedProjectOption.getAttribute('aria-description'),'QA-W1');
+  assert.equal(await filterList('ID proyek').getByRole('option',{name:'Workbook QA B',exact:true}).count(),0);
   await filterSearch('ID proyek').press('Enter');
   await filterSearch('ID proyek').fill('qa-w2');
-  await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).click();
+  const codeSearchOption=filterList('ID proyek').getByRole('option',{name:'Workbook QA B',exact:true});
+  assert.equal(await codeSearchOption.getAttribute('aria-description'),'QA-W2');
+  await codeSearchOption.click();
   await filterSearch('ID proyek').press('Escape');
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');

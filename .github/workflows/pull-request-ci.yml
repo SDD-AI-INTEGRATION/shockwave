@@ -92,3 +92,120 @@ jobs:
       - run: npm run build:legacy-sites
       - run: npm run test:legacy-sites
       - run: npm run build:self-hosted
+
+  dependencies:
+    if: github.event_name == 'pull_request'
+    name: Audit npm lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.1'
+      - run: npm audit --audit-level=high
+        working-directory: self-hosted
+      - run: npm audit --audit-level=high
+        if: success() || failure()
+        working-directory: workspace-app
+
+  secrets:
+    if: github.event_name == 'pull_request'
+    name: Scan PR commits for secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify scanner and scan proposed history
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz -o "$archive"
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="$BASE..$HEAD" .
+
+  images:
+    if: github.event_name == 'pull_request'
+    name: Scan container (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [application, ocr, clamav]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build application image
+        if: matrix.image == 'application'
+        run: docker buildx build --pull --no-cache --load --build-context sites_ui=workspace-app -f self-hosted/deploy/Dockerfile -t shockwave-scan:ci self-hosted
+      - name: Build OCR image
+        if: matrix.image == 'ocr'
+        run: docker build --pull --no-cache -t shockwave-scan:ci self-hosted/ocr
+      - name: Build patched ClamAV image
+        if: matrix.image == 'clamav'
+        run: docker build --pull --no-cache -f self-hosted/ocr/Dockerfile.clamav -t shockwave-scan:ci self-hosted/ocr
+      - name: Verify application runtime and backup tooling
+        if: matrix.image == 'application'
+        run: |
+          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'node --version; ! command -v npm; test ! -e /usr/local/lib/node_modules/npm/node_modules/tar/package.json; test -f /app/backend/dist/main.js; test -f /app/node_modules/next/dist/bin/next; tar --help >/dev/null'
+      - name: Verify OCR native runtime
+        if: matrix.image == 'ocr'
+        run: |
+          docker run --rm --entrypoint python shockwave-scan:ci -c "from importlib.metadata import version; from packaging.version import Version; expected={'msgpack':'1.2.3','setuptools':'78.1.1','urllib3':'2.8.0'}; print({k:version(k) for k in expected}); assert all(Version(version(k)) >= Version(v) for k,v in expected.items()); import paddleocr, paddle, pypdfium2, psycopg, cv2, numpy; paddle.set_device('cpu'); assert paddle.ones([2,2]).numpy().sum() == 4; assert cv2.cvtColor(numpy.zeros((4,4,3),dtype=numpy.uint8),cv2.COLOR_BGR2GRAY).shape == (4,4)"
+      - name: Verify ClamAV runtime
+        if: matrix.image == 'clamav'
+        run: |
+          docker run --rm --entrypoint sh shockwave-scan:ci -ec 'test "$(id -un)" = clamav; test -w /var/lib/clamav; apk info -v clamav-daemon; clamd --version; freshclam --version'
+      - name: Check for high and critical vulnerabilities
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: shockwave-scan:ci
+          scanners: vuln
+          format: json
+          output: trivy-report.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Summarize image scan
+        if: always()
+        run: |
+          if test -s trivy-report.json; then
+            jq -r '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity)[] | "::notice title=Trivy " + .[0].Severity + "::" + (length|tostring) + " package findings; " + ([.[].PkgName]|unique|join(", ")|.[0:1000])' trivy-report.json
+            jq -r '[.Results[]?.Vulnerabilities[]?] | "Findings: " + (length|tostring), (.[] | [.Severity,.VulnerabilityID,.PkgName,.InstalledVersion,(.FixedVersion // "not available"),(.Status // "unknown"),(.PkgPath // "not reported")] | @tsv)' trivy-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Trivy did not produce a vulnerability report. Inspect scanner setup, database download and image scan logs."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('trivy-report.json') != ''
+        with:
+          name: trivy-${{ matrix.image }}
+          path: trivy-report.json
+          retention-days: 7
+
+  restore:
+    if: github.event_name == 'pull_request'
+    name: Restore encrypted synthetic backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: self-hosted/scripts/tests/security-gate/restore-roundtrip
+
+  security-gate:
+    name: Shockwave security gate
+    runs-on: ubuntu-latest
+    if: always() && github.event_name == 'pull_request'
+    needs: [self-hosted, workspace-app, dependencies, secrets, images, restore]
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'all(.[]; . == "success")' <<< "$RESULTS"

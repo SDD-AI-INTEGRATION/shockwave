@@ -1,5 +1,5 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,X} from 'lucide-react';
 import {ActionMenu} from './action-menu';
@@ -146,6 +146,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
   const [filters,setFilters]=useState<SnapshotFilters>({});
   const [advancedOpen,setAdvancedOpen]=useState(false);
   const [drill,setDrill]=useState<SnapshotDrill>();
+  const resultHeading=useRef<HTMLHeadingElement>(null);
   const advancedId=useId();
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -178,7 +179,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
     if(row.project_id)openOperational(row.project_id);
   }
   const columns:Column<SnapshotRow>[]=[
-          {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',render:r=><button type="button" className="table-link" onClick={()=>openDetail(r)}>{String(r.source_values[2]??'')}</button>},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
+          {id:'code',label:'No project',render:r=>r.project_code},{id:'name',label:'Nama proyek',className:'col-project',render:r=><button type="button" className="table-link" onClick={()=>openDetail(r)}>{String(r.source_values[2]??'')}</button>},{id:'pillar',label:'Pilar',render:r=>String(r.source_values[6]??'')},
           {id:'contract',label:'Kontrak porsi',render:r=>rupiahJuta(r.contract_amount)},{id:'actual',label:'Realisasi workbook',render:r=>rupiahJuta(r.actual_amount)},
           {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',render:r=>rupiahJuta(r.paid_through_cutoff)},
           {id:'alias',label:'Alias',render:r=>String(r.source_values[3]??'').trim()||'—'},
@@ -210,7 +211,12 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
   const rows=drill?scope.filter(row=>drillMatches(row,drill,cutoff)):scope;
   const activeDrillLabel=drill?drillLabel(drill,cutoff):undefined;
   function clearDrill(){setDrill(undefined);setDetailRow(undefined)}
-  function chooseDrill(choice:SnapshotDrill){setDrill(previous=>sameDrill(previous,choice)?undefined:choice);setDetailRow(undefined)}
+  function chooseDrill(choice:SnapshotDrill){
+    setDrill(previous=>sameDrill(previous,choice)?undefined:choice);
+    setDetailRow(undefined);
+    resultHeading.current?.focus({preventScroll:true});
+    resultHeading.current?.scrollIntoView({block:'start'});
+  }
   function updateFilter(field:Filter,values:string[]){clearDrill();setFilters(previous=>changeSnapshotFilter(all,previous,field,values))}
   function resetFilters(){clearDrill();setFilters({})}
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
@@ -221,7 +227,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
   const advancedCount=filterGroups.flatMap(group=>group.fields).filter(field=>filters[field]?.length).length;
   function renderFilter(field:Filter){
     const candidates=field==='pm'?eligiblePMRows(all,filters):all;
-    const options=field==='project'?all.map(row=>({id:row.project_code,label:row.project_code,keywords:String(row.source_values[2]??'')})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})):
+    const options=field==='project'?all.map(row=>({id:row.project_code,label:String(row.source_values[2]??'').trim()||row.project_code,keywords:row.project_code})).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true})||a.id.localeCompare(b.id,'id',{numeric:true})):
       [...new Set(candidates.map(row=>snapshotFilterValue(field,row)).filter(Boolean))].sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({id:value,label:snapshotDisplay(field,value)}));
     return <div key={field} className="field"><span>{labels[field]}</span><SearchableMultiSelect label={'Filter '+labels[field]} value={filters[field]??[]} onChange={values=>updateFilter(field,values)} options={options}/></div>;
   }
@@ -329,14 +335,14 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
         <SnapshotOperationalChart scope={scope} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
         <div className="panel padded portfolio-workbook-list">
-        <h3>Daftar proyek workbook</h3>
+        <h3 ref={resultHeading} tabIndex={-1}>Daftar proyek workbook</h3>
         <div className="portfolio-result-scope">
           <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
           {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
         </div>
         <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
         {columnSettings.control}
-        <DataTable rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+        <DataTable stickyHeader rows={rows} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         </div>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
