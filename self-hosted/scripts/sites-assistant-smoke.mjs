@@ -245,6 +245,9 @@ try {
   await importer.getByLabel('Workbook snapshot').setInputFiles({name:'snapshot.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(xlsx)});
   await importer.getByText(/2 baris valid/).waitFor();
   await importer.getByLabel('Bulan cutoff').selectOption('6');
+  const publicationImpact=importer.getByRole('region',{name:'Dampak publikasi',exact:true});
+  await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · Juni 2027 · revisi 1',exact:true}).waitFor();
+  await publicationImpact.getByText('2 baru · 0 berubah · 0 keluar dari workbook aktif · 0 tetap.',{exact:true}).waitFor();
   await importer.getByRole('checkbox').check();
   // The import preview contains the same project name as the persisted table.
   // Wait for the actual publish response, then the closed dialog and rendered
@@ -267,6 +270,7 @@ try {
   await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
   await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
   await masterProjectRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
+  await masterProjectRegion.getByText('Versi aktif',{exact:true}).waitFor();
   const originalDownload=page.waitForEvent('download');
   await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
   const originalFile=await originalDownload;
@@ -274,6 +278,7 @@ try {
   assert.deepEqual(await buffer(await originalFile.createReadStream()),Buffer.from(xlsx));
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  await snapshot.getByText('Versi workbook aktif',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
   await portfolioSummary.getByText('50%',{exact:true}).waitFor();
   const metric=(label)=>portfolioSummary.locator('[data-portfolio-metric]').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
@@ -838,6 +843,7 @@ try {
   await page.reload();
   await snapshot.getByLabel('Periode snapshot').selectOption(missingSnapshot.id);
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).waitFor();
+  await snapshot.getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');

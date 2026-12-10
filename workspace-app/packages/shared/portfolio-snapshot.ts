@@ -8,11 +8,14 @@ export const sourceColumns=[
 ] as const;
 export const projectDataSheet='Data proyek';
 export const projectDataColumns=[...sourceColumns.slice(0,28),'Pm',...sourceColumns.slice(29,31),'Keterangan'];
-export const projectDataHeaders=(year:number)=>projectDataColumns.map((label,index)=>index===10?'Kontrak porsi '+year:label);
+export const projectDataHeaders=(year:number,weekly=false,contractNotes=false)=>
+  (weekly?[...projectDataColumns.slice(0,-1),...sourceColumns.slice(-2),...(contractNotes?['Catatan SPK / PKS']:[])]:projectDataColumns)
+    .map((label,index)=>index===10?'Kontrak porsi '+year:label);
 export const projectDataMoneyUnit=1_000_000;
 
 export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
-export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string};
+export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string;is_active?:boolean};
+export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:string|null;expectedActiveSnapshotId:string|null;nextRevision:number;added:number;updated:number;removed:number;unchanged:number;count:number;token:string};
 export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;

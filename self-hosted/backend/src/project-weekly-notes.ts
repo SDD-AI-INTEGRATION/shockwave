@@ -23,7 +23,7 @@ export const weeklyNotesJoins=`
   LEFT JOIN project_weekly_notes wn ON wn.project_id=p.id
   LEFT JOIN LATERAL (
     SELECT regexp_replace(coalesce(r.source_values->>31,''),'^[[:space:]]+|[[:space:]]+$','','g') AS legacy,
-      r.source_values
+      r.source_values||r.source_extra_values AS source_values
     FROM portfolio_snapshot_rows r JOIN portfolio_snapshots s ON s.id=r.snapshot_id
     WHERE r.project_id=p.id AND wn.project_id IS NULL
     ORDER BY s.created_at DESC,s.revision DESC,s.id DESC,r.source_row LIMIT 1

@@ -52,6 +52,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   }
   if((path==='/projects/portfolio-target'||path.startsWith('/projects/portfolio-target?'))&&method==='GET')return fetch('/api/v1'+path);
   if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
+  if(path==='/projects/portfolio-publication-preview'&&method==='POST')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
   if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});

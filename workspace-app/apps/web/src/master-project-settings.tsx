@@ -6,7 +6,7 @@ import { spreadsheetType } from './workspace-workbooks';
 
 type SnapshotMetadata = {
   id:string; year:number; month:number; revision:number; created_at:string;
-  uploaded_by:string|null; project_count:number; latest_for_period:boolean;
+  uploaded_by:string|null; project_count:number; latest_for_period:boolean; is_active:boolean;
   file_name:string|null; size_bytes:number|null; scan_state:'clean'|'disabled'|null;
 };
 const date=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -38,7 +38,7 @@ export function MasterProjectSettings(){
   return <section className="panel workspace-master" aria-label="Master Project">
     <div className="padded">
       <h2>Master Project</h2>
-      <p className="muted">Riwayat revisi snapshot dan file Excel asli tersimpan di server. Revisi terkini berlaku per periode cutoff, bukan file aktif global. Revisi lama yang dibuat sebelum fitur ini tidak memiliki file asli.</p>
+      <p className="muted">Riwayat revisi snapshot dan file Excel asli tersimpan di server. Versi aktif adalah publikasi workbook terakhir yang dikonfirmasi; revisi historis tetap tersedia per cutoff. Revisi lama dapat tidak memiliki file asli.</p>
       {error?<><ErrorBox message={error}/><Button className="button" onClick={()=>setAttempt(n=>n+1)}>Coba lagi</Button></>
         :!history?<p role="status" className="muted">Memuat riwayat unggahan…</p>:null}
     </div>
@@ -49,7 +49,7 @@ export function MasterProjectSettings(){
       {id:'user',label:'Pengunggah',render:entry=>entry.uploaded_by??'—'},
       {id:'time',label:'Diunggah',render:entry=>date.format(new Date(entry.created_at))+' WIB'},
       {id:'count',label:'Jumlah proyek',render:entry=>entry.project_count},
-      {id:'status',label:'Status',render:entry=><Pill tone={entry.latest_for_period?'green':'neutral'}>{entry.latest_for_period?'Terkini per periode':'Terdahulu'}</Pill>},
+      {id:'status',label:'Status',render:entry=><Pill tone={entry.is_active?'green':'neutral'}>{entry.is_active?'Versi aktif':entry.latest_for_period?'Terkini per periode · historis':'Terdahulu'}</Pill>},
       {id:'download',label:'Excel asli',render:entry=>entry.file_name?<PendingButton className="button compact" disabled={Boolean(downloading)&&downloading!==entry.id} pending={downloading===entry.id?'Mengunduh…':undefined} onClick={()=>void download(entry)}><FormatIcon format="Excel"/> Unduh Excel asli</PendingButton>:'—'},
     ]}/>}
   </section>;
