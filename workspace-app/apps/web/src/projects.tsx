@@ -344,6 +344,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
         </div><h2 ref={identity} tabIndex={-1}>{detail.name}</h2></div>
         <ProjectFacts title="Informasi utama" facts={[
           ['Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
+          ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
           ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):rupiahJuta(contractAmount(detail.value))],
         ]}/>
         <section className="project-facts">

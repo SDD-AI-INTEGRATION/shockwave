@@ -193,3 +193,20 @@ test('C362 v133: Conclusion aliases and theme-aware row backgrounds match the st
   }
   assert.ok(!active.slice(active.indexOf('/* C362: Sites v133')).includes('snapshot-conclusion-neutral'));
 });
+
+test('G5.7 PM options follow configured unit name or code, with legacy fallback and PMO precedence', async()=>{
+  const {snapshotPmCandidates}=await import(canonical('portfolio-snapshot'));
+  const row=(pm,division,owner,unit)=>{const source_values=Array(32).fill(null);source_values[28]=pm;source_values[5]=division;source_values[29]=owner;return {source_values,pm_unit:unit}};
+  const mapped=row('PM A','Unrelated source division','OPR',{name:'Project Management Officer',code:'PMO'});
+  const other=row('PM B','PMO','OPR',{name:'Operations',code:'OPR'});
+  const legacy=row('PM C','PMO','OPR',null);
+  const unmatched=row('PM D','Other','SLS',null);
+  const rows=[mapped,other,legacy,unmatched];
+  assert.deepEqual(snapshotPmCandidates(rows),rows);
+  assert.deepEqual(snapshotPmCandidates(rows,[' pmo ']),[mapped]);
+  assert.deepEqual(snapshotPmCandidates(rows,['PMO']),[mapped,legacy]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Project Management Officer']),[mapped]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Operations']),[other]);
+  assert.deepEqual(snapshotPmCandidates(rows,[],['OPR']),[mapped,legacy]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Other'],['OPR']),[mapped]);
+});

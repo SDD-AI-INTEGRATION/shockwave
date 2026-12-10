@@ -115,5 +115,41 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     assert.equal(oldRow.project_id,linked.id);
     assert.equal(oldRow.source_values[2],'Visible project');
     assert.equal((await pool.query('SELECT name FROM projects WHERE id=$1',[linked.id])).rows[0].name,'Visible project renamed');
+
+    // G5.7: current master unit comes from the explicit business PM, not the ACL owner.
+    const {rows:[pmo,ops]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO Fixture','PMO'),('Operations Fixture','OPR') RETURNING id,name,code");
+    const unitShape=(u:{name:string;code:string})=>({name:u.name,code:u.code});
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[finance.id,ops.id]);
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,pmo.id]);
+    const {rows:[standalone,accountPm]}=await pool.query("INSERT INTO master_entries(kind,name,unit_id,user_id) VALUES('pm','Standalone PM',$1,NULL),('pm','Account PM',NULL,$2) RETURNING id",[pmo.id,staff.id]);
+    const list=async(cookie=ac)=>(await (await call('/projects','GET',undefined,cookie)).json()).projects;
+    const pmOf=async(cookie=ac)=>(await list(cookie)).find((row:{id:string})=>row.id===linked.id)?.pm_unit;
+    assert.deepEqual(await pmOf(),unitShape(ops));
+    await pool.query('UPDATE projects SET master_pm_id=$2,master_pm_name=$3,pm_unassigned=true WHERE id=$1',[linked.id,standalone.id,'Standalone PM']);
+    assert.deepEqual(await pmOf(),unitShape(pmo));
+    assert.deepEqual(await pmOf(fc),unitShape(pmo));
+    assert.equal(await pmOf(sc),undefined);
+    const masterRow=make(linked.code,'Visible project renamed',1,2);masterRow.values[28]='  STANDALONE PM  ';
+    const workbookOnly=make('UNIT-ONLY','Workbook only',1,3);workbookOnly.values[28]='Standalone PM';
+    const stale=make(hidden.code,'Hidden project',1,4);stale.values[28]='Standalone PM';
+    const mapped=await write({year:2027,month:9,expectedSnapshotId:null,rows:[masterRow,workbookOnly,stale]});
+    assert.ok(mapped.ok,await mapped.clone().text());
+    const mappedRead=async(cookie=ac)=>(await (await call(endpoint+'?year=2027&month=9','GET',undefined,cookie)).json()).rows;
+    assert.deepEqual((await mappedRead()).map((r:{pm_unit:unknown})=>r.pm_unit),[unitShape(pmo),unitShape(pmo),null]);
+    assert.deepEqual((await mappedRead(fc)).map((r:{pm_unit:unknown})=>r.pm_unit),[unitShape(pmo)]);
+    assert.equal((await mappedRead())[1].project_id,null);
+    assert.equal(Object.hasOwn((await mappedRead())[0],'pm_label'),false);
+    await pool.query("UPDATE users SET name='Standalone PM' WHERE id=$1",[staff.id]);
+    assert.equal((await mappedRead())[1].pm_unit,null,'Ambiguous name cannot resolve unit metadata');
+    await pool.query("UPDATE users SET name='Staff' WHERE id=$1",[staff.id]);
+    await pool.query('UPDATE projects SET master_pm_id=$2,master_pm_name=$3 WHERE id=$1',[linked.id,accountPm.id,'Staff']);
+    assert.deepEqual(await pmOf(),unitShape(pmo));
+    assert.equal((await mappedRead())[0].pm_unit,null,'Old workbook PM label must not inherit new PM unit');
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,ops.id]);
+    assert.deepEqual(await pmOf(),unitShape(ops));
+    await pool.query('UPDATE projects SET master_pm_id=NULL,master_pm_name=$2 WHERE id=$1',[linked.id,'']);
+    assert.equal(await pmOf(),null,'Unassigned PM must not inherit ACL owner unit');
+    assert.equal((await pool.query('SELECT manager_id FROM projects WHERE id=$1',[linked.id])).rows[0].manager_id,finance.id);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n,beforeMembers);
   }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
 });

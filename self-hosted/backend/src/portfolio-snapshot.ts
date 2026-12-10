@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {checkOrigin,currentUser} from './access.js';
 import {audit,parse,transaction,visibleProjects} from './db.js';
 import type {User} from './security.js';
+import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
 
 const cell=z.union([z.string().max(4000),z.number().finite(),z.boolean(),z.null()]);
 const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).length(32)}).strict();
@@ -49,17 +50,18 @@ export class PortfolioSnapshotController{
       SELECT s.id,s.year,s.month,s.revision,s.created_at,r.source_row,r.project_code,
         CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN r.project_id ELSE NULL END AS project_id,
         CASE WHEN r.project_id IS NULL THEN 'unlinked' WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable' ELSE 'linked' END AS link_state,
-        r.source_values,
+        r.source_values,${projectPmUnitSelect} AS pm_unit,${projectPmLabel} AS pm_label,
         r.contract_amount::text,r.actual_amount::text,ARRAY(SELECT v::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS a(v,n) ORDER BY n) AS monthly_amounts,
         CASE WHEN r.project_id IS NULL OR p.id IS NULL OR p.archived_at IS NOT NULL THEN NULL ELSE
           (SELECT coalesce(sum(m.paid_amount),0)::text FROM billing_milestones m WHERE m.project_id=r.project_id
             AND m.paid_date>=make_date(s.year,1,1) AND m.paid_date<(make_date(s.year,s.month,1)+interval '1 month')) END AS paid_through_cutoff
-      FROM selected s JOIN portfolio_snapshot_rows r ON r.snapshot_id=s.id LEFT JOIN projects p ON p.id=r.project_id
+      FROM selected s JOIN portfolio_snapshot_rows r ON r.snapshot_id=s.id LEFT JOIN projects p ON p.id=r.project_id ${projectPmUnitJoins}
       WHERE ${scope} ORDER BY r.source_row`,[u.role,u.id,p.year,p.month,p.revision??null]);
     const first=result.rows[0];
     if(!first)return {snapshot:null,rows:[],scope:u.role==='admin'?'all':'visible'};
     const {id,year,month,revision,created_at}=first;
-    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,...row})=>row)};
+    const candidates=u.role==='admin'&&result.rows.some(row=>row.link_state==='unlinked')?await masterPmCandidates(this.db):new Map();
+    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,pm_label,pm_unit,...row})=>({...row,pm_unit:snapshotPmUnit({...row,pm_label,pm_unit},candidates)}))};
   }
   @Post('portfolio-snapshot') async save(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);

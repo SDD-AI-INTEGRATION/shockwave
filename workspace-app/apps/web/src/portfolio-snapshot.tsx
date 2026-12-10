@@ -17,7 +17,7 @@ import {api,Button,ErrorBox,PendingButton,Dialog,DataTable} from './ui';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookTable,workbookText,addGuide} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotMoney,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 import {pillars,resolvePillar} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
@@ -56,7 +56,7 @@ const filterGroups:{label:string;fields:Filter[]}[]=[
   {label:'Unit dan penanggung jawab',fields:['owner','pm','sales']},
 ];
 function eligiblePMRows(rows:SnapshotRow[],filters:SnapshotFilters){
-  return rows.filter(row=>(['division','owner'] as const).every(field=>!filters[field]?.length||filters[field]!.includes(snapshotFilterValue(field,row))));
+  return snapshotPmCandidates(rows,filters.division,filters.owner);
 }
 function changeSnapshotFilter(rows:SnapshotRow[],previous:SnapshotFilters,field:Filter,values:string[]):SnapshotFilters{
   const next={...previous,[field]:values};
@@ -182,6 +182,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
           ...months.map((month,index)=>({id:'invoice-'+index,label:month,render:(r:SnapshotRow)=>rupiahJuta(r.monthly_amounts[index]??null)})),
           {id:'status',label:'Status proyek',render:r=>String(r.source_values[24]??'').trim()||'—'},
           ...(['billing','docs','sales','pm','owner'] as const).map(field=>({id:field,label:labels[field],render:(r:SnapshotRow)=>snapshotDisplay(field,String(r.source_values[snapshotFilters[field]]??'').trim())||'—'})),
+          {id:'pm-unit',label:'Unit PM (master saat ini)',render:r=>r.pm_unit?r.pm_unit.name+' ('+r.pm_unit.code+')':'—'},
           {id:'note',label:'Keterangan',render:r=>String(r.source_values[31]??'').trim()||'—'},
           {id:'conclusion',label:'Conclusion',render:r=>snapshotConclusion(r.source_values[30])},
           {id:'link',label:'Relasi operasional',render:r=>r.project_id&&!linkedAvailable(r)?'Tidak tersedia':snapshotLinkLabel(r)},
@@ -361,7 +362,7 @@ function SnapshotProjectDetail({row,period,linked}:{row:SnapshotRow;period:Snaps
     {linked&&<section className="project-facts" aria-label="Informasi utama">
       <h3>Informasi utama</h3>
       <dl className="detail-grid">{[
-        ['Pelanggan',source(4)],['Project Manager',source(28)],['Alias',source(3)],
+        ['Pelanggan',source(4)],['Project Manager',source(28)],['Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],['Alias',source(3)],
         ['Divisi',source(5)],['Pilar',source(6)],['Subpilar',source(7)],
         ['Periode awal',source(8)],['Periode akhir',source(9)],['Unit pemegang proyek',source(29)],
         ['Status proyek',source(24)],

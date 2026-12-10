@@ -1,3 +1,5 @@
+import type {PmUnit} from './domain';
+
 export const sourceColumns=[
   'No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar',
   'Perode awal','Perode akhir','Kontrak porsi 2026','Realisasi revenue',
@@ -11,7 +13,7 @@ export const projectDataMoneyUnit=1_000_000;
 
 export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
 export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string};
-export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
+export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
 export function snapshotMoney(value:bigint|string|null){return value===null?'—':'Rp '+BigInt(value).toLocaleString('id-ID')}
@@ -60,4 +62,16 @@ export function snapshotConclusionClass(value:SnapshotSource['values'][number]|u
     case 'hijau':return 'snapshot-conclusion-green';
     default:return 'snapshot-conclusion-neutral';
   }
+}
+
+// G5.7: v133 PM options follow configured master units, not workbook owner text.
+ // Unmapped historical rows retain the existing C372 co-occurrence behavior.
+const unitKey=(value:string)=>value.trim().normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase('id');
+export function snapshotPmCandidates(rows:SnapshotRow[],divisions:string[]=[],owners:string[]=[]){
+  if(!divisions.length&&!owners.length)return rows;
+  const keys=new Set((owners.length?['PMO']:divisions).map(unitKey));
+  return rows.filter(row=>row.pm_unit
+    ?[row.pm_unit.name,row.pm_unit.code].some(value=>keys.has(unitKey(value)))
+    :(!divisions.length||divisions.includes(String(row.source_values[5]??'')))&&
+      (!owners.length||owners.includes(String(row.source_values[29]??''))));
 }

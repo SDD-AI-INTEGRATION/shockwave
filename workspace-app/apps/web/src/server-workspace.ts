@@ -1,8 +1,9 @@
-import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review } from '../../../packages/shared/domain';
+import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review, type PmUnit } from '../../../packages/shared/domain';
 import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow,type ProjectCatalog } from '../../../packages/shared/project-entry';
 
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
+  pm_unit?:PmUnit|null;
   master_pm_id?:string|null;master_customer_id?:string|null;master_sales_id?:string|null;master_pm_name?:string;
   status:string;pillar?:string;sub_pillar?:string;start_date?:string;end_date?:string;
   revenue_forecast?:number|string;revenue_actual?:number|string;resource_count?:number;
@@ -22,7 +23,7 @@ function projectRow(row:Row,index:number) {
   };
   const metrics=projectMetrics(project);
   const plan=project.importedRevenue?.plan??0,actual=project.importedRevenue?.actual??0;
-  return {...project,managerId:row.manager_id,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
+  return {...project,managerId:row.manager_id,pmUnit:row.pm_unit??undefined,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
 }
 const health={unrated:'Belum dinilai',on_track:'On Track',attention:'Needs Attention',critical:'Critical'} as const;
 const category={progress:'Progres & Target',resource:'Sumber Daya',revenue:'Pendapatan',issue:'Kendala / Risiko'} as const;

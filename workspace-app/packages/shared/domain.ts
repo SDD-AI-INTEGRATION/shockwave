@@ -38,7 +38,8 @@ export type Project = z.infer<typeof projectSchema> & {
   createdAt?: string;
   updatedAt?: string;
 };
-export type ProjectRow = Project & ReturnType<typeof projectMetrics>;
+export type PmUnit = {name:string;code:string};
+export type ProjectRow = Project & ReturnType<typeof projectMetrics> & {pmUnit?:PmUnit};
 export const seedProjects: Project[] = seed.projects.map(p => ({
   id: p.id, number: p.number, detail: p.detail, verification: p.requiresVerification,
   latestText: p.latestText, priorText: p.priorText,
