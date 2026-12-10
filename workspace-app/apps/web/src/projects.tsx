@@ -16,7 +16,7 @@ import { DiscardProjectChanges, projectDraftChanged, useProjectEditGuard } from 
 import { spreadsheetType } from './workspace-workbooks';
 import { ProjectImport } from './project-import';
 import { ProjectArchive } from './project-archive';
-import { Button, ConfirmDialog, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, type Column, type TableState } from './ui';
+import { Button, ConfirmDialog, api, ApiError, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, type Column, type TableState } from './ui';
 
 const palette = ['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string};
@@ -52,6 +52,32 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const removalInFlight=useRef(false);
   const [exporting,setExporting]=useState(false);
   const exportPending=useRef(false);
+  const [rollover,setRollover]=useState<{count:number;replaced:number;token:string}>();
+  const [rolloverBusy,setRolloverBusy]=useState(false);
+  const [rolloverError,setRolloverError]=useState('');
+  const rolloverWork=useRef(false);
+  const [rolloverStale,setRolloverStale]=useState(false);
+  const rolloverAllowed=import.meta.env.MODE==='self-hosted'&&canManage&&financeAccess;
+  const hasWeeklyNotes=projects.some(p=>Boolean(p.weeklyNotes?.currentWeek.trim()));
+  async function moveWeeklyNotes(){
+    if(rolloverWork.current||rolloverStale)return;
+    rolloverWork.current=true;setRolloverBusy(true);setRolloverError('');
+    try{
+      if(rollover){
+        const result=await api<{count:number}>('/projects/weekly-notes/rollover','POST',{token:rollover.token});
+        setRollover(undefined);
+        try{await reload();notify('Keterangan '+result.count+' proyek dipindahkan.')}
+        catch{notify('Keterangan dipindahkan. Muat ulang untuk memperbarui daftar.')}
+      }else{
+        const impact=await api<{count:number;replaced:number;token:string}>('/projects/weekly-notes/rollover');
+        if(impact.count)setRollover(impact);
+        else{await reload();notify('Belum ada keterangan saat ini untuk dipindahkan.')}
+      }
+    }catch(e){
+      setRolloverError((e as Error).message);
+      if(rollover&&e instanceof ApiError&&e.status===409)setRolloverStale(true);
+    }finally{rolloverWork.current=false;setRolloverBusy(false)}
+  }
   const active=projects.filter(p=>p.status==='Aktif').length;
   const complete=projects.filter(p=>p.status==='Selesai').length;
   const recorded=projects.filter(p=>p.actualAvailable);
@@ -153,7 +179,11 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       </div>
     </section>
     <section className="panel projects-panel" aria-label="Daftar proyek">
-      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {projects.length} proyek dalam hasil</p></div></div>
+      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {projects.length} proyek dalam hasil</p></div>
+        {rolloverAllowed&&<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
+          pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>}
+      </div>
+      {rolloverError&&!rollover&&<div className="padded"><ErrorBox message={rolloverError}/></div>}
       <div className="table-toolbar">
         <div className="project-filter-groups">
           <div className="project-filter-group"><span>Status</span><FilterChips label="Status" choices={[
@@ -175,6 +205,12 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
+    {rollover&&<ConfirmDialog title="Pindahkan semua ke minggu lalu?"
+      object={rollover.count+' proyek akan diperbarui. Keterangan minggu lalu pada '+rollover.replaced+' proyek akan diganti.'}
+      consequence="Aksi mencakup seluruh proyek yang dapat Anda edit, termasuk di luar hasil filter. Keterangan Saat Ini akan dipindahkan ke minggu lalu dan dikosongkan."
+      confirmLabel={rolloverStale?'Periksa ulang':'Pindahkan semua'} error={rolloverError} pending={rolloverBusy?'Memindahkan keterangan…':undefined}
+      onCancel={()=>{if(!rolloverWork.current){setRollover(undefined);setRolloverError('');setRolloverStale(false)}}}
+      onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
     {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={()=>{filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:''});defaultStatus.current?.focus({preventScroll:true})}}/>}
     {catalog&&overlay==='add'&&<ProjectForm catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reload();notify('Proyek ditambahkan.')}

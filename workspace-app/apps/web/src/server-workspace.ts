@@ -54,6 +54,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
   if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
+  if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
   // Reuse the existing administrative endpoints; their authorization and origin checks remain authoritative.
   if(path==='/projects/archive'&&method==='GET')return fetch('/api/admin/archives');
   const restore=/^\/projects\/([^/]+)\/restore$/.exec(path);

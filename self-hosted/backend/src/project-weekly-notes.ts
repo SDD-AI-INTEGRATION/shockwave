@@ -1,7 +1,8 @@
 import {ConflictException,ForbiddenException} from '@nestjs/common';
-import type {PoolClient} from 'pg';
+import type {Pool,PoolClient} from 'pg';
+import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {audit} from './db.js';
+import {audit,visibleProjects} from './db.js';
 import {projectAccess} from './access.js';
 import {mayUse} from './menu-access.js';
 import type {User} from './security.js';
@@ -59,10 +60,47 @@ export async function updateWeeklyNotes(c:PoolClient,user:User,id:string,input:I
   await saveWeeklyNotes(c,user,id,next);
   return next;
 }
-export async function saveWeeklyNotes(c:PoolClient,user:User,id:string,notes:WeeklyNotes){
+export async function saveWeeklyNotes(c:PoolClient,user:User,id:string,notes:WeeklyNotes,action:'project.weekly-notes.updated'|'project.weekly-notes.rolled-over'='project.weekly-notes.updated'){
   await c.query(`INSERT INTO project_weekly_notes(project_id,last_week,current_week,updated_by)
     VALUES($1,$2,$3,$4) ON CONFLICT(project_id) DO UPDATE SET
     last_week=EXCLUDED.last_week,current_week=EXCLUDED.current_week,updated_by=EXCLUDED.updated_by,updated_at=now()`,
     [id,notes.lastWeek,notes.currentWeek,user.id]);
-  await audit(c,user,'project.weekly-notes.updated',id);
+  await audit(c,user,action,id);
+}
+
+export const rolloverInput=z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+type Candidate={id:string;manager_id:string;weekly_notes:WeeklyNotes};
+
+// Same scope and source as the operational list; UI filters and selected
+// historical periods have no influence. PostgreSQL UUID ordering is stable.
+async function rolloverCandidates(db:Pool|PoolClient,user:User,lock=false){
+  const {rows}=await db.query<Candidate>(`SELECT p.id,p.manager_id,${weeklyNotesSelect} AS weekly_notes
+    FROM projects p ${weeklyNotesJoins} WHERE ${visibleProjects}
+    ORDER BY p.id${lock?' FOR UPDATE OF p':''}`,[user.role,user.id]);
+  return rows.filter(row=>Boolean(row.weekly_notes.currentWeek.trim()));
+}
+function impact(user:User,rows:Candidate[]){
+  const token=createHash('sha256').update(JSON.stringify([user.id,rows.map(({id,weekly_notes:n})=>[id,n.lastWeek,n.currentWeek])])).digest('hex');
+  return {count:rows.length,replaced:rows.filter(row=>Boolean(row.weekly_notes.lastWeek.trim())).length,token};
+}
+export async function previewWeeklyRollover(db:Pool,user:User){
+  return impact(user,await rolloverCandidates(db,user));
+}
+const changed=()=>new ConflictException('Keterangan atau cakupan proyek berubah. Tutup konfirmasi dan periksa ulang sebelum memindahkan.');
+export async function applyWeeklyRollover(c:PoolClient,user:User,token:string){
+  // Same lock and order as weekly edits and workbook publication.
+  await c.query('SELECT pg_advisory_xact_lock(736492032)');
+  const rows=await rolloverCandidates(c,user,true);
+  if(impact(user,rows).token!==token)throw changed();
+  // Lock any membership that gives this caller access until commit, so a
+  // concurrent membership removal cannot authorize a stale bulk write.
+  if(user.role!=='admin')for(const row of rows){
+    if(row.manager_id===user.id)continue;
+    const membership=await c.query('SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 FOR SHARE',[row.id,user.id]);
+    if(!membership.rowCount)throw changed();
+  }
+  for(const row of rows){
+    await saveWeeklyNotes(c,user,row.id,{lastWeek:row.weekly_notes.currentWeek,currentWeek:''},'project.weekly-notes.rolled-over');
+  }
+  return {count:rows.length};
 }

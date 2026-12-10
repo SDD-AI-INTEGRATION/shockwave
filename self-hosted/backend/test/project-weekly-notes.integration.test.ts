@@ -77,5 +77,69 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     assert.equal((await change({currentWeek:'archived',weeklyBaseline:{lastWeek:'Last note',currentWeek:''}},ac)).status,403);
     await pool.query('UPDATE projects SET archived_at=NULL WHERE id=$1',[p.id]);
     assert.deepEqual(await notes(),{lastWeek:'Last note',currentWeek:''});
+
+    // G5.4: full authorized scope, immutable source, preview-bound transaction.
+    const rollover='/v1/projects/weekly-notes/rollover';
+    const preview=async(cookie=oc)=>{
+      const response=await call(rollover,'GET',undefined,cookie);
+      assert.equal(response.status,200,await response.clone().text());return response.json();
+    };
+    const apply=(token:string,cookie=oc,requestOrigin=origin)=>call(rollover,'POST',{token},cookie,requestOrigin);
+    const empty=await preview();assert.equal(empty.count,0);assert.equal(empty.replaced,0);
+    assert.deepEqual(await (await apply(empty.token)).json(),{count:0});
+    const baseNotes={lastWeek:'Last note',currentWeek:''};
+    assert.equal((await change({currentWeek:'Week A',weeklyBaseline:baseNotes})).status,200);
+    const blank={lastWeek:'',currentWeek:''};
+    const setNotes=(id:string,body:unknown,cookie=oc)=>call('/v1/projects/'+id+'/weekly-notes','PATCH',body,cookie);
+    assert.equal((await setNotes(manual.id,{currentWeek:'Week B',weeklyBaseline:blank})).status,200);
+    const {rows:[outside,archived,fallback]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date)
+      VALUES('W-003','Outside Scope','Client',$2,'2027-01-01','2027-12-31'),
+      ('W-004','Archived Scope','Client',$1,'2027-01-01','2027-12-31'),
+      ('W-005','Fallback Scope','Client',$1,'2027-01-01','2027-12-31') RETURNING id,code`,[owner.id,other.id]);
+    assert.equal((await setNotes(outside.id,{currentWeek:'Private week',weeklyBaseline:blank},xc)).status,200);
+    assert.equal((await setNotes(archived.id,{currentWeek:'Archived week',weeklyBaseline:blank})).status,200);
+    await pool.query('UPDATE projects SET archived_at=now() WHERE id=$1',[archived.id]);
+    const fallbackValues=Array(32).fill(null);fallbackValues[1]=fallback.code;fallbackValues[2]='Fallback Scope';fallbackValues[31]='Source only';
+    const imported=await call('/v1/projects/portfolio-snapshot','POST',{year:2027,month:7,expectedSnapshotId:null,rows:[{row:2,values:fallbackValues}]},ac);
+    assert.equal(imported.status,201,await imported.clone().text());
+    const snapshotRows=(await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id,source_row')).rows;
+    const auditCount=async()=> (await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='project.weekly-notes.rolled-over'")).rows[0].n;
+    assert.equal((await call(rollover)).status,401);
+    for(const cookie of [sc,vc]){
+      assert.equal((await call(rollover,'GET',undefined,cookie)).status,403);
+      assert.equal((await apply(empty.token,cookie)).status,403);
+    }
+    const beforeRollover=await preview();
+    assert.equal(beforeRollover.count,3);assert.equal(beforeRollover.replaced,1);
+    assert.equal((await preview(ac)).count,4);
+    assert.equal((await preview(xc)).count,1);
+    assert.equal((await apply(beforeRollover.token,xc)).status,409);
+    assert.equal((await apply(beforeRollover.token,oc,'https://invalid.example.test')).status,403);
+    assert.equal((await apply('bad')).status,400);
+    assert.equal((await call(rollover,'POST',{token:beforeRollover.token,projectIds:[outside.id]},oc)).status,400);
+    assert.equal(await auditCount(),0);
+    assert.equal((await change({currentWeek:'Edited after preview',weeklyBaseline:{...baseNotes,currentWeek:'Week A'}})).status,200);
+    assert.equal((await apply(beforeRollover.token)).status,409);
+    assert.deepEqual(await notes(oc,manual.id),{lastWeek:'',currentWeek:'Week B'});
+    assert.equal(await auditCount(),0);
+    const refreshed=await preview();
+    assert.notEqual(refreshed.token,beforeRollover.token);
+    // Two confirmations of the same preview cannot both apply.
+    const [r1,r2]=await Promise.all([apply(refreshed.token),apply(refreshed.token)]);
+    assert.deepEqual([r1.status,r2.status].sort(),[200,409]);
+    assert.deepEqual(await (r1.ok?r1:r2).json(),{count:3});
+    assert.deepEqual(await notes(),{lastWeek:'Edited after preview',currentWeek:''});
+    assert.deepEqual(await notes(oc,manual.id),{lastWeek:'Week B',currentWeek:''});
+    assert.deepEqual(await notes(oc,fallback.id),{lastWeek:'Source only',currentWeek:''});
+    assert.deepEqual(await notes(xc,outside.id),{lastWeek:'',currentWeek:'Private week'});
+    assert.equal((await pool.query('SELECT current_week FROM project_weekly_notes WHERE project_id=$1',[archived.id])).rows[0].current_week,'Archived week');
+    assert.equal(await auditCount(),3);
+    assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id,source_row')).rows,snapshotRows);
+    const afterRollover=await preview();assert.equal(afterRollover.count,0);
+    assert.deepEqual(await (await apply(afterRollover.token)).json(),{count:0});
+    assert.equal(await auditCount(),3);
+    const adminImpact=await preview(ac);assert.equal(adminImpact.count,1);
+    assert.deepEqual(await (await apply(adminImpact.token,ac)).json(),{count:1});
+    assert.equal(await auditCount(),4);
   }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
 });
