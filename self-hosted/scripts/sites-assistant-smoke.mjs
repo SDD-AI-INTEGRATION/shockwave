@@ -1151,6 +1151,36 @@ try {
   const rolloverButton=operationalList.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true});
   const rolloverDialog=page.getByRole('dialog',{name:'Pindahkan semua ke minggu lalu?',exact:true});
   const projectSearch=operationalList.getByRole('searchbox',{name:'Cari dalam daftar proyek',exact:true});
+  // Published v133 project picker: the selected IDs constrain the same list,
+  // drawer navigation and actual downloaded workbook, not just the search UI.
+  await page.getByRole('button',{name:'Tambah proyek',exact:true}).first().click();
+  await form.locator('input[name=name]').fill('Proyek Pilihan QA');
+  await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
+  await form.getByRole('button',{name:'Simpan proyek'}).click();
+  await operationalList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
+  await projectSearch.fill('QA');
+  const operationalOptions=operationalList.locator('.portfolio-multi-options');
+  await operationalOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).check();
+  await operationalOptions.getByRole('checkbox',{name:/^Proyek Pilihan QA/}).check();
+  await projectSearch.fill('Different text while selected');
+  await projectSearch.press('Escape');
+  const chosenProjects=operationalList.getByRole('group',{name:'Proyek operasional terpilih'});
+  assert.equal(await chosenProjects.getByRole('button').count(),2);
+  await operationalList.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+  await operationalList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
+  const pickedDownload=page.waitForEvent('download');
+  await operationalList.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
+  const pickedWorkbook=strFromU8(unzipSync(await buffer(await (await pickedDownload).createReadStream()))['xl/sharedStrings.xml']);
+  assert.ok(pickedWorkbook.includes('Proyek Bersama QA')&&pickedWorkbook.includes('Proyek Pilihan QA'));
+  await chosenProjects.getByRole('button',{name:'Lepas Proyek: Proyek Pilihan QA',exact:true}).click();
+  assert.equal(await operationalList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).count(),0);
+  await operationalList.getByRole('button',{name:'Reset filter',exact:true}).click();
+  assert.equal(await projectSearch.inputValue(),'');
+  await operationalList.getByRole('button',{name:'Hapus Proyek Pilihan QA',exact:true}).click();
+  const temporaryArchive=page.getByRole('dialog',{name:'Hapus proyek dari daftar?',exact:true});
+  await temporaryArchive.getByRole('button',{name:'Pindahkan ke arsip',exact:true}).click();
+  await temporaryArchive.waitFor({state:'hidden'});
+  await operationalList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor({state:'hidden'});
   await projectSearch.fill('Nonexistent QA project');
   await operationalList.getByText('Proyek tidak ditemukan',{exact:true}).waitFor();
   await rolloverButton.click();
@@ -1208,6 +1238,13 @@ try {
     const row=memberPage.getByText('Proyek Bersama QA',{exact:true});
     if(index===0)await row.first().waitFor();
     else assert.equal(await row.count(),0);
+    // Picker options come exclusively from the authenticated project list.
+    const memberSearch=memberPage.getByRole('searchbox',{name:'Cari dalam daftar proyek',exact:true});
+    await memberSearch.fill('Proyek Bersama QA');
+    const memberOptions=memberPage.locator('.projects-panel .portfolio-multi-options');
+    await memberOptions.waitFor();
+    assert.equal(await memberOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).count(),index===0?1:0);
+    await memberSearch.press('Escape');
     const restricted=await memberPage.request.put(origin+'/api/v1/documents/mom/'+mom,{headers:{Origin:origin},data:{version:1,data:{projectId:project.id,fields:{}}}});
     assert.equal(restricted.status(),403);
     const memberHistory=await memberPage.request.get(origin+'/api/v1/documents/mom/'+mom+'/revisions');
