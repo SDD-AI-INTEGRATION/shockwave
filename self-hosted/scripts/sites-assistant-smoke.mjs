@@ -266,7 +266,16 @@ try {
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).count(),0);
   await snapshot.getByRole('heading',{name:'Daftar proyek workbook',exact:true}).waitFor();
-  await snapshot.getByRole('combobox',{name:'Filter Status proyek',exact:true}).waitFor();
+  // SearchableMultiSelect uses a button trigger; the search combobox exists
+  // only inside its opened popover and has a different accessible name.
+  const workbookStatusFilter=snapshot.getByRole('button',{name:'Filter Status proyek',exact:true});
+  await workbookStatusFilter.click();
+  await page.getByRole('listbox',{name:'Filter Status proyek',exact:true}).getByRole('option',{name:'Aktif',exact:true}).click();
+  await workbookStatusFilter.click();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor({state:'hidden'});
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   const originals=await pool.query("SELECT snapshot_id,name FROM portfolio_snapshot_files WHERE snapshot_id=$1",[publication.snapshot.id]);
   assert.equal(originals.rowCount,1,'Successful import must persist exactly one original workbook');
   assert.equal(originals.rows[0].name,'snapshot.xlsx');

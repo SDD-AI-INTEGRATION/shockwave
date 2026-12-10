@@ -352,11 +352,11 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
 function EmptyPortfolio({canImport}:{canImport:boolean}){
   const metrics=['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
   const panels=['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Invoice bulanan workbook','Proyek per pilar dan subpilar','Status operasional'];
-  return <div className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
+  return <section className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
     <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project untuk menampilkan laporan portofolio lengkap. File asli dan seluruh baris akan diverifikasi sebelum publikasi.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
     <div className="panel padded portfolio-empty-metrics">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</div>
     <div className="snapshot-dashboard-charts">{panels.map(title=><section key={title} className="panel padded portfolio-empty-chart" aria-label={title}><h3>{title}</h3><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></section>)}</div>
-  </div>;
+  </section>;
 }
 
 function snapshotFilterValue(field:Filter,row:SnapshotRow){
