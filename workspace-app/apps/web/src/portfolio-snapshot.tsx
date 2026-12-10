@@ -423,7 +423,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
 }
 
 function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
-  const [data,setData]=useState<{year:number;rows:SnapshotSource[]}>();
+  const [data,setData]=useState<{year:number;rows:SnapshotSource[];file:File}>();
   const [month,setMonth]=useState(12);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -431,12 +431,22 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
   const prior=periods.find(p=>p.year===data?.year&&p.month===month);
   async function choose(file:File|undefined){
     setData(undefined);setConfirmed(false);setError('');if(!file)return;
-    setBusy(true);try{setData(await parseWorkbook(file))}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    setBusy(true);try{setData({...await parseWorkbook(file),file})}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   async function save(){
     if(!data||!confirmed||busy)return;
     setBusy(true);setError('');
-    try{const r=await api<{snapshot:SnapshotHeader}>('/projects/portfolio-snapshot','POST',{...data,month,expectedSnapshotId:prior?.id??null});saved(r.snapshot.id)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    try{
+      const {file,...preview}=data;
+      const metadata=new TextEncoder().encode(JSON.stringify({...preview,month,expectedSnapshotId:prior?.id??null}));
+      const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
+      const response=await fetch('/api/v1/projects/portfolio-snapshot/import',{method:'POST',headers:{
+        'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(file.name),'X-Shockwave-Request':'1',
+      },body:new Blob([prefix,metadata,file])});
+      const result=await response.json().catch(()=>null);
+      if(!response.ok||!result?.snapshot?.id)throw Error(typeof result?.message==='string'?result.message:'Snapshot dan file asli gagal disimpan.');
+      saved(result.snapshot.id);
+    }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   async function template(){
     setBusy(true);setError('');
@@ -445,7 +455,7 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
   }
   return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
-      <p>Gunakan lembar Data proyek sesuai template v122. Angka dalam juta Rupiah. Import tidak mengubah proyek, target atau termin pembayaran.</p>
+      <p>Gunakan lembar Data proyek sesuai template v122. Angka dalam juta Rupiah. Excel asli diperiksa pemindai dan disimpan bersama revisi. Impor tidak mengubah proyek, target atau termin pembayaran.</p>
       <Button disabled={busy} onClick={()=>void template().catch(e=>setError(e.message))}>Unduh template snapshot</Button>
       <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
       <FormField label="Bulan cutoff"><Select aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{setMonth(Number(e.target.value));setConfirmed(false)}}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select></FormField>

@@ -72,7 +72,10 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     ]);
     assert.equal(masterEntries[1].id,saved.snapshot.id);
     assert.ok(Number.isFinite(Date.parse(masterEntries[0].created_at)));
-    assert.deepEqual(Object.keys(masterEntries[0]).sort(),['created_at','id','latest_for_period','month','project_count','revision','uploaded_by','year']);
+    assert.deepEqual(Object.keys(masterEntries[0]).sort(),['created_at','file_name','id','latest_for_period','month','project_count','revision','scan_state','size_bytes','uploaded_by','year']);
+    assert.equal(masterEntries[0].file_name,null);
+    assert.equal(masterEntries[1].size_bytes,null);
+    assert.equal((await call(master+'/'+saved.snapshot.id+'/file','GET',undefined,ac)).status,409);
     assert.equal((await call(master,'GET',undefined,fc)).status,403);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,4);
     assert.equal(Number((await pool.query('SELECT revenue_actual FROM projects WHERE id=$1',[linked.id])).rows[0].revenue_actual),700);

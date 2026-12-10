@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
@@ -17,6 +18,9 @@ const db=new Pool({connectionString:process.env.DATABASE_URL});
 const schema='test_'+randomUUID().replaceAll('-','');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
 const password=randomUUID();
+const originalStorageDir=process.env.STORAGE_DIR;
+const testStorage=await mkdtemp(resolve(tmpdir(),'shockwave-sites-workbook-'));
+process.env.STORAGE_DIR=testStorage;
 let app,browser;
 try {
   await db.query('CREATE SCHEMA '+schema);
@@ -243,6 +247,21 @@ try {
   await importer.getByLabel('Bulan cutoff').selectOption('6');
   await importer.getByRole('checkbox').check();
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+  await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  const originalId=(await pool.query("SELECT snapshot_id FROM portfolio_snapshot_files WHERE name='snapshot.xlsx'")).rows[0].snapshot_id;
+  const originalResponse=await page.request.get(origin+'/api/v1/projects/master-project-history/'+originalId+'/file');
+  assert.equal(originalResponse.status(),200);
+  assert.deepEqual(await originalResponse.body(),Buffer.from(xlsx));
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).first().click();
+  await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
+  await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
+  await masterProjectRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
+  const originalDownload=page.waitForEvent('download');
+  await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
+  const originalFile=await originalDownload;
+  assert.equal(originalFile.suggestedFilename(),'snapshot.xlsx');
+  assert.deepEqual(await buffer(await originalFile.createReadStream()),Buffer.from(xlsx));
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
   await portfolioSummary.getByText('50%',{exact:true}).waitFor();
@@ -1238,4 +1257,6 @@ try {
   await pool.end();
   await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');
   await db.end();
+  if(originalStorageDir===undefined)delete process.env.STORAGE_DIR;else process.env.STORAGE_DIR=originalStorageDir;
+  await rm(testStorage,{recursive:true,force:true});
 }
