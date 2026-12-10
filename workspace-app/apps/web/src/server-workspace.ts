@@ -1,8 +1,10 @@
-import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review } from '../../../packages/shared/domain';
+import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review, type PmUnit, type WeeklyNotes } from '../../../packages/shared/domain';
 import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow,type ProjectCatalog } from '../../../packages/shared/project-entry';
 
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
+  pm_unit?:PmUnit|null;
+  weekly_notes?:WeeklyNotes;
   master_pm_id?:string|null;master_customer_id?:string|null;master_sales_id?:string|null;master_pm_name?:string;
   status:string;pillar?:string;sub_pillar?:string;start_date?:string;end_date?:string;
   revenue_forecast?:number|string;revenue_actual?:number|string;resource_count?:number;
@@ -13,6 +15,7 @@ function projectRow(row:Row,index:number) {
   const pillar=resolvePillar(row.pillar??'');
   const project:Project={
     id:row.id,number:index+1,verification:false,latestText:'',priorText:'',
+    weeklyNotes:row.weekly_notes,
     contractDates:start&&end?[start,end]:undefined,manualStatus:row.status==='completed'?'Selesai':'Aktif',
     detail:{name:row.name,customer:row.customer??'',pm:row.master_pm_id?row.master_pm_name??'':row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
       period:start&&end?formatContractDates(start,end):'',value:row.contract_value??'',
@@ -22,15 +25,15 @@ function projectRow(row:Row,index:number) {
   };
   const metrics=projectMetrics(project);
   const plan=project.importedRevenue?.plan??0,actual=project.importedRevenue?.actual??0;
-  return {...project,managerId:row.manager_id,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
+  return {...project,managerId:row.manager_id,pmUnit:row.pm_unit??undefined,...metrics,plan,actual,percent:plan?Math.round(actual*100/plan):0,simulated:false,sub:row.sub_pillar??''};
 }
 const health={unrated:'Belum dinilai',on_track:'On Track',attention:'Needs Attention',critical:'Critical'} as const;
 const category={progress:'Progres & Target',resource:'Sumber Daya',revenue:'Pendapatan',issue:'Kendala / Risiko'} as const;
 const progress={not_started:'Belum dimulai',in_progress:'Sedang berjalan',pending:'Tertunda',done:'Selesai'} as const;
 type MeetingProject={
-  project_id:string;snapshot:Row;previous_notes:string;
+  project_id:string;snapshot:Row & {previous_review_health?:keyof typeof health};previous_notes:string;
   review:{review:string;health:keyof typeof health;summary:string;items:{type:keyof typeof category;category?:Review['items'][number]['category'];text:string}[];
-    actions:{text:string;pic:string;due:string;status:keyof typeof progress}[]};
+    actions:{id:string;side?:'internal'|'external';carried?:boolean;text:string;pic:string;due:string;status:keyof typeof progress}[]};
 };
 function meetingProject(p:MeetingProject,index:number) {
   const {number,detail}=projectRow(p.snapshot,index);
@@ -40,14 +43,24 @@ function meetingProject(p:MeetingProject,index:number) {
     items:p.review.items.map(i=>({category:i.category??category[i.type],text:i.text})),
     actions:p.review.actions.map(a=>({...a,status:progress[a.status]})),
   };
-  return {id:p.project_id,number,detail,verification:false,previousText:p.previous_notes,review};
+  return {id:p.project_id,number,detail,verification:false,previousText:p.previous_notes,
+    previousHealth:p.snapshot.previous_review_health?health[p.snapshot.previous_review_health]:undefined,review};
 }
 export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/me/preferences'){
     return fetch('/api/auth/workspace-preferences',{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   }
   if((path==='/projects/portfolio-target'||path.startsWith('/projects/portfolio-target?'))&&method==='GET')return fetch('/api/v1'+path);
+  if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
+  if(path==='/projects/portfolio-publication-preview'&&method==='POST')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
+  if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
+  // Reuse the existing administrative endpoints; their authorization and origin checks remain authoritative.
+  if(path==='/projects/archive'&&method==='GET')return fetch('/api/admin/archives');
+  const restore=/^\/projects\/([^/]+)\/restore$/.exec(path);
+  if(restore&&method==='POST')return fetch('/api/admin/archives/'+restore[1]+'/restore',{method,headers:{'X-Shockwave-Request':'1'}});
+  if(/^\/projects\/[^/]+$/.test(path)&&method==='DELETE')return fetch('/api'+path,{method,headers:{'X-Shockwave-Request':'1'}});
   if(path.startsWith('/projects')){
     const response=await fetch('/api/projects');
     if(!response.ok)return response;
@@ -111,6 +124,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const value=await detail.json();
     result.push({...value,moderatorId:value.moderator_id,date:value.date.slice(0,10),previousId:value.previous_id,
       previousDate:meetings.find((m:{id:string})=>m.id===value.previous_id)?.date?.slice(0,10)??null,
+      finalizedWithoutSourceVerification:value.status==='final'&&value.projects.every((p:MeetingProject)=>p.review.review!=='pending'),
       projects:value.projects.map(meetingProject)});
   }
   if(method==='GET')return Response.json(result);
@@ -124,7 +138,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const inverse=(map:Record<string,string>,value:string,fallback:string)=>Object.keys(map).find(k=>map[k]===value)??fallback;
     payload={version:input.version,review:{review:r.status==='none'?'unchanged':r.status,health:inverse(health,r.health,'unrated'),summary:r.summary,
       items:r.items.map(i=>({type:inverse(category,i.category,'progress'),category:i.category,text:i.text})),
-      actions:r.actions.map(a=>({...a,id:crypto.randomUUID(),status:inverse(progress,a.status,'not_started')}))}};
+      actions:r.actions.map(a=>({...a,id:a.id||crypto.randomUUID(),status:inverse(progress,a.status,'not_started')}))}};
     url='/api/meetings/'+id+'/reviews/'+pid;method='PUT';
   }else if(!action&&method!=='DELETE'){
     const options=await fetch('/api/meetings/moderators');if(!options.ok)return options;

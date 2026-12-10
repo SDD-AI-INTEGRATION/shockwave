@@ -144,15 +144,17 @@ export async function downloadProjectRows(projects:ProjectRow[]){
     const {default:ExcelJS}=await import('exceljs');
     const workbook=new ExcelJS.Workbook();
     const sheet=workbook.addWorksheet('Daftar Proyek',{views:[{state:'frozen',ySplit:1}]});
+    const includeWeekly=projects.some(p=>p.weeklyNotes!==undefined);
     sheet.addRow(['No','ID','Nama proyek','Pelanggan','PM','Periode','Pilar','Prognosa (Rp)','Realisasi (Rp)','Status',
-      'Sales','Tanggal mulai','Tanggal akhir','Nilai kontrak (Rp)','Penagihan','Jumlah sumber daya','Catatan SPK/PKS','Asal data']);
+      'Sales','Tanggal mulai','Tanggal akhir','Nilai kontrak (Rp)','Penagihan','Jumlah sumber daya','Catatan SPK/PKS','Asal data',...(includeWeekly?['Keterangan Minggu Lalu','Keterangan Saat Ini']:[])]);
     sheet.getRow(1).font={bold:true};
     sheet.columns.forEach((column,i)=>{column.width=i===2?52:22; if([7,8,13].includes(i))column.numFmt='"Rp" #,##0.##'});
     for(const [index,p] of projects.entries()){
       const dates=p.contractDates??parseContractDates(p.detail.period);
       sheet.addRow([index+1,p.id,p.detail.name,p.detail.customer,p.detail.pm,p.detail.period,p.pillar,p.planAvailable?p.plan:null,
         p.actualAvailable?p.actual:null,p.status,p.detail.sales,dates?.[0],dates?.[1],contractAmount(p.detail.value)??(p.detail.value||null),
-        p.detail.billing,p.detail.resourceCount,p.detail.notes,p.entrySource==='manual'?'Manual':p.entrySource==='excel'?'Excel':null]);
+        p.detail.billing,p.detail.resourceCount,p.detail.notes,p.entrySource==='manual'?'Manual':p.entrySource==='excel'?'Excel':null,
+        ...(includeWeekly?[p.weeklyNotes?.lastWeek??'',p.weeklyNotes?.currentWeek??'']:[])]);
     }
   downloadFile(new Blob([await workbook.xlsx.writeBuffer() as BlobPart],{type:spreadsheetType}),'Proyek-Shockwave.xlsx');
 }

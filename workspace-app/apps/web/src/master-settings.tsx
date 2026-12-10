@@ -1,3 +1,4 @@
+import { MasterProjectSettings } from './master-project-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -10,8 +11,8 @@ import { api, Button, ConfirmDialog, DataTable, Dialog, ErrorBox, PendingButton,
 
 const filters=[{id:'all',label:'Semua'},{id:'active',label:'Aktif'},{id:'inactive',label:'Nonaktif'}] as const;
 type Status=(typeof filters)[number]['id'];
-type MasterTab=MasterKind|'corporate-target';
-const masterTabs:Array<{id:MasterTab;label:string}>=[...masterKinds.map(id=>({id,label:masterNames[id]})),{id:'corporate-target',label:'Target korporat'}];
+type MasterTab=MasterKind|'corporate-target'|'project';
+const masterTabs:Array<{id:MasterTab;label:string}>=[...masterKinds.map(id=>({id,label:masterNames[id]})),{id:'project',label:'Master Project'},{id:'corporate-target',label:'Target korporat'}];
 
 export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterEntry[];current?:string;disabled?:boolean}){
   return <Select name="unitId" defaultValue={current} disabled={disabled}>
@@ -33,7 +34,7 @@ export function MasterSettings({notify,changed}:MasterSettingsProps){
   }
   useEffect(()=>{void load()},[]);
   return <TabWorkspace label="Jenis data master" tabs={masterTabs} value={kind} onChange={setKind} secondary>
-    {kind==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
+    {kind==='project'?<MasterProjectSettings/>:kind==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
       {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
         :<p className="muted" role="status">Memuat data master…</p>}
     </section>:<>

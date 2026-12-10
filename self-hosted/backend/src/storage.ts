@@ -13,6 +13,10 @@ export const storageRoot = () =>
       fileURLToPath(new URL("../../storage/documents/", import.meta.url)),
   );
 function path(key: string, allowQuarantine = false) {
+  // Workbook originals have a dedicated UUID-only namespace; document/OCR
+  // upload types are unchanged, and quarantined keys remain unreadable.
+  if (/^workbooks\/[a-f0-9-]{36}\.xlsx$/.test(key))
+    return resolve(storageRoot(),key);
   const root = allowQuarantine && key.startsWith("quarantine/")
     ? resolve(storageRoot(),"quarantine") : storageRoot();
   if (root !== storageRoot()) key=key.slice("quarantine/".length);

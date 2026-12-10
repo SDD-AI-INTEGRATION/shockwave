@@ -5,6 +5,7 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { backupKey, checksum, docker } from "./backup.mjs";
+import { verifyRestoredWorkbooks } from "./verify-restored-workbooks.mjs";
 export async function command(args) {
   const p = docker(args, { stdio: ["ignore", "pipe", "pipe"] });
   let out = "",
@@ -104,7 +105,7 @@ export async function restoreDrill(directory) {
       ],
       password,
     );
-    const verify = `import pg from 'pg';import{readFile}from'node:fs/promises';import{createHash}from'node:crypto';const p=new pg.Pool({connectionString:process.env.DATABASE_URL});try{const rows=(await p.query('SELECT storage_key,checksum FROM documents')).rows;for(const d of rows){if(!/^[a-f0-9-]{36}\\.(pdf|png|jpg)$/.test(d.storage_key))throw Error('Unsafe key');if(createHash('sha256').update(await readFile('/app/storage/documents/'+d.storage_key)).digest('hex')!==d.checksum)throw Error('Document mismatch');}const counts=(await p.query('SELECT (SELECT count(*) FROM users) AS users,(SELECT count(*) FROM projects) AS projects,(SELECT count(*) FROM documents) AS documents')).rows[0];console.log(JSON.stringify({passed:true,counts,files_verified:rows.length}));}finally{await p.end();}`;
+    const verify = `const verifyRestoredWorkbooks=(${verifyRestoredWorkbooks.toString()});import pg from 'pg';import{readFile}from'node:fs/promises';import{createHash}from'node:crypto';const p=new pg.Pool({connectionString:process.env.DATABASE_URL});try{const rows=(await p.query('SELECT storage_key,checksum FROM documents')).rows;for(const d of rows){if(!/^[a-f0-9-]{36}\\.(pdf|png|jpg)$/.test(d.storage_key))throw Error('Unsafe key');if(createHash('sha256').update(await readFile('/app/storage/documents/'+d.storage_key)).digest('hex')!==d.checksum)throw Error('Document mismatch');}const counts=(await p.query('SELECT (SELECT count(*) FROM users) AS users,(SELECT count(*) FROM projects) AS projects,(SELECT count(*) FROM documents) AS documents')).rows[0];const workbooks=await verifyRestoredWorkbooks(p,'/app/storage/documents');console.log(JSON.stringify({passed:true,counts,files_verified:rows.length,workbooks_verified:workbooks}));}finally{await p.end();}`;
     const report = JSON.parse(
       (
         await command([
@@ -128,7 +129,7 @@ export async function restoreDrill(directory) {
       ),
     );
     console.log(
-      "Restore drill passed; all referenced document checksums matched.",
+      "Restore drill passed; all referenced document and workbook checksums matched.",
     );
     return report;
   } finally {

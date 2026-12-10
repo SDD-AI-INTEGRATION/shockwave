@@ -25,7 +25,7 @@ import {
   validId,
   writeAccess,
 } from "./access.js";
-import {clamd,scanEnabled} from './clamav.js';
+import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import { putObject, getObject, removeObject } from "./storage.js";
 import { applyVerifiedDocument, lockBilling } from "./finance.js";
 import {positiveSetting} from './limits.js';
@@ -102,26 +102,9 @@ export class DocumentsController {
     if (!["application/pdf", "image/png", "image/jpeg"].includes(contentType))
       throw new BadRequestException("Format unggahan tidak didukung.");
     const MAX = positiveSetting('UPLOAD_MAX_BYTES',20*1024*1024);
-    if (Number(req.headers["content-length"]) > MAX)
-      throw new BadRequestException("Ukuran dokumen maksimal 20 MB.");
-    let name: string;
-    try {
-      name = decodeURIComponent(String(req.headers["x-file-name"] || ""));
-    } catch {
-      throw new BadRequestException("Nama file tidak valid.");
-    }
-    if (!name || name.length > 200 || /[\x00-\x1f\\/]/.test(name))
-      throw new BadRequestException("Nama file tidak valid.");
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > MAX)
-        throw new BadRequestException("Ukuran dokumen maksimal 20 MB.");
-      chunks.push(Buffer.from(chunk));
-    }
-    const bytes = Buffer.concat(chunks),
-      type = fileType(bytes);
+    const name=uploadName(req);
+    const bytes=await readBoundedUpload(req,MAX,"Ukuran dokumen maksimal 20 MB."),
+      size=bytes.length,type=fileType(bytes);
     if (type.mime !== contentType)
       throw new BadRequestException("Isi file tidak sesuai dengan tipe file.");
     const id = randomUUID(),
@@ -134,7 +117,7 @@ export class DocumentsController {
         );
     }
 
-    const scan=scanEnabled()?await clamd("INSTREAM",bytes):"disabled";
+    const scan=await scanUpload(bytes);
     const key=(scan==="infected"?"quarantine/":"")+id+"."+type.ext;
     const c = await this.db.connect();
     try {

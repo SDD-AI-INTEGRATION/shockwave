@@ -17,6 +17,11 @@ function containsPhrase(query: string, phrase: string) {
   const token = normalize(phrase);
   return token.length > 1 && ` ${query} `.includes(` ${token} `);
 }
+// Revenue presentation only; the original spreadsheet amounts and scope stay unchanged.
+const revenueMillions = (value: unknown) => {
+  const amount = Number(value) || 0;
+  return (amount < 0 ? '-' : '') + 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Math.abs(amount) / 1_000_000) + ' juta';
+};
 const requestFile = /\b(?:ekspor(?:t|kan)?|export|unduh(?:kan)?|download|buat(?:kan)?|bikin|susun|siapkan|generate|file|pdf|docx|xlsx|excel|word)\b/;
 const formatOf = (query: string, fallback: AssistantFile["format"]) =>
   /\b(?:word|docx)\b/.test(query) ? "Word" : /\b(?:xlsx|excel)\b/.test(query) ? "Excel" :
@@ -62,19 +67,21 @@ export async function assistantFileReply(question: string, selectedProject: stri
     if (!matches.length) return { answer: "Tidak ada proyek dalam cakupan yang cocok dengan permintaan pendapatan.", sources: [] };
     const forecast = matches.reduce((total, project) => total + Number(project.revenue_forecast || 0), 0);
     const actual = matches.reduce((total, project) => total + Number(project.revenue_actual || 0), 0);
+    const format = formatOf(query, 'PDF');
+    const currency = format === 'Excel' ? money : revenueMillions;
     return {
-      answer: `Ringkasan pendapatan ${matches.length} proyek siap diunduh. Prognosa ${money(forecast)}, realisasi ${money(actual)}.`,
+      answer: `Ringkasan pendapatan ${matches.length} proyek siap diunduh. Prognosa ${revenueMillions(forecast)}, realisasi ${revenueMillions(actual)}.`,
       sources: matches.map((project) => project.code),
       file: {
-        format: formatOf(query, "PDF"),
+        format,
         paper: {
           title: "Ringkasan Pendapatan Proyek",
-          subtitle: `${matches.length} proyek`,
+          subtitle: `${matches.length} proyek · ${format === "Excel" ? "Rupiah penuh" : "Rp juta (maksimal dua desimal)"}`,
           sections: [
-            { heading: "Total", text: `Prognosa: ${money(forecast)}\nRealisasi: ${money(actual)}` },
+            { heading: "Total", text: `Prognosa: ${currency(forecast)}\nRealisasi: ${currency(actual)}` },
             { heading: "Rincian", columns: ["Kode", "Proyek", "Pilar", "Prognosa", "Realisasi"],
               rows: matches.map((project) => [
-                project.code, project.name, project.pillar || "—", money(project.revenue_forecast), money(project.revenue_actual),
+                project.code, project.name, project.pillar || "—", currency(project.revenue_forecast), currency(project.revenue_actual),
               ]) },
           ],
         },

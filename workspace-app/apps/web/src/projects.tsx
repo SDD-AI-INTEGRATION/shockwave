@@ -1,10 +1,13 @@
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
+import { useColumnSettings } from './column-settings';
+import { FilterDock } from './filter-dock';
 import { CountUp } from './count-up';
 import { FormatIcon } from './download-menu';
-import { TextInput } from './form-controls';
+import { TextInput, Textarea, FormField } from './form-controls';
 import { ChevronLeft, ChevronRight, FolderOpen, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
-import { formatContractValue, pillars, type Pillar, type ProjectRow } from '../../../packages/shared/domain';
+import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
 import { projectCustomer, selectProjectRows } from '../../../packages/shared/project-list';
 import { downloadFile } from './download';
@@ -12,7 +15,8 @@ import { ProjectFields } from './project-fields';
 import { DiscardProjectChanges, projectDraftChanged, useProjectEditGuard } from './project-edit-guard';
 import { spreadsheetType } from './workspace-workbooks';
 import { ProjectImport } from './project-import';
-import { Button, api, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, rupiah, type Column, type TableState } from './ui';
+import { ProjectArchive } from './project-archive';
+import { Button, ConfirmDialog, api, ApiError, DataTable, dateLabel, Dialog, ErrorBox, Heading, initialTableState, Meter, PendingButton, PendingStatus, Pill, type Column, type TableState } from './ui';
 
 const palette = ['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 export type ProjectListState=TableState&{status:string;pillars:Pillar[];query:string};
@@ -25,8 +29,8 @@ function ActionIcon({name}:{name:'download'|'upload'|'add'}){
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { PortfolioSnapshot } from './portfolio-snapshot';
 
-export function Projects({projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
-  projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
+export function Projects({userId,projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+  userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort}=list;
@@ -40,9 +44,40 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     window.addEventListener('scroll',remember,{passive:true});
     return ()=>window.removeEventListener('scroll',remember);
   },[scroll]);
-  const [overlay,setOverlay]=useState<'add'|'import'>();
+  const [overlay,setOverlay]=useState<'add'|'import'|'archive'>();
+  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canImport;
+  const [remove,setRemove]=useState<ProjectRow>();
+  const [removePending,setRemovePending]=useState(false);
+  const [removeError,setRemoveError]=useState('');
+  const removalInFlight=useRef(false);
   const [exporting,setExporting]=useState(false);
   const exportPending=useRef(false);
+  const [rollover,setRollover]=useState<{count:number;replaced:number;token:string}>();
+  const [rolloverBusy,setRolloverBusy]=useState(false);
+  const [rolloverError,setRolloverError]=useState('');
+  const rolloverWork=useRef(false);
+  const [rolloverStale,setRolloverStale]=useState(false);
+  const rolloverAllowed=import.meta.env.MODE==='self-hosted'&&canManage&&financeAccess;
+  const hasWeeklyNotes=projects.some(p=>Boolean(p.weeklyNotes?.currentWeek.trim()));
+  async function moveWeeklyNotes(){
+    if(rolloverWork.current||rolloverStale)return;
+    rolloverWork.current=true;setRolloverBusy(true);setRolloverError('');
+    try{
+      if(rollover){
+        const result=await api<{count:number}>('/projects/weekly-notes/rollover','POST',{token:rollover.token});
+        setRollover(undefined);
+        try{await reload();notify('Keterangan '+result.count+' proyek dipindahkan.')}
+        catch{notify('Keterangan dipindahkan. Muat ulang untuk memperbarui daftar.')}
+      }else{
+        const impact=await api<{count:number;replaced:number;token:string}>('/projects/weekly-notes/rollover');
+        if(impact.count)setRollover(impact);
+        else{await reload();notify('Belum ada keterangan saat ini untuk dipindahkan.')}
+      }
+    }catch(e){
+      setRolloverError((e as Error).message);
+      if (rollover && (e instanceof ApiError) && (e.status === 409)) setRolloverStale(true);
+    }finally{rolloverWork.current=false;setRolloverBusy(false)}
+  }
   const active=projects.filter(p=>p.status==='Aktif').length;
   const complete=projects.filter(p=>p.status==='Selesai').length;
   const recorded=projects.filter(p=>p.actualAvailable);
@@ -61,6 +96,11 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
   const filtered=selectProjectRows(projects,params,true);
   const filters=params.toString();
   const hasFilters=status!==initialProjectListState.status||selected.length>0;
+  const activeChoices=[
+    ...(q.trim()?[{key:'q',label:'Pencarian: '+q.trim(),remove:()=>filter({query:''})}]:[]),
+    ...(status?[{key:'status',label:'Status: '+status,remove:()=>filter({status:''})}]:[]),
+    ...selected.map(pillar=>({key:'pillar-'+pillar,label:'Pilar: '+pillar,remove:()=>togglePillar(pillar)})),
+  ];
   const defaultStatus=useRef<HTMLButtonElement>(null);
   function clear(){
     filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars});
@@ -90,13 +130,24 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
     {id:'pillar',label:'Pilar',className:'col-pillar',sortable:true,render:p=><div className="pillar-cell"><i style={{background:palette[pillars.indexOf(p.pillar)]}}/><div>{p.pillar}<small>{p.sub}</small></div></div>},
     {id:'customer',label:'Pelanggan',className:'col-customer',sortable:true,render:p=><span title={projectCustomer(p)||undefined}>{projectCustomer(p)||'—'}</span>},
     {id:'pm',label:'PM',className:'col-pm',sortable:true,render:p=><span className="project-ellipsis" title={p.detail.pm||undefined}>{p.detail.pm||'—'}</span>},
+    {id:'subpillar',label:'Subpilar',render:p=>p.sub||'—'},
+    {id:'sales',label:'Sales',render:p=>p.detail.sales||'—'},
+    {id:'billing',label:'Penagihan',render:p=>p.detail.billing||'—'},
+    {id:'start',label:'Periode awal',render:p=>p.contractDates?dateLabel(p.contractDates[0],'short'):'—'},
+    {id:'note',label:'Keterangan SPK / PKS',render:p=>p.detail.notes||'—'},
+    ...(projects.some(p=>p.weeklyNotes)?[
+      {id:'last-week',label:'Keterangan Minggu Lalu',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.lastWeek||'—'}</span>},
+      {id:'current-week',label:'Keterangan Saat Ini',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.currentWeek||'—'}</span>},
+    ]:[]),
     {id:'end',label:'Berakhir',className:'col-end',sortable:true,render:p=>dateLabel(p.end,'month')},
-    {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiah(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
+    {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
-      <small>{p.planAvailable?'Prognosa '+rupiah(p.plan):'Prognosa belum tersedia'}</small></div>},
+      <small>{p.planAvailable?'Prognosa '+rupiahJuta(p.plan):'Prognosa belum tersedia'}</small></div>},
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
+    ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
+  const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
   return <>
     <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
       <PendingStatus hidden message={exporting?'Menyiapkan Excel…':undefined}/>
@@ -104,21 +155,22 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
         <FormatIcon format="Excel"/> Ekspor Excel
       </PendingButton>
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
+      {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot canImport={canImport}/></>}
+    {import.meta.env.MODE==='self-hosted'&&financeAccess&&<><CorporateTargetSummary/><PortfolioSnapshot userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
     <section className="panel project-overview" aria-label="Ringkasan portofolio">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
-        <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiah}/></div>
-        <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={rupiah}/></strong></div>
+        <div className="hero-number"><CountUp value={recorded.length?actual:null} format={rupiahJuta}/></div>
+        <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={rupiahJuta}/></strong></div>
         {actual>0&&<div className="composition" aria-hidden="true">{composition.map((items,index)=>{
           const total=items.reduce((sum,p)=>sum+p.actual,0);
           return total>0&&<span key={pillars[index]} style={{width:(100*total/actual)+'%',background:palette[index]}}/>;
         })}</div>}
         <div className="composition-labels">{composition.map((items,index)=><div key={pillars[index]}>
-          <i style={{background:palette[index]}}/><span>{pillars[index]}</span><strong><CountUp value={items.length?items.reduce((sum,p)=>sum+p.actual,0):null} format={rupiah}/></strong></div>)}</div>
+          <i style={{background:palette[index]}}/><span>{pillars[index]}</span><strong><CountUp value={items.length?items.reduce((sum,p)=>sum+p.actual,0):null} format={rupiahJuta}/></strong></div>)}</div>
       </div>
       <div className="overview-stats">
         <button className="overview-stat" onClick={()=>filter({status:status==='Aktif'?'':'Aktif'})} aria-pressed={status==='Aktif'}><span>Proyek aktif</span><strong><CountUp value={active}/></strong><small>Dari {projects.length} proyek</small></button>
@@ -127,7 +179,11 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
       </div>
     </section>
     <section className="panel projects-panel" aria-label="Daftar proyek">
-      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {projects.length} proyek dalam hasil</p></div></div>
+      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {projects.length} proyek dalam hasil</p></div>
+        {rolloverAllowed&&<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
+          pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>}
+      </div>
+      {rolloverError&&!rollover&&<div className="padded"><ErrorBox message={rolloverError}/></div>}
       <div className="table-toolbar">
         <div className="project-filter-groups">
           <div className="project-filter-group"><span>Status</span><FilterChips label="Status" choices={[
@@ -140,7 +196,8 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
         </div>
         <div className="search-box"><Search size={16}/><TextInput type="search" placeholder="Cari proyek…" value={q} onChange={e=>filter({query:e.target.value})} aria-label="Cari dalam daftar proyek"/>{q&&<button type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></button>}</div>
       </div>
-      <DataTable rows={filtered} columns={columns} rowKey={row=>row.id} onRow={openProject} state={list}
+      {columnSettings.control}
+      <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRow={openProject} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderDrawer}
         empty={<><FolderOpen size={26}/><strong>{projects.length?(q.trim()?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{projects.length?(q.trim()?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
@@ -148,11 +205,31 @@ export function Projects({projects,catalog,catalogError,canImport,canManage,fina
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
+    {rollover&&<ConfirmDialog title="Pindahkan semua ke minggu lalu?"
+      object={rollover.count+' proyek akan diperbarui. Keterangan minggu lalu pada '+rollover.replaced+' proyek akan diganti.'}
+      consequence="Aksi mencakup seluruh proyek yang dapat Anda edit, termasuk di luar hasil filter. Keterangan Saat Ini akan dipindahkan ke minggu lalu dan dikosongkan."
+      confirmLabel={rolloverStale?'Periksa ulang':'Pindahkan semua'} error={rolloverError} pending={rolloverBusy?'Memindahkan keterangan…':undefined}
+      onCancel={()=>{if(!rolloverWork.current){setRollover(undefined);setRolloverError('');setRolloverStale(false)}}}
+      onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
+    {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={()=>{filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:''});defaultStatus.current?.focus({preventScroll:true})}}/>}
     {catalog&&overlay==='add'&&<ProjectForm catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reload();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
       finally{setOverlay(undefined)}
     }}/>}
+    {archiveAllowed&&overlay==='archive'&&<ProjectArchive close={()=>setOverlay(undefined)} reload={reload} notify={notify}/>}
+    {archiveAllowed&&remove&&<ConfirmDialog title="Hapus proyek dari daftar?" object={remove.detail.name}
+      consequence="Proyek dipindahkan ke Arsip proyek. Dokumen dan histori tidak dihapus. Administrator dapat memulihkan proyek dari arsip."
+      confirmLabel="Pindahkan ke arsip" danger error={removeError} pending={removePending?'Memindahkan proyek…':undefined}
+      onCancel={()=>{if(!removalInFlight.current)setRemove(undefined)}} onConfirm={async()=>{
+        if(removalInFlight.current)return;
+        removalInFlight.current=true;setRemovePending(true);setRemoveError('');
+        try{
+          await api('/projects/'+encodeURIComponent(remove.id),'DELETE');
+          setRemove(undefined);
+          try{await reload();notify('Proyek dipindahkan ke arsip.')}catch{notify('Proyek diarsipkan. Muat ulang untuk melihat perubahan.')}
+        }catch(e){setRemoveError((e as Error).message)}finally{removalInFlight.current=false;setRemovePending(false)}
+      }}/>}
     {catalog&&overlay==='import'&&<ProjectImport catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reload} notify={notify}/>}
   </>;
 }
@@ -227,6 +304,8 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   saved:(project:ProjectRow)=>void;
 }) {
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
+  const [weeklyDraft,setWeeklyDraft]=useState<WeeklyNotes|null>(null);
+  const weeklyBaseline=useRef<WeeklyNotes|null>(null);
   const baseline=useRef<ProjectDraft|null>(null);
   const [invalidDates,setInvalidDates]=useState({start:false,end:false});
   const [errors,setErrors] = useState<ProjectErrors>({});
@@ -236,20 +315,24 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   const pending = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
   const identity = useRef<HTMLHeadingElement>(null);
-  const editing = draft !== null;
-  const dirty=Boolean(draft&&baseline.current&&
+  const editing = draft !== null||weeklyDraft!==null;
+  const weeklyDirty=Boolean(weeklyDraft&&weeklyBaseline.current&&
+    (weeklyDraft.lastWeek!==weeklyBaseline.current.lastWeek||weeklyDraft.currentWeek!==weeklyBaseline.current.currentWeek));
+  const dirty=weeklyDirty||Boolean(draft&&baseline.current&&
     (invalidDates.start||invalidDates.end||projectDraftChanged(baseline.current,draft)));
   const guard=useProjectEditGuard(dirty,()=>pending.current,close);
   const index = ordered.findIndex(row=>row.id===project.id);
   const detail = project.detail;
 
   useEffect(()=>{
-    if(editing) nameField.current?.focus({preventScroll:true});
+    if(draft) nameField.current?.focus({preventScroll:true});
     else identity.current?.focus({preventScroll:true});
   },[editing,project.id]);
 
   function toView() {
     baseline.current=null;
+    weeklyBaseline.current=null;
+    setWeeklyDraft(null);
     setDraft(null);
     setInvalidDates({start:false,end:false});
     setErrors({});
@@ -285,8 +368,29 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
     }
   }
 
-  return <Dialog restoreFocus title={editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
-    {draft&&catalog ? <form className="project-drawer-form motion-project-mode" onSubmit={submit} noValidate>
+  async function submitWeekly(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!weeklyDraft||!weeklyBaseline.current||!project.weeklyNotes||!canManage||pending.current||guard.confirming)return;
+    if(!weeklyDirty){toView();return}
+    pending.current=true;setBusy(true);setError('');
+    try{
+      const updated=await api<WeeklyNotes>('/projects/'+project.id+'/weekly-notes','PATCH',{...weeklyDraft,weeklyBaseline:weeklyBaseline.current});
+      saved({...project,weeklyNotes:updated});setSavedId(project.id);toView();
+    }catch(e){setError((e as Error).message)}
+    finally{pending.current=false;setBusy(false)}
+  }
+
+  return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
+    {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
+      <div className="dialog-content fields">
+        <h3>{detail.name}</h3><p className="muted">Perubahan disimpan pada proyek operasional, tanpa mengubah file Excel atau arsip workbook.</p>
+        <FormField label="Keterangan Minggu Lalu"><Textarea name="lastWeek" aria-label="Keterangan Minggu Lalu" autoFocus grow="paragraph" maxLength={16000} value={weeklyDraft.lastWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,lastWeek:e.target.value})}/></FormField>
+        <FormField label="Keterangan Saat Ini"><Textarea name="currentWeek" aria-label="Keterangan Saat Ini" grow="paragraph" maxLength={16000} value={weeklyDraft.currentWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,currentWeek:e.target.value})}/></FormField>
+        {error&&<ErrorBox message={error}/>}
+      </div>
+      <div className="dialog-actions project-drawer-footer"><Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
+        <PendingButton className="button primary" pending={busy?'Menyimpan keterangan…':undefined}>Simpan keterangan</PendingButton></div>
+    </form>:draft&&catalog ? <form className="project-drawer-form motion-project-mode" onSubmit={submit} noValidate>
       <div className="dialog-content">
         <ProjectFields draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
@@ -307,15 +411,21 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
         </div><h2 ref={identity} tabIndex={-1}>{detail.name}</h2></div>
         <ProjectFacts title="Informasi utama" facts={[
           ['Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
-          ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',formatContractValue(detail.value)],
+          ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
+          ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):rupiahJuta(contractAmount(detail.value))],
         ]}/>
         <section className="project-facts">
           <h3>Pendapatan 2026</h3>
-          <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?rupiah(project.actual):'Belum tersedia'}</strong>
+          <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?rupiahJuta(project.actual):'Belum tersedia'}</strong>
             {project.actualAvailable&&project.planAvailable&&project.plan>0&&' · '+project.percent+'%'}</dd></div>
-            <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiah(project.plan):'Belum tersedia'}</dd></div></dl>
+            <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiahJuta(project.plan):'Belum tersedia'}</dd></div></dl>
           {project.actualAvailable&&project.planAvailable&&project.plan>0&&<Meter value={project.percent}/>}
         </section>
+        {project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
+          <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
+          <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
+          {canManage&&<Button type="button" className="button" onClick={()=>{setSavedId(null);weeklyBaseline.current={...project.weeklyNotes!};setWeeklyDraft({...weeklyBaseline.current})}}>Ubah keterangan mingguan</Button>}
+        </section>}
         <ProjectFacts title="Informasi tambahan" facts={[
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],

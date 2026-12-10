@@ -8,7 +8,7 @@ import { migrate } from '../src/migrate.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
-const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql'];
+const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -42,6 +42,9 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     await assert.rejects(migrate(pool));
     assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,applied);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.master_units'])).rows[0].name,null);
+    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.portfolio_snapshot_files'])).rows[0].name,null);
+    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.project_weekly_notes'])).rows[0].name,null);
+    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.portfolio_active_publication'])).rows[0].name,null);
     await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify(legacyLesson)]);
     await migrate(pool);
     const after=await snapshot();
@@ -53,6 +56,9 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
     assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
     assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files')).rows[0].n,0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_weekly_notes')).rows[0].n,0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_active_publication')).rows[0].n,0);
     const risk=(await pool.query("SELECT version,event,content_hash FROM workspace_document_revisions WHERE kind='risk' AND document_id=$1",[docId])).rows[0];
     const payload=(await pool.query("SELECT data::text AS payload FROM workspace_documents WHERE kind='risk' AND id=$1",[docId])).rows[0].payload;
     assert.deepEqual(risk,{version:7,event:'baseline',content_hash:createHash('sha256').update(payload,'utf8').digest('hex')});
@@ -61,11 +67,38 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     const bastId=randomUUID();
     await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('bast',$1,$2,$3,'{}',1)",[bastId,owner.id,project.id]);
     await pool.query("INSERT INTO workspace_document_revisions(kind,document_id,version,event,content_hash) VALUES('bast',$1,1,'saved',$2)",[bastId,'0'.repeat(64)]);
+    const legacySnapshot=(await pool.query("INSERT INTO portfolio_snapshots(year,month,revision,created_by) VALUES(2026,6,1,$1) RETURNING *",[owner.id])).rows[0];
     const persisted=await snapshot();
     await migrate(pool);
+    assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshots WHERE id=$1',[legacySnapshot.id])).rows[0],legacySnapshot);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files WHERE snapshot_id=$1',[legacySnapshot.id])).rows[0].n,0);
     const rerun=await snapshot();
     for(const name of tables)assert.deepEqual(ordered(rerun[name]),ordered(persisted[name]),name);
     assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,versions);
     assert.deepEqual((await readdir(directory)).filter(n=>/^\d+.*\.sql$/.test(n)).sort(),[...oldFiles,...newFiles].sort());
+  }finally{await pool.end();await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await db.end();}
+});
+
+test('G5.5 upgrade from populated migration 016 preserves cutoff rows and backfills one active publication',{skip:!process.env.DATABASE_URL},async()=>{
+  const db=new Pool({connectionString:process.env.DATABASE_URL});
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+  try{
+    await db.query('CREATE SCHEMA '+schema);
+    await pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())');
+    for(const name of [...oldFiles,...newFiles.slice(0,-1)]){
+      await pool.query(await readFile(new URL(name,directory),'utf8'));
+      await pool.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
+    }
+    const {rows:[newerCutoff,newerUpload]}=await pool.query(`INSERT INTO portfolio_snapshots(year,month,revision,created_at) VALUES
+      (2027,12,1,'2027-12-01T00:00:00Z'),(2027,6,1,'2027-12-02T00:00:00Z') RETURNING id`);
+    const values=Array(32).fill(null);values[1]='LEGACY';values[2]='Legacy workbook';values[31]='Legacy note';
+    for(const snapshot of [newerCutoff,newerUpload])await pool.query('INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,source_values,monthly_amounts) VALUES($1,2,$2,$3,ARRAY[NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL]::numeric[])',[snapshot.id,'LEGACY',JSON.stringify(values)]);
+    const before=(await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id')).rows;
+    await migrate(pool);await migrate(pool);
+    assert.deepEqual((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows,[{snapshot_id:newerUpload.id}]);
+    const after=(await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id')).rows;
+    assert.deepEqual(after.map(({source_extra_values,...row})=>row),before);
+    assert.ok(after.every(row=>Array.isArray(row.source_extra_values)&&!row.source_extra_values.length));
   }finally{await pool.end();await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await db.end();}
 });

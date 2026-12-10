@@ -98,3 +98,148 @@ test('C335: period and annual achievement preserve full scope and unknown versus
   assert.deepEqual(snapshotTargetProgress([{actual_amount:'0'}],true,120000000n,60000000n),{annual:0,period:0});
   assert.deepEqual(snapshotTargetProgress([],true,120000000n,60000000n),{annual:null,period:null});
 });
+
+test('C342: presentation in million Rupiah does not alter full-Rupiah inputs or BAST',async()=>{
+  const {rupiahJuta}=await import(canonical('money-display'));
+  const {parseRupiahInput,formatRupiah,formatMoneyNumber}=await import(canonical('money'));
+  for(const [amount,expected] of [[1250000,'Rp 1,25 juta'],[1234567,'Rp 1,23 juta'],[1000000000,'Rp 1.000 juta'],[0,'Rp 0 juta'],[-1250000,'-Rp 1,25 juta']]){
+    assert.equal(rupiahJuta(amount),expected);
+    assert.equal(rupiahJuta(BigInt(amount)),expected);
+  }
+  assert.equal(rupiahJuta('1255000.00'),'Rp 1,26 juta');
+  assert.equal(rupiahJuta(null),'—');
+  assert.equal(parseRupiahInput(formatMoneyNumber(1234567)),1234567);
+  assert.equal(parseRupiahInput('Rp 1,25 juta'),null);
+  assert.equal(formatRupiah(1234567),'Rp 1.234.567');
+});
+
+test('G1: sum original Rupiah before rounding the displayed aggregate',async()=>{
+  const {rupiahJuta}=await import(canonical('money-display'));
+  const {sumKnown,snapshotTotal,snapshotForecast,snapshotOutstanding}=await import(canonical('portfolio-snapshot'));
+  const values=['334000','334000','334000'];
+  const rows=values.map(actual_amount=>({actual_amount,contract_amount:'1334000',monthly_amounts:[null,actual_amount]}));
+  assert.deepEqual(values.map(rupiahJuta),['Rp 0,33 juta','Rp 0,33 juta','Rp 0,33 juta']);
+  assert.equal(sumKnown(values),1002000n);
+  assert.equal(snapshotTotal(rows,'actual_amount'),1002000n);
+  assert.equal(rupiahJuta(snapshotTotal(rows,'actual_amount')),'Rp 1 juta');
+  assert.notEqual(rupiahJuta(snapshotTotal(rows,'actual_amount')),'Rp 0,99 juta');
+  assert.equal(snapshotForecast(rows,1),1002000n);
+  assert.equal(snapshotOutstanding(rows),3000000n);
+  assert.equal(rupiahJuta(snapshotTotal([{actual_amount:'1005000'}],'actual_amount')),'Rp 1,01 juta');
+  const large=['900719925474099399','334000','334000','334000','1005000'];
+  assert.equal(sumKnown(large),900719925476106399n);
+  assert.equal(rupiahJuta(sumKnown(large)),'Rp 900.719.925.476,11 juta');
+  assert.equal(sumKnown([null,'0']),0n);
+  assert.equal(sumKnown([null]),null);
+});
+
+test('C362: Conclusion row classes use v122 categories and neutral fallback',async()=>{
+  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  for(const [value,expected] of [['Merah','red'],[' KUNING ','amber'],['hijau','green'],['BAU','neutral'],['Tanpa Conclusion','neutral'],['','neutral'],['—','neutral'],[null,'neutral'],[undefined,'neutral'],['QA Conclusion','neutral']]){
+    assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-'+expected);
+  }
+  assert.equal(snapshotConclusion(null),'BAU');
+  assert.equal(snapshotConclusion('BAU'),'BAU');
+});
+
+test('C374a: DataTable row activation is opt-in and skips interactive descendants',async()=>{
+  const {rowActivation}=await import(new URL('../apps/web/src/table-row-activation.ts',import.meta.url));
+  assert.deepEqual(rowActivation(),{});
+  // Model the DOM containment/closest contract without requiring a browser for unit tests.
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'Element');
+  class TestElement {
+    constructor(tag,parent=null){this.tag=tag;this.parent=parent}
+    contains(node){for(let p=node;p;p=p.parent)if(p===this)return true;return false}
+    closest(selector){for(let p=this;p;p=p.parent)if(selector.split(',').includes(p.tag))return p;return null}
+  }
+  Object.defineProperty(globalThis,'Element',{value:TestElement,configurable:true,writable:true});
+  try{
+    const row=new TestElement('[tabindex]'),cell=new TestElement('td',row);
+    let opens=0,prevented=0;
+    const props=rowActivation(()=>opens++);
+    assert.equal(props.tabIndex,0);
+    props.onClick({target:cell,currentTarget:row});assert.equal(opens,1);
+    for(const tag of ['button','a','input','select','textarea','label','summary','[role="button"]','[role="checkbox"]','[tabindex]']){
+      const control=new TestElement(tag,cell),child=new TestElement('span',control);
+      props.onClick({target:control,currentTarget:row});
+      props.onClick({target:child,currentTarget:row});
+      props.onKeyDown({target:control,currentTarget:row,key:'Enter',repeat:false,preventDefault:()=>prevented++});
+    }
+    props.onClick({target:new TestElement('button'),currentTarget:row});
+    assert.equal(opens,1);assert.equal(prevented,0);
+    for(const key of ['Enter',' '])props.onKeyDown({target:row,currentTarget:row,key,repeat:false,preventDefault:()=>prevented++});
+    assert.equal(opens,3);assert.equal(prevented,2);
+    props.onKeyDown({target:row,currentTarget:row,key:' ',repeat:true,preventDefault:()=>prevented++});
+    props.onKeyDown({target:row,currentTarget:row,key:'Tab',repeat:false,preventDefault:()=>prevented++});
+    assert.equal(opens,3);assert.equal(prevented,3);
+  }finally{if(previous)Object.defineProperty(globalThis,'Element',previous);else delete globalThis.Element}
+  const ui=await readFile(new URL('../apps/web/src/ui.tsx',import.meta.url),'utf8');
+  assert.ok(ui.includes('rowActivation(onRowClick?()=>onRowClick(row):undefined)'));
+  assert.ok(ui.includes('onClick={!onRowClick&&onRow?'));
+});
+
+test('C362 v133: Conclusion aliases and theme-aware row backgrounds match the staged reference',async()=>{
+  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  for(const value of ['',null,'BAU','Tanpa Conclusion','Tidak ada conclusion','Business as usual','—','–','-']){
+    assert.equal(snapshotConclusion(value),'BAU');assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-neutral');
+  }
+  assert.equal(snapshotConclusion(' merah '),'Merah');
+  assert.equal(snapshotConclusion('KUNING'),'Kuning');
+  assert.equal(snapshotConclusion('hijau'),'Hijau');
+  const active=await readFile(new URL('../apps/web/src/styles.css',import.meta.url),'utf8');
+  const reference=await readFile(new URL('../sites-v133/apps/web/src/project-portfolio.css',import.meta.url),'utf8');
+  for(const token of ['var(--red-bg)','var(--amber-bg)','var(--green-bg)','color-mix(in srgb,var(--risk-row) 72%,var(--panel))','color-mix(in srgb,var(--risk-row) 85%,var(--panel))']){
+    assert.ok(reference.includes(token));assert.ok(active.slice(active.indexOf('/* C362: Sites v133')).includes(token));
+  }
+  assert.ok(!active.slice(active.indexOf('/* C362: Sites v133')).includes('snapshot-conclusion-neutral'));
+});
+
+test('G5.7 PM options follow configured unit name or code, with legacy fallback and PMO precedence', async()=>{
+  const {snapshotPmCandidates}=await import(canonical('portfolio-snapshot'));
+  const row=(pm,division,owner,unit)=>{const source_values=Array(32).fill(null);source_values[28]=pm;source_values[5]=division;source_values[29]=owner;return {source_values,pm_unit:unit}};
+  const mapped=row('PM A','Unrelated source division','OPR',{name:'Project Management Officer',code:'PMO'});
+  const other=row('PM B','PMO','OPR',{name:'Operations',code:'OPR'});
+  const legacy=row('PM C','PMO','OPR',null);
+  const unmatched=row('PM D','Other','SLS',null);
+  const rows=[mapped,other,legacy,unmatched];
+  assert.deepEqual(snapshotPmCandidates(rows),rows);
+  assert.deepEqual(snapshotPmCandidates(rows,[' pmo ']),[mapped]);
+  assert.deepEqual(snapshotPmCandidates(rows,['PMO']),[mapped,legacy]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Project Management Officer']),[mapped]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Operations']),[other]);
+  assert.deepEqual(snapshotPmCandidates(rows,[],['OPR']),[mapped,legacy]);
+  assert.deepEqual(snapshotPmCandidates(rows,['Other'],['OPR']),[mapped]);
+});
+
+test('G5.10 revenue report preserves exact totals and scope, while narrative and PDF/Word use Rp juta', async()=>{
+  // Bundle the actual module including its domain and money dependencies, not a mock.
+  const {build}=await import('esbuild');
+  const {fileURLToPath}=await import('node:url');
+  const bundle=await build({entryPoints:[fileURLToPath(canonical('assistant-reports'))],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});
+  const {assistantReportReply,revenueDisplayCurrency,revenueDocumentCurrency}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const rows=[
+    {id:'P101',detail:{name:'QA Recorded'},pillar:'IT Infrastructure',status:'Aktif',plan:12345678,actual:7654321,reported:true,simulated:false},
+    {id:'P102',detail:{name:'QA Estimated'},pillar:'IT Infrastructure',status:'Aktif',plan:2500000,actual:1234567,reported:false,simulated:true},
+    {id:'P103',detail:{name:'QA Other'},pillar:'Software Development',status:'Selesai',plan:99999999,actual:55555555,reported:true,simulated:false}
+  ];
+  const before=structuredClone(rows);
+  const reply=assistantReportReply('Buat ringkasan pendapatan infrastruktur Word',rows);
+  assert.equal(reply.revenueExport.format,'Word');
+  assert.equal(reply.revenueExport.plan,14845678);
+  assert.equal(reply.revenueExport.recorded,7654321);
+  assert.equal(reply.revenueExport.estimated,1234567);
+  assert.equal(reply.revenueExport.estimatedCount,1);
+  assert.deepEqual(reply.revenueExport.rows.map(row=>row.id),['P101','P102']);
+  assert.match(reply.text,/Total prognosa Rp 14,85 juta\. Realisasi tercatat Rp 7,65 juta\./);
+  assert.match(reply.text,/Estimasi realisasi 1 proyek sebesar Rp 1,23 juta\./);
+  assert.equal(reply.revenueExport.rows[0].plan,12345678);
+  assert.equal(revenueDocumentCurrency(12345678,'Excel'),'Rp 12.345.678');
+  for(const format of ['PDF','Word',undefined])assert.equal(revenueDocumentCurrency(12345678,format),'Rp 12,35 juta');
+  assert.equal(revenueDisplayCurrency(0),'Rp 0 juta');
+  assert.equal(revenueDisplayCurrency(-1234567),'-Rp 1,23 juta');
+  assert.equal(revenueDisplayCurrency(1234567890),'Rp 1.234,57 juta');
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan 2027 PDF',rows).revenueExport,undefined);
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan PDF',[]).revenueExport,undefined);
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan proyek P103 PDF',rows.slice(0,2)).revenueExport,undefined);
+  assert.deepEqual(rows,before);
+});
