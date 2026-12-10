@@ -19,11 +19,16 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
   await db.query('CREATE SCHEMA '+schema);
   const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
   const folder=await mkdtemp(join(tmpdir(),'shockwave-workbooks-'));
-  const envKeys=['STORAGE_DIR','CLAMAV_ENABLED','CLAMAV_HOST','CLAMAV_PORT','UPLOAD_FILES_PER_HOUR','APP_ORIGIN'] as const;
+  const envKeys=['STORAGE_DIR','CLAMAV_ENABLED','CLAMAV_HOST','CLAMAV_PORT','UPLOAD_FILES_PER_HOUR','RATE_IMPORT_PER_MIN','APP_ORIGIN'] as const;
   const before=Object.fromEntries(envKeys.map(key=>[key,process.env[key]]));
   const origin='http://localhost:3000';
   process.env.STORAGE_DIR=folder;process.env.APP_ORIGIN=origin;
   process.env.CLAMAV_ENABLED='true';
+  // This isolated integration fixture exercises more than 15 upload attempts
+  // (including denied and invalid requests) in one minute. Keep the route
+  // limiter enabled, but reserve its production-default threshold test for
+  // the rate-limit regression; the hourly storage quota is still tested here.
+  process.env.RATE_IMPORT_PER_MIN='60';
   let reply='stream: OK\0';
   const scanned:Buffer[]=[];
   const scanner=createServer(socket=>{
@@ -119,7 +124,9 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     const revisionInput=confirm(revisionDraft,revisionImpact);
     assert.equal((await upload(original,{...revisionInput,rows:[{row:2,values}]})).status,409,'Preview must bind confirmed row contents');
     process.env.UPLOAD_FILES_PER_HOUR='1';
-    assert.equal((await upload(original,revisionInput)).status,429);
+    const quotaDenied=await upload(original,revisionInput);
+    assert.equal(quotaDenied.status,429,await quotaDenied.clone().text());
+    assert.match((await quotaDenied.json()).message,/Kuota unggahan/);
     delete process.env.UPLOAD_FILES_PER_HOUR;
     assert.deepEqual(await readdir(join(folder,'workbooks')),[saved.id+'.xlsx']);
     assert.equal((await (await get(history)).json()).entries[0].is_active,true);
@@ -127,7 +134,11 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     assert.equal(second.status,201,await second.clone().text());
     const secondSnapshot=(await second.json()).snapshot;
     assert.equal(secondSnapshot.revision,2);
-    assert.equal((await upload(original,staleCrossPeriod,ac,'Stale May.xlsx')).status,409,'Different cutoff must not bypass stale active preview');
+    const staleDenied=await upload(original,staleCrossPeriod,ac,'Stale May.xlsx');
+    assert.equal(staleDenied.status,409,await staleDenied.clone().text());
+    assert.match((await staleDenied.json()).message,/Versi aktif atau isi pratinjau berubah/);
+    assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,secondSnapshot.id);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshots')).rows[0].n,2);
     const olderDraft={...oldPeriod,rows:[{row:2,values:extra}]};
     const olderImpact=await preview(olderDraft);
     assert.deepEqual([olderImpact.added,olderImpact.updated,olderImpact.removed,olderImpact.unchanged,olderImpact.nextRevision],[0,0,1,1,1]);
