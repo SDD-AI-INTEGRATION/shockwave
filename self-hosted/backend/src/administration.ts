@@ -11,6 +11,7 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  NotFoundException,
   HttpCode,
 } from "@nestjs/common";
 import { Pool, type PoolClient } from "pg";
@@ -365,11 +366,10 @@ export class AdministrationController {
     @Req() req: Request,
     @Param("id") id: string,
   ) {
-    checkOrigin(req);
-    const u = await currentUser(this.db, req),
-      p = await projectAccess(this.db, u, id);
-    if (u.role !== "admin" && p.manager_id !== u.id)
-      throw new ForbiddenException("Khusus admin atau manager proyek.");
+    // G5.9: match Sites v133; ownership and group edit/approval permissions
+    // do not grant the administrative archive operation.
+    const u = await this.admin(req, true);
+    await projectAccess(this.db, u, id);
     return this.tx(async (c) => {
       await c.query("UPDATE projects SET archived_at=now() WHERE id=$1", [id]);
       await this.audit(c, u, "project.archived", id);
@@ -393,6 +393,27 @@ export class AdministrationController {
     const u = await this.admin(req, true);
     validId(id);
     return this.tx(async (c) => {
+      // Match the Sites project writer's lock order and normalized-name lock.
+      await c.query("SELECT pg_advisory_xact_lock(736492031)");
+      const { rows: [project] } = await c.query<{
+        name: string;
+        archived_at: Date | null;
+      }>("SELECT name,archived_at FROM projects WHERE id=$1 FOR UPDATE", [id]);
+      if (!project) throw new NotFoundException("Proyek tidak ditemukan.");
+      // A repeated restore succeeds without another state change or audit entry.
+      if (project.archived_at === null) return { success: true };
+      await c.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(lower(trim($1::text)),1))",
+        [project.name],
+      );
+      const conflict = await c.query(
+        "SELECT 1 FROM projects WHERE archived_at IS NULL AND id<>$1 AND lower(trim(name))=lower(trim($2::text)) LIMIT 1",
+        [id, project.name],
+      );
+      if (conflict.rowCount)
+        throw new ConflictException(
+          "Proyek tidak dapat dipulihkan karena nama yang sama sudah digunakan oleh proyek aktif.",
+        );
       await c.query("UPDATE projects SET archived_at=NULL WHERE id=$1", [id]);
       await this.audit(c, u, "project.restored", id);
       return { success: true };

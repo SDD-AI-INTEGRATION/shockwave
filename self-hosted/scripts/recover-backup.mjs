@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { backupKey, checksum } from "./backup.mjs";
 import { command, decryptTo } from "./restore-drill.mjs";
+import { verifyRestoredWorkbooks } from "./verify-restored-workbooks.mjs";
 
 // Recover to new volumes and a separate localhost port. Existing deployment is untouched.
 const directory = resolve(process.argv[2] || "");
@@ -113,7 +114,7 @@ try {
     "DELETE FROM sessions; DELETE FROM login_attempts;",
   ]);
   await command([...prefix, "up", "-d", "--wait", "--no-build"]);
-  const verify = `import pg from 'pg';import{readFile}from'node:fs/promises';import{createHash}from'node:crypto';const db=new pg.Pool({connectionString:process.env.DATABASE_URL});try{const docs=(await db.query('SELECT storage_key,checksum FROM documents')).rows;for(const doc of docs){if(!/^[a-f0-9-]{36}\\.(pdf|png|jpg)$/.test(doc.storage_key))throw Error('Invalid key');if(createHash('sha256').update(await readFile('/app/storage/documents/'+doc.storage_key)).digest('hex')!==doc.checksum)throw Error('Original checksum mismatch');}console.log(JSON.stringify({files_verified:docs.length,users:Number((await db.query('SELECT count(*) FROM users')).rows[0].count),projects:Number((await db.query('SELECT count(*) FROM projects')).rows[0].count)}));}finally{await db.end();}`;
+  const verify = `const verifyRestoredWorkbooks=(${verifyRestoredWorkbooks.toString()});import pg from 'pg';import{readFile}from'node:fs/promises';import{createHash}from'node:crypto';const db=new pg.Pool({connectionString:process.env.DATABASE_URL});try{const docs=(await db.query('SELECT storage_key,checksum FROM documents')).rows;for(const doc of docs){if(!/^[a-f0-9-]{36}\\.(pdf|png|jpg)$/.test(doc.storage_key))throw Error('Invalid key');if(createHash('sha256').update(await readFile('/app/storage/documents/'+doc.storage_key)).digest('hex')!==doc.checksum)throw Error('Original checksum mismatch');}const workbooks=await verifyRestoredWorkbooks(db,'/app/storage/documents');console.log(JSON.stringify({files_verified:docs.length,workbooks_verified:workbooks,users:Number((await db.query('SELECT count(*) FROM users')).rows[0].count),projects:Number((await db.query('SELECT count(*) FROM projects')).rows[0].count)}));}finally{await db.end();}`;
   const counts = JSON.parse(
     await command([
       ...prefix,

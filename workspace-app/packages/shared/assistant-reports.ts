@@ -1,4 +1,5 @@
 import { formatRupiah } from './money';
+import { rupiahJuta } from './money-display';
 import { pillars, type ProjectRow } from './domain';
 
 const formats=['PDF','Excel','Word'] as const;
@@ -17,7 +18,10 @@ export type AssistantReportReply={text:string;weeklyExport?:WeeklyExport;revenue
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const asPhrase=(value:string)=>' '+normalize(value)+' ';
+// Full Rupiah is retained for spreadsheet exports; presentation is in Rp juta.
 export const revenueCurrency=formatRupiah;
+export const revenueDisplayCurrency=rupiahJuta;
+export const revenueDocumentCurrency=(amount:number,format:ReportFormat='PDF')=>format==='Excel'?revenueCurrency(amount):revenueDisplayCurrency(amount);
 
 const baseNumbers=['nol','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan'];
 const spokenWeeks=new Map<string,number>([
@@ -115,8 +119,8 @@ export function assistantReportReply(raw:string,rows:ProjectRow[]):AssistantRepo
     };
     return {
       text:['Ringkasan pendapatan 2026 untuk '+report.title+' mencakup '+filtered.length+' proyek.',
-        'Total prognosa '+revenueCurrency(report.plan)+'. Realisasi tercatat '+revenueCurrency(report.recorded)+'.',
-        ...(report.estimatedCount?['Estimasi realisasi '+report.estimatedCount+' proyek sebesar '+revenueCurrency(report.estimated)+'.']:[]),
+        'Total prognosa '+revenueDisplayCurrency(report.plan)+'. Realisasi tercatat '+revenueDisplayCurrency(report.recorded)+'.',
+        ...(report.estimatedCount?['Estimasi realisasi '+report.estimatedCount+' proyek sebesar '+revenueDisplayCurrency(report.estimated)+'.']:[]),
       ].join('\n'),
       revenueExport:report,references:['Daftar Proyek'],
     };

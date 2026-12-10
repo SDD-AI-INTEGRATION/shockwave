@@ -28,6 +28,7 @@ export const detailSchema = z.object({
   resourceCount: z.union([text,z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)]),
 });
 export type ProjectDetail = z.infer<typeof detailSchema>;
+export type WeeklyNotes = {lastWeek:string;currentWeek:string};
 export const projectSchema = z.object({detail: detailSchema, verification: z.boolean()});
 export type Project = z.infer<typeof projectSchema> & {
   id: string; number: number; latestText: string; priorText: string; importedRevenue?: {plan?:number;actual?:number};
@@ -35,10 +36,12 @@ export type Project = z.infer<typeof projectSchema> & {
   contractDates?: [string,string];
   manualStatus?: typeof projectStatuses[number];
   entrySource?: 'manual'|'excel';
+  weeklyNotes?: WeeklyNotes;
   createdAt?: string;
   updatedAt?: string;
 };
-export type ProjectRow = Project & ReturnType<typeof projectMetrics>;
+export type PmUnit = {name:string;code:string};
+export type ProjectRow = Project & ReturnType<typeof projectMetrics> & {pmUnit?:PmUnit};
 export const seedProjects: Project[] = seed.projects.map(p => ({
   id: p.id, number: p.number, detail: p.detail, verification: p.requiresVerification,
   latestText: p.latestText, priorText: p.priorText,
@@ -173,7 +176,7 @@ export const reviewSchema = z.object({
   health: z.enum(healthOptions),
   summary: text,
   items: z.array(z.object({ category: z.enum(categoryOptions), text })).max(150),
-  actions: z.array(z.object({ text, pic: text, due: z.string().max(20), status: z.enum(actionStatuses), carried: z.boolean().optional() })).max(150),
+  actions: z.array(z.object({ id:z.string().optional(), side:z.enum(['internal','external']).optional(), text, pic: text, due: z.string().max(20), status: z.enum(actionStatuses), carried: z.boolean().optional() })).max(150),
   sourceText: text.optional(),
 });
 export type Review = z.infer<typeof reviewSchema>;

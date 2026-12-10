@@ -200,7 +200,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       assert.equal(bast.status, 200, await bast.clone().text());
       assert.equal((await bast.json()).data.documents.length, 3);
       const meeting = await (await call("/meetings", "POST", {
-        title: "Review", date: "2026-11-24", moderator: "Moderator", notes: "", project_ids: [project.id],
+        title: "Review", date: "2026-11-24", moderatorId: manager.id, moderator: "Moderator", notes: "", project_ids: [project.id],
       }, staffCookie)).json();
       assert.equal((await call(`/meetings/${meeting.id}/reviews/${project.id}`, "PUT", { version: 1,
         review: { review: "unchanged", health: "unrated", summary: "", items: [], actions: [] } }, staffCookie)).status, 200);

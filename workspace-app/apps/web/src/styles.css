@@ -1434,3 +1434,249 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
   .monthly-invoice-total { grid-row:2; grid-column:1; justify-items:start; text-align:start; }
   .monthly-invoice-chevron { grid-row:1; }
 }
+
+/* C309: Sites v122 portfolio summary pattern, retaining the v111 financial meanings. */
+.snapshot-portfolio-summary { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); row-gap:14px; margin:0; }
+.snapshot-portfolio-summary-heading { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+.snapshot-portfolio-summary-heading h3 { margin:0; font-size:1rem; }
+.snapshot-portfolio-summary .overview-stat { justify-content:flex-start; }
+.snapshot-portfolio-summary .overview-stat strong { font-size:clamp(1.25rem,2.2vw,2rem); overflow-wrap:anywhere; }
+.snapshot-portfolio-secondary { grid-column:1/-1; border-top:1px solid var(--line); padding-top:12px; }
+@media(max-width:1100px) {
+  .snapshot-portfolio-summary { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .snapshot-portfolio-summary .revenue-main { padding:0; }
+  .snapshot-portfolio-summary .overview-stats { border-top:1px solid var(--line); padding-top:10px; }
+  .snapshot-portfolio-summary .overview-stat:first-child { border-left:0; padding-left:0; }
+}
+@media(max-width:640px) {
+  .snapshot-portfolio-summary .overview-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .snapshot-portfolio-summary .overview-stat:nth-child(odd) { border-left:0; padding-left:0; }
+  .snapshot-portfolio-summary .overview-stat:nth-child(n+3) { border-top:1px solid var(--line); }
+}
+@media(max-width:420px) {
+  .snapshot-portfolio-summary .composition-labels,.snapshot-portfolio-summary .overview-stats { grid-template-columns:minmax(0,1fr); }
+  .snapshot-portfolio-summary .overview-stat { border-left:0; padding-inline:0; }
+  .snapshot-portfolio-summary .overview-stat+.overview-stat { border-top:1px solid var(--line); }
+}
+
+/* C362: Sites v133 project-portfolio.css:243-251.
+   Same light/dark theme tokens and cell background mix; BAU is untinted. */
+.data-table tr.snapshot-conclusion-red{--risk-row:var(--red-bg)}
+.data-table tr.snapshot-conclusion-amber{--risk-row:var(--amber-bg)}
+.data-table tr.snapshot-conclusion-green{--risk-row:var(--green-bg)}
+.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green)>td{
+  background:color-mix(in srgb,var(--risk-row) 72%,var(--panel));
+}
+.data-table tr:is(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green):hover>td{
+  background:color-mix(in srgb,var(--risk-row) 85%,var(--panel));
+}
+
+/* C361: column picker styles from Sites v133. */
+.portfolio-multi-filter { display:grid; gap:4px; min-width:0; color:var(--muted); font-size:var(--type-meta); }
+.portfolio-multi-trigger { justify-content:space-between; min-height:var(--field-height); text-align:start; }
+.portfolio-multi-trigger>span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.portfolio-multi-trigger.is-active { background:var(--active); border-color:var(--focus); }
+.portfolio-multi-options { padding:8px 12px; overflow:auto; }
+.portfolio-multi-options>button { margin-bottom:4px; }
+.portfolio-multi-options p { margin-block:4px; }
+.portfolio-multi-options>input[type="search"] { width:100%; min-height:var(--compact-action-height); margin-bottom:4px; }
+.portfolio-multi-options label.design-checkbox { display:grid; grid-template-columns:18px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:var(--compact-action-height); padding:4px 5px; border-radius:var(--control-radius); color:var(--ink); cursor:pointer; overflow-wrap:anywhere; }
+.portfolio-multi-options .design-checkbox>input { margin:0; }
+.portfolio-multi-options .design-checkbox:hover,.portfolio-multi-options .design-checkbox:has(input:checked) { background:var(--active); }
+.portfolio-multi-options .design-checkbox small { color:var(--muted); }
+.portfolio-multi-options .portfolio-select-all { font-weight:650; border-bottom:1px solid var(--line); border-radius:0; margin-bottom:4px; }
+
+/* C360: Sites v133 active filter dock. */
+.portfolio-filter-dock { position:fixed; z-index:12; inset-inline-end:16px; bottom:16px; width:min(360px,calc(100vw - 32px)); padding:9px; box-shadow:var(--elevation-popover); }
+.portfolio-filter-dock>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.portfolio-filter-dock .chips { max-height:32vh; overflow:auto; gap:4px; }
+.portfolio-filter-dock .chip { height:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+
+/* C370: v133 checkbox-like listbox rows retain combobox keyboard semantics. */
+.portfolio-filter-options ul{list-style:none;padding:0;margin:0 0 4px;max-height:12rem;overflow:auto}
+.portfolio-filter-options li{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:8px;min-height:var(--compact-action-height);padding:4px 5px;border-radius:var(--control-radius);color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.portfolio-filter-options li:is(:hover,.highlighted,[aria-selected=true]){background:var(--active)}
+.portfolio-filter-options li small{display:block;color:var(--muted)}
+.portfolio-option-check{width:16px;height:16px;border:1px solid var(--line);border-radius:3px;background:var(--field);display:grid;place-items:center;font-size:12px;line-height:1}
+.portfolio-filter-options li[aria-selected=true] .portfolio-option-check{background:var(--blue);border-color:var(--blue);color:white}
+
+/* C372: Sites v133 filter panel, adapted to snapshot quick controls. */
+.portfolio-controls { display:grid; gap:14px; padding:16px; }
+.portfolio-filter-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; }
+.portfolio-filter-toolbar .search-box,.portfolio-filter-actions .button { min-height:var(--field-height); }
+.portfolio-filter-toolbar .search-box input { font-size:var(--type-ui); }
+.portfolio-filter-toolbar .search-box:focus-within { border-color:var(--focus); }
+.portfolio-filter-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.portfolio-filter-actions .portfolio-filter-toggle[aria-expanded="true"] { background:var(--active); border-color:var(--focus); color:var(--ink); }
+.portfolio-filter-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
+.portfolio-filter-count { min-width:20px; padding-inline:4px; border:1px solid var(--line); border-radius:999px; background:var(--panel); text-align:center; font-size:var(--type-meta); }
+.portfolio-controls .project-filter-groups { align-items:start; gap:12px 16px; }
+.portfolio-controls .portfolio-filter-grid { display:grid; align-items:start; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding-top:14px; border-top:1px solid var(--line); }
+.portfolio-controls .portfolio-filter-grid[hidden] { display:none; }
+.portfolio-filter-section { align-content:start; min-width:0; margin:0; padding:0; border:0; display:grid; gap:10px; }
+.portfolio-filter-section legend { margin-bottom:8px; padding:0; color:var(--ink); font-size:var(--type-ui); font-weight:700; }
+.portfolio-snapshot-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+@media(max-width:900px){.portfolio-filter-toolbar{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.portfolio-controls .portfolio-filter-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.portfolio-snapshot-quick{grid-template-columns:minmax(0,1fr)}}
+
+/* G2: v133 collection risk chart */
+.collection-risk h3 { display:flex; align-items:center; gap:8px; }
+.collection-risk h3 svg { color:var(--blue); }
+.collection-risk-layout { display:grid; grid-template-columns:minmax(150px,1fr) minmax(0,3fr); align-items:center; gap:16px; margin-top:16px; }
+.collection-risk-ring { display:grid; grid-template:1fr / 1fr; place-items:center; width:min(100%,210px); aspect-ratio:1; justify-self:center; }
+.collection-risk-ring>* { grid-area:1 / 1; }
+.collection-risk-ring svg { display:block; width:100%; height:auto; }
+.collection-risk-ring-label { display:grid; text-align:center; gap:3px; max-width:65%; }
+.collection-risk-ring-label strong { font-size:clamp(1.45rem,3vw,1.9rem); line-height:1; font-variant-numeric:tabular-nums; }
+.collection-risk-ring-label span { color:var(--muted); font-size:var(--type-ui); }
+.collection-risk-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.collection-risk-card { display:grid; align-content:start; gap:6px; padding:12px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:var(--control-radius); text-align:start; font:inherit; font-size:var(--type-ui); }
+.collection-risk-card>strong { display:flex; align-items:center; gap:7px; }
+.collection-risk-card strong i { width:9px; height:9px; flex:none; border-radius:2px; }
+.collection-risk-card[aria-pressed="true"] { background:var(--active); border-color:var(--focus); }
+.collection-risk-card:not(:disabled):hover { border-color:var(--focus); }
+.collection-risk-card:disabled { opacity:1; }
+.collection-risk-metric { font-variant-numeric:tabular-nums; }
+.collection-risk .collection-risk-footnote { margin:14px 0 0; font-size:var(--type-meta); }
+@media (max-width:680px) {
+  .collection-risk-layout { grid-template-columns:1fr; }
+  .collection-risk-ring { width:min(100%,175px); }
+}
+@media (max-width:430px) {
+  .collection-risk-cards { grid-template-columns:1fr; }
+}
+
+/* G2.2: Sites v133 monthly invoice chart. */
+.portfolio-invoice { container-type:inline-size; }
+.portfolio-invoice-meta { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; margin:4px 0 10px; color:var(--muted); font-size:var(--type-meta); }
+.portfolio-invoice-meta p { margin:0; font-size:inherit; }
+.portfolio-months { --axis-width:46px; --plot-height:116px; --annotation-space:48px; display:grid; grid-template-columns:calc((100% - var(--axis-width))/4 + var(--axis-width)) repeat(3,minmax(0,1fr)); gap:0; }
+.portfolio-month-group { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; }
+.portfolio-month-group:first-child { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+.portfolio-month-axis { display:none; position:relative; margin-top:var(--annotation-space); height:var(--plot-height); color:var(--muted); font-size:var(--type-meta); }
+.portfolio-month-group:first-child .portfolio-month-axis { display:block; }
+.portfolio-month-axis span { position:absolute; right:6px; transform:translateY(50%); white-space:nowrap; }
+.portfolio-month-plot { position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.portfolio-month-guides { position:absolute; inset:var(--annotation-space) 0 auto; height:var(--plot-height); pointer-events:none; }
+.portfolio-month-guides i { position:absolute; inset-inline:0; border-top:1px solid var(--line); }
+.portfolio-month-guides i[data-zero="true"] { border-color:var(--muted); }
+.portfolio-months button { z-index:1; min-width:0; display:grid; gap:6px; justify-items:center; padding:0 1px 4px; border:1px solid transparent; border-radius:var(--control-radius); background:none; color:inherit; font:inherit; font-size:var(--type-compact); cursor:pointer; }
+.portfolio-month-column { position:relative; display:block; margin-top:calc(var(--annotation-space) - 1px); height:var(--plot-height); width:100%; }
+.portfolio-month-annotation { display:grid; justify-items:center; position:absolute; inset-inline:0; padding-bottom:3px; color:var(--ink); line-height:1.2; text-align:center; font:600 var(--type-meta)/1.2 var(--font-body); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.portfolio-month-annotation small { font-size:inherit; font-weight:500; }
+.portfolio-month-column i { position:absolute; left:25%; width:50%; border-radius:4px 4px 0 0; background:var(--brand-highlight); }
+.portfolio-month-column i[data-negative="true"] { border-radius:0 0 4px 4px; background:var(--amber); }
+.portfolio-months button[aria-pressed="true"] i { background:var(--brand); }
+@container (max-width:945px) {
+  .portfolio-months { grid-template-columns:calc((100% - var(--axis-width))/2 + var(--axis-width)) minmax(0,1fr); row-gap:12px; }
+  .portfolio-month-group:nth-child(odd) { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+  .portfolio-month-group:nth-child(odd) .portfolio-month-axis { display:block; }
+}
+@container (max-width:490px) {
+  .portfolio-months { grid-template-columns:1fr; }
+  .portfolio-month-group:nth-child(n) { grid-template-columns:var(--axis-width) minmax(0,1fr); }
+  .portfolio-month-group:nth-child(n) .portfolio-month-axis { display:block; }
+}
+.portfolio-months button:not(:disabled):hover,.portfolio-months button[aria-pressed="true"] { border-color:var(--focus); }
+.portfolio-months button[aria-pressed="true"] { background:var(--active); }
+.portfolio-months button:disabled { cursor:default; }
+.portfolio-months button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+/* G2.3: Sites v133 pillar and subpillar composition. */
+.portfolio-choice { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; border:1px solid transparent; border-radius:6px; padding:5px 8px; background:none; color:inherit; text-align:left; cursor:pointer; font:inherit; font-size:.85rem; }
+.portfolio-choice strong { margin-inline-start:auto; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.portfolio-choice:hover,.portfolio-choice[aria-pressed="true"],.portfolio-months button:hover,.portfolio-months button[aria-pressed="true"] { border-color:var(--focus); }
+.portfolio-choice[aria-pressed="true"],.portfolio-months button[aria-pressed="true"] { background:var(--active); }
+.portfolio-track { display:block; min-width:26px; flex:1; height:6px; border-radius:8px; background:var(--line); }
+.portfolio-track span { display:block; height:100%; border-radius:8px; background:var(--accent); }
+.portfolio-breakdown { display:grid; gap:8px; }
+.portfolio-breakdown h3 { margin:0; font-size:1rem; }
+.portfolio-breakdown>p { margin:0; color:var(--muted); font-size:var(--type-ui); }
+.portfolio-card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.portfolio-card-grid>.portfolio-panel { padding:12px; border-radius:var(--popover-radius); }
+.portfolio-pillar-card h4 { margin:0; }
+.portfolio-pillar-card .portfolio-choice { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; overflow-wrap:anywhere; }
+.portfolio-pillar-card h4 .portfolio-choice { font-weight:700; }
+.portfolio-pillar-card .portfolio-choice>strong { grid-column:2; grid-row:1; }
+.portfolio-pillar-card .portfolio-track { grid-column:1/-1; grid-row:2; }
+.portfolio-pillar-card .portfolio-track span { background:var(--breakdown-color); }
+.portfolio-sub { display:grid; gap:4px; border-inline-start:1px solid var(--line); padding-inline-start:6px; margin:8px 0 0 5px; }
+.portfolio-breakdown { container-type:inline-size; }
+.portfolio-breakdown .portfolio-choice:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.portfolio-breakdown .portfolio-choice:disabled { cursor:default; }
+@container (max-width:665px) { .portfolio-card-grid { grid-template-columns:1fr; } }
+@media (pointer:coarse) { .portfolio-breakdown .portfolio-choice { min-height:var(--touch-target,44px); } }
+
+/* G2.4: v133 operational status composition. */
+.portfolio-operational-kpi { display:grid; gap:4px; margin:14px 0 12px; }
+.portfolio-operational-kpi strong { font:700 clamp(1.45rem,2.4vw,1.9rem)/1 var(--heading); font-variant-numeric:tabular-nums; }
+.portfolio-operational-kpi span { color:var(--muted); font-size:var(--type-compact); }
+.portfolio-operational-bar { display:flex; overflow:hidden; height:8px; margin-bottom:8px; border-radius:8px; }
+.portfolio-status-dot { width:9px; height:9px; flex:none; border-radius:2px; }
+.portfolio-operational h4{margin:0}
+.portfolio-operational .portfolio-choice>span{min-width:0;overflow-wrap:anywhere}
+
+/* G2.5: result scope and BA period chart */
+.portfolio-result-scope { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; }
+.portfolio-result-scope button { height:auto; white-space:normal; }
+.portfolio-result-scope .filter-selected{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:100%}
+.portfolio-period h3{margin:0}
+.portfolio-period .portfolio-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(26px,1fr) auto}
+@media(max-width:480px){.portfolio-period .portfolio-choice{grid-template-columns:minmax(0,1fr) auto}.portfolio-period .portfolio-track{grid-column:1/-1;grid-row:2}}
+
+
+/* G2.6: v133 dashboard composition, scoped to the workbook snapshot. */
+.snapshot-portfolio-page{display:grid;gap:14px;min-width:0}
+.snapshot-portfolio-page>.table-heading{padding:0;flex-wrap:wrap}
+.snapshot-portfolio-page>.table-heading>div{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.snapshot-portfolio-page>.field{min-width:0}
+.snapshot-dashboard-charts{display:grid;gap:14px;min-width:0;container-type:inline-size}
+.snapshot-dashboard-charts>section{min-width:0;margin:0;padding:15px 16px}
+.snapshot-dashboard-charts h3{margin:0;font-size:1rem}
+.snapshot-dashboard-charts h3+p{margin:5px 0 10px;color:var(--muted);font-size:var(--type-ui)}
+.snapshot-dashboard-charts .portfolio-choice:focus-visible,.snapshot-dashboard-charts .collection-risk-card:focus-visible,.snapshot-portfolio-page .portfolio-result-scope button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.snapshot-dashboard-charts .portfolio-choice:not(:disabled):hover{border-color:var(--focus)}
+.snapshot-dashboard-charts .portfolio-choice:disabled,.snapshot-dashboard-charts .portfolio-months button:disabled{opacity:1;color:var(--muted);border-color:transparent}
+.snapshot-dashboard-charts .portfolio-choice>span,.snapshot-dashboard-charts .portfolio-month-annotation strong,.snapshot-dashboard-charts .collection-risk-metric,.snapshot-dashboard-charts .collection-risk-ring-label strong{min-width:0;overflow-wrap:anywhere}
+.snapshot-dashboard-charts .portfolio-choice strong{white-space:normal;text-align:end;overflow-wrap:anywhere}
+.snapshot-dashboard-charts .portfolio-months button[aria-pressed="true"] .portfolio-month-column i{background:var(--focus)}
+.snapshot-dashboard-charts .portfolio-months button[aria-pressed="true"] .portfolio-month-column i[data-negative="true"]{background:var(--amber)}
+.snapshot-dashboard-charts .portfolio-month-annotation{font-size:var(--type-meta)}
+.snapshot-portfolio-summary-heading>span{font-size:var(--type-meta);color:var(--muted)}
+.snapshot-portfolio-summary .portfolio-active-filters{display:flex;flex-wrap:wrap;gap:5px 6px;margin:7px 0;padding:0;list-style:none}
+.snapshot-portfolio-summary .portfolio-active-filters li{max-width:100%;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--active);color:var(--ink);font-size:var(--type-meta);font-weight:650;overflow-wrap:anywhere}
+.snapshot-portfolio-summary .composition-labels span{overflow-wrap:anywhere;min-width:0}
+.snapshot-portfolio-secondary>div{min-width:0;overflow-wrap:anywhere}
+.snapshot-portfolio-page .table-scroll{min-width:0;max-width:100%}
+.snapshot-portfolio-page .portfolio-result-scope{min-width:0}
+.snapshot-portfolio-page .portfolio-result-scope p{overflow-wrap:anywhere}
+.portfolio-target-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 12px; }
+.portfolio-target-heading>div { color:var(--muted); font-size:var(--type-ui); }
+.portfolio-target-heading strong { margin-inline-start:4px; color:var(--ink); }
+.portfolio-target { position:relative; padding-top:27px; margin:8px 0 12px; }
+.portfolio-target-track { display:flex; gap:3px; }
+.portfolio-target-track span,.portfolio-target-legend li { --quarter-color:#e6eeff; }
+.portfolio-target-track span:nth-child(2),.portfolio-target-legend li:nth-child(2) { --quarter-color:#bbd2f6; }
+.portfolio-target-track span:nth-child(3),.portfolio-target-legend li:nth-child(3) { --quarter-color:#4279cf; }
+.portfolio-target-track span:nth-child(4),.portfolio-target-legend li:nth-child(4) { --quarter-color:#225ac8; }
+.portfolio-target-track span { min-width:0; text-align:center; background:var(--quarter-color); padding:7px 2px; border-radius:4px; font-size:.8rem; font-weight:700; color:#173667; }
+.portfolio-target-track span:nth-child(n+3) { color:#fff; }
+.portfolio-target-marker { position:absolute; top:0; left:clamp(4.5rem,var(--target-position),calc(100% - 4.5rem)); transform:translateX(-50%); padding:3px 7px; border-radius:5px; background:var(--active); color:var(--blue); font-size:var(--type-meta); font-weight:700; white-space:nowrap; }
+.portfolio-target>i { position:absolute; top:24px; bottom:-4px; left:var(--target-position); width:2px; transform:translateX(-50%); background:var(--ink); }
+.portfolio-target-legend { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 12px; margin:0; padding:0; list-style:none; }
+.portfolio-target-legend li { display:grid; grid-template-columns:8px minmax(0,1fr); gap:2px 6px; align-items:center; color:var(--muted); font-size:var(--type-ui); }
+.portfolio-target-legend i { width:8px; height:8px; border-radius:2px; background:var(--quarter-color); }
+.portfolio-target-legend strong { grid-column:2; color:var(--ink); font-variant-numeric:tabular-nums; }
+.portfolio-target-results { grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--line); padding-top:12px; }
+.portfolio-target-results dd { font-weight:700; }
+.portfolio-target-panel{container-type:inline-size}
+.portfolio-target-panel p{margin:5px 0 10px;color:var(--muted);font-size:var(--type-ui)}
+.portfolio-target-track span{overflow:hidden;white-space:nowrap}
+.portfolio-target-legend li span,.portfolio-target-legend strong{overflow-wrap:anywhere}
+.portfolio-target-results>div{min-width:0}
+@container (max-width:680px){.portfolio-target-legend{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-target-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:420px){.portfolio-target-track span{font-size:.72rem;padding-inline:0}.portfolio-target-results{grid-template-columns:1fr}.portfolio-target-marker{font-size:var(--type-meta)}}
+@container (max-width:560px){.snapshot-dashboard-charts>section{padding:12px}.snapshot-dashboard-charts .collection-risk-layout{grid-template-columns:1fr}.snapshot-dashboard-charts .collection-risk-cards{grid-template-columns:1fr}}
+@media(max-width:480px){.snapshot-portfolio-page{padding:12px;gap:12px}.snapshot-dashboard-charts{gap:12px}.snapshot-portfolio-summary{padding:12px}.snapshot-portfolio-secondary{grid-template-columns:minmax(0,1fr)}.snapshot-portfolio-page>.table-heading>div{width:100%}.snapshot-portfolio-page>.table-heading>div>.button{white-space:normal}}
+@media(pointer:coarse){.snapshot-dashboard-charts .portfolio-choice,.snapshot-dashboard-charts .collection-risk-card,.snapshot-portfolio-page .portfolio-result-scope button{min-height:var(--touch-target,44px)}}

@@ -1,4 +1,5 @@
 import { NavIcon } from './nav-icon';
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { defaultDocumentLogo } from './document-logo';
 import { SearchableSelect } from './search-select';
@@ -8,7 +9,7 @@ import { ShellBack } from './shell-back';
 import { FormField, TextInput, Textarea, Select } from './form-controls';
 import { ArrowLeft, ArrowRight, Check, FileText, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { actionStatuses, categoryOptions, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
+import { actionStatuses, categoryOptions, contractAmount, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
 import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, Empty, ErrorBox, Heading, Meter, Pill, PendingButton, PendingStatus, type User } from './ui';
 import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
@@ -401,7 +402,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
       {conditionChanged&&<div className="review-condition" role="status"><small>Kondisi berubah</small><span>{previousHealth} <ArrowRight size={14}/> <Pill tone={conditionTone} dot>{current.health}</Pill></span></div>}
       {current.status==='updated'?<p className="pre-wrap">{reviewText({...current,health:'Belum dinilai'},project.previousText)||'Belum ada uraian.'}</p>:<p><Pill tone={reviewTones[current.status]}>{reviewLabels[current.status]}</Pill></p>}
     </aside>
-    <section className="panel review-editor"><div className="review-editor-body"><div className="padded"><Pill tone={current.status==='updated'?'green':current.status==='none'?'violet':'neutral'}>{reviewLabels[current.status]}</Pill><h2 className="space-small" ref={projectHeading} tabIndex={-1}>{project.detail.name}</h2><p className="muted project-lock"><LockKeyhole size={13}/> {project.detail.customer||'—'} · PM {project.detail.pm||'—'} · {project.id}</p><dl className="detail-grid review-contract">{[['Periode',project.detail.period],['Nilai kontrak',project.detail.value],['Sales',project.detail.sales],['Catatan SPK / PKS',project.detail.notes]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}</dl></div>
+    <section className="panel review-editor"><div className="review-editor-body"><div className="padded"><Pill tone={current.status==='updated'?'green':current.status==='none'?'violet':'neutral'}>{reviewLabels[current.status]}</Pill><h2 className="space-small" ref={projectHeading} tabIndex={-1}>{project.detail.name}</h2><p className="muted project-lock"><LockKeyhole size={13}/> {project.detail.customer||'—'} · PM {project.detail.pm||'—'} · {project.id}</p><dl className="detail-grid review-contract">{[['Periode',project.detail.period],['Nilai kontrak',contractAmount(project.detail.value)===null?formatContractValue(project.detail.value):rupiahJuta(contractAmount(project.detail.value))],['Sales',project.detail.sales],['Catatan SPK / PKS',project.detail.notes]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}</dl></div>
     <div className="padded form-section fields"><div className="split"><h3>Ringkasan status</h3>{editable&&<Button className="button review-unchanged" aria-pressed={project.review.status==='none'}
       onClick={markUnchanged} disabled={current.status==='none'||saveState==='Menyimpan…'}><Check size={16} aria-hidden="true"/> Tidak ada perubahan</Button>}</div><label>Kondisi<Select value={current.health} onChange={e=>update({health:e.target.value as Review['health']})} disabled={!editable}>{healthOptions.map(option=><option key={option}>{option}</option>)}</Select></label><label>Ringkasan<Textarea grow="paragraph" maxLength={16000} placeholder="Pengujian selesai. UAT dijadwalkan pada 27 November." value={current.summary} onChange={e=>update({summary:e.target.value})} readOnly={!editable}/><small className="muted">{current.summary.length} karakter</small></label></div>
     <div className="padded form-section fields" ref={updatesPanel}><div className="split"><h3>Pembaruan proyek</h3>{editable&&<Button type="button" className="button compact" onMouseDown={event=>{if(event.detail>1)event.preventDefault()}} onClick={event=>addCard('update',event.detail)}><Plus size={15} aria-hidden="true"/> Tambah pembaruan</Button>}</div>{current.items.length===0&&<p className="muted">Belum ada pembaruan.</p>}{current.items.map((item,i)=><div className="row-editor fields" key={i}><label>Kategori<Select value={item.category} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,category:e.target.value as typeof item.category}:v)})} disabled={!editable}>{categoryOptions.map(v=><option key={v}>{v}</option>)}</Select></label><label>Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,text:e.target.value}:v)})}/></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({items:current.items.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>)}</div>
@@ -455,7 +456,7 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
   const tableHead=['No','Proyek','Tindak lanjut rapat lalu','Status & tindak lanjut s.d. '+dateLabel(meeting.date,'short')];
   const projectNotes=(p:Meeting['projects'][number])=>[
     p.detail.name,'Pelanggan: '+(p.detail.customer||'—'),'Periode: '+(p.detail.period||'—'),'PM: '+(p.detail.pm||'—'),
-    'Nilai: '+formatContractValue(p.detail.value),'Penagihan: '+(p.detail.billing||'—'),...(legacy&&p.verification?['Perlu verifikasi']:[]),
+    'Nilai: '+(contractAmount(p.detail.value)===null?formatContractValue(p.detail.value):rupiahJuta(contractAmount(p.detail.value))),'Penagihan: '+(p.detail.billing||'—'),...(legacy&&p.verification?['Perlu verifikasi']:[]),
   ].join('\n');
   const reviewBody=(p:Meeting['projects'][number])=>p.review.status==='updated'?reviewText({...p.review,health:'Belum dinilai'},p.previousText):reviewText(p.review,p.previousText);
   const paper=useRef<HTMLElement>(null);

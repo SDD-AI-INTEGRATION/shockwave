@@ -28,7 +28,7 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     await pool.query(`INSERT INTO billing_milestones(project_id,name,amount,paid_amount,paid_date,invoice_date)
       VALUES($1,'Before cutoff',10000000,3000000,'2027-06-15','2027-06-01'),($1,'After cutoff',10000000,4000000,'2027-07-15','2027-07-01')`,[linked.id]);
     await app.listen(0,'127.0.0.1');const url=await app.getUrl();
-    const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',q='?year=2027&month=6';
+    const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',master='/v1/projects/master-project-history',q='?year=2027&month=6';
     const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
     async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const c=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(c);return c;}
     const ac=await login(admin.email),sc=await login(staff.email),fc=await login(finance.email),nc=await login(ungrouped.email);
@@ -38,6 +38,11 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const write=(data:unknown,cookie=ac)=>call(endpoint,'POST',data,cookie);
     const read=(cookie=ac,revision='')=>call(endpoint+q+revision,'GET',undefined,cookie);
     assert.equal((await call(period)).status,401);
+    assert.equal((await call(master)).status,401);
+    for(const c of [fc,sc,nc])assert.equal((await call(master,'GET',undefined,c)).status,403);
+    const emptyMaster=await call(master,'GET',undefined,ac);
+    assert.equal(emptyMaster.status,200);
+    assert.deepEqual(await emptyMaster.json(),{entries:[]});
     for(const c of [sc,nc])assert.equal((await read(c)).status,403);
     for(const c of [fc,sc,nc])assert.equal((await write(input,c)).status,403);
     assert.equal((await call(endpoint,'POST',input,ac,'https://invalid.example.test')).status,403);
@@ -52,18 +57,103 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const created=await write(input);assert.ok(created.ok,await created.clone().text());
     const saved=await created.json();assert.equal(saved.count,3);assert.equal(saved.linked,2);assert.equal(saved.unlinked,1);
     const current=await read();assert.equal(current.status,200,await current.clone().text());
-    const all=await current.json();assert.equal(all.rows.length,3);assert.equal(all.rows[0].actual_amount,'20125000');assert.equal(all.rows[0].monthly_amounts[6],'12123456');assert.equal(all.rows[0].monthly_amounts[0],null);assert.equal(Number(all.rows[0].paid_through_cutoff),3000000);assert.equal(all.rows[2].project_id,null);
+    const all=await current.json();assert.equal(all.rows.length,3);assert.equal(all.rows[0].actual_amount,'20125000');assert.equal(all.rows[0].monthly_amounts[6],'12123456');assert.equal(all.rows[0].monthly_amounts[0],null);assert.equal(Number(all.rows[0].paid_through_cutoff),3000000);assert.equal(all.rows[2].project_id,null);assert.deepEqual(all.rows.map((row:{link_state:string})=>row.link_state),['linked','linked','unlinked']);
     const f=await read(fc);assert.equal(f.status,200,await f.clone().text());const visible=await f.json();assert.equal(visible.scope,'visible');assert.deepEqual(visible.rows.map((r:{project_id:string})=>r.project_id),[linked.id]);
     assert.equal((await write(input)).status,409);
     const rev=await write({...input,expectedSnapshotId:saved.snapshot.id,rows:[make(linked.code,'Visible project',25,2)]});assert.ok(rev.ok,await rev.clone().text());assert.equal((await rev.json()).snapshot.revision,2);
     const history=await read(ac,'&revision=1');assert.equal((await history.json()).rows.length,3);
     assert.equal((await (await read()).json()).rows[0].actual_amount,'25000000');
     assert.equal((await (await call(period,'GET',undefined,ac)).json()).length,2);
+    const masterResponse=await call(master,'GET',undefined,ac);
+    assert.equal(masterResponse.status,200);
+    const masterEntries=(await masterResponse.json()).entries;
+    assert.deepEqual(masterEntries.map((entry:any)=>[entry.year,entry.month,entry.revision,entry.project_count,entry.latest_for_period,entry.uploaded_by]),[
+      [2027,6,2,1,true,'Admin'],[2027,6,1,3,false,'Admin']
+    ]);
+    assert.equal(masterEntries[1].id,saved.snapshot.id);
+    assert.ok(Number.isFinite(Date.parse(masterEntries[0].created_at)));
+    assert.deepEqual(Object.keys(masterEntries[0]).sort(),['created_at','file_name','id','is_active','latest_for_period','month','project_count','revision','scan_state','size_bytes','uploaded_by','year']);
+    assert.ok(masterEntries.every((entry:{is_active:boolean})=>!entry.is_active),'JSON-only history cannot become the active workbook');
+    assert.equal(masterEntries[0].file_name,null);
+    assert.equal(masterEntries[1].size_bytes,null);
+    assert.equal((await call(master+'/'+saved.snapshot.id+'/file','GET',undefined,ac)).status,409);
+    assert.equal((await call(master,'GET',undefined,fc)).status,403);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_rows')).rows[0].n,4);
     assert.equal(Number((await pool.query('SELECT revenue_actual FROM projects WHERE id=$1',[linked.id])).rows[0].revenue_actual),700);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM billing_milestones')).rows[0].n,2);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='portfolio.snapshot.imported'")).rows[0].n,2);
     await pool.query('UPDATE projects SET archived_at=now() WHERE id=$1',[linked.id]);
     assert.equal((await (await read(fc)).json()).snapshot,null);
+    const archivedAdmin=(await (await read()).json()).rows[0];
+    assert.equal(archivedAdmin.project_id,null);
+    assert.equal(archivedAdmin.link_state,'unavailable');
+    assert.equal(archivedAdmin.paid_through_cutoff,null);
+    const storedArchived=(await pool.query('SELECT project_id FROM portfolio_snapshot_rows WHERE snapshot_id=$1 AND source_row=2',[saved.snapshot.id])).rows[0];
+    assert.equal(storedArchived.project_id,linked.id,'Archive does not rewrite historical linkage');
+    await pool.query('UPDATE projects SET archived_at=NULL WHERE id=$1',[linked.id]);
+    assert.equal((await (await read(fc)).json()).rows[0].project_id,linked.id);
+
+    // Both code and normalized name must match at publication.
+    const mismatched=await write({year:2027,month:7,expectedSnapshotId:null,rows:[
+      make(linked.code,'Different name',1,2),make('UNMATCHED','Visible project',1,3)
+    ]});
+    assert.ok(mismatched.ok,await mismatched.clone().text());
+    assert.equal((await mismatched.json()).linked,0);
+    const mismatches=await call(endpoint+'?year=2027&month=7','GET',undefined,ac);
+    assert.deepEqual((await mismatches.json()).rows.map((row:{project_id:string|null})=>row.project_id),[null,null]);
+    assert.equal((await (await call(endpoint+'?year=2027&month=7','GET',undefined,fc)).json()).snapshot,null);
+    const normalized=await write({year:2027,month:8,expectedSnapshotId:null,rows:[make(linked.code,'  VISIBLE PROJECT  ',1,2)]});
+    assert.ok(normalized.ok,await normalized.clone().text());
+    assert.equal((await normalized.json()).linked,1);
+
+    // Operational edits keep the persisted UUID and immutable workbook rows.
+    const before=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[saved.snapshot.id])).rows;
+    const beforeMembers=(await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n;
+    const draft={name:'Visible project renamed',customer:'A',pm:finance.id,sales:'',pillar:'IT Infrastructure',status:'Aktif',start:'2027-01-01',end:'2027-12-31',value:100000000,resource:null,billing:'',notes:'Updated operational note'};
+    assert.equal((await call('/v1/projects/'+linked.id,'PATCH',draft,sc)).status,403);
+    const edited=await call('/v1/projects/'+linked.id,'PATCH',draft,fc);
+    assert.ok(edited.ok,await edited.clone().text());
+    assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[saved.snapshot.id])).rows,before);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n,beforeMembers);
+    const oldRow=(await (await read(fc,'&revision=1')).json()).rows[0];
+    assert.equal(oldRow.project_id,linked.id);
+    assert.equal(oldRow.source_values[2],'Visible project');
+    assert.equal((await pool.query('SELECT name FROM projects WHERE id=$1',[linked.id])).rows[0].name,'Visible project renamed');
+
+    // G5.7: current master unit comes from the explicit business PM, not the ACL owner.
+    const {rows:[pmo,ops]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO Fixture','PMO'),('Operations Fixture','OPR') RETURNING id,name,code");
+    const unitShape=(u:{name:string;code:string})=>({name:u.name,code:u.code});
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[finance.id,ops.id]);
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,pmo.id]);
+    const {rows:[standalone,accountPm]}=await pool.query("INSERT INTO master_entries(kind,name,unit_id,user_id) VALUES('pm','Standalone PM',$1,NULL),('pm','Account PM',NULL,$2) RETURNING id",[pmo.id,staff.id]);
+    const list=async(cookie=ac)=>(await (await call('/projects','GET',undefined,cookie)).json()).projects;
+    const pmOf=async(cookie=ac)=>(await list(cookie)).find((row:{id:string})=>row.id===linked.id)?.pm_unit;
+    assert.deepEqual(await pmOf(),unitShape(ops));
+    await pool.query('UPDATE projects SET master_pm_id=$2,master_pm_name=$3,pm_unassigned=true WHERE id=$1',[linked.id,standalone.id,'Standalone PM']);
+    assert.deepEqual(await pmOf(),unitShape(pmo));
+    assert.deepEqual(await pmOf(fc),unitShape(pmo));
+    assert.equal(await pmOf(sc),undefined);
+    const masterRow=make(linked.code,'Visible project renamed',1,2);masterRow.values[28]='  STANDALONE PM  ';
+    const workbookOnly=make('UNIT-ONLY','Workbook only',1,3);workbookOnly.values[28]='Standalone PM';
+    const stale=make(hidden.code,'Hidden project',1,4);stale.values[28]='Standalone PM';
+    const mapped=await write({year:2027,month:9,expectedSnapshotId:null,rows:[masterRow,workbookOnly,stale]});
+    assert.ok(mapped.ok,await mapped.clone().text());
+    const mappedRead=async(cookie=ac)=>(await (await call(endpoint+'?year=2027&month=9','GET',undefined,cookie)).json()).rows;
+    assert.deepEqual((await mappedRead()).map((r:{pm_unit:unknown})=>r.pm_unit),[unitShape(pmo),unitShape(pmo),null]);
+    assert.deepEqual((await mappedRead(fc)).map((r:{pm_unit:unknown})=>r.pm_unit),[unitShape(pmo)]);
+    assert.equal((await mappedRead())[1].project_id,null);
+    assert.equal(Object.hasOwn((await mappedRead())[0],'pm_label'),false);
+    await pool.query("UPDATE users SET name='Standalone PM' WHERE id=$1",[staff.id]);
+    assert.equal((await mappedRead())[1].pm_unit,null,'Ambiguous name cannot resolve unit metadata');
+    await pool.query("UPDATE users SET name='Staff' WHERE id=$1",[staff.id]);
+    await pool.query('UPDATE projects SET master_pm_id=$2,master_pm_name=$3 WHERE id=$1',[linked.id,accountPm.id,'Staff']);
+    assert.deepEqual(await pmOf(),unitShape(pmo));
+    assert.equal((await mappedRead())[0].pm_unit,null,'Old workbook PM label must not inherit new PM unit');
+    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,ops.id]);
+    assert.deepEqual(await pmOf(),unitShape(ops));
+    await pool.query('UPDATE projects SET master_pm_id=NULL,master_pm_name=$2 WHERE id=$1',[linked.id,'']);
+    assert.equal(await pmOf(),null,'Unassigned PM must not inherit ACL owner unit');
+    assert.equal((await pool.query('SELECT manager_id FROM projects WHERE id=$1',[linked.id])).rows[0].manager_id,finance.id);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n,beforeMembers);
   }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
 });

@@ -2,7 +2,7 @@ import "dotenv/config";
 import {readdir} from "node:fs/promises";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import argon2 from "argon2";
 import { createApp } from "../src/app.js";
@@ -185,7 +185,9 @@ test(
         ).status,
         200,
       );
+      const moderatorId=(await pool.query("SELECT id FROM users WHERE role='admin'")).rows[0].id;
       const meetingInfo = {
+        moderatorId,
         title: "Weekly governance",
         date: "2026-11-23",
         moderator: "Moderator",
@@ -193,6 +195,8 @@ test(
         participants: "PMO",
         notes: "",
       };
+      assert.equal((await call("/meetings","POST",{...meetingInfo,moderatorId:undefined,project_ids:[p.id]},admin)).status,400);
+      assert.equal((await call("/meetings","POST",{...meetingInfo,moderatorId:randomUUID(),project_ids:[p.id]},admin)).status,400);
       const meeting = (await (
         await call(
           "/meetings",
@@ -202,6 +206,11 @@ test(
         )
       ).json()) as { id: string };
       const mp = `/meetings/${meeting.id}`;
+      const createdMeeting=await (await call(mp,"GET",undefined,admin)).json();
+      assert.equal(createdMeeting.moderator,"admin");
+      assert.equal(createdMeeting.moderator_id,moderatorId);
+      assert.equal((await call("/meetings","POST",{...meetingInfo,project_ids:[p.id]},admin)).status,409);
+      assert.equal((await call(mp+"/executive-memo","GET",undefined,admin)).status,409);
       assert.equal((await call(mp, "GET", undefined, pm)).status, 403);
       assert.equal((await call(mp, "GET", undefined, viewer)).status, 200);
       assert.equal(
@@ -267,10 +276,37 @@ test(
         (await call(`${mp}/finalize`, "POST", { version: 2 }, viewer)).status,
         403,
       );
+      // A draft may predate moderator deactivation. Validate the stored UUID at finalization.
+      await pool.query("UPDATE corporate_meetings SET moderator_id=$2 WHERE id=$1",[meeting.id,viewerId]);
+      await pool.query("UPDATE users SET active=false WHERE id=$1",[viewerId]);
+      assert.equal((await call(mp+"/finalize","POST",{version:2},admin)).status,400);
+      assert.equal((await pool.query("SELECT status FROM corporate_meetings WHERE id=$1",[meeting.id])).rows[0].status,"draft");
+      await pool.query("UPDATE users SET active=true WHERE id=$1",[viewerId]);
+      await pool.query("UPDATE corporate_meetings SET moderator_id=$2 WHERE id=$1",[meeting.id,moderatorId]);
       assert.equal(
         (await call(`${mp}/finalize`, "POST", { version: 2 }, admin)).status,
         201,
       );
+      // G5.11 comprehensive parity audit: hash the actual stored final archive
+      // rather than API serialization or a rerendered PDF/Word document.
+      // Include every persisted field and order child records by stable keys.
+      const storedArchiveHashes=async()=>{
+        const {rows:[stored]}=await pool.query<{archive_payload:string;memo_payload:string}>(`
+          SELECT jsonb_build_object(
+            'meeting',to_jsonb(m),
+            'projects',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.project_id),'[]'::jsonb)
+              FROM corporate_meeting_projects p WHERE p.meeting_id=m.id)
+          )::text AS archive_payload,
+          (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.source_version),'[]'::jsonb)
+            FROM meeting_executive_memos e WHERE e.meeting_id=m.id)::text AS memo_payload
+          FROM corporate_meetings m WHERE m.id=$1 AND m.status='final'
+        `,[meeting.id]);
+        assert.ok(stored,'Final meeting must exist in PostgreSQL');
+        const digest=(value:string)=>createHash('sha256').update(value,'utf8').digest('hex');
+        return {archive:digest(stored.archive_payload),memo:digest(stored.memo_payload)};
+      };
+      const finalHashesBeforeReopen=await storedArchiveHashes();
+      assert.match(finalHashesBeforeReopen.archive,/^[a-f0-9]{64}$/);
       assert.equal(
         (await call(mp, "PATCH", { version: 3, info: meetingInfo }, admin))
           .status,
@@ -291,6 +327,22 @@ test(
         (await call(mp, "DELETE", { version: 3 }, admin)).status,
         409,
       );
+      const archive=await (await call(mp,"GET",undefined,admin)).json();
+      assert.deepEqual(await storedArchiveHashes(),finalHashesBeforeReopen,'Reopening and rejected mutations must not rewrite final archive');
+      const memoPath=mp+"/executive-memo";
+      const memo=await (await call(memoPath,"POST",{version:3},admin)).json();
+      assert.equal(memo.memo.sourceVersion,3);
+      const hashesAfterMemo=await storedArchiveHashes();
+      assert.equal(hashesAfterMemo.archive,finalHashesBeforeReopen.archive,'Memo creation must not modify the meeting archive');
+      assert.notEqual(hashesAfterMemo.memo,finalHashesBeforeReopen.memo,'The initial memo must actually be persisted');
+      // Mutations of the live project/master data cannot rewrite the final archive.
+      await pool.query("UPDATE projects SET name='Renamed live project',customer='Changed customer',master_pm_name='Changed PM',contract_value=987654321 WHERE id=$1",[p.id]);
+      await pool.query("UPDATE users SET name='Renamed moderator' WHERE id=$1",[moderatorId]);
+      assert.deepEqual(await (await call(mp,"GET",undefined,admin)).json(),archive);
+      assert.deepEqual(await (await call(memoPath,"GET",undefined,admin)).json(),memo);
+      assert.deepEqual(await (await call(memoPath,"POST",{version:3},admin)).json(),memo);
+      assert.equal((await call(memoPath,"POST",{version:2},admin)).status,409);
+      assert.deepEqual(await storedArchiveHashes(),hashesAfterMemo,'Live edits, archive reopening and repeated memo access preserve stored hashes');
       const second = (await (
         await call(
           "/meetings",
@@ -315,11 +367,28 @@ test(
       assert.match(detail.projects[0].previous_notes, /Delivery accepted/);
       assert.equal(detail.projects[0].review.review, "pending");
       assert.equal(detail.projects[0].review.actions.length, 1);
-      assert.equal(
-        (await call(`/meetings/${second.id}`, "DELETE", { version: 1 }, admin))
-          .status,
-        200,
-      );
+      const nextPath=`/meetings/${second.id}`;
+      const next=await (await call(nextPath,"GET",undefined,admin)).json();
+      assert.equal(next.moderator,"Renamed moderator");
+      assert.equal(next.projects[0].snapshot.name,"Renamed live project");
+      assert.equal(next.projects[0].snapshot.previous_review_health,"on_track");
+      assert.equal(next.projects[0].review.actions[0].carried,true);
+      assert.equal(next.projects[0].review.actions[0].id,review.actions[0].id);
+      assert.equal((await call(nextPath,"PATCH",{version:1,info:{...meetingInfo,date:"2026-11-23"}},admin)).status,409);
+      assert.equal((await call(nextPath+"/reviews/"+p.id,"PUT",{version:1,review:{...next.projects[0].review,review:"unchanged"}},admin)).status,200);
+      assert.equal((await call(nextPath+"/finalize","POST",{version:2},admin)).status,201);
+      const thirdResponse=await call("/meetings","POST",{...meetingInfo,date:"2026-12-07",project_ids:[p.id],previous_id:second.id},admin);
+      assert.equal(thirdResponse.status,201,await thirdResponse.clone().text());
+      const third=await thirdResponse.json();
+      const continued=await (await call("/meetings/"+third.id,"GET",undefined,admin)).json();
+      assert.equal(continued.projects[0].previous_notes,next.projects[0].previous_notes);
+      assert.match(continued.projects[0].previous_notes,/Delivery accepted/);
+      assert.equal(continued.projects[0].snapshot.previous_review_health,"on_track");
+      assert.equal(continued.projects[0].review.actions[0].id,review.actions[0].id);
+      assert.deepEqual(await (await call(mp,"GET",undefined,admin)).json(),archive);
+      assert.deepEqual(await storedArchiveHashes(),hashesAfterMemo,'Subsequent meetings and carried reviews must not rewrite the original archive or memo');
+      assert.equal((await call("/meetings/"+third.id,"DELETE",{version:1},admin)).status,200);
+      await pool.query("UPDATE projects SET name='Governance',customer='Customer' WHERE id=$1",[p.id]);
       const hidden = (await (
         await call("/meetings", "GET", undefined, pm)
       ).json()) as { meetings: unknown[] };
@@ -343,14 +412,12 @@ test(
       const imported = (await pool.query("SELECT id,pillar FROM projects WHERE code=$1", [draft.code])).rows[0];
       assert.equal(imported.pillar, "Infrastructure");
       assert.equal((await pool.query("SELECT id FROM progress_updates WHERE project_id=$1", [imported.id])).rowCount, 1);
-      assert.equal(
-        (
-          await pool.query(
-            "SELECT * FROM audit_logs WHERE action='meeting.finalized'",
-          )
-        ).rowCount,
-        1,
-      );
+      // Both successful finalizations must emit exactly one audit event.
+      // The failed moderator check and the deleted third draft must emit none.
+      const finalizedAudit=(await pool.query(
+        "SELECT resource_id FROM audit_logs WHERE action='meeting.finalized' ORDER BY resource_id"
+      )).rows.map(row=>row.resource_id);
+      assert.deepEqual(finalizedAudit,[meeting.id,second.id].sort());
     } finally {
       await app.close();
       await pool.end();

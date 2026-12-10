@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { corporateTargetSchema, cumulativeTarget, months, type VersionedCorporateTarget as CorporateTarget, type PortfolioTargetInfo } from '../../../packages/shared/corporate-target';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
 import { FormField, TextInput } from './form-controls';
-import { api, Button, DataTable, Dialog, ErrorBox, PendingButton, rupiah } from './ui';
+import { api, Button, DataTable, Dialog, ErrorBox, PendingButton } from './ui';
+import {rupiahJuta} from '../../../packages/shared/money-display';
 
 export function CorporateTargetSettings({notify,canEdit}:{notify:(message:string)=>void;canEdit:boolean}){
   const [targets,setTargets]=useState<CorporateTarget[]>();
@@ -34,9 +35,9 @@ export function CorporateTargetSettings({notify,canEdit}:{notify:(message:string
     {rows&&<DataTable rows={rows} rowKey={target=>String(target.year)} searchKey={yearQuery} paginate={false}
       empty={yearQuery?'Tidak ada tahun yang cocok.':'Belum ada target korporat.'} columns={[
         {id:'year',label:'Tahun',sort:target=>target.year,render:target=><strong>{target.year}</strong>},
-        {id:'amount',label:'Target tahunan',render:target=>rupiah(target.amount)},
+        {id:'amount',label:'Target tahunan',render:target=>rupiahJuta(target.amount)},
         ...[0,1,2,3].map(i=>({id:'quarter-'+i,label:'Q'+(i+1),render:(target:CorporateTarget)=><>
-          {rupiah(target.amount*target.weights[i]/100)}
+          {rupiahJuta(target.amount*target.weights[i]/100)}
           <small className="block muted">{target.weights[i].toLocaleString('id-ID')}%</small>
         </>})),
         ...(canEdit?[{id:'actions',label:'Tindakan',render:(target:CorporateTarget)=><div className="row-actions">
@@ -120,7 +121,7 @@ export function CorporateTargetSummary(){
         <FormField label="Tahun target"><select aria-label="Tahun target" value={year??''} onChange={e=>setYear(Number(e.target.value))}>{targets.map(t=><option key={t.year} value={t.year}>{t.year}</option>)}</select></FormField>
         <FormField label="Bulan target"><select aria-label="Bulan target" value={month} onChange={e=>setMonth(Number(e.target.value))}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select></FormField>
       </div>
-      {report?.target&&report.period.year===year&&report.period.month===month?<div className="field-grid"><div><small>Target tahunan</small><p><strong>{rupiah(report.target.amount)}</strong></p></div><div><small>Target kumulatif s.d. {months[month-1]} {year}</small><p><strong>{rupiah(cumulativeTarget(report.target,month))}</strong></p></div></div>:report?<p>Target tidak tersedia.</p>:<p role="status">Memuat target periode…</p>}
+      {report?.target&&report.period.year===year&&report.period.month===month?<div className="field-grid"><div><small>Target tahunan</small><p><strong>{rupiahJuta(report.target.amount)}</strong></p></div><div><small>Target kumulatif s.d. {months[month-1]} {year}</small><p><strong>{rupiahJuta(cumulativeTarget(report.target,month))}</strong></p></div></div>:report?<p>Target tidak tersedia.</p>:<p role="status">Memuat target periode…</p>}
       <small className="muted">Periode target dipilih manual, bukan cutoff laporan realisasi.</small>
     </>}
   </section>;

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import express from 'express';
 import argon2 from 'argon2';
 import {Pool} from 'pg';
@@ -17,6 +18,9 @@ const db=new Pool({connectionString:process.env.DATABASE_URL});
 const schema='test_'+randomUUID().replaceAll('-','');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
 const password=randomUUID();
+const originalStorageDir=process.env.STORAGE_DIR;
+const testStorage=await mkdtemp(resolve(tmpdir(),'shockwave-sites-workbook-'));
+process.env.STORAGE_DIR=testStorage;
 let app,browser;
 try {
   await db.query('CREATE SCHEMA '+schema);
@@ -160,7 +164,11 @@ try {
   if(desktopViewport)await page.setViewportSize(desktopViewport);
   await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
   const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
-  assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Target korporat']);
+  assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Master Project','Target korporat']);
+  await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
+  const masterProjectRegion=page.getByRole('region',{name:'Master Project',exact:true});
+  await masterProjectRegion.getByText('Belum ada riwayat snapshot workbook.',{exact:true}).waitFor();
+  assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await masterTabs.getByRole('tab',{name:'Unit',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Unit',exact:true});
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
@@ -192,6 +200,7 @@ try {
   await editTarget.waitFor();
   assert.equal(await editTarget.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
   assert.equal(await editTarget.locator('input[name^="month-"]').count(),0);
+  assert.equal(await editTarget.locator('input[name=amount]').inputValue(),'1.000.000');
   await editTarget.locator('input[name=amount]').fill('2000000');
   await editTarget.locator('input[name=quarter-0]').fill('40');
   await editTarget.locator('input[name=quarter-1]').fill('10');
@@ -209,13 +218,13 @@ try {
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   const targetSummary=page.getByRole('region',{name:'Target pendapatan korporat'});
   await targetSummary.getByLabel('Bulan target').selectOption('6');
-  await targetSummary.getByText('Rp 60.000.000',{exact:true}).waitFor();
+  await targetSummary.getByText('Rp 60 juta',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT amount FROM corporate_targets WHERE year=2027')).rows[0].amount,'120000000');
   // Import a real minimal XLSX through the UI. No operational projects are created.
   const headers=['No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar','Perode awal','Perode akhir','Kontrak porsi 2027','Realisasi revenue','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Status proyek','Status penagihan','Kelengkapan dokumen','Sales','Pm','Department','Conclusion','Keterangan'];
   const cellRef=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const xmlRow=(n,values)=>'<row r="'+n+'">'+values.map((v,i)=>v===null?'':typeof v==='number'?'<c r="'+cellRef(i)+n+'"><v>'+v+'</v></c>':'<c r="'+cellRef(i)+n+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>';
-  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;v[18]=10;v[3]='QA Alias';v[5]='QA Division';v[7]='QA Subpilar';v[25]='Y';v[26]='LKP';v[27]='QA Sales';v[28]='QA PM';v[29]='QA Owner';v[30]='QA Conclusion';v[31]='QA Keterangan';return v;};
+  const fixture=(code,name,customer,actual)=>{const v=Array(32).fill(null);v[1]=code;v[2]=name;v[4]=customer;v[6]='IT Infrastructure';v[10]=code==='QA-W2'?5:100;v[11]=actual;v[12]=0;if(code==='QA-W2')v[13]=-2;v[18]=10;v[3]='QA Alias';v[5]=code==='QA-W2'?'QA Division B':'QA Division';v[7]=code==='QA-W2'?'QA Subpilar B':'QA Subpilar';v[24]=code==='QA-W2'?'selesai':'Aktif';v[25]=code==='QA-W2'?'N':'Y';v[26]=code==='QA-W2'?'pks':'LKP';v[27]='QA Sales';v[28]=code==='QA-W2'?'QA PM B':'QA PM';v[29]=code==='QA-W2'?'QA Owner B':'QA Owner';v[30]=code==='QA-W2'?'Tanpa Conclusion':'QA Conclusion';v[31]='QA Keterangan';return v;};
   const xlsx=zipSync(Object.fromEntries(Object.entries({
     '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -236,52 +245,539 @@ try {
   await importer.getByLabel('Workbook snapshot').setInputFiles({name:'snapshot.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(xlsx)});
   await importer.getByText(/2 baris valid/).waitFor();
   await importer.getByLabel('Bulan cutoff').selectOption('6');
+  const publicationImpact=importer.getByRole('region',{name:'Dampak publikasi',exact:true});
+  await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · Juni 2027 · revisi 1',exact:true}).waitFor();
+  await publicationImpact.getByText('2 baru · 0 berubah · 0 keluar dari workbook aktif · 0 tetap.',{exact:true}).waitFor();
   await importer.getByRole('checkbox').check();
+  // The import preview contains the same project name as the persisted table.
+  // Wait for the actual publish response, then the closed dialog and rendered
+  // report before reading PostgreSQL. Do not mistake preview text for a save.
+  const publishResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
   await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+  const published=await publishResponse;
+  assert.equal(published.status(),201,await published.text());
+  const publication=await published.json();
+  await importer.waitFor({state:'hidden'});
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  const originals=await pool.query("SELECT snapshot_id,name FROM portfolio_snapshot_files WHERE snapshot_id=$1",[publication.snapshot.id]);
+  assert.equal(originals.rowCount,1,'Successful import must persist exactly one original workbook');
+  assert.equal(originals.rows[0].name,'snapshot.xlsx');
+  const originalId=originals.rows[0].snapshot_id;
+  const originalResponse=await page.request.get(origin+'/api/v1/projects/master-project-history/'+originalId+'/file');
+  assert.equal(originalResponse.status(),200);
+  assert.deepEqual(await originalResponse.body(),Buffer.from(xlsx));
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).first().click();
+  await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
+  await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
+  await masterProjectRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
+  await masterProjectRegion.getByText('Versi aktif',{exact:true}).waitFor();
+  const originalDownload=page.waitForEvent('download');
+  await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
+  const originalFile=await originalDownload;
+  assert.equal(originalFile.suggestedFilename(),'snapshot.xlsx');
+  assert.deepEqual(await buffer(await originalFile.createReadStream()),Buffer.from(xlsx));
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
-  await snapshot.getByText('50%',{exact:true}).waitFor();
+  await snapshot.getByText('Versi workbook aktif',{exact:true}).waitFor();
   const portfolioSummary=snapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
-  const metric=(label)=>portfolioSummary.locator('.field-grid>div').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
-  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105.000.000');
-  assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120.000.000');
-  assert.equal(await metric('Target kumulatif s.d. Juni 2027').innerText(),'Rp 60.000.000');
+  await portfolioSummary.getByText('50%',{exact:true}).waitFor();
+  const metric=(label)=>portfolioSummary.locator('[data-portfolio-metric]').filter({has:page.getByText(label,{exact:true})}).locator('p strong');
+  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
+  assert.equal(await metric('Target tahunan 2027').innerText(),'Rp 120 juta');
+  assert.equal(await metric('Target kumulatif s.d. Juni 2027').innerText(),'Rp 60 juta');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
-  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30.000.000');
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
-  assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client B');
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
+  // G2: risk chart includes only positive balances, retaining exact snapshot amounts.
+  const riskChart=snapshot.getByRole('region',{name:'Risiko penagihan menurut Conclusion'});
+  const otherRisk=riskChart.getByRole('button',{name:'Risiko Lainnya',exact:true});
+  await otherRisk.waitFor();
+  assert.equal(await otherRisk.locator('b').innerText(),'Rp 80 juta');
+  assert.match(await otherRisk.innerText(),/100% · 1 proyek/);
+  assert.equal(await riskChart.getByRole('button',{name:'Risiko BAU',exact:true}).isDisabled(),true);
+  await otherRisk.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'true');
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0');
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+  await capture('G2-collection-risk');
+  await otherRisk.click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  // G2.2: actual recorded monthly amounts, negative bars, missing values and net-balance share.
+  const monthlyChart=snapshot.getByRole('region',{name:'Invoice bulanan workbook',exact:true});
+  const monthChoice=name=>monthlyChart.getByRole('button',{name:new RegExp('^'+name+' · ')});
+  assert.equal(await monthlyChart.getByRole('button').count(),12);
+  assert.equal(await monthChoice('Januari').getAttribute('aria-label'),'Januari · Rp 0 juta · 0%');
+  assert.equal(await monthChoice('Maret').getAttribute('aria-label'),'Maret · Nominal belum tersedia · —');
+  assert.equal(await monthChoice('Maret').isDisabled(),true);
+  assert.equal(await monthChoice('Februari').getAttribute('aria-label'),'Februari · -Rp 2 juta · -2,66%');
+  assert.equal(await monthChoice('Februari').locator('.portfolio-month-column i[data-negative="true"]').count(),1);
+  assert.equal(await monthChoice('Juli').getAttribute('aria-label'),'Juli · Rp 20 juta · 26,66%');
+  await monthChoice('Februari').click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'true');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+  const invoiceChartDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  const invoiceChartXml=unzipSync(await buffer(await (await invoiceChartDownload).createReadStream()));
+  assert.match(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  assert.doesNotMatch(strFromU8(invoiceChartXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await capture('G2.2-monthly-invoice-desktop');
+  await otherRisk.click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'true');
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await monthChoice('Februari').click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  const invoiceChartViewport=page.viewportSize();
+  try{
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await monthlyChart.locator('.portfolio-months').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+    await capture('G2.2-monthly-invoice-mobile');
+  }finally{if(invoiceChartViewport)await page.setViewportSize(invoiceChartViewport)}
+  // G2.3: project counts and parent-relative subpillar proportions.
+  const pillarChart=snapshot.getByRole('region',{name:'Proyek per pilar dan subpilar',exact:true});
+  const pillarChoice=name=>pillarChart.getByRole('button',{name,exact:true});
+  const infraChoice=pillarChoice('IT Infrastructure'),subA=pillarChoice('IT Infrastructure · QA Subpilar'),subB=pillarChoice('IT Infrastructure · QA Subpilar B');
+  assert.equal(await infraChoice.locator('strong').innerText(),'2 · 100%');
+  assert.equal(await subA.locator('strong').innerText(),'1 · 50%');
+  assert.equal(await subB.locator('strong').innerText(),'1 · 50%');
+  assert.equal(await pillarChoice('Managed Services').isDisabled(),true);
+  await infraChoice.click();
+  assert.equal(await infraChoice.getAttribute('aria-pressed'),'true');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  await subB.click();
+  assert.equal(await infraChoice.getAttribute('aria-pressed'),'false');
+  assert.equal(await subB.getAttribute('aria-pressed'),'true');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+  const pillarDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  const pillarXml=unzipSync(await buffer(await (await pillarDownload).createReadStream()));
+  assert.match(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  assert.doesNotMatch(strFromU8(pillarXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas IT Infrastructure · QA Subpilar B',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await subA.click();
+  await monthChoice('Februari').click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
+  await otherRisk.click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  await capture('G2.3-pillar-composition-desktop');
+  const pillarViewport=page.viewportSize();
+  try{
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await pillarChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+    await capture('G2.3-pillar-composition-mobile');
+  }finally{if(pillarViewport)await page.setViewportSize(pillarViewport)}
+  // G2.4: workbook status composition and single active chart drill.
+  const operationalChart=snapshot.getByRole('region',{name:'Status operasional',exact:true});
+  const statusChoice=name=>operationalChart.getByRole('button',{name,exact:true});
+  const activeStatus=statusChoice('Status proyek · Aktif'),billingNo=statusChoice('Status penagihan · Tidak'),docsPKS=statusChoice('Kelengkapan dokumen · PKS');
+  for(const choice of [activeStatus,billingNo,docsPKS,statusChoice('Status proyek · Selesai'),statusChoice('Status penagihan · Ya'),statusChoice('Kelengkapan dokumen · Lengkap')])assert.equal(await choice.locator('strong').innerText(),'1 · 50%');
+  assert.deepEqual(await operationalChart.locator('.portfolio-operational-kpi strong').allTextContents(),['50%','50%','50%']);
+  assert.equal(await statusChoice('Kelengkapan dokumen · SPK').isDisabled(),true);
+  await billingNo.click();
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  const statusDownload=page.waitForEvent('download');
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
+  const statusXml=unzipSync(await buffer(await (await statusDownload).createReadStream()));
+  assert.match(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA B/);
+  assert.doesNotMatch(strFromU8(statusXml['xl/sharedStrings.xml']),/Workbook QA A/);
+  await activeStatus.click();
+  assert.equal(await billingNo.getAttribute('aria-pressed'),'false');
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await docsPKS.click();
+  assert.equal(await activeStatus.getAttribute('aria-pressed'),'false');
+  await subA.click();
+  assert.equal(await docsPKS.getAttribute('aria-pressed'),'false');
+  await billingNo.click();
+  assert.equal(await subA.getAttribute('aria-pressed'),'false');
+  await monthChoice('Februari').click();
+  assert.equal(await billingNo.getAttribute('aria-pressed'),'false');
+  await activeStatus.click();
+  assert.equal(await monthChoice('Februari').getAttribute('aria-pressed'),'false');
+  await otherRisk.click();
+  assert.equal(await activeStatus.getAttribute('aria-pressed'),'false');
+  await activeStatus.click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas Status proyek · Aktif',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  await capture('G2.4-operational-status-desktop');
+  const statusViewport=page.viewportSize();
+  try{
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await operationalChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+    await capture('G2.4-operational-status-mobile');
+  }finally{if(statusViewport)await page.setViewportSize(statusViewport)}
+  // C362: neutral fallback is readable and Conclusion text remains present.
+  const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
+  assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
+  await bauRow.getByRole('cell',{name:'BAU',exact:true}).waitFor();
+  const unknownRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  assert.match(await unknownRow.getAttribute('class'),/snapshot-conclusion-neutral/);
+  await unknownRow.getByRole('cell',{name:'QA Conclusion',exact:true}).waitFor();
+  // C361 v133: searchable columns, per-user persistence, reset, unchanged scope.
+  const columnButton=snapshot.getByRole('button',{name:'Atur kolom',exact:true});
+  await columnButton.click();
+  const columnSearch=page.getByRole('searchbox',{name:'Cari Atur kolom',exact:true});
+  const columnOptions=page.locator('.portfolio-multi-options');
+  await columnSearch.fill('KONTRAK');
+  assert.equal(await columnOptions.getByRole('checkbox',{name:'Alias',exact:true}).count(),0);
+  await columnOptions.getByRole('checkbox',{name:'Kontrak porsi',exact:true}).uncheck();
+  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.getByRole('columnheader',{name:'No project',exact:true}).count(),1);
+  assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  await columnSearch.fill('invoice bulanan');
+  assert.equal(await columnOptions.getByRole('checkbox').count(),13);
+  await columnOptions.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
+  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  await columnSearch.press('Escape');
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  const savedColumnPrefs=await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('shockwave:snapshot-columns:')).map(key=>JSON.parse(localStorage.getItem(key))));
+  assert.equal(savedColumnPrefs.length,1);
+  assert.ok(savedColumnPrefs[0].includes('contract')&&savedColumnPrefs[0].includes('invoice-0'));
+  await columnButton.click();
+  await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).click();
+  await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).waitFor();
+  await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).press('Escape');
+  await columnOptions.waitFor({state:'hidden'});
+  // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
+  assert.equal(await portfolioSummary.locator('.overview-stats [data-portfolio-metric]').count(),3);
+  const pillarComposition=portfolioSummary.getByRole('group',{name:'Realisasi per pilar dalam cakupan'});
+  assert.equal(await pillarComposition.locator(':scope > div').count(),3);
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 30 juta');
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'Managed Services'}).locator('strong').innerText(),'—');
+  assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
+  // C358: interact with the real searchable multi-select, never hidden native selects.
+  const filterTrigger=label=>snapshot.getByRole('button',{name:'Filter '+label,exact:true});
+  const filterList=label=>page.getByRole('listbox',{name:'Filter '+label,exact:true});
+  const filterSearch=label=>page.getByRole('combobox',{name:'Cari filter '+label.toLowerCase(),exact:true});
+  const advancedToggle=snapshot.getByRole('button',{name:/^Filter lanjutan/});
+  async function chooseFilter(label,values){
+    if(!['ID proyek','Pilar'].includes(label)&&await advancedToggle.getAttribute('aria-expanded')==='false')await advancedToggle.click();
+    await filterTrigger(label).click();
+    const list=filterList(label);
+    await list.waitFor();
+    while(await list.getByRole('option',{selected:true}).count())await list.getByRole('option',{selected:true}).first().click();
+    for(const value of values)await list.getByRole('option',{name:value,exact:true}).click();
+    await filterSearch(label).press('Escape');
+    await list.waitFor({state:'hidden'});
+  }
+  // G2.5: one drill state, explicit result scope and manual filter reset.
+  const periodChart=snapshot.getByRole('region',{name:'BA per periode',exact:true});
+  const cutoffChoice=periodChart.getByRole('button',{name:'BA · Sampai dengan Juni · cutoff',exact:true});
+  const yearChoice=periodChart.getByRole('button',{name:'BA · Sampai dengan Desember',exact:true});
+  const decemberChoice=periodChart.getByRole('button',{name:'BA · Desember',exact:true});
+  const resultScope=snapshot.locator('.portfolio-result-scope');
+  assert.equal(await cutoffChoice.locator('strong').innerText(),'-Rp 2 juta');
+  assert.equal(await yearChoice.locator('strong').innerText(),'Rp 18 juta');
+  assert.equal(await decemberChoice.locator('strong').innerText(),'—');
+  assert.equal(await decemberChoice.isDisabled(),true);
+  await cutoffChoice.click();
+  assert.equal(await cutoffChoice.getAttribute('aria-pressed'),'true');
+  await resultScope.getByText('1 dari 2 proyek dalam hasil · BA · Sampai dengan Juni (cutoff)',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  await resultScope.getByRole('button',{name:'Hapus filter grafik BA · Sampai dengan Juni (cutoff)',exact:true}).click();
+  await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
+  await yearChoice.click();
+  await chooseFilter('ID proyek',['QA-W1']);
+  assert.equal(await yearChoice.getAttribute('aria-pressed'),'false');
+  await resultScope.getByText('1 dari 1 proyek dalam hasil',{exact:true}).waitFor();
+  assert.equal(await resultScope.getByRole('button').count(),0);
+  await otherRisk.click();
+  await resultScope.getByText('1 dari 1 proyek dalam hasil · Risiko · Lainnya',{exact:true}).waitFor();
+  await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas ID proyek: QA-W1',exact:true}).click();
+  assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
+  await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
+  await cutoffChoice.click();
+  await monthChoice('Juli').click();
+  assert.equal(await cutoffChoice.getAttribute('aria-pressed'),'false');
+  await yearChoice.click();
+  assert.equal(await monthChoice('Juli').getAttribute('aria-pressed'),'false');
+  await capture('G2.5-chart-result-scope');
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  // G2.6: target allocation and responsive dashboard geometry in both themes.
+  const allocation=snapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
+  assert.deepEqual(await allocation.getByRole('list',{name:'Nominal target per kuartal'}).locator('li strong').allTextContents(),Array(4).fill('Rp 30 juta'));
+  assert.equal(await allocation.locator('.portfolio-target-marker').innerText(),'Juni · 50%');
+  assert.deepEqual(await allocation.locator('.portfolio-target-results dd').allTextContents(),['Rp 60 juta','Rp 30 juta','50%']);
+  await otherRisk.click();
+  assert.deepEqual(await allocation.locator('.portfolio-target-results dd').allTextContents(),['Rp 60 juta','—','—']);
+  await otherRisk.click();
+  await chooseFilter('ID proyek',['QA-W1']);
+  await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).getByText('ID proyek: QA-W1',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  assert.equal(await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).count(),0);
+  const visualViewport=page.viewportSize();
+  const visualTheme=await page.locator('html').getAttribute('data-theme');
+  try{
+    for(const theme of ['light','dark']){
+      await page.locator('html').evaluate((el,t)=>el.setAttribute('data-theme',t),theme);
+      for(const width of [1440,1024,768,390]){
+        await page.setViewportSize({width,height:900});
+        const geometry=await snapshot.locator('.snapshot-dashboard-charts').evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:rect.width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,sections:[...el.children].map(section=>{
+            const r=section.getBoundingClientRect();
+            return {name:section.getAttribute('aria-label'),left:r.left,right:r.right,scrollWidth:section.scrollWidth,clientWidth:section.clientWidth};
+          }),left:rect.left,right:rect.right};
+        });
+        assert.equal(geometry.sections.length,6);
+        assert.ok(geometry.scrollWidth<=geometry.clientWidth+2,JSON.stringify(geometry));
+        for(const section of geometry.sections){
+          assert.ok(section.left>=geometry.left-1&&section.right<=geometry.right+1,JSON.stringify(section));
+          assert.ok(section.scrollWidth<=section.clientWidth+2,JSON.stringify(section));
+        }
+        const colors=await allocation.evaluate(el=>({panel:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el.querySelector('h3')).color}));
+        assert.notEqual(colors.panel,colors.ink);
+        if(width===390){
+          assert.equal(await allocation.locator('.portfolio-target-legend').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+          assert.equal(await monthlyChart.locator('.portfolio-months').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+        }
+        if(evidence)await snapshot.locator('.snapshot-dashboard-charts').screenshot({path:resolve(evidence,'G2.6-'+theme+'-'+width+'.png'),animations:'disabled'});
+      }
+    }
+  }finally{
+    await page.locator('html').evaluate((el,t)=>t===null?el.removeAttribute('data-theme'):el.setAttribute('data-theme',t),visualTheme);
+    if(visualViewport)await page.setViewportSize(visualViewport);
+  }
+  assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
+  await advancedToggle.click();
+  for(const name of ['Informasi proyek','Penagihan dan dokumen','Unit dan penanggung jawab'])await snapshot.getByRole('group',{name,exact:true}).waitFor();
+  await chooseFilter('PM',['QA PM B']);
+  await chooseFilter('Divisi',['QA Division']);
+  assert.equal(await filterTrigger('PM').innerText(),'Semua');
+  await filterTrigger('PM').click();
+  assert.equal(await filterList('PM').getByRole('option',{name:'QA PM B',exact:true}).count(),0);
+  await filterSearch('PM').press('Escape');
+  await chooseFilter('Sales',['QA Sales']);
+  await chooseFilter('Unit',['QA Owner']);
+  assert.equal(await filterTrigger('Sales').count(),0);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await advancedToggle.click();
+  assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await advancedToggle.click();
+  assert.equal(await filterTrigger('Sales').innerText(),'Semua');
+  const filterViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await snapshot.locator('.portfolio-filter-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+  await capture('C372-advanced-filters-mobile');
+  if(filterViewport)await page.setViewportSize(filterViewport);
+  await chooseFilter('Pelanggan',['Client B']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 0 juta');
+  assert.equal(await pillarComposition.locator(':scope > div').filter({hasText:'IT Infrastructure'}).locator('strong').innerText(),'Rp 10 juta');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('');
+  await chooseFilter('Pelanggan',[]);
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  // C360: dock follows the exact selected values, independently of table columns.
+  const filterDock=snapshot.getByRole('complementary',{name:'Filter aktif portofolio'});
+  assert.equal(await filterDock.count(),0);
+  await chooseFilter('Pelanggan',['Client A','Client B']);
+  await chooseFilter('ID proyek',['QA-W1','QA-W2']);
+  await filterDock.getByText('Filter aktif · 4',{exact:true}).waitFor();
+  assert.equal(await filterDock.getByRole('button',{name:/^Lepas /}).count(),3);
+  await filterDock.getByRole('button',{name:'+1',exact:true}).click();
+  assert.equal(await filterDock.getByRole('button',{name:/^Lepas /}).count(),4);
+  await filterDock.getByRole('button',{name:'Lepas ID proyek: QA-W2',exact:true}).click();
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  assert.equal(await filterDock.evaluate(el=>getComputedStyle(el).position),'fixed');
+  await capture('C360-active-filter-dock');
+  await filterDock.getByRole('button',{name:'Reset semua filter portofolio',exact:true}).click();
+  await filterDock.waitFor({state:'hidden'});
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  // C349: OR within each category, AND across categories; reset and empty preserve the full scope.
+  await filterTrigger('Pelanggan').click();
+  await filterSearch('Pelanggan').fill('client a');
+  await filterList('Pelanggan').getByRole('option',{name:'Client A',exact:true}).waitFor();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true}).count(),0);
+  await filterSearch('Pelanggan').press('Enter');
+  await filterSearch('Pelanggan').fill('CLIENT B');
+  await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true}).click();
+  await filterSearch('Pelanggan').fill('');
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),2);
+  await filterSearch('Pelanggan').press('Escape');
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
+  await chooseFilter('Conclusion',['BAU']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  await chooseFilter('Pelanggan',['Client A']);
+  await snapshot.getByText('0 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  for(const label of ['Pelanggan','Conclusion']){
+    await filterTrigger(label).click();
+    assert.equal(await filterList(label).getByRole('option',{selected:true}).count(),0);
+    await filterSearch(label).press('Escape');
+  }
+  await filterTrigger('Pelanggan').click();
+  await filterSearch('Pelanggan').fill('no matching customer');
+  await page.getByText('Tidak ada hasil.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('checkbox',{name:/^Pilih semua/}).count(),0);
+  // C370 v133: bulk selection acts on search matches, never on hidden options.
+  await filterSearch('Pelanggan').fill('client a');
+  await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).check();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),1);
+  await filterSearch('Pelanggan').fill('');
+  const selectAllCustomers=page.getByRole('checkbox',{name:'Pilih semua',exact:true});
+  assert.equal(await selectAllCustomers.evaluate(el=>el.indeterminate),true);
+  await selectAllCustomers.check();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),2);
+  assert.equal(await filterTrigger('Pelanggan').innerText(),'2 dipilih');
+  assert.match(await filterTrigger('Pelanggan').getAttribute('class'),/is-active/);
+  await filterSearch('Pelanggan').fill('CLIENT B');
+  await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
+  await filterSearch('Pelanggan').fill('');
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client A',exact:true,selected:true}).count(),1);
+  assert.equal(await filterList('Pelanggan').getByRole('option',{name:'Client B',exact:true,selected:false}).count(),1);
+  await capture('C370-searchable-filter');
+  await page.getByRole('button',{name:'Hapus semua pilihan',exact:true}).click();
+  assert.equal(await filterList('Pelanggan').getByRole('option',{selected:true}).count(),0);
+  await filterSearch('Pelanggan').press('Escape');
+  assert.equal(await filterTrigger('Pelanggan').innerText(),'Semua');
+  assert.equal(await filterTrigger('Pelanggan').evaluate(el=>document.activeElement===el),true);
+  // C359: use immutable workbook project codes, even for unlinked rows.
+  await filterTrigger('ID proyek').click();
+  await filterSearch('ID proyek').fill('workbook qa a');
+  await filterList('ID proyek').getByRole('option',{name:'QA-W1',exact:true}).waitFor();
+  assert.equal(await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).count(),0);
+  await filterSearch('ID proyek').press('Enter');
+  await filterSearch('ID proyek').fill('qa-w2');
+  await filterList('ID proyek').getByRole('option',{name:'QA-W2',exact:true}).click();
+  await filterSearch('ID proyek').press('Escape');
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 30 juta');
+  await chooseFilter('ID proyek',['QA-W2']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 10 juta');
+  await chooseFilter('Pelanggan',['Client A']);
+  await snapshot.getByText('0 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await chooseFilter('ID proyek',[]);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20 juta');
+  await chooseFilter('ID proyek',['QA-W1','QA-W2']);
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'25%');
+  for(const label of ['ID proyek','Pelanggan']){
+    await filterTrigger(label).click();
+    assert.equal(await filterList(label).getByRole('option',{selected:true}).count(),0);
+    await filterSearch(label).press('Escape');
+  }
+  // C347: the BAU alias selects the original source category without rewriting it.
+  await chooseFilter('Conclusion',['BAU']);
+  await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByText('Workbook QA B',{exact:true}).waitFor();
+  assert.equal(await snapshot.getByText('Workbook QA A',{exact:true}).count(),0);
+  await filterTrigger('Conclusion').click();
+  assert.equal(await filterList('Conclusion').getByRole('option',{name:'Tanpa Conclusion',exact:true}).count(),0);
+  await filterSearch('Conclusion').press('Escape');
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
+  const bauDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
+  await bauDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
+  assert.equal(await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).count(),0);
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+  await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
+  await bauDialog.waitFor({state:'hidden'});
+  assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
+  await chooseFilter('Conclusion',[]);
   await snapshot.getByText('2 / 2 baris dalam cakupan',{exact:true}).waitFor();
   // C341: the selected workbook row shows all months, including explicit zero and missing data.
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
   const invoiceDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await invoiceDialog.getByRole('heading',{name:'Workbook QA A',exact:true}).waitFor();
-  // C340: one workbook detail, one actual, decoded document status and no raw Excel section.
-  const mainInfo=invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true});
-  for(const value of ['Client A','QA Alias','QA Division','QA Subpilar','QA PM','QA Owner'])await mainInfo.getByText(value,{exact:true}).waitFor();
+  // C374 v133: geometry, shared identity/footer, theme and narrow viewport.
+  const originalDrawerViewport=page.viewportSize();
+  const assertDrawerGeometry=async drawer=>{
+    await drawer.evaluate(async element=>{await Promise.all(element.getAnimations().map(animation=>animation.finished.catch(()=>{})))});
+    const geometry=await drawer.evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      const footer=element.querySelector('.project-drawer-footer').getBoundingClientRect();
+      const content=element.querySelector('.dialog-content');
+      return {width:rect.width,right:rect.right,top:rect.top,height:rect.height,viewportWidth:innerWidth,viewportHeight:innerHeight,footerBottom:footer.bottom,overflow:getComputedStyle(content).overflowY};
+    });
+    assert.ok(Math.abs(geometry.width-Math.min(620,geometry.viewportWidth))<=1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.right-geometry.viewportWidth)<=1&&Math.abs(geometry.top)<=1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.height-geometry.viewportHeight)<=1&&Math.abs(geometry.footerBottom-geometry.height)<=1,JSON.stringify(geometry));
+    assert.equal(geometry.overflow,'auto');
+  };
+  assert.equal(await invoiceDialog.locator('.project-identity .project-id').count(),1);
+  assert.equal(await invoiceDialog.locator('.project-identity h2').innerText(),'Workbook QA A');
+  await assertDrawerGeometry(invoiceDialog);
+  await capture('C374-workbook-desktop');
+  await page.setViewportSize({width:390,height:844});
+  await assertDrawerGeometry(invoiceDialog);
+  await capture('C374-workbook-mobile');
+  const oldDrawerTheme=await page.locator('html').getAttribute('data-theme');
+  try{
+    await page.locator('html').evaluate(el=>el.setAttribute('data-theme','dark'));
+    await assertDrawerGeometry(invoiceDialog);
+    await capture('C374-workbook-dark-mobile');
+  }finally{
+    await page.locator('html').evaluate((el,theme)=>theme===null?el.removeAttribute('data-theme'):el.setAttribute('data-theme',theme),oldDrawerTheme);
+    if(originalDrawerViewport)await page.setViewportSize(originalDrawerViewport);
+  }
+  // C374b: unlinked workbook details deliberately expose financial snapshot data only.
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),0);
+  assert.equal(await invoiceDialog.getByRole('button',{name:'Buka proyek operasional',exact:true}).count(),0);
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   const financeDetail=invoiceDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
   assert.equal(await financeDetail.getByText('Realisasi periode',{exact:true}).count(),1);
   assert.equal(await invoiceDialog.getByText('Realisasi tahunan',{exact:true}).count(),0);
-  assert.equal(await financeDetail.getByText('Rp 20.000.000',{exact:true}).count(),1);
-  assert.equal(await financeDetail.getByText('Rp 100.000.000',{exact:true}).count(),1);
-  assert.equal(await financeDetail.getByText('Rp 80.000.000',{exact:true}).count(),1);
-  const documentDetail=invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true});
-  for(const value of ['Ya','Lengkap','QA Conclusion'])await documentDetail.getByText(value,{exact:true}).waitFor();
+  assert.equal(await financeDetail.getByText('Rp 20 juta',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 100 juta',{exact:true}).count(),1);
+  assert.equal(await financeDetail.getByText('Rp 80 juta',{exact:true}).count(),1);
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
   assert.equal(await invoiceDialog.getByText('Data asli Excel',{exact:true}).count(),0);
-  await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).getByText('QA Keterangan',{exact:true}).waitFor();
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).count(),0);
   const invoice=invoiceDialog.locator('.monthly-invoice');
   const invoiceTable=invoice.getByRole('table',{name:'Rincian invoice bulanan 2027'});
   assert.equal(await invoice.evaluate(el=>el.open),true);
   assert.equal(await invoiceTable.locator('tbody tr').count(),12);
   assert.deepEqual(await invoiceTable.locator('tbody th').allTextContents(),['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']);
-  assert.equal(await invoiceTable.locator('tbody tr').nth(0).locator('td').innerText(),'Rp 0');
+  assert.equal(await invoiceTable.locator('tbody tr').nth(0).locator('td').innerText(),'Rp 0 juta');
   assert.match(await invoiceTable.locator('tbody tr').nth(1).locator('td').textContent(),/Belum tersedia/);
-  assert.equal(await invoiceTable.locator('tbody tr').nth(6).locator('td').innerText(),'Rp 10.000.000');
-  assert.equal(await invoice.locator('.monthly-invoice-total strong').innerText(),'Rp 10.000.000');
+  assert.equal(await invoiceTable.locator('tbody tr').nth(6).locator('td').innerText(),'Rp 10 juta');
+  assert.equal(await invoice.locator('.monthly-invoice-total strong').innerText(),'Rp 10 juta');
   assert.deepEqual(await invoice.evaluate(el=>['.monthly-invoice-label strong','.monthly-invoice-total strong','summary small'].map(s=>getComputedStyle(el.querySelector(s)).fontWeight)),['650','700','500']);
   assert.equal(await invoiceDialog.getByText('Tampilkan semua bulan',{exact:true}).count(),0);
   await invoice.locator('summary').click();
@@ -290,9 +786,22 @@ try {
   assert.equal(await invoice.evaluate(el=>el.open),true);
   await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await invoiceDialog.waitFor({state:'hidden'});
-  await snapshot.getByLabel('Filter Pelanggan').selectOption('Client A');
+  // The same drawer opens via row, project name, and keyboard. An unrelated control is inert.
+  const activationRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  await activationRow.evaluate(el=>{const button=document.createElement('button');button.type='button';button.textContent='C374 QA control';el.cells[0].append(button)});
+  await activationRow.getByRole('button',{name:'C374 QA control',exact:true}).click();
+  assert.equal(await invoiceDialog.count(),0);
+  await activationRow.getByRole('button',{name:'C374 QA control',exact:true}).evaluate(el=>el.remove());
+  for(const action of [()=>activationRow.getByRole('cell',{name:'QA-W1',exact:true}).click(),()=>activationRow.getByRole('button',{name:'Workbook QA A',exact:true}).click(),()=>activationRow.press('Enter'),()=>activationRow.press('Space')]){
+    await action();
+    await invoiceDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    await invoiceDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
+    await invoiceDialog.waitFor({state:'hidden'});
+  }
+  await chooseFilter('Pelanggan',['Client A']);
   await snapshot.getByText('1 / 2 baris dalam cakupan',{exact:true}).waitFor();
-  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80.000.000');
+  assert.equal(await metric('BA yang dikejar').innerText(),'Rp 80 juta');
   const snapshotDownload=page.waitForEvent('download');
   await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
   await snapshot.getByRole('menuitem',{name:'Data proyek terfilter (.xlsx)',exact:true}).click();
@@ -321,17 +830,38 @@ try {
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   // A second immutable synthetic snapshot with unknown principal amounts.
   const missingValues=fixture('QA-MISSING','Workbook QA Missing','Client C',null);
+  missingValues[6]='QA Unmapped';
+  missingValues[7]=null;
   missingValues[10]=null;
+  missingValues[24]=null;
+  missingValues[25]='QA Unknown';
+  missingValues[26]=0;
+  missingValues[30]=null;
   const missingSave=await page.request.post(origin+'/api/v1/projects/portfolio-snapshot',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{year:2027,month:5,expectedSnapshotId:null,rows:[{row:2,values:missingValues}]}});
   assert.equal(missingSave.status(),201);
   const missingSnapshot=(await missingSave.json()).snapshot;
   await page.reload();
   await snapshot.getByLabel('Periode snapshot').selectOption(missingSnapshot.id);
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).waitFor();
+  await snapshot.getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
   assert.equal(await metric('BA yang dikejar').innerText(),'—');
   assert.equal(await metric('Capaian target tahunan (cakupan lengkap)').innerText(),'—');
   assert.equal(await metric('Capaian target periode (cakupan lengkap)').innerText(),'—');
   await portfolioSummary.getByText('Total sisa positif per proyek · sebagian data belum tersedia',{exact:true}).waitFor();
+  await riskChart.getByText('Belum ada BA positif',{exact:true}).waitFor();
+  await riskChart.getByText(/1 proyek belum memiliki pasangan nilai lengkap/).waitFor();
+  await monthlyChart.getByText(/Persentase tidak tersedia: selisih kontrak dan realisasi/).waitFor();
+  for(const name of ['Status proyek · Belum tersedia','Status penagihan · QA Unknown','Kelengkapan dokumen · Kode 0'])assert.equal(await statusChoice(name).locator('strong').innerText(),'1 · 100%');
+  await statusChoice('Kelengkapan dokumen · Kode 0').click();
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  await pillarChoice('Pilar belum terpetakan').waitFor();
+  assert.equal(await pillarChoice('Pilar belum terpetakan').locator('strong').innerText(),'1 · 100%');
+  assert.equal(await pillarChoice('Pilar belum terpetakan · Belum tersedia').locator('strong').innerText(),'1 · 100%');
+  await pillarChoice('Pilar belum terpetakan · Belum tersedia').click();
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
+  assert.equal(await monthChoice('Juli').getAttribute('aria-label'),'Juli · Rp 10 juta · —');
   await snapshot.getByRole('button',{name:'Detail proyek QA-MISSING',exact:true}).click();
   const missingDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   const missingFinance=missingDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
@@ -340,11 +870,17 @@ try {
     assert.equal(await fact.locator('dd').innerText(),'—');
   }
   assert.equal(await missingDialog.locator('.monthly-invoice tbody tr').count(),12);
-  await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).getByText('Lengkap',{exact:true}).waitFor();
+  assert.equal(await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
+  await chooseFilter('Conclusion',['BAU']);
+  await snapshot.getByText('1 / 1 baris dalam cakupan',{exact:true}).waitFor();
+  await snapshot.getByText('Workbook QA Missing',{exact:true}).waitFor();
+  await yearChoice.click();
   await snapshot.getByLabel('Periode snapshot').selectOption({label:'Juni 2027 · revisi 1'});
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
+  await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
+  assert.equal(await yearChoice.getAttribute('aria-pressed'),'false');
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
@@ -365,11 +901,77 @@ try {
   const form=page.getByRole('dialog',{name:'Tambah proyek'});
   await form.locator('input[name=name]').fill('Proyek Bersama QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
+  await form.locator('input[name=value]').fill('1234567');
   await form.getByRole('button',{name:'Simpan proyek'}).click();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   await page.reload();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   const {rows:[project]}=await pool.query("SELECT id FROM projects WHERE name='Proyek Bersama QA'");
+  const contractEquals=async amount=>(await pool.query('SELECT contract_value=$2::numeric AS correct FROM projects WHERE id=$1',[project.id,amount])).rows[0].correct;
+  assert.equal(await contractEquals(1234567),true);
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).click();
+  const projectDetail=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  await projectDetail.getByText('Rp 1,23 juta',{exact:true}).waitFor();
+  await assertDrawerGeometry(projectDetail);
+  assert.equal(await projectDetail.locator('.project-identity h2').innerText(),'Proyek Bersama QA');
+  await projectDetail.getByRole('navigation',{name:'Navigasi detail proyek'}).waitFor();
+  await capture('C374-operational-desktop');
+  await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).click();
+  const projectEdit=page.getByRole('dialog',{name:'Ubah detail proyek',exact:true});
+  assert.equal(await projectEdit.locator('input[name=value]').inputValue(),'1.234.567');
+  await projectEdit.locator('input[name=value]').fill('7654321');
+  await projectEdit.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  assert.equal(await contractEquals(7654321),true);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  // G5.10: exercise the actual local report, hidden export document and downloads
+  // with disposable test values, never an AI provider or production data.
+  const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
+  await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
+  const revenueRequests=[];
+  const trackRevenueRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')revenueRequests.push(request.url())};
+  page.on('request',trackRevenueRequest);
+  try{
+    await page.reload();
+    await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+    for(const format of ['Word','PDF','Excel']){
+      await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
+      await page.getByRole('button',{name:'Kirim',exact:true}).click();
+      const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
+      const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
+      await downloadButton.waitFor();
+      assert.match(await result.locator('p.pre-wrap').innerText(),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      const paper=result.locator('article.paper');
+      const excel=format==='Excel';
+      const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
+      const expectedActual=excel?'Rp 7.654.321':'Rp 7,65 juta';
+      assert.ok((await paper.textContent()).includes(expectedPlan));
+      assert.ok((await paper.textContent()).includes(expectedActual));
+      assert.ok((await paper.textContent()).includes('Realisasi tercatat'));
+      assert.match(await paper.textContent(),excel?/Nominal dalam Rupiah penuh/:/Nominal dalam Rp juta/);
+      const pendingFile=page.waitForEvent('download');
+      await downloadButton.click();
+      const file=await pendingFile;
+      assert.equal(file.suggestedFilename(),'Ringkasan-Pendapatan-2026.'+({Word:'docx',PDF:'pdf',Excel:'xlsx'}[format]));
+      const bytes=await buffer(await file.createReadStream());
+      if(format==='PDF')assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+      else{
+        const zip=unzipSync(bytes);
+        const xml=strFromU8(zip[format==='Word'?'word/document.xml':'xl/sharedStrings.xml']);
+        assert.ok(xml.includes(expectedPlan));
+        assert.ok(xml.includes(expectedActual));
+      }
+    }
+    assert.deepEqual(revenueRequests,[],'Deterministic revenue export must not send project data to AI');
+    assert.equal((await pool.query('SELECT revenue_forecast=12345678 AND revenue_actual=7654321 AS unchanged FROM projects WHERE id=$1',[project.id])).rows[0].unchanged,true);
+    await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
+  }finally{
+    page.off('request',trackRevenueRequest);
+    await pool.query('UPDATE projects SET revenue_forecast=$2,revenue_actual=$3 WHERE id=$1',[project.id,originalRevenue.revenue_forecast,originalRevenue.revenue_actual]);
+  }
+  await page.reload();
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,members.rows[0].id]);
   const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data});
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
@@ -388,11 +990,109 @@ try {
     assert.equal(revisions[0].version,1);assert.match(revisions[0].content_hash,/^[a-f0-9]{64}$/);
     assert.equal((await send(path,'PUT',{version:0,data})).status(),409);
   }
+  // C326 v107 / G5.9: Super Admin soft archive and restore preserve project data.
+  const archiveButton=page.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true});
+  await archiveButton.click();
+  const archiveConfirm=page.getByRole('dialog',{name:'Hapus proyek dari daftar?'});
+  await archiveConfirm.getByRole('button',{name:'Batal',exact:true}).click();
+  await archiveConfirm.waitFor({state:'hidden'});
+  assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+  await archiveButton.click();
+  await archiveConfirm.getByRole('button',{name:'Pindahkan ke arsip',exact:true}).click();
+  await archiveConfirm.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor({state:'hidden'});
+  assert.ok((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at);
+  await page.getByRole('button',{name:'Arsip proyek',exact:true}).click();
+  const projectArchive=page.getByRole('dialog',{name:'Arsip proyek'});
+  await projectArchive.getByRole('button',{name:'Pulihkan Proyek Bersama QA',exact:true}).click();
+  await projectArchive.getByText('Arsip kosong.',{exact:true}).waitFor();
+  await projectArchive.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+  assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+  assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
   const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
   await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
+  // Link only the QA fixture, leaving QA-W2 unlinked. Do not alter production data.
+  await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+  const linkedRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  await linkedRow.getByRole('cell',{name:'QA-W1',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  const historicalBefore=(await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows;
+  await linkedRow.getByRole('button',{name:'Lihat workbook QA-W1',exact:true}).click();
+  const linkedWorkbook=page.getByRole('dialog',{name:'Detail proyek workbook',exact:true});
+  await linkedWorkbook.getByRole('region',{name:'Informasi utama',exact:true}).getByText('QA Subpilar',{exact:true}).waitFor();
+  assert.equal(await linkedWorkbook.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
+  await linkedWorkbook.getByRole('button',{name:'Buka proyek operasional',exact:true}).click();
+  await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
+  await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).click();
+  await projectEdit.locator('input[name=value]').fill('8765432');
+  await projectEdit.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
+  await projectDetail.getByText('Rp 8,77 juta',{exact:true}).waitFor();
+  assert.equal(await contractEquals(8765432),true);
+  const weekly=projectDetail.getByRole('region',{name:'Keterangan mingguan',exact:true});
+  await weekly.getByText('QA Keterangan',{exact:true}).waitFor();
+  await weekly.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).click();
+  const weeklyEdit=page.getByRole('dialog',{name:'Ubah keterangan mingguan',exact:true});
+  await weeklyEdit.waitFor({state:'visible'});
+  const lastWeekField=weeklyEdit.getByRole('textbox',{name:'Keterangan Minggu Lalu',exact:true});
+  const currentWeekField=weeklyEdit.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true});
+  await currentWeekField.waitFor({state:'visible'});
+  assert.equal(await currentWeekField.getAttribute('name'),'currentWeek');
+  assert.equal(await lastWeekField.getAttribute('name'),'lastWeek');
+  assert.equal(await currentWeekField.inputValue(),'QA Keterangan');
+  await lastWeekField.fill('QA Catatan lalu');
+  await currentWeekField.fill('QA Catatan baru');
+  const weeklyResponse=page.waitForResponse(r=>r.request().method()==='PATCH'&&new URL(r.url()).pathname==='/api/v1/projects/'+project.id+'/weekly-notes');
+  await weeklyEdit.getByRole('button',{name:'Simpan keterangan',exact:true}).click();
+  const weeklySaved=await weeklyResponse;assert.equal(weeklySaved.status(),200,await weeklySaved.text());
+  await weeklyEdit.waitFor({state:'hidden'});
+  await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
+  assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan lalu',current_week:'QA Catatan baru'});
+  assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
+  await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   const exportEvent=page.waitForEvent('download');
   await page.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
-  assert.match((await exportEvent).suggestedFilename(),/xlsx$/);
+  const weeklyExport=await exportEvent;
+  assert.match(weeklyExport.suggestedFilename(),/xlsx$/);
+  const weeklyXml=strFromU8(unzipSync(await buffer(await weeklyExport.createReadStream()))['xl/sharedStrings.xml']);
+  assert.match(weeklyXml,/Keterangan Minggu Lalu/);
+  assert.match(weeklyXml,/QA Catatan baru/);
+  const operationalList=page.getByRole('region',{name:'Daftar proyek',exact:true});
+  const rolloverButton=operationalList.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true});
+  const rolloverDialog=page.getByRole('dialog',{name:'Pindahkan semua ke minggu lalu?',exact:true});
+  const projectSearch=operationalList.getByRole('searchbox',{name:'Cari dalam daftar proyek',exact:true});
+  await projectSearch.fill('Nonexistent QA project');
+  await operationalList.getByText('Proyek tidak ditemukan',{exact:true}).waitFor();
+  await rolloverButton.click();
+  await rolloverDialog.getByText('1 proyek akan diperbarui. Keterangan minggu lalu pada 1 proyek akan diganti.',{exact:true}).waitFor();
+  await rolloverDialog.getByRole('button',{name:'Batal',exact:true}).click();
+  await rolloverDialog.waitFor({state:'hidden'});
+  assert.equal((await pool.query('SELECT current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0].current_week,'QA Catatan baru');
+  await rolloverButton.click();
+  await rolloverDialog.waitFor({state:'visible'});
+  const rollResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/projects/weekly-notes/rollover');
+  await rolloverDialog.getByRole('button',{name:'Pindahkan semua',exact:true}).click();
+  const rolled=await rollResponse;assert.equal(rolled.status(),200,await rolled.text());
+  assert.deepEqual(await rolled.json(),{count:1});
+  await rolloverDialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent?.trim()==='Pindahkan semua ke minggu lalu');return Boolean(b?.disabled)});
+  await projectSearch.fill('');
+  assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan baru',current_week:''});
+  assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
+  await page.reload();
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
+  await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
+  assert.equal(await weekly.locator('dd').last().innerText(),'—');
+  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   for(const [index,member] of members.rows.entries()){
     const memberPage=await browser.newPage();
     await memberPage.goto(origin);
@@ -400,6 +1100,30 @@ try {
     await memberPage.locator('#login-password').fill(password);
     await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
     await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+    assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
+    const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
+    assert.ok(nonFinanceProjects.every(p=>!Object.hasOwn(p,'weekly_notes')));
+    assert.equal(await memberPage.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true}).count(),0);
+    // The first fixture has an explicit read-only group without Finance.
+    // The second retains the legacy ungrouped PM policy, but has no visible
+    // projects. Its valid preview must therefore reveal zero candidates.
+    const memberPreview=await memberPage.request.get(origin+'/api/v1/projects/weekly-notes/rollover');
+    assert.equal(memberPreview.status(),index===0?403:200,await memberPreview.text());
+    if(index!==0){
+      const impact=await memberPreview.json();
+      assert.equal(impact.count,0);
+      assert.equal(impact.replaced,0);
+      assert.match(impact.token,/^[a-f0-9]{64}$/);
+      const noChange=await memberPage.request.post(origin+'/api/v1/projects/weekly-notes/rollover',{headers:{Origin:origin},data:{token:impact.token}});
+      assert.equal(noChange.status(),200,await noChange.text());
+      assert.deepEqual(await noChange.json(),{count:0});
+    }
+    assert.equal((await memberPage.request.patch(origin+'/api/v1/projects/'+project.id+'/weekly-notes',{headers:{Origin:origin},data:{lastWeek:'forbidden',weeklyBaseline:{lastWeek:'',currentWeek:''}}})).status(),403);
+    assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
+    assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);
+    assert.equal((await memberPage.request.delete(origin+'/api/projects/'+project.id,{headers:{Origin:origin}})).status(),403);
+    assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
+    assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
     const row=memberPage.getByText('Proyek Bersama QA',{exact:true});
     if(index===0)await row.first().waitFor();
     else assert.equal(await row.count(),0);
@@ -410,6 +1134,64 @@ try {
     const docs=await memberPage.request.get(origin+'/api/v1/documents/mom');
     assert.equal((await docs.json()).length,index===0?1:0);
     await memberPage.close();
+  }
+  // C374b: use the built-in Finance-enabled group for both non-admins,
+  // preserving the original read-only custom-group regression above.
+  const financeGroup=(await pool.query("SELECT id FROM access_groups WHERE name='Manajer PMO' AND 'finance'=ANY(menus)")).rows[0];
+  assert.ok(financeGroup,'Expected built-in Finance-enabled Manajer PMO group');
+  for(const [index,member] of members.rows.entries()){
+    const previousGroup=(await pool.query('SELECT access_group_id FROM users WHERE id=$1',[member.id])).rows[0].access_group_id;
+    await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[financeGroup.id,member.id]);
+    const memberPage=await browser.newPage();
+    try{
+      await memberPage.goto(origin);
+      await memberPage.locator('#login-id').fill(member.email);
+      await memberPage.locator('#login-password').fill(password);
+      await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
+      await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+      const financeResponse=await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6&revision=1');
+      assert.equal(financeResponse.status(),200);
+      const financeReport=await financeResponse.json();
+      assert.equal(financeReport.scope,'visible');
+      assert.deepEqual(financeReport.rows.map(row=>row.project_id),index===0?[project.id]:[]);
+      await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'}).waitFor();
+      if(index!==0)await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'}).getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
+    // C374b: existing protected project resource must reject direct access, not just hide the row.
+    const direct=await memberPage.request.get(origin+'/api/v1/documents/operations/'+project.id);
+    assert.equal(index===0?direct.status()===200:[403,404].includes(direct.status()),true);
+    const memberSnapshot=memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'});
+    const memberOperational=memberPage.getByRole('region',{name:'Daftar proyek'});
+    assert.equal(await memberOperational.getByRole('button',{name:'Proyek Bersama QA',exact:true}).count(),index===0?1:0);
+    assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
+    assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
+    assert.equal((await memberPage.request.delete(origin+'/api/projects/'+project.id,{headers:{Origin:origin}})).status(),403);
+    assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
+    assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+    if(index===0){
+      await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+      const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
+      assert.equal(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),'1 · 100%');
+      assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
+      assert.equal(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),'0 · 0%');
+      const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
+      assert.equal(await memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember',exact:true}).locator('strong').innerText(),'Rp 10 juta');
+      assert.equal(await memberPeriod.getByRole('button',{name:'BA · Sampai dengan Juni · cutoff',exact:true}).isDisabled(),true);
+      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+      await linked.getByRole('cell',{name:'QA-W1',exact:true}).click();
+      const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
+      await memberDrawer.waitFor();
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+      await memberDrawer.getByRole('button',{name:'Tutup',exact:true}).last().click();
+    }else{
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    }
+    }finally{
+      await memberPage.close();
+      await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[previousGroup,member.id]);
+    }
   }
   await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
@@ -483,12 +1265,17 @@ try {
     if(await confirm.count())await confirm.click();
     const title='QA '+template;
     await page.getByLabel('Nama pekerjaan',{exact:true}).fill(title);
+    if(template==='BAST Pekerjaan'){
+      await page.getByLabel('Total tagihan (Rp)',{exact:true}).first().fill('1234567');
+      await page.locator('.bast-paper tbody').getByText('Rp 1.234.567',{exact:true}).first().waitFor();
+    }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
     await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
     const response=await pendingSave;
     assert.equal(response.status(),200,await response.text());
     const row=await response.json();
     assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
+    if(template==='BAST Pekerjaan')assert.equal(row.data.billing[0].amount,'1.234.567');
     await page.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
     savedBast.push({template,title,row});
     for(const format of ['Word','PDF']){
@@ -541,6 +1328,47 @@ try {
   await page.getByText('Draf tersimpan · versi 2',{exact:true}).waitFor();
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast'")).rows[0].n,3);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast'")).rows[0].n,4);
+  // A4: real v133 XLSX with split weekly notes and contract-note suffix,
+  // publish through the browser, re-export, and import the actual export.
+  await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
+  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).waitFor();
+  const splitHeaders=[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS'];
+  const splitValues=fixture('QA-V133','Workbook split QA','Client A',20);
+  splitValues[31]='QA Previous week';splitValues.push('QA Current week','QA Contract note');
+  const splitParts=unzipSync(xlsx);
+  splitParts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,splitValues)+'</sheetData></worksheet>');
+  const splitBytes=Buffer.from(zipSync(splitParts));
+  async function publishSplit(bytes,name,revision){
+    await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
+    await importer.getByLabel('Workbook snapshot').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
+    await importer.getByText(/1 baris valid/).waitFor();
+    await importer.getByLabel('Bulan cutoff').selectOption('9');
+    await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · September 2027 · revisi '+revision,exact:true}).waitFor();
+    await importer.getByRole('checkbox').check();
+    const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
+    await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+    const result=await response;assert.equal(result.status(),201,await result.text());
+    const saved=(await result.json()).snapshot;
+    await importer.waitFor({state:'hidden'});
+    await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor();
+    assert.equal(saved.revision,revision);
+    assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[saved.id])).rows[0].values,splitValues);
+    const download=await page.request.get(origin+'/api/v1/projects/master-project-history/'+saved.id+'/file');
+    assert.equal(download.status(),200);assert.deepEqual(await download.body(),bytes);
+    return saved;
+  }
+  const splitFirst=await publishSplit(splitBytes,'split-v133.xlsx',1);
+  await snapshot.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const splitExportEvent=page.waitForEvent('download');
+  await snapshot.getByRole('menuitem',{name:'Data proyek (.xlsx)',exact:true}).click();
+  const splitExport=await splitExportEvent;
+  const splitExportBytes=await buffer(await splitExport.createReadStream());
+  const exportedSplit=unzipSync(splitExportBytes);
+  const splitStrings=strFromU8(exportedSplit['xl/sharedStrings.xml']);
+  for(const name of ['Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','QA Previous week','QA Current week','QA Contract note'])assert.ok(splitStrings.includes(name),name);
+  const splitSecond=await publishSplit(splitExportBytes,'split-export-v133.xlsx',2);
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,splitSecond.id);
+  assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[splitFirst.id])).rows[0].values,splitValues);
   assert.deepEqual(failures,[]);
   assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);
@@ -567,4 +1395,6 @@ try {
   await pool.end();
   await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');
   await db.end();
+  if(originalStorageDir===undefined)delete process.env.STORAGE_DIR;else process.env.STORAGE_DIR=originalStorageDir;
+  await rm(testStorage,{recursive:true,force:true});
 }

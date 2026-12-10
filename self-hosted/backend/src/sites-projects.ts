@@ -1,4 +1,4 @@
-import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,Inject,Param,Patch,Post,Req} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,HttpCode,Inject,Param,Patch,Post,Req} from '@nestjs/common';
 import type {Pool,PoolClient} from 'pg';
 import type {Request} from 'express';
 import {z} from 'zod';
@@ -6,6 +6,7 @@ import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './acces
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
 import {mayUse} from './menu-access.js';
+import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
 
 const text=z.string().trim().max(16000);
 const amount=z.number().finite().nonnegative().max(1e15);
@@ -76,6 +77,25 @@ export class SitesProjectsController {
   @Post() async create(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     return transaction(this.db,c=>this.write(c,u,parse(input,body),null,'manual'));
+  }
+  private async weeklyEditor(req:Request){
+    const u=await currentUser(this.db,req);writeAccess(u);
+    if(!mayReadWeeklyNotes(u))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
+    return u;
+  }
+  @Get('weekly-notes/rollover') async previewRollover(@Req() req:Request){
+    const u=await this.weeklyEditor(req);
+    return previewWeeklyRollover(this.db,u);
+  }
+  @Post('weekly-notes/rollover') @HttpCode(200) async rollover(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);const u=await this.weeklyEditor(req);
+    const {token}=parse(rolloverInput,body);
+    return transaction(this.db,c=>applyWeeklyRollover(c,u,token));
+  }
+  @Patch(':id/weekly-notes') async weeklyNotes(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+    checkOrigin(req);const u=await this.weeklyEditor(req);
+    const changes=parse(weeklyNotesInput,body);
+    return transaction(this.db,c=>updateWeeklyNotes(c,u,validId(id),changes));
   }
   @Patch(':id') async edit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
