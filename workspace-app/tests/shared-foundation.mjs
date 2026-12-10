@@ -210,3 +210,36 @@ test('G5.7 PM options follow configured unit name or code, with legacy fallback 
   assert.deepEqual(snapshotPmCandidates(rows,[],['OPR']),[mapped,legacy]);
   assert.deepEqual(snapshotPmCandidates(rows,['Other'],['OPR']),[mapped]);
 });
+
+test('G5.10 revenue report preserves exact totals and scope, while narrative and PDF/Word use Rp juta', async()=>{
+  // Bundle the actual module including its domain and money dependencies, not a mock.
+  const {build}=await import('esbuild');
+  const {fileURLToPath}=await import('node:url');
+  const bundle=await build({entryPoints:[fileURLToPath(canonical('assistant-reports'))],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});
+  const {assistantReportReply,revenueDisplayCurrency,revenueDocumentCurrency}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const rows=[
+    {id:'P101',detail:{name:'QA Recorded'},pillar:'IT Infrastructure',status:'Aktif',plan:12345678,actual:7654321,reported:true,simulated:false},
+    {id:'P102',detail:{name:'QA Estimated'},pillar:'IT Infrastructure',status:'Aktif',plan:2500000,actual:1234567,reported:false,simulated:true},
+    {id:'P103',detail:{name:'QA Other'},pillar:'Software Development',status:'Selesai',plan:99999999,actual:55555555,reported:true,simulated:false}
+  ];
+  const before=structuredClone(rows);
+  const reply=assistantReportReply('Buat ringkasan pendapatan infrastruktur Word',rows);
+  assert.equal(reply.revenueExport.format,'Word');
+  assert.equal(reply.revenueExport.plan,14845678);
+  assert.equal(reply.revenueExport.recorded,7654321);
+  assert.equal(reply.revenueExport.estimated,1234567);
+  assert.equal(reply.revenueExport.estimatedCount,1);
+  assert.deepEqual(reply.revenueExport.rows.map(row=>row.id),['P101','P102']);
+  assert.match(reply.text,/Total prognosa Rp 14,85 juta\. Realisasi tercatat Rp 7,65 juta\./);
+  assert.match(reply.text,/Estimasi realisasi 1 proyek sebesar Rp 1,23 juta\./);
+  assert.equal(reply.revenueExport.rows[0].plan,12345678);
+  assert.equal(revenueDocumentCurrency(12345678,'Excel'),'Rp 12.345.678');
+  for(const format of ['PDF','Word',undefined])assert.equal(revenueDocumentCurrency(12345678,format),'Rp 12,35 juta');
+  assert.equal(revenueDisplayCurrency(0),'Rp 0 juta');
+  assert.equal(revenueDisplayCurrency(-1234567),'-Rp 1,23 juta');
+  assert.equal(revenueDisplayCurrency(1234567890),'Rp 1.234,57 juta');
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan 2027 PDF',rows).revenueExport,undefined);
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan PDF',[]).revenueExport,undefined);
+  assert.equal(assistantReportReply('Buat ringkasan pendapatan proyek P103 PDF',rows.slice(0,2)).revenueExport,undefined);
+  assert.deepEqual(rows,before);
+});

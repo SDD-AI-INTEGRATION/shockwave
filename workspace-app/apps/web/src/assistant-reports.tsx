@@ -1,7 +1,7 @@
 import { useDocumentLogo } from './document-branding';
 import { FileChartColumn, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { revenueCurrency, type RevenueExport, type WeeklyExport } from '../../../packages/shared/assistant-reports';
+import { revenueDocumentCurrency, type RevenueExport, type WeeklyExport } from '../../../packages/shared/assistant-reports';
 import { logbookId, type LogbookEntry, type SavedLogbook } from '../../../packages/shared/logbook';
 import { DocumentExport } from './document-export';
 import { Button, api, ErrorBox } from './ui';
@@ -85,12 +85,14 @@ export function AssistantWeeklyExport({request}:{request:WeeklyExport}){
 }
 
 export function AssistantRevenueExport({report}:{report:RevenueExport}){
+  const format=report.format||'PDF';
+  const currency=(amount:number)=>revenueDocumentCurrency(amount,format);
   const logo=useDocumentLogo();
   const paper=useRef<HTMLElement>(null);
   const [error,setError]=useState('');
   return <div className="assistant-mom-file">
     <div className="assistant-mom-file-title"><FileChartColumn size={16}/><strong>Ringkasan pendapatan {report.year}</strong></div>
-    <DocumentExport paper={paper} name={'Ringkasan-Pendapatan-'+report.year} formats={[report.format||'PDF']} onError={setError}/>
+    <DocumentExport paper={paper} name={'Ringkasan-Pendapatan-'+report.year} formats={[format]} onError={setError}/>
     {error&&<ErrorBox message={error}/>}
     <div hidden>
       <article ref={paper} className="paper">
@@ -103,17 +105,18 @@ export function AssistantRevenueExport({report}:{report:RevenueExport}){
         <section className="paper-section">
           <h3>Ringkasan portofolio</h3>
           <dl className="weekly-report-kpi">
-            <div><dt>Total prognosa</dt><dd>{revenueCurrency(report.plan)}</dd></div>
-            <div><dt>Realisasi tercatat</dt><dd>{revenueCurrency(report.recorded)}</dd></div>
-            <div><dt>Estimasi realisasi</dt><dd>{revenueCurrency(report.estimated)}</dd></div>
+            <div><dt>Total prognosa</dt><dd>{currency(report.plan)}</dd></div>
+            <div><dt>Realisasi tercatat</dt><dd>{currency(report.recorded)}</dd></div>
+            <div><dt>Estimasi realisasi</dt><dd>{currency(report.estimated)}</dd></div>
           </dl>
+          <p>{format==='Excel'?'Nominal dalam Rupiah penuh.':'Nominal dalam Rp juta, dibulatkan maksimal dua desimal; total dihitung sebelum pembulatan.'}</p>
           <p>{report.rows.length-report.estimatedCount} proyek memiliki angka realisasi tercatat. {report.estimatedCount} proyek memakai estimasi realisasi.</p>
         </section>
         <section className="paper-section"><h3>Rincian per proyek</h3><table>
           <thead><tr><th>Proyek</th><th>Prognosa</th><th>Realisasi</th><th>Sumber angka</th></tr></thead>
           <tbody>{report.rows.map(row=><tr key={row.id}>
             <td><strong>{row.id}</strong><br/>{row.name}<br/>{row.pillar}</td>
-            <td>{revenueCurrency(row.plan)}</td><td>{revenueCurrency(row.actual)}</td>
+            <td>{currency(row.plan)}</td><td>{currency(row.actual)}</td>
             <td>{row.reported?'Realisasi tercatat':'Realisasi estimasi'}{row.reported&&row.simulated?<><br/>Prognosa estimasi</>:null}</td>
           </tr>)}</tbody>
         </table></section>

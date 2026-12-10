@@ -888,6 +888,54 @@ try {
   await projectDetail.getByText('Rp 7,65 juta',{exact:true}).waitFor();
   assert.equal(await contractEquals(7654321),true);
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  // G5.10: exercise the actual local report, hidden export document and downloads
+  // with disposable test values, never an AI provider or production data.
+  const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
+  await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
+  const revenueRequests=[];
+  const trackRevenueRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')revenueRequests.push(request.url())};
+  page.on('request',trackRevenueRequest);
+  try{
+    await page.reload();
+    await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+    for(const format of ['Word','PDF','Excel']){
+      await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
+      await page.getByRole('button',{name:'Kirim',exact:true}).click();
+      const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
+      const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
+      await downloadButton.waitFor();
+      assert.match(await result.locator('p.pre-wrap').innerText(),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      const paper=result.locator('article.paper');
+      const excel=format==='Excel';
+      const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
+      const expectedActual=excel?'Rp 7.654.321':'Rp 7,65 juta';
+      assert.ok((await paper.textContent()).includes(expectedPlan));
+      assert.ok((await paper.textContent()).includes(expectedActual));
+      assert.ok((await paper.textContent()).includes('Realisasi tercatat'));
+      assert.match(await paper.textContent(),excel?/Nominal dalam Rupiah penuh/:/Nominal dalam Rp juta/);
+      const pendingFile=page.waitForEvent('download');
+      await downloadButton.click();
+      const file=await pendingFile;
+      assert.equal(file.suggestedFilename(),'Ringkasan-Pendapatan-2026.'+({Word:'docx',PDF:'pdf',Excel:'xlsx'}[format]));
+      const bytes=await buffer(await file.createReadStream());
+      if(format==='PDF')assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+      else{
+        const zip=unzipSync(bytes);
+        const xml=strFromU8(zip[format==='Word'?'word/document.xml':'xl/sharedStrings.xml']);
+        assert.ok(xml.includes(expectedPlan));
+        assert.ok(xml.includes(expectedActual));
+      }
+    }
+    assert.deepEqual(revenueRequests,[],'Deterministic revenue export must not send project data to AI');
+    assert.equal((await pool.query('SELECT revenue_forecast=12345678 AND revenue_actual=7654321 AS unchanged FROM projects WHERE id=$1',[project.id])).rows[0].unchanged,true);
+    await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
+  }finally{
+    page.off('request',trackRevenueRequest);
+    await pool.query('UPDATE projects SET revenue_forecast=$2,revenue_actual=$3 WHERE id=$1',[project.id,originalRevenue.revenue_forecast,originalRevenue.revenue_actual]);
+  }
+  await page.reload();
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,members.rows[0].id]);
   const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data});
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
