@@ -13,6 +13,7 @@ type Meeting = {
   title: string;
   date: string;
   moderator: string;
+  moderator_id?: string | null;
   notulis: string;
   participants: string;
   notes: string;
@@ -240,6 +241,7 @@ function CreateMeeting({
       title: "Rapat Korporat",
       date: nextMonday(previous[0]?.date || today()),
       moderator: "",
+      moderatorId: "",
       notulis: "",
       participants: "",
       notes: "",
@@ -334,7 +336,7 @@ function CreateMeeting({
 type Info = Pick<
   Meeting,
   "title" | "date" | "moderator" | "notulis" | "participants" | "notes"
->;
+> & {moderatorId:string};
 function MeetingFields({
   data,
   setData,
@@ -342,6 +344,13 @@ function MeetingFields({
   data: Info;
   setData: (v: Info) => void;
 }) {
+  const [moderators,setModerators]=useState<{id:string;label:string}[]>([]);
+  const [moderatorError,setModeratorError]=useState("");
+  useEffect(()=>{
+    let live=true;
+    api("/meetings/moderators").then((rows:{id:string;label:string}[])=>{if(live)setModerators(rows)}).catch((error:Error)=>{if(live)setModeratorError(error.message)});
+    return ()=>{live=false};
+  },[]);
   return (
     <>
       <div className="pmo-form-grid">
@@ -349,7 +358,6 @@ function MeetingFields({
           [
             ["title", "Judul rapat"],
             ["date", "Tanggal rapat"],
-            ["moderator", "Moderator"],
           ] as const
         ).map(([key, label]) => (
           <Field
@@ -361,6 +369,10 @@ function MeetingFields({
             onChange={(v) => setData({ ...data, [key]: v })}
           />
         ))}
+        <Field label="Moderator" value={data.moderatorId} required
+          options={[["","Pilih moderator"],...moderators.map(person=>[person.id,person.label] as [string,string])]}
+          onChange={id=>setData({...data,moderatorId:id,moderator:moderators.find(person=>person.id===id)?.label??""})}/>
+        {moderatorError&&<p role="alert">{moderatorError}</p>}
       </div>
       <Field
         label="Catatan umum"
@@ -433,7 +445,7 @@ function MeetingWorkspace({
   const locked = !canEdit(user) || meeting.status === "final",
     project = meeting.projects.find((p) => p.project_id === selected),
     done = meeting.projects.filter((p) => p.review.review !== "pending").length;
-  const ready = done === meeting.projects.length && !!meeting.moderator.trim();
+  const ready = done === meeting.projects.length && !!meeting.moderator_id;
   const canFinalize = !user.access_group || user.access_group.approve;
   const previousHealth = project?.snapshot.previous_review_health;
   const meetingNotes = [meeting.participants, meeting.notes].filter(Boolean).join("\n");
@@ -518,7 +530,7 @@ function MeetingWorkspace({
               )
                 return;
               void load();
-              setInfo({ ...meeting, date: iso(meeting.date) });
+              setInfo({ ...meeting, moderatorId:meeting.moderator_id??"", date: iso(meeting.date) });
             }}
           >
             Informasi rapat

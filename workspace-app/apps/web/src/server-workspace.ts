@@ -29,9 +29,9 @@ const health={unrated:'Belum dinilai',on_track:'On Track',attention:'Needs Atten
 const category={progress:'Progres & Target',resource:'Sumber Daya',revenue:'Pendapatan',issue:'Kendala / Risiko'} as const;
 const progress={not_started:'Belum dimulai',in_progress:'Sedang berjalan',pending:'Tertunda',done:'Selesai'} as const;
 type MeetingProject={
-  project_id:string;snapshot:Row;previous_notes:string;
+  project_id:string;snapshot:Row & {previous_review_health?:keyof typeof health};previous_notes:string;
   review:{review:string;health:keyof typeof health;summary:string;items:{type:keyof typeof category;category?:Review['items'][number]['category'];text:string}[];
-    actions:{text:string;pic:string;due:string;status:keyof typeof progress}[]};
+    actions:{id:string;side?:'internal'|'external';carried?:boolean;text:string;pic:string;due:string;status:keyof typeof progress}[]};
 };
 function meetingProject(p:MeetingProject,index:number) {
   const {number,detail}=projectRow(p.snapshot,index);
@@ -41,7 +41,8 @@ function meetingProject(p:MeetingProject,index:number) {
     items:p.review.items.map(i=>({category:i.category??category[i.type],text:i.text})),
     actions:p.review.actions.map(a=>({...a,status:progress[a.status]})),
   };
-  return {id:p.project_id,number,detail,verification:false,previousText:p.previous_notes,review};
+  return {id:p.project_id,number,detail,verification:false,previousText:p.previous_notes,
+    previousHealth:p.snapshot.previous_review_health?health[p.snapshot.previous_review_health]:undefined,review};
 }
 export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/me/preferences'){
@@ -118,6 +119,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const value=await detail.json();
     result.push({...value,moderatorId:value.moderator_id,date:value.date.slice(0,10),previousId:value.previous_id,
       previousDate:meetings.find((m:{id:string})=>m.id===value.previous_id)?.date?.slice(0,10)??null,
+      finalizedWithoutSourceVerification:value.status==='final'&&value.projects.every((p:MeetingProject)=>p.review.review!=='pending'),
       projects:value.projects.map(meetingProject)});
   }
   if(method==='GET')return Response.json(result);
@@ -131,7 +133,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const inverse=(map:Record<string,string>,value:string,fallback:string)=>Object.keys(map).find(k=>map[k]===value)??fallback;
     payload={version:input.version,review:{review:r.status==='none'?'unchanged':r.status,health:inverse(health,r.health,'unrated'),summary:r.summary,
       items:r.items.map(i=>({type:inverse(category,i.category,'progress'),category:i.category,text:i.text})),
-      actions:r.actions.map(a=>({...a,id:crypto.randomUUID(),status:inverse(progress,a.status,'not_started')}))}};
+      actions:r.actions.map(a=>({...a,id:a.id||crypto.randomUUID(),status:inverse(progress,a.status,'not_started')}))}};
     url='/api/meetings/'+id+'/reviews/'+pid;method='PUT';
   }else if(!action&&method!=='DELETE'){
     const options=await fetch('/api/meetings/moderators');if(!options.ok)return options;

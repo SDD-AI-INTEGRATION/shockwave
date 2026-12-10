@@ -174,7 +174,7 @@ export const reviewSchema = z.object({
   health: z.enum(healthOptions),
   summary: text,
   items: z.array(z.object({ category: z.enum(categoryOptions), text })).max(150),
-  actions: z.array(z.object({ text, pic: text, due: z.string().max(20), status: z.enum(actionStatuses), carried: z.boolean().optional() })).max(150),
+  actions: z.array(z.object({ id:z.string().optional(), side:z.enum(['internal','external']).optional(), text, pic: text, due: z.string().max(20), status: z.enum(actionStatuses), carried: z.boolean().optional() })).max(150),
   sourceText: text.optional(),
 });
 export type Review = z.infer<typeof reviewSchema>;

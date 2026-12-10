@@ -141,7 +141,7 @@ test(
       assert.equal((await pool.query("SELECT status FROM change_requests WHERE id=$1", [cr2.id])).rows[0].status, "rejected");
 
       // Meeting decisions become tracked actions; done items need evidence and are not carried forward.
-      const meeting = (await call("/meetings", "POST", { title: "Rapat Korporat", date: "2026-11-10", moderator: "Direktur", notulis: "PMO", participants: "Tim", notes: "", project_ids: [project.id] }, pm)).body;
+      const meeting = (await call("/meetings", "POST", { title: "Rapat Korporat", date: "2026-11-10", moderatorId: ids.admin, moderator: "Direktur", notulis: "PMO", participants: "Tim", notes: "", project_ids: [project.id] }, pm)).body;
       const [a1, a2] = [randomUUID(), randomUUID()];
       const review = { review: "updated", health: "attention", summary: "Akses server", items: [], actions: [
         { id: a1, text: "Kirim surat eskalasi", pic: "pm", due: "2026-11-12", status: "not_started", side: "internal" },
@@ -159,7 +159,7 @@ test(
       assert.equal((await call(`/action-items/${a2}`, "PATCH", { status: "done", evidence: "Ping 0% loss, log terlampir" }, pm2)).status, 200);
       assert.equal((await call(`/action-items/${a2}`, "PATCH", { status: "done", evidence: "x" }, viewer)).status, 403);
       assert.equal((await call("/action-items?status=overdue", "GET", undefined, pm)).body.items.length, 1);
-      const next = (await call("/meetings", "POST", { title: "Rapat Lanjutan", date: "2026-11-17", moderator: "Direktur", notulis: "PMO", participants: "Tim", notes: "", project_ids: [project.id], previous_id: meeting.id }, pm)).body;
+      const next = (await call("/meetings", "POST", { title: "Rapat Lanjutan", date: "2026-11-17", moderatorId: ids.admin, moderator: "Direktur", notulis: "PMO", participants: "Tim", notes: "", project_ids: [project.id], previous_id: meeting.id }, pm)).body;
       const carried = (await call(`/meetings/${next.id}`, "GET", undefined, pm)).body.projects[0].review.actions;
       assert.deepEqual(carried.map((a: { id: string }) => a.id), [a1]);
 

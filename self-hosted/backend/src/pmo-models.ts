@@ -279,7 +279,7 @@ export const reviewSchema = z
         }),
       )
       .max(50),
-    actions: z.array(actionSchema).max(100),
+    actions: z.array(actionSchema.extend({carried:z.boolean().optional()})).max(100),
   })
   .refine(
     (v) =>
