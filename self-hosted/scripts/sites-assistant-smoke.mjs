@@ -1032,9 +1032,15 @@ try {
   await weekly.getByText('QA Keterangan',{exact:true}).waitFor();
   await weekly.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).click();
   const weeklyEdit=page.getByRole('dialog',{name:'Ubah keterangan mingguan',exact:true});
-  assert.equal(await weeklyEdit.getByLabel('Keterangan Saat Ini',{exact:true}).inputValue(),'QA Keterangan');
-  await weeklyEdit.getByLabel('Keterangan Minggu Lalu',{exact:true}).fill('QA Catatan lalu');
-  await weeklyEdit.getByLabel('Keterangan Saat Ini',{exact:true}).fill('QA Catatan baru');
+  await weeklyEdit.waitFor({state:'visible'});
+  const lastWeekField=weeklyEdit.getByRole('textbox',{name:'Keterangan Minggu Lalu',exact:true});
+  const currentWeekField=weeklyEdit.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true});
+  await currentWeekField.waitFor({state:'visible'});
+  assert.equal(await currentWeekField.getAttribute('name'),'currentWeek');
+  assert.equal(await lastWeekField.getAttribute('name'),'lastWeek');
+  assert.equal(await currentWeekField.inputValue(),'QA Keterangan');
+  await lastWeekField.fill('QA Catatan lalu');
+  await currentWeekField.fill('QA Catatan baru');
   const weeklyResponse=page.waitForResponse(r=>r.request().method()==='PATCH'&&new URL(r.url()).pathname==='/api/v1/projects/'+project.id+'/weekly-notes');
   await weeklyEdit.getByRole('button',{name:'Simpan keterangan',exact:true}).click();
   const weeklySaved=await weeklyResponse;assert.equal(weeklySaved.status(),200,await weeklySaved.text());

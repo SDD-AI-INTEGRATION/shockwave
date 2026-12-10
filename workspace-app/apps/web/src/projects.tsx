@@ -348,8 +348,8 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
     {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
       <div className="dialog-content fields">
         <h3>{detail.name}</h3><p className="muted">Perubahan disimpan pada proyek operasional, tanpa mengubah file Excel atau arsip workbook.</p>
-        <FormField label="Keterangan Minggu Lalu"><Textarea autoFocus grow="paragraph" maxLength={16000} value={weeklyDraft.lastWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,lastWeek:e.target.value})}/></FormField>
-        <FormField label="Keterangan Saat Ini"><Textarea grow="paragraph" maxLength={16000} value={weeklyDraft.currentWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,currentWeek:e.target.value})}/></FormField>
+        <FormField label="Keterangan Minggu Lalu"><Textarea name="lastWeek" aria-label="Keterangan Minggu Lalu" autoFocus grow="paragraph" maxLength={16000} value={weeklyDraft.lastWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,lastWeek:e.target.value})}/></FormField>
+        <FormField label="Keterangan Saat Ini"><Textarea name="currentWeek" aria-label="Keterangan Saat Ini" grow="paragraph" maxLength={16000} value={weeklyDraft.currentWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,currentWeek:e.target.value})}/></FormField>
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions project-drawer-footer"><Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
