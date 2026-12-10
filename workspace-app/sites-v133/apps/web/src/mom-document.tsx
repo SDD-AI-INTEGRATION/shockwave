@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { MomData } from '../../../packages/shared/mom-sample';
 import { downloadMomWord, momWordFileName } from './assistant-mom-word';
 import { Outcome } from './mom-editors';
-import { Button, dateLabel, ErrorBox } from './ui';
+import { dateLabel, ErrorBox } from './ui';
 
 type Input=[key:string,label:string,type?:string];
 type MomDocumentData=MomData & {logo?:string;photos?:string[];signatures?:Record<string,string>};

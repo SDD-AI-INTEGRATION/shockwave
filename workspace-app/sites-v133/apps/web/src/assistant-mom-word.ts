@@ -71,7 +71,7 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
       const png=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
       if(!png)throw new Error('Logo dokumen gagal dikonversi.');
       imageData=new Uint8Array(await png.arrayBuffer());
-    }finally{bitmap.close()}
+    } finally { bitmap.close(); }
   }
 
   const metadataWidths=[4953,4953];

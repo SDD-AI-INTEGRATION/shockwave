@@ -17,7 +17,7 @@ export async function extractAssistantFile(file:File):Promise<AssistantAttachmen
         const content=await page.getTextContent();
         text+=content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('')+'\n';
       }
-    }finally{await document.destroy()}
+    } finally { await document.destroy(); }
   }else if(extension==='docx'){
     const Zip=(await import('jszip')).default;
     const archive=await Zip.loadAsync(await file.arrayBuffer());

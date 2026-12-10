@@ -27,7 +27,7 @@ export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];act
   let gross=0n,incomplete=0;
   for(const row of scope){
     const balance=positiveBalance(row);
-    if(balance===null){incomplete++;continue}
+    if (balance === null) { incomplete++; continue; }
     if(balance===0n)continue;
     const category=stats.find(item=>item.label===categoryFor(row))!;
     category.value+=balance;category.count++;gross+=balance;

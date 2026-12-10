@@ -342,7 +342,7 @@ try {
     await page.setViewportSize({width:390,height:844});
     assert.equal(await monthlyChart.locator('.portfolio-months').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     await capture('G2.2-monthly-invoice-mobile');
-  }finally{if(invoiceChartViewport)await page.setViewportSize(invoiceChartViewport)}
+  } finally { if (invoiceChartViewport) await page.setViewportSize(invoiceChartViewport); }
   // G2.3: project counts and parent-relative subpillar proportions.
   const pillarChart=snapshot.getByRole('region',{name:'Proyek per pilar dan subpilar',exact:true});
   const pillarChoice=name=>pillarChart.getByRole('button',{name,exact:true});
@@ -386,7 +386,7 @@ try {
     await page.setViewportSize({width:390,height:844});
     assert.equal(await pillarChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     await capture('G2.3-pillar-composition-mobile');
-  }finally{if(pillarViewport)await page.setViewportSize(pillarViewport)}
+  } finally { if (pillarViewport) await page.setViewportSize(pillarViewport); }
   // G2.4: workbook status composition and single active chart drill.
   const operationalChart=snapshot.getByRole('region',{name:'Status operasional',exact:true});
   const statusChoice=name=>operationalChart.getByRole('button',{name,exact:true});
@@ -430,7 +430,7 @@ try {
     await page.setViewportSize({width:390,height:844});
     assert.equal(await operationalChart.locator('.portfolio-card-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     await capture('G2.4-operational-status-mobile');
-  }finally{if(statusViewport)await page.setViewportSize(statusViewport)}
+  } finally { if (statusViewport) await page.setViewportSize(statusViewport); }
   // C362: neutral fallback is readable and Conclusion text remains present.
   const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
   assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);

@@ -75,7 +75,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       }
     }catch(e){
       setRolloverError((e as Error).message);
-      if(rollover&&e instanceof ApiError&&e.status===409)setRolloverStale(true);
+      if (rollover && (e instanceof ApiError) && (e.status === 409)) setRolloverStale(true);
     }finally{rolloverWork.current=false;setRolloverBusy(false)}
   }
   const active=projects.filter(p=>p.status==='Aktif').length;
