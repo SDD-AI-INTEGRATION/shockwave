@@ -301,7 +301,7 @@ try {
   const publicationImpact=importer.getByRole('region',{name:'Dampak publikasi',exact:true});
   await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · Juni 2027 · revisi 1',exact:true}).waitFor();
   await publicationImpact.getByText('2 baru · 0 berubah · 0 keluar dari workbook aktif · 0 tetap.',{exact:true}).waitFor();
-  await importer.getByRole('checkbox').check();
+  await importer.getByRole('checkbox',{name:/Saya telah memeriksa periode/}).check();
   // The import preview contains the same project name as the persisted table.
   // Wait for the actual publish response, then the closed dialog and rendered
   // report before reading PostgreSQL. Do not mistake preview text for a save.
@@ -1506,13 +1506,17 @@ try {
   const splitParts=unzipSync(xlsx);
   splitParts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,splitValues)+'</sheetData></worksheet>');
   const splitBytes=Buffer.from(zipSync(splitParts));
-  async function publishSplit(bytes,name,revision){
+  async function publishSplit(bytes,name,revision,integrate=false){
     await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
     await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
     await importer.getByText(/1 baris valid/).waitFor();
     await importer.getByLabel('Bulan cutoff').selectOption('9');
+    if(integrate){
+      await importer.getByRole('checkbox',{name:/Integrasikan proyek operasional/}).check();
+      await publicationImpact.getByText('0 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik',{exact:true}).waitFor();
+    }
     await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · September 2027 · revisi '+revision,exact:true}).waitFor();
-    await importer.getByRole('checkbox').check();
+    await importer.getByRole('checkbox',{name:/Saya telah memeriksa periode/}).check();
     const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
     await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
     const result=await response;assert.equal(result.status(),201,await result.text());
@@ -1537,6 +1541,11 @@ try {
   const splitSecond=await publishSplit(splitExportBytes,'split-export-v133.xlsx',2);
   assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,splitSecond.id);
   assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[splitFirst.id])).rows[0].values,splitValues);
+  const integratedSplit=await publishSplit(splitBytes,'integrated-v133.xlsx',3,true);
+  const integratedProject=(await pool.query("SELECT id FROM projects WHERE code='QA-V133'")).rows[0];
+  assert.ok(integratedProject?.id);
+  assert.equal((await pool.query('SELECT project_id FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[integratedSplit.id])).rows[0].project_id,integratedProject.id);
+  await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Workbook split QA',exact:true}).waitFor();
   assert.deepEqual(failures,[]);
   assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);

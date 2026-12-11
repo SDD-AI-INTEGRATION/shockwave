@@ -13,13 +13,15 @@ import {putObject,getObject,removeObject} from './storage.js';
 import {audit,parse,transaction,visibleProjects} from './db.js';
 import type {User} from './security.js';
 import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
+import {planWorkbookProjects,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
 
 const cell=z.union([z.string().max(4000),z.number().finite(),z.boolean(),z.null()]);
 const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).min(32).max(34)}).strict();
 const payload=z.object({year:z.number().int().min(2000).max(2099),month:z.number().int().min(1).max(12),expectedSnapshotId:z.uuid().nullable(),rows:z.array(source).min(1).max(workbookRowMax)}).strict();
-const previewPayload=payload.omit({expectedSnapshotId:true});
-const publishPayload=payload.extend({expectedActiveSnapshotId:z.uuid().nullable(),previewToken:z.string().regex(/^[a-f0-9]{64}$/)});
-type Original={name:string;bytes:Buffer;scan:'clean'|'disabled';expectedActiveSnapshotId:string|null;previewToken:string};
+const previewPayload=payload.omit({expectedSnapshotId:true}).extend({integrateProjects:z.boolean().optional()});
+const publishPayload=payload.extend({integrateProjects:z.boolean().optional(),approveNameMatches:z.boolean().optional(),expectedActiveSnapshotId:z.uuid().nullable(),previewToken:z.string().regex(/^[a-f0-9]{64}$/)});
+type Original={name:string;bytes:Buffer;scan:'clean'|'disabled';expectedActiveSnapshotId:string|null;previewToken:string;approveNameMatches?:boolean};
+type PublicationInput=z.infer<typeof payload>&{integrateProjects?:boolean};
 type SourceInput=z.infer<typeof previewPayload>;
 type Header={id:string;year:number;month:number;revision:number;created_at:Date};
 const querySchema=z.object({year:z.string().regex(/^20\d\d$/).transform(Number),month:z.string().regex(/^(?:[1-9]|1[0-2])$/).transform(Number),revision:z.string().regex(/^[1-9]\d{0,8}$/).transform(Number).optional()}).strict();
@@ -57,8 +59,9 @@ async function publication(c:PoolClient,input:SourceInput){
   const {rows:[prior]}=await c.query<{id:string;revision:number}>('SELECT id,revision FROM portfolio_snapshots WHERE year=$1 AND month=$2 ORDER BY revision DESC LIMIT 1',[input.year,input.month]);
   return {active:active??null,expectedSnapshotId:prior?.id??null,nextRevision:(prior?.revision??0)+1};
 }
-function previewToken(u:User,input:SourceInput,activeId:string|null,priorId:string|null){
-  return createHash('sha256').update(JSON.stringify([u.id,activeId,priorId,input.year,input.month,input.rows])).digest('hex');
+function previewToken(u:User,input:SourceInput,activeId:string|null,priorId:string|null,plan?:ReconciliationRow[]){
+  const data=[u.id,activeId,priorId,input.year,input.month,input.rows];
+  return createHash('sha256').update(JSON.stringify(input.integrateProjects?[...data,'integrate-projects',plan]:data)).digest('hex');
 }
 // Compare by normalized project code. Ignore spreadsheet display ordinal, not
 // the underlying source facts. Normalize the legacy single weekly-note column
@@ -151,11 +154,14 @@ export class PortfolioSnapshotController{
     if(u.role!=='admin')throw new ForbiddenException();
     const input=parse(previewPayload,body),rows=validatedRows(input);
     return transaction(this.db,async c=>{
+      if(input.integrateProjects)await c.query('SELECT pg_advisory_xact_lock(736492031)');
       await c.query('SELECT pg_advisory_xact_lock(736492032)');
       const state=await publication(c,input);
+      const plan=input.integrateProjects?await planWorkbookProjects(c,rows):undefined;
       return {...state,...await comparePublication(c,state.active,rows),
+        ...(plan?{reconciliation:reconciliationSummary(plan)}:{}),
         expectedActiveSnapshotId:state.active?.id??null,
-        token:previewToken(u,input,state.active?.id??null,state.expectedSnapshotId)};
+        token:previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan)};
     });
   }
   @Post('portfolio-snapshot/import') async importOriginal(@Req() req:Request){
@@ -168,7 +174,7 @@ export class PortfolioSnapshotController{
     const max=Math.min(workbookMax,positiveSetting('UPLOAD_MAX_BYTES',20*1024*1024));
     const packet=await readBoundedUpload(req,max+workbookMetadataMax+4,'Ukuran workbook atau metadata melebihi batas.');
     const {bytes,metadata}=splitWorkbookUpload(packet,max);
-    const {expectedActiveSnapshotId,previewToken:token,...input}=parse(publishPayload,metadata);
+    const {expectedActiveSnapshotId,previewToken:token,approveNameMatches,...input}=parse(publishPayload,metadata);
     const scan=await scanUpload(bytes);
     if(scan==='infected'){
       await audit(this.db,u,'portfolio.workbook.rejected','infected');
@@ -176,18 +182,27 @@ export class PortfolioSnapshotController{
     }
     checkWorkbookContainer(bytes);
     const verified=await verifyPortfolioWorkbook(bytes,input);
-    return this.publish(u,{...input,...verified},{name,bytes,scan,expectedActiveSnapshotId,previewToken:token});
+    return this.publish(u,{...input,...verified},{name,bytes,scan,expectedActiveSnapshotId,previewToken:token,approveNameMatches});
   }
-  private async publish(u:User,input:z.infer<typeof payload>,original?:Original){
+  private async publish(u:User,input:PublicationInput,original?:Original){
     const rows=validatedRows(input);
     let writtenKey:string|undefined;
     try{return await transaction(this.db,async c=>{
+      // Match lock order of combined project/weekly-note writes (#62).
+      if(input.integrateProjects){
+        if(!original)throw new BadRequestException('Integrasi memerlukan workbook asli.');
+        await c.query('SELECT pg_advisory_xact_lock(736492031)');
+      }
       await c.query('SELECT pg_advisory_xact_lock(736492032)');
+      // Serialize operational inserts/edits/archive with identity reconciliation.
+      if(input.integrateProjects)await c.query('LOCK TABLE projects IN SHARE ROW EXCLUSIVE MODE');
       const state=await publication(c,input);
+      const plan=input.integrateProjects?await planWorkbookProjects(c,rows):undefined;
       if(state.expectedSnapshotId!==input.expectedSnapshotId)throw new ConflictException('Revisi snapshot berubah. Periksa ulang pratinjau sebelum mengimpor.');
       if(original&&(original.expectedActiveSnapshotId!==(state.active?.id??null)||
-        original.previewToken!==previewToken(u,input,state.active?.id??null,state.expectedSnapshotId)))
+        original.previewToken!==previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan)))
         throw new ConflictException('Versi aktif atau isi pratinjau berubah. Periksa ulang sebelum menerbitkan.');
+      const integrated=plan?await applyWorkbookProjects(c,u,plan,original?.approveNameMatches===true):undefined;
       const {rows:[s]}=await c.query('INSERT INTO portfolio_snapshots(year,month,revision,created_by) VALUES($1,$2,$3,$4) RETURNING id,year,month,revision,created_at',[input.year,input.month,state.nextRevision,u.id]);
       if(original){
         await checkUploadQuota(c,u.id,null,1,original.bytes.length,false);
@@ -200,8 +215,14 @@ export class PortfolioSnapshotController{
       }
       let linked=0;
       for(const r of rows){
-        const {rows:[project]}=await c.query('SELECT id,name FROM projects WHERE code=$1 AND archived_at IS NULL FOR SHARE',[r.code]);
-        const projectId=project&&norm(project.name)===norm(r.raw[2])?project.id:null;
+        let projectId:string|null;
+        if(integrated){
+          projectId=integrated.get(r.row)??null;
+          if(!projectId)throw new ConflictException('Relasi proyek tidak lengkap.');
+        }else{
+          const {rows:[project]}=await c.query('SELECT id,name FROM projects WHERE code=$1 AND archived_at IS NULL FOR SHARE',[r.code]);
+          projectId=project&&norm(project.name)===norm(r.raw[2])?project.id:null;
+        }
         if(projectId)linked++;
         await c.query('INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,project_id,source_values,contract_amount,actual_amount,monthly_amounts,source_extra_values) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[s.id,r.row,r.code,projectId,JSON.stringify(r.raw.slice(0,32)),r.contract,r.actual,r.monthly,JSON.stringify(r.raw.slice(32))]);
       }
@@ -213,7 +234,8 @@ export class PortfolioSnapshotController{
         await audit(c,u,'portfolio.snapshot.published',s.id);
       }
       await audit(c,u,'portfolio.snapshot.imported',s.id);
-      return {snapshot:s,count:rows.length,linked,unlinked:rows.length-linked};
+      if(plan)await audit(c,u,'portfolio.projects.reconciled',s.id);
+      return {snapshot:s,count:rows.length,linked,unlinked:rows.length-linked,...(plan?{reconciliation:reconciliationSummary(plan)}:{})};
     });}catch(error){
       if(writtenKey)await removeObject(writtenKey).catch(()=>{});
       throw error;

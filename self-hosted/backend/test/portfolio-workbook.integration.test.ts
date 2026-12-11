@@ -215,6 +215,54 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     const tooMany={...largeDraft,rows:Array.from({length:1001},(_,i)=>({row:i+2,values:largeRows[0].values.map((v,j)=>j===1?'OVER-'+i:v)}))};
     assert.equal((await previewRequest(tooMany)).status,400);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
+
+    // Integration uses the screened original and immutable publication transaction.
+    const {rows:[admin]}=await pool.query("SELECT id FROM users WHERE email='admin@workbook.test'");
+    const {rows:[finance]}=await pool.query("SELECT id FROM users WHERE email='finance@workbook.test'");
+    const {rows:[existing]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,contract_value)
+      VALUES('P777','Existing project','Preserve customer',$1,current_date,current_date,123456) RETURNING id`,[finance.id]);
+    const {rows:[pmMaster]}=await pool.query("INSERT INTO master_entries(kind,name,user_id) VALUES('pm','Finance',$1) RETURNING id",[finance.id]);
+    const newValues=Array(34).fill(null);newValues[1]='EXT-001';newValues[2]='New integrated project';newValues[4]='Source customer';newValues[6]='Infrastructure';newValues[7]='Network';newValues[10]=10;newValues[11]=2;newValues[24]='Open';newValues[28]='Finance';newValues[31]='Last week';newValues[32]='Current week';newValues[33]='Contract source note';
+    const existingValues=newValues.slice();existingValues[1]='EXT-002';existingValues[2]='Existing project';existingValues[24]='Close';
+    const integratedDraft={year:2027,month:12,integrateProjects:true,rows:[{row:2,values:newValues},{row:3,values:existingValues}]};
+    const integratedFile=portfolioFixture(integratedDraft);
+    const integrationPreview=await preview(integratedDraft);
+    assert.deepEqual([integrationPreview.reconciliation.created,integrationPreview.reconciliation.review,integrationPreview.reconciliation.conflicts],[1,1,0]);
+    assert.equal(integrationPreview.reconciliation.rows[1].projectId,existing.id);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,1,'Preview must not create projects');
+    const integrationInput={...confirm(integratedDraft,integrationPreview),integrateProjects:true};
+    assert.equal((await upload(integratedFile,integrationInput)).status,409,'Differing code mapping requires explicit approval');
+    await pool.query("UPDATE projects SET name='Changed after preview' WHERE id=$1",[existing.id]);
+    assert.equal((await upload(integratedFile,{...integrationInput,approveNameMatches:true})).status,409,'Stale identity preview must fail');
+    await pool.query("UPDATE projects SET name='Existing project' WHERE id=$1",[existing.id]);
+    const approved={...confirm(integratedDraft,await preview(integratedDraft)),integrateProjects:true,approveNameMatches:true};
+    const integrated=await upload(integratedFile,approved,ac,'Integrated.xlsx');
+    assert.equal(integrated.status,201,await integrated.clone().text());
+    const published=await integrated.json();assert.equal(published.linked,2);assert.equal(published.unlinked,0);
+    const {rows:[newProject]}=await pool.query("SELECT * FROM projects WHERE code='EXT-001'");
+    assert.equal(newProject.manager_id,admin.id,'Master PM must not grant ACL');
+    assert.equal(newProject.master_pm_id,pmMaster.id);assert.equal(newProject.pm_unassigned,true);
+    assert.equal(newProject.pillar,'IT Infrastructure');assert.equal(newProject.status,'active');assert.equal(newProject.contract_notes,'Contract source note');
+    assert.equal(Number(newProject.contract_value),0,'Annual contract portion must not become total contract');
+    const {rows:[preserved]}=await pool.query('SELECT * FROM projects WHERE id=$1',[existing.id]);
+    assert.equal(preserved.manager_id,finance.id);assert.equal(preserved.customer,'Preserve customer');assert.equal(Number(preserved.contract_value),123456);
+    const links=(await pool.query('SELECT project_code,project_id FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[published.snapshot.id])).rows;
+    assert.deepEqual(links,[{project_code:'EXT-001',project_id:newProject.id},{project_code:'EXT-002',project_id:existing.id}]);
+    const visible=(await (await get('/api/projects',fc)).json()).projects;
+    assert.ok(visible.some((p:any)=>p.id===existing.id));assert.ok(!visible.some((p:any)=>p.id===newProject.id),'Master identity alone cannot grant visibility');
+    const repeatPreview=await preview(integratedDraft);
+    assert.deepEqual([repeatPreview.reconciliation.linked,repeatPreview.reconciliation.created,repeatPreview.reconciliation.review],[2,0,0]);
+    const repeat=await upload(integratedFile,{...confirm(integratedDraft,repeatPreview),integrateProjects:true});
+    assert.equal(repeat.status,201,await repeat.clone().text());
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,2,'Reimport retains UUIDs');
+    const collisionValues=existingValues.slice();collisionValues[2]='Other project';
+    const collision={...integratedDraft,rows:[{row:2,values:collisionValues}]};
+    const collisionPreview=await preview(collision);assert.equal(collisionPreview.reconciliation.conflicts,1);
+    const activeBefore=(await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id;
+    const denied=await upload(portfolioFixture(collision),{...confirm(collision,collisionPreview),integrateProjects:true});
+    assert.equal(denied.status,409);assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,activeBefore);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,2);
+    assert.equal(await verifyRestoredWorkbooks(pool,folder),6);
   }finally{
     await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();
     await new Promise<void>(resolve=>scanner.close(()=>resolve()));
