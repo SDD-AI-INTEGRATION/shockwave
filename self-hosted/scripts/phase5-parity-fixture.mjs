@@ -1,7 +1,21 @@
 // Synthetic, public test data only. No published customer/people/project seed.
 // The deliberately nonalphabetic workbook order distinguishes source order
 // from an accidentally sorted project selector.
-import {zipSync,strToU8} from 'fflate';
+import {createRequire} from 'node:module';
+
+// The workspace-only CI gate also consumes this fixture. Resolve its existing
+// audited ZIP dependency without requiring a self-hosted/backend installation.
+const {zipSync,strToU8}=createRequire(new URL('../../workspace-app/package.json',import.meta.url))('fflate');
+
+// Public, non-secret credentials for the isolated synthetic preview only.
+// The digest is a literal input to the unmodified historical verifier, not a
+// password-hashing implementation supplied by this acceptance harness.
+// Real self-hosted test users use a separate random password and Argon2.
+export const publicReferenceLogin={
+  email:'reviewer@shockwave.test',
+  password:'phase5-public-reference-fixture',
+  digest:'27b53d4f7f0e8f1789056071b89fd4a4a757236f3f4912dd8a0034dd4de6a900',
+};
 
 export const phase5Fixture={
   year:2027,month:9,filename:'phase5-synthetic-v133.xlsx',

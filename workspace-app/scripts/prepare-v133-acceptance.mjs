@@ -83,7 +83,7 @@ async function reconstruct(){
 
 async function buildReference(result){
   const exceljs=resolve(workspace,'.generated/exceljs.mjs');
-  try{await access(exceljs)}catch{throw new Error('Run npm run build:self-hosted first to generate the audited ExcelJS bundle.');}
+  try{await access(exceljs);}catch{throw new Error('Run npm run build:self-hosted first to generate the audited ExcelJS bundle.');}
   const [{build:buildSite},{build},{default:react}]=await Promise.all([import('vite'),import('esbuild'),import('@vitejs/plugin-react')]);
   const zod=require.resolve('zod/v3');
   const root=resolve(referenceRoot,'apps/web');

@@ -706,6 +706,11 @@
   ],
   "deviations": [
     {
+      "id": "active-picker-order",
+      "published": "Editing weekly notes moves the project to the end of importedProjects; project pickers follow that insertion order after reload.",
+      "selfHosted": "Authorized active pickers preserve workbook source order across metadata and weekly-note edits."
+    },
+    {
       "id": "lesson-active-scope",
       "published": "Lesson Learned lists every current project, including projects outside the workbook.",
       "selfHosted": "New drafts use the authorized active workflow scope; saved historical documents remain available."
