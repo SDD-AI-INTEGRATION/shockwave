@@ -472,7 +472,7 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   const integrationBlocked=integrateProjects&&(!reconciliation||reconciliation.conflicts>0||(reconciliation.review>0&&!approveNameMatches));
   useEffect(()=>{
     setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);
-    if(!data||!month){setChecking(false);return}
+    if(!data||!month){setChecking(false);return;}
     let live=true;setChecking(true);setError('');
     void api<PublicationPreview>('/projects/portfolio-publication-preview','POST',{year:data.year,month,rows:data.rows,integrateProjects})
       .then(result=>{if(live)setImpact(result)})

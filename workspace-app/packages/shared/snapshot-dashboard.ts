@@ -10,18 +10,18 @@ export type NativeDashboardRow=SnapshotRow&{
 export type DashboardRow=ReportDashboardRow|NativeDashboardRow;
 
 export function isNativeDashboardRow(row:SnapshotRow):row is NativeDashboardRow{
-  return 'view_origin' in row&&row.view_origin==='project';
+  return ('view_origin' in row) && row.view_origin === 'project';
 }
 
 export function dashboardRowKey(row:SnapshotRow):string{
-  return 'row_key' in row&&typeof row.row_key==='string'?row.row_key:'report:'+row.source_row;
+  return ('row_key' in row) && typeof row.row_key === 'string' ? row.row_key : 'report:' + row.source_row;
 }
 
 // Call at report export/publication boundaries, including for untagged API rows.
 // Negative display ordinals can never represent an original workbook source row.
 export function assertReportRows(rows:readonly SnapshotRow[]):void{
-  if(rows.some(row=>!Number.isInteger(row.source_row)||row.source_row<2||
-    ('view_origin' in row&&row.view_origin!=='report'))){
+  if(rows.some(row => !Number.isInteger(row.source_row) || row.source_row < 2 ||
+    ('view_origin' in row && row.view_origin !== 'report'))){
     throw Error('Ekspor laporan hanya dapat memuat baris dari laporan terpilih.');
   }
 }
