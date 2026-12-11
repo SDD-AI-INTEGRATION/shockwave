@@ -5,7 +5,7 @@ import {projectCustomer} from './project-list';
 // endpoint, hidden workbook row or cross-user catalogue is queried.
 export const projectMetadataLabels={
   customer:'Pelanggan',
-  division:'Divisi',
+  division:'Divisi / Unit PM',
   subpillar:'Subpilar',
   pm:'Project Manager',
   sales:'Sales',
