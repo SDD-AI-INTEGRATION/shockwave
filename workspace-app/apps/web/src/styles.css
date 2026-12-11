@@ -1717,3 +1717,13 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-quick-chips{align-items:flex-end;min-width:0}
 .snapshot-portfolio-summary .portfolio-revenue-centered{align-self:center}
 @media(max-width:760px){.portfolio-search-controls{grid-template-columns:minmax(0,1fr)}}
+
+/* Phase 3: exact amounts, readable weekly notes and ordered workbook navigation. */
+.portfolio-workbook-list .col-portfolio-amount{white-space:nowrap;font-variant-numeric:tabular-nums}
+.portfolio-workbook-list .col-portfolio-note{min-width:190px;max-width:260px;white-space:pre-line;overflow-wrap:anywhere}
+.portfolio-money-note{white-space:normal;max-width:20rem}
+.portfolio-money-note summary{cursor:pointer;color:var(--amber);white-space:nowrap}
+.portfolio-money-note small{display:block;color:var(--muted);padding-block:3px}
+.project-drawer-navigation{display:flex;align-items:center;gap:8px;margin-right:auto;font-variant-numeric:tabular-nums}
+.project-drawer-navigation>span{white-space:nowrap;color:var(--muted);font-size:12px}
+

@@ -12,6 +12,7 @@ import {buffer} from 'node:stream/consumers';
 import {chromium} from 'playwright';
 import {createApp} from '../backend/dist/app.js';
 import {migrate} from '../backend/dist/migrate.js';
+import {verifyPhase3ProjectParity} from './phase3-project-smoke.mjs';
 
 assert.ok(process.env.DATABASE_URL,'DATABASE_URL diperlukan untuk tes.');
 const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -529,26 +530,26 @@ try {
   await columnSearch.fill('KONTRAK');
   assert.equal(await columnOptions.getByRole('checkbox',{name:'Alias',exact:true}).count(),0);
   await columnOptions.getByRole('checkbox',{name:'Kontrak porsi',exact:true}).uncheck();
-  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
-  assert.equal(await snapshot.getByRole('columnheader',{name:'No project',exact:true}).count(),1);
+  assert.equal(await snapshot.getByRole('button',{name:'Urutkan menurut Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.getByRole('button',{name:'Urutkan menurut No project',exact:true}).count(),1);
   assert.equal(await metric('Nilai kontrak untuk 2027').innerText(),'Rp 105 juta');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
   await columnSearch.fill('invoice bulanan');
   assert.equal(await columnOptions.getByRole('checkbox').count(),13);
   await columnOptions.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
-  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  assert.equal(await snapshot.locator('.data-table').getByRole('button',{name:'Urutkan menurut Januari',exact:true}).count(),0);
   await columnSearch.press('Escape');
   await page.reload();
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
-  assert.equal(await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).count(),0);
-  assert.equal(await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).count(),0);
+  assert.equal(await snapshot.getByRole('button',{name:'Urutkan menurut Kontrak porsi',exact:true}).count(),0);
+  assert.equal(await snapshot.locator('.data-table').getByRole('button',{name:'Urutkan menurut Januari',exact:true}).count(),0);
   const savedColumnPrefs=await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('shockwave:snapshot-columns:')).map(key=>JSON.parse(localStorage.getItem(key))));
   assert.equal(savedColumnPrefs.length,1);
   assert.ok(savedColumnPrefs[0].includes('contract')&&savedColumnPrefs[0].includes('invoice-0'));
   await columnButton.click();
   await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).click();
-  await snapshot.getByRole('columnheader',{name:'Kontrak porsi',exact:true}).waitFor();
-  await snapshot.locator('.data-table').getByRole('columnheader',{name:'Januari',exact:true}).waitFor();
+  await snapshot.getByRole('button',{name:'Urutkan menurut Kontrak porsi',exact:true}).waitFor();
+  await snapshot.locator('.data-table').getByRole('button',{name:'Urutkan menurut Januari',exact:true}).waitFor();
   await page.getByRole('button',{name:'Kembalikan kolom default',exact:true}).press('Escape');
   await columnOptions.waitFor({state:'hidden'});
   // C309: one panel, three pillar labels, real source totals, and three primary right-hand metrics.
@@ -569,7 +570,7 @@ try {
   const filterSearch=label=>page.getByRole('combobox',{name:'Cari filter '+label.toLowerCase(),exact:true});
   const advancedToggle=snapshot.getByRole('button',{name:/^Filter lanjutan/});
   async function chooseFilter(label,values){
-    if(!['ID proyek','Pilar'].includes(label)&&await advancedToggle.getAttribute('aria-expanded')==='false')await advancedToggle.click();
+    if(label!=='ID proyek'&&await advancedToggle.getAttribute('aria-expanded')==='false')await advancedToggle.click();
     await filterTrigger(label).click();
     const list=filterList(label);
     await list.waitFor();
@@ -1525,18 +1526,19 @@ try {
   await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).waitFor();
   const splitHeaders=[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS'];
   const splitValues=fixture('QA-V133','Workbook split QA','Client A',20);
+  splitValues[8]='2027-01-01';splitValues[9]='2027-12-31';
   splitValues[31]='QA Previous week';splitValues.push('QA Current week','QA Contract note');
   const splitParts=unzipSync(xlsx);
   splitParts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,splitValues)+'</sheetData></worksheet>');
   const splitBytes=Buffer.from(zipSync(splitParts));
-  async function publishSplit(bytes,name,revision,integrate=false){
+  async function publishSplit(bytes,name,revision,integrate=false,expectedRows=[splitValues],impactText='0 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik'){
     await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
     await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
-    await importer.getByText(/1 baris valid/).waitFor();
+    await importer.getByText(new RegExp('^'+expectedRows.length+' baris valid')).waitFor();
     await importer.getByLabel('Bulan cutoff').selectOption('9');
     if(integrate){
       await importer.getByRole('checkbox',{name:/Integrasikan proyek operasional/}).check();
-      await publicationImpact.getByText('0 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik',{exact:true}).waitFor();
+      await publicationImpact.getByText(impactText,{exact:true}).waitFor();
     }
     await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · September 2027 · revisi '+revision,exact:true}).waitFor();
     await importer.getByRole('checkbox',{name:/Saya telah memeriksa periode/}).check();
@@ -1547,7 +1549,7 @@ try {
     await importer.waitFor({state:'hidden'});
     await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor();
     assert.equal(saved.revision,revision);
-    assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[saved.id])).rows[0].values,splitValues);
+    assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[saved.id])).rows.map(row=>row.values),expectedRows);
     const download=await page.request.get(origin+'/api/v1/projects/master-project-history/'+saved.id+'/file');
     assert.equal(download.status(),200);assert.deepEqual(await download.body(),bytes);
     return saved;
@@ -1561,7 +1563,8 @@ try {
   const exportedSplit=unzipSync(splitExportBytes);
   const splitStrings=strFromU8(exportedSplit['xl/sharedStrings.xml']);
   for(const name of ['Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','QA Previous week','QA Current week','QA Contract note'])assert.ok(splitStrings.includes(name),name);
-  const splitSecond=await publishSplit(splitExportBytes,'split-export-v133.xlsx',2);
+  const canonicalSplitValues=[...splitValues];canonicalSplitValues[0]=1;
+  const splitSecond=await publishSplit(splitExportBytes,'split-export-v133.xlsx',2,false,[canonicalSplitValues]);
   assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication')).rows[0].snapshot_id,splitSecond.id);
   assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[splitFirst.id])).rows[0].values,splitValues);
   const integratedSplit=await publishSplit(splitBytes,'integrated-v133.xlsx',3,true);
@@ -1586,6 +1589,18 @@ try {
   await integratedOperational.getByRole('button',{name:'Ikuti hasil portofolio',exact:true}).waitFor();
   await integratedOperational.getByRole('button',{name:'Ikuti hasil portofolio',exact:true}).click();
   await showAll.waitFor();
+  // Phase 3: a complete two-project active workbook exercises order, linked
+  // drawer navigation, current notes and canonical XLSX without modifying archives.
+  const phase3First=[...splitValues];
+  phase3First[8]='2027-01-01';phase3First[9]='2027-12-31';phase3First[13]=-0.001;
+  const phase3Second=fixture('QA-V133-B','Workbook split QA B','Client B',2);
+  phase3Second[8]='2027-01-01';phase3Second[9]='2027-12-31';
+  phase3Second[31]='QA Previous B';phase3Second.push('QA Current B','QA Contract B');
+  const phase3Parts=unzipSync(splitBytes);
+  phase3Parts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,phase3First)+xmlRow(3,phase3Second)+'</sheetData></worksheet>');
+  const phase3Bytes=Buffer.from(zipSync(phase3Parts));
+  const phase3Period=await publishSplit(phase3Bytes,'phase3-v133.xlsx',4,true,[phase3First,phase3Second],'1 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik');
+  await verifyPhase3ProjectParity({page,snapshot,projectHeader,pool,origin,period:phase3Period,sourceRows:[phase3First,phase3Second],originalBytes:phase3Bytes});
   assert.deepEqual(failures,[]);
   assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);
@@ -1615,4 +1630,5 @@ try {
   if(originalStorageDir===undefined)delete process.env.STORAGE_DIR;else process.env.STORAGE_DIR=originalStorageDir;
   await rm(testStorage,{recursive:true,force:true});
 }
+
 

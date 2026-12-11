@@ -30,9 +30,11 @@ function ActionIcon({name}:{name:'download'|'upload'|'add'}){
 
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { PortfolioSnapshot, type PortfolioDashboardScope } from './portfolio-snapshot';
+import { SnapshotProjectDetail, type SnapshotDetailContext } from './snapshot-project-detail';
+import type { SnapshotHeader, SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
 export function Projects({userId,projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
-  userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[])=>ReactNode;
+  userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
@@ -47,9 +49,28 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
   const showPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
-  const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null});
+  const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null});
+  const [drawerSource,setDrawerSource]=useState<'operational'|'snapshot'>('operational');
   const [allOperational,setAllOperational]=useState(false);
   const followPortfolio=showPortfolio&&portfolioScope.projectIds!==null&&!allOperational;
+  function openOperationalDetail(project:ProjectRow){setDrawerSource('operational');openProject(project)}
+  function openSnapshotDetail(id:string){
+    const project=projects.find(row=>row.id===id);
+    if(project){setDrawerSource('snapshot');openProject(project)}
+    else notify('Detail proyek tidak tersedia atau akses ditolak.');
+  }
+  function renderProjectDetails(ordered:ProjectRow[]){
+    const context=showPortfolio?portfolioScope.detailContext:null;
+    if(drawerSource!=='snapshot'||!context)return renderDrawer(ordered,context);
+    const byId=new Map(projects.map(project=>[project.id,project]));
+    const seen=new Set<string>();
+    const snapshotOrder=context.rows.flatMap(row=>{
+      const project=row.project_id?byId.get(row.project_id):undefined;
+      if(!project||seen.has(project.id))return [];
+      seen.add(project.id);return [project];
+    });
+    return renderDrawer(snapshotOrder,context);
+  }
   function filter(change:Partial<ProjectListState>){updateList({...list,...change,page:1})}
   function togglePillar(pillar:Pillar){
     filter({pillars:selected.includes(pillar)?selected.filter(value=>value!==pillar):[...selected,pillar]});
@@ -148,7 +169,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   }
   const columns: Column<ProjectRow>[]=[
     {id:'number',label:'No', className:'col-number',render:(_,index)=><span className="muted row-number">{index+1}</span>},
-    {id:'name',label:'Proyek',className:'col-project',sortable:true,render:p=><><button className="table-link" onClick={()=>openProject(p)}>{p.detail.name}</button><small className="block muted">{p.id}</small></>},
+    {id:'name',label:'Proyek',className:'col-project',sortable:true,render:p=><><button className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button><small className="block muted">{p.id}</small></>},
     {id:'pillar',label:'Pilar',className:'col-pillar',sortable:true,render:p=><div className="pillar-cell"><i style={{background:palette[pillars.indexOf(p.pillar)]}}/><div>{p.pillar}<small>{p.sub}</small></div></div>},
     {id:'customer',label:'Pelanggan',className:'col-customer',sortable:true,render:p=><span title={projectCustomer(p)||undefined}>{projectCustomer(p)||'—'}</span>},
     {id:'pm',label:'PM',className:'col-pm',sortable:true,render:p=><span className="project-ellipsis" title={p.detail.pm||undefined}>{p.detail.pm||'—'}</span>},
@@ -158,16 +179,16 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     {id:'start',label:'Periode awal',render:p=>p.contractDates?dateLabel(p.contractDates[0],'short'):'—'},
     {id:'note',label:'Keterangan SPK / PKS',render:p=>p.detail.notes||'—'},
     ...(projects.some(p=>p.weeklyNotes)?[
-      {id:'last-week',label:'Keterangan Minggu Lalu',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.lastWeek||'—'}</span>},
-      {id:'current-week',label:'Keterangan Saat Ini',render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.currentWeek||'—'}</span>},
+      {id:'last-week',label:'Keterangan Minggu Lalu',sortable:true,render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.lastWeek||'—'}</span>},
+      {id:'current-week',label:'Keterangan Saat Ini',sortable:true,render:(p:ProjectRow)=><span className="preserve-lines">{p.weeklyNotes?.currentWeek||'—'}</span>},
     ]:[]),
     {id:'end',label:'Berakhir',className:'col-end',sortable:true,render:p=>dateLabel(p.end,'month')},
-    {id:'revenue',label:'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
+    {id:'revenue',label:import.meta.env.MODE==='self-hosted'?'Pendapatan operasional':'Pendapatan 2026',className:'col-revenue',sortable:true,render:p=><div className="row-revenue"><div><strong>{p.actualAvailable?rupiahJuta(p.actual):'—'}</strong>{p.actualAvailable&&p.planAvailable&&p.plan>0&&<span>{p.percent}%</span>}</div>
       {p.actualAvailable&&p.planAvailable&&p.plan>0&&<Meter value={p.percent}/>}
       <small>{p.planAvailable?'Prognosa '+rupiahJuta(p.plan):'Prognosa belum tersedia'}</small></div>},
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="button compact" aria-label={'Hapus '+p.detail.name} onClick={()=>{setRemoveError('');setRemove(p)}}>Hapus</Button>}]:[]),
-    {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openProject(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
+    {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
   const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
   const operationalExport=<>
@@ -184,7 +205,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {showPortfolio&&<>{!portfolioScope.ready&&<CorporateTargetSummary/>}<PortfolioSnapshot onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
+    {showPortfolio&&<>{!portfolioScope.ready&&<CorporateTargetSummary/>}<PortfolioSnapshot projects={projects} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail}/></>}
     {showPortfolio&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>{followPortfolio?'Daftar pengelolaan proyek mengikuti hasil portofolio aktif.':'Kelola dokumen dan aktivitas proyek operasional, termasuk di luar workbook.'}</p></div>}
     {(!showPortfolio||!portfolioScope.ready)&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">
@@ -231,7 +252,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
             onFocus={()=>{if(pickerEnabled)setSearchOpen(true)}}
             onClick={()=>{if(pickerEnabled)setSearchOpen(true)}}
             onKeyDown={event=>{
-              if(event.key==='Escape')setSearchOpen(false);
+              if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSearchOpen(false)}
               if(event.key==='ArrowDown'&&pickerEnabled){
                 event.preventDefault();
                 if(searchOpen)document.getElementById(searchId)?.querySelector<HTMLInputElement>('input')?.focus();
@@ -249,8 +270,8 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
         {pickedProjects.map(option=><button key={option.value} type="button" className="chip filter-selected" aria-label={'Lepas Proyek: '+option.label} onClick={()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})}>{option.label} <X size={12} aria-hidden="true"/></button>)}
       </div>}
       {columnSettings.control}
-      <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRow={openProject} state={list}
-        stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderDrawer}
+      <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRowClick={openOperationalDetail} state={list}
+        stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderProjectDetails}
         empty={<><FolderOpen size={26}/><strong>{projects.length?(!followPortfolio&&query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{projects.length?(followPortfolio?'Ubah filter portofolio atau tampilkan semua proyek operasional.':query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
           {projects.length?(!followPortfolio&&(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>)):
@@ -346,7 +367,7 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, close, navigate, saved}: {
+export function ProjectDrawer({project, ordered, catalog, canManage, close, navigate, saved, snapshot}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
@@ -354,6 +375,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   close:()=>void;
   navigate:(project:ProjectRow)=>void;
   saved:(project:ProjectRow)=>void;
+  snapshot?:{row:SnapshotRow;period:SnapshotHeader}|null;
 }) {
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
   const [weeklyDraft,setWeeklyDraft]=useState<WeeklyNotes|null>(null);
@@ -457,7 +479,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
       <div className="dialog-content project-detail motion-project-mode">
         <div className="muted" role="status">{savedId===project.id&&'Detail proyek diperbarui.'}</div>
         <div className="project-identity" key={project.id}><div className="detail-tags">
-          <span className="project-id">{project.id} · {project.pillar}</span>
+          <span className="project-id">{snapshot?.row.project_code??project.id} · {project.pillar}</span>
           <Pill tone={project.status==='Aktif'?'green':'neutral'} dot>{project.status}</Pill>
           {project.entrySource&&<Pill>{project.entrySource==='excel'?'Excel':'Manual'}</Pill>}
         </div><h2 ref={identity} tabIndex={-1}>{detail.name}</h2></div>
@@ -466,13 +488,13 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
           ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
           ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):rupiahJuta(contractAmount(detail.value))],
         ]}/>
-        <section className="project-facts">
-          <h3>Pendapatan 2026</h3>
+        {snapshot?<SnapshotProjectDetail row={snapshot.row} period={snapshot.period} linked embedded/>:<section className="project-facts">
+          <h3>{import.meta.env.MODE==='self-hosted'?'Pendapatan operasional':'Pendapatan 2026'}</h3>
           <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?rupiahJuta(project.actual):'Belum tersedia'}</strong>
             {project.actualAvailable&&project.planAvailable&&project.plan>0&&' · '+project.percent+'%'}</dd></div>
             <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?rupiahJuta(project.plan):'Belum tersedia'}</dd></div></dl>
           {project.actualAvailable&&project.planAvailable&&project.plan>0&&<Meter value={project.percent}/>}
-        </section>
+        </section>}
         {project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
           <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
           <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
@@ -496,3 +518,4 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
     <DiscardProjectChanges name={detail.name} guard={guard}/>
   </Dialog>;
 }
+
