@@ -300,3 +300,4 @@ import './snapshot-phase3.mjs';
 import './snapshot-phase5-finance.mjs';
 import './snapshot-phase5-differential.mjs';
 import './server-auth-capabilities.mjs';
+import './snapshot-dashboard-period.mjs';

@@ -229,8 +229,16 @@ async function editNotes(surface,dialog){
   const updated=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await updated.getByText(phase5Fixture.notes.currentWeek,{exact:true}).waitFor();return updated;
 }
+async function assertSingleProjectSurface(surface){
+  if(surface.kind!=='self-hosted')return;
+  await surface.page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).waitFor();
+  assert.equal(await surface.page.getByRole('region',{name:'Daftar proyek',exact:true}).count(),0,'A ready portfolio does not render the operational list');
+  assert.equal(await surface.page.locator('main table.data-table:visible').count(),1,'Exactly one project table is visible');
+  assert.equal(await primaryRegion(surface).getByRole('heading',{name:'Daftar proyek workbook',exact:true}).innerText(),'Daftar proyek');
+}
 async function coreFlow(surface){
   await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
+  await assertSingleProjectSurface(surface);
   const initial=verifyWorkbook(await exportWorkbook(surface),phase5Fixture,parityExpectations.alphabeticalCodes);
   // The exact percentage is an independent fixture expectation. Its rounding
   // is also compared against the actual original formatter in the shared tests.
@@ -238,7 +246,7 @@ async function coreFlow(surface){
   for(const [index,viewport] of report.viewports.entries()){
     const label=index?'mobile':'desktop';await surface.page.setViewportSize(viewport);
     await surface.page.evaluate(()=>scrollTo(0,0));await layout(surface,'admin',label,'dashboard');
-    await table(surface).scrollIntoViewIfNeeded();await layout(surface,'admin',label);
+    await table(surface).scrollIntoViewIfNeeded();await assertSingleProjectSurface(surface);await layout(surface,'admin',label);
     let dialog=await openDrawer(surface,'QA-P5-A');
     await dialog.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
     assert.deepEqual(await financeFacts(dialog),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
@@ -286,6 +294,7 @@ async function commonScope(surface){
 
 async function matchedRole(surface,role){
   await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
+  await assertSingleProjectSurface(surface);
   assert.equal(await surface.page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).count(),0,'Only administrator imports');
   for(const [index,viewport] of report.viewports.entries()){
     await surface.page.setViewportSize(viewport);await table(surface).scrollIntoViewIfNeeded();
@@ -315,7 +324,14 @@ async function selfHostedProtections(surface,restricted,users,projects){
     currentWeek:'must not save',weeklyBaseline:{lastWeek:'Alpha previous source week',currentWeek:'Alpha current source week'}})).status,403);
   await page.getByRole('button',{name:'Alpha acceptance',exact:true}).waitFor();
   assert.equal(await page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0);
-  report.protections.push({name:'self-hosted project ACL and separate finance capability',status:'passed'});
+  assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
+  assert.equal(await page.locator('main table.data-table:visible').count(),1,'Finance-less users retain one directly accessible operational list');
+  await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Alpha acceptance',exact:true}).click();
+  const restrictedDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  await restrictedDrawer.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
+  assert.equal(await restrictedDrawer.getByRole('region',{name:'Keuangan 2027',exact:true}).count(),0);
+  await closeDrawer(restrictedDrawer);
+  report.protections.push({name:'self-hosted project ACL, separate finance capability and operational fallback drawer',status:'passed'});
 
   // Use ready documents and matching authorized projects. This distinguishes
   // the approval restriction from a merely incomplete or inaccessible draft.

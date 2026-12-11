@@ -54,7 +54,7 @@ At the tested 1440 × 1000 viewport, the original active-filter dock obstructs i
 | Behavior | Original published v133 | Self-hosted contract retained |
 | --- | --- | --- |
 | Incomplete financial rows | A missing contract or actual can exclude a row from complete-finance aggregates; missing monthly values may become zero. | Independently known amounts remain counted. Unknown values stay distinct from zero; incomplete actuals suppress corporate achievement. |
-| Reporting period | Some labels and calculations use the original November 2026 preview period. | The selected workbook year/cutoff controls labels and future-month calculations. |
+| Reporting period | BA compares January–November, January–December and December; some other calculations use the original November 2026 preview period. | BA compares the cumulative amount through the previous month, the cumulative amount through the selected report month, and that month alone. December therefore matches the original November/December comparison. January has no prior period and shows an unavailable, disabled choice. The selected workbook year/cutoff still controls future-month forecasts. |
 | Reimport | Existing preview project metadata can be overwritten and hidden projects can be unhidden automatically. | Preserve operational ownership, memberships, payments and metadata. Identity/name conflicts and archived identities require explicit resolution. |
 | Scope order | Workbook membership filters the global preview insertion order. Editing weekly notes replaces and appends the edited preview record, which can change that order after reload. | Phase 4 establishes workbook ordinal order, followed by native additions. All active module selectors must follow it. The browser test asserts each implementation's exact order and equal business membership; it does not sort away this difference. |
 | Lesson Learned / MOM | Lesson catalog includes all current preview projects; MOM has no rendered project picker. | New bindings use the active workflow scope intersected with ACL. MOM has an active picker; saved historical documents remain available. |
@@ -65,6 +65,10 @@ At the tested 1440 × 1000 viewport, the original active-filter dock obstructs i
 | Protected preview project | Original worker inserts and protects preview P009. | Do not invent a production row or infer protection by name. G5.8 still needs the official operational UUID. |
 
 The sparse-data differential cases deliberately assert both outcomes. For example, adding a Rp20 million contract with unknown actual and Rp2 million December value to a complete Rp100 million / Rp60 million row produces original contract Rp100 million and achievement 43.8%, versus self-hosted contract Rp120 million and unknown achievement. Both invoice calculations remain Rp22 million. Adding a known Rp5 million actual with unknown contract retains that actual on the server. An entirely blank monthly series remains unknown on the server even when the preview forecast becomes zero. These cases must not be reported as exact parity passes or silently changed to match the preview.
+
+## Dashboard period comparison
+
+The BA chart labels, totals and drill-down membership use the same reporting-period windows: previous cumulative, current cumulative and current month. Only rows with at least one nonzero recorded invoice in the chosen window match the drill, including credits and offsetting monthly entries. Unknown amounts remain distinct from recorded zero; all amounts retain exact integer Rupiah arithmetic. This dashboard comparison does not change the full twelve-month invoice chart, annual target, future-month forecast or immutable workbook values. Active linked project status follows current operational data, while historical project status, billing and document categories retain their report provenance.
 
 ## Reproduction and evidence
 

@@ -17,11 +17,11 @@ export const matchesSnapshotStatus=(row:SnapshotRow,choice:SnapshotStatusDrill)=
 const percent=(count:number,total:number)=>total?count/total*100:0;
 const format=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
 
-export function SnapshotOperationalChart({scope,active,choose}:{scope:SnapshotRow[];active?:SnapshotStatusDrill;choose:(choice:SnapshotStatusDrill)=>void}){
+export function SnapshotOperationalChart({scope,active,choose,isActiveReport=false}:{scope:SnapshotRow[];active?:SnapshotStatusDrill;choose:(choice:SnapshotStatusDrill)=>void;isActiveReport?:boolean}){
   const total=scope.length;
   return <section className="panel padded portfolio-breakdown" aria-label="Status operasional">
     <h3>Status operasional</h3>
-    <p>Status berdasarkan data workbook pada periode snapshot terpilih, bukan status operasional real-time.</p>
+    <p>{isActiveReport?'Status proyek terhubung mengikuti data proyek saat ini. Penagihan dan dokumen mengikuti laporan terpilih.':'Status proyek, penagihan, dan dokumen mengikuti laporan pada periode yang dipilih.'}</p>
     <div className="portfolio-card-grid">
       {groups.map(({field,title,feature,colors})=>{
         const counts=new Map<string,number>(Object.keys(colors).map(label=>[label,0]));

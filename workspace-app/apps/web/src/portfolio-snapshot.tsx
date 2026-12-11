@@ -1,5 +1,6 @@
 import {rupiahJuta} from '../../../packages/shared/money-display';
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
+import './portfolio-snapshot.css';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronLeft,ChevronRight,Search,X} from 'lucide-react';
 import {FilterChips} from './choice-bar';
@@ -30,6 +31,8 @@ import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWor
 import {cumulativeTarget,months,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
+// The summary states its unit once; preserve the exact Rupiah formatter and rounding.
+const summaryAmount=(amount:bigint|null)=>rupiahJuta(amount).replace(/ juta$/,'');
 
 const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'PM',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Penagihan',docs:'Dokumen',owner:'Unit',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
@@ -50,7 +53,7 @@ function drillLabel(drill:SnapshotDrill,cutoff:number){
     case 'invoice':return 'Invoice · '+months[drill.value];
     case 'pillar':return snapshotPillarLabel(drill.value);
     case 'status':return snapshotStatusLabel(drill.value);
-    case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,cutoff)+(drill.value==='cutoff'?' (cutoff)':'');
+    case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,cutoff);
   }
 }
 function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
@@ -60,7 +63,7 @@ function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
   return a.value===b.value;
 }
 const filterGroups:{label:string;fields:Filter[]}[]=[
-  {label:'Informasi proyek',fields:['customer','division','subpillar']},
+  {label:'Informasi proyek',fields:['project','customer','division','subpillar']},
   {label:'Penagihan dan dokumen',fields:['billing','docs','conclusion']},
   {label:'Unit dan penanggung jawab',fields:['owner','pm','sales']},
 ];
@@ -137,7 +140,7 @@ async function downloadTemplate(year:number,weekly=false){
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
 export type PortfolioDashboardScope={ready:boolean;projectIds:string[]|null;detailContext:SnapshotDetailContext|null};
-export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImport,canOpenOperational,openOperational,downloadTarget,reloadProjects,onDashboardScope}:{projects:ProjectRow[];importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void}){
+export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImport,canOpenOperational,openOperational,downloadTarget,reloadProjects,onDashboardScope,tableActions}:{tableActions?:ReactNode;projects:ProjectRow[];importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -268,6 +271,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
       if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target,active);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
+  const periodSelector=periods?.length?<FormField className="field" label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>:null;
   return <section className="snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
     {downloadTarget&&createPortal(
 <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
@@ -276,12 +280,9 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
       ]}/>,
       downloadTarget
     )}
-    <div className="table-heading split portfolio-source-heading"><div><h2>Ringkasan portofolio</h2><p>Snapshot portofolio keuangan · Sumber workbook</p></div>{hasReport&&<span className="muted">{scope.length} dari {all.length} proyek dalam cakupan</span>}</div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport}/>:<>
-      <FormField label="Periode snapshot"><Select aria-label="Periode snapshot" value={selection} onChange={e=>setSelection(e.target.value)}>{periods.map(p=><option key={p.id} value={p.id}>{months[p.month-1]} {p.year} · revisi {p.revision}</option>)}</Select></FormField>
-      <p className="muted" role="status">{selected?.is_active?'Versi workbook aktif':periods.some(p=>p.is_active)?'Revisi historis · bukan versi aktif':'Revisi tersedia · tidak ada versi aktif dalam cakupan Anda'}</p>
-      {ready&&report?.snapshot?<><p className="muted">Realisasi workbook pada cutoff terpilih. Pembayaran termin ditampilkan terpisah, tidak dijumlahkan. {report.scope==='visible'?'Hanya proyek yang dapat Anda akses.':'Seluruh baris snapshot.'} Target dan pembayaran merupakan data saat ini. {active&&'Identitas dan keterangan proyek terhubung mengikuti data operasional saat ini.'}</p>
+      {ready&&report?.snapshot?<>
         <div className="panel portfolio-controls">
           <div className="portfolio-filter-toolbar">
             <div className="portfolio-search-controls">
@@ -300,13 +301,12 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
                   <CheckOptions options={matchingChecks(projectOptions,search)} selected={filters.project??[]} change={value=>updateFilter('project',value)} narrowed={Boolean(search.trim())}/>
                 </FloatingPopover>}
               </div>
-              {renderFilter('project')}
             </div>
             <div className="portfolio-filter-actions">
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
                 Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
               </Button>
-              <Button type="button" disabled={!activeChoices.length} onClick={resetFilters}>Reset filter portofolio</Button>
+              <Button type="button" aria-label="Reset filter portofolio" disabled={!activeChoices.length} onClick={resetFilters}>Reset filter</Button>
             </div>
           </div>
           <div className="project-filter-groups portfolio-quick-chips">
@@ -326,33 +326,43 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
             </fieldset>)}
           </div>
         </div>
-        <p>{rows.length} / {all.length} baris dalam cakupan</p>
+        <header className="snapshot-report-heading">
+          <div className="snapshot-report-title"><h2>Ringkasan portofolio</h2><p role="status">{scope.length} dari {all.length} proyek dalam cakupan</p></div>
+          <div className="snapshot-report-period">
+            {periodSelector}
+            <span className={'snapshot-report-state'+(active?'':' historical')} role="status">{active?'Versi workbook aktif':periods.some(p=>p.is_active)?'Revisi historis · bukan versi aktif':'Revisi tersedia · tidak ada versi aktif dalam cakupan Anda'}</span>
+          </div>
+        </header>
+        <details className="snapshot-report-context">
+          <summary>Tentang laporan</summary>
+          <p>Realisasi mengikuti periode laporan yang dipilih. Pembayaran termin ditampilkan terpisah. {report.scope==='visible'?'Laporan hanya memuat proyek yang dapat Anda akses.':'Laporan memuat seluruh baris portofolio.'} Target dan pembayaran menggunakan data saat ini. {active?'Identitas dan keterangan proyek terhubung mengikuti data operasional saat ini.':'Revisi historis mempertahankan data pada saat diimpor.'}</p>
+        </details>
         <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3><span>{fullScope?'Seluruh portofolio · ':''}Nominal dalam Rp juta</span></header>
           <div className={'revenue-main'+(activeChoices.length&&!showComposition?' portfolio-revenue-centered':'')}>
             <div data-portfolio-metric aria-live="polite">
               <div className="revenue-label">Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</div>
-              <p className="hero-number"><strong>{rupiahJuta(actual)}</strong></p>
+              <p className="hero-number"><strong title={rupiahJuta(actual)}>{summaryAmount(actual)}</strong></p>
             </div>
             {activeChoices.length>0&&<ul className="portfolio-active-filters" aria-label="Filter ringkasan aktif">{activeChoices.map(choice=><li key={choice.key}>{choice.label}</li>)}</ul>}
             {showCompositionBar&&<div className="composition" aria-hidden="true">{pillarSummary.map(({pillar,color,value})=>
               <span key={pillar} style={{width:Number((value??0n)*10000n/actual!)/100+'%',background:color}}/>)}</div>}
             {showComposition&&<div className="composition-labels" role="group" aria-label="Realisasi per pilar dalam cakupan">
-              {pillarSummary.map(({pillar,color,value})=><div key={pillar}><i style={{background:color}} aria-hidden="true"/><span>{pillar}</span><strong>{rupiahJuta(value)}</strong></div>)}
+              {pillarSummary.map(({pillar,color,value})=><div key={pillar}><i style={{background:color}} aria-hidden="true"/><span>{pillar}</span><strong title={rupiahJuta(value)}>{summaryAmount(value)}</strong></div>)}
             </div>}
             {unclassified&&<p className="muted">Sebagian proyek belum terpetakan ke tiga pilar; realisasi total tetap mencakup seluruh baris dalam cakupan.</p>}
           </div>
           <div className="overview-stats">
-            <div className="overview-stat" data-portfolio-metric><span>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</span><p><strong>{rupiahJuta(cumulative)}</strong></p></div>
-            <div className="overview-stat" data-portfolio-metric><span>Capaian target periode (cakupan lengkap)</span><p><strong>{percent(progress.period)}</strong></p>{corporateScope&&activeChoices.length>0&&<small>Seluruh portofolio · tidak mengikuti filter</small>}</div>
-            <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong>{rupiahJuta(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
+            <div className="overview-stat" data-portfolio-metric><span>Target korporat</span><small>Target tahunan {report.snapshot.year}</small><p><strong title={rupiahJuta(annual)}>{summaryAmount(annual)}</strong></p></div>
+            <div className="overview-stat" data-portfolio-metric><span>Capaian target periode (cakupan lengkap)</span><p><strong className="blue-text">{percent(progress.period)}</strong></p>{corporateScope&&activeChoices.length>0&&<small>Seluruh portofolio · tidak mengikuti filter</small>}</div>
+            <div className="overview-stat" data-portfolio-metric><span>Nilai kontrak untuk {report.snapshot.year}</span><p><strong title={rupiahJuta(contract)}>{summaryAmount(contract)}</strong></p></div>
+            <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong title={rupiahJuta(outstanding)}>{summaryAmount(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
           </div>
           <div className="field-grid snapshot-portfolio-secondary">
-            <div data-portfolio-metric><small>Target tahunan {report.snapshot.year}</small><p><strong>{rupiahJuta(annual)}</strong></p></div>
-            <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p><small>Realisasi seluruh portofolio s.d. cutoff dibanding target setahun</small></div>
-            <div data-portfolio-metric><small>Nilai kontrak untuk {report.snapshot.year}</small><p><strong>{rupiahJuta(contract)}</strong></p></div>
-            <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong>{rupiahJuta(forecast)}</strong></p></div>
+            <div data-portfolio-metric><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong title={rupiahJuta(cumulative)}>{summaryAmount(cumulative)}</strong></p></div>
+            <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p></div>
+            <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong title={rupiahJuta(forecast)}>{summaryAmount(forecast)}</strong></p></div>
           </div>
         </section>
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
@@ -365,16 +375,24 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
         <SnapshotPeriodChart scope={scope} cutoff={cutoff} active={drill?.kind==='period'?drill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
         <SnapshotInvoiceChart scope={scope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})}/>
         <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
-        <SnapshotOperationalChart scope={scope} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
+        <SnapshotOperationalChart scope={scope} isActiveReport={active} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
         <div className="panel padded portfolio-workbook-list">
-        <h3 ref={resultHeading} tabIndex={-1}>Daftar proyek workbook</h3>
-        <div className="portfolio-result-scope">
-          <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
-          {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
-        </div>
-        <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
-        {columnSettings.control}
+          <div className="snapshot-table-heading">
+            <div className="snapshot-table-title">
+              <h3 ref={resultHeading} tabIndex={-1} aria-label="Daftar proyek workbook">Daftar proyek</h3>
+              <div className="portfolio-result-scope">
+                <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
+                {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
+              </div>
+            </div>
+            <div className="snapshot-table-actions">{columnSettings.control}{active&&tableActions}</div>
+          </div>
+          <p className="snapshot-table-unit">Jan–Des menampilkan nilai invoice per bulan dalam Rp juta.</p>
+          <details className="snapshot-monthly-totals">
+            <summary>Ringkasan invoice bulanan</summary>
+            <div className="table-scroll"><table aria-label="Prognosa per bulan"><thead><tr>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody><tr>{months.map((m,i)=><td key={m}>{rupiahJuta(sumKnown(rows.map(r=>r.monthly_amounts[i])))}</td>)}</tr></tbody></table></div>
+          </details>
         <DataTable stickyHeader rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(r.source_values[30])} rowKey={r=>String(r.source_row)} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         </div>
         {detail&&<Dialog title="Detail proyek workbook" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
@@ -389,7 +407,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,canImp
             {detailLinked&&detail.project_id&&<Button type="button" className="button primary" onClick={()=>openDetail(detail)}>Buka proyek operasional</Button>}
           </div>
         </Dialog>}
-      </>:<p role="status">Memuat snapshot periode…</p>}
+      </>:<>{periodSelector}<p role="status">Memuat snapshot periode…</p></>}
     </>}
     {canImport&&importFile&&<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={(id,integrated)=>{closeImport();setSelection(id);setAttempt(v=>v+1);if(integrated)void reloadProjects().catch(()=>setError('Workbook tersimpan. Muat ulang untuk memperbarui daftar proyek operasional.'))}}/>}
   </section>;
