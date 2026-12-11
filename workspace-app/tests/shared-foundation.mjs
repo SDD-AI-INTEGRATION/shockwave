@@ -266,3 +266,21 @@ test('v133 executive memo action statuses match the review UI',async()=>{
   assert.deepEqual(expected.map(memoActionStatus),expected);
   assert.equal(memoActionStatus('legacy-status'),'legacy-status');
 });
+
+
+test('v133 snapshot presentation normalizes status, document and pillar labels without mutating source',async()=>{
+  const {snapshotOperationalCategory,snapshotPillarValue,snapshotMatchesQuery}=await import(canonical('portfolio-snapshot'));
+  assert.deepEqual(['Open','open',' AKTIF ','Close','closed','Selesai',null,'-','other'].map(v=>snapshotOperationalCategory('status',v)),['Aktif','Aktif','Aktif','Selesai','Selesai','Selesai','Belum tersedia','Belum tersedia','other']);
+  assert.deepEqual(['Y','ya','N','tidak'].map(v=>snapshotOperationalCategory('billing',v)),['Ya','Ya','Tidak','Tidak']);
+  assert.deepEqual(['LKP','lengkap','pks','spk',0].map(v=>snapshotOperationalCategory('docs',v)),['Lengkap','Lengkap','PKS','SPK','Kode 0']);
+  assert.equal(snapshotPillarValue('Infrastructure'),'IT Infrastructure');
+  assert.equal(snapshotPillarValue('Infrastruktur & Jaringan'),'IT Infrastructure');
+  assert.equal(snapshotPillarValue('Manage Services'),'Managed Services');
+  assert.equal(snapshotPillarValue('Software'),'Software Development');
+  assert.equal(snapshotPillarValue('unknown'),null);
+  const values=Array(32).fill(null);values[2]='Workbook QA';values[4]='Client A';values[6]='Infrastructure';values[24]='Open';values[28]='PM Example';
+  const row={project_code:'EXT-001',project_id:'uuid-test',source_values:values};
+  for(const query of ['workbook qa','ext-001','CLIENT A','pm example','IT Infrastructure','uuid-test'])assert.equal(snapshotMatchesQuery(row,query),true,query);
+  assert.equal(snapshotMatchesQuery(row,'not matched'),false);
+  assert.equal(values[24],'Open');assert.equal(values[6],'Infrastructure');
+});

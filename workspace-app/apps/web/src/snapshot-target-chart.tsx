@@ -28,6 +28,6 @@ export function SnapshotTargetChart({target,cutoff,actual,fullScope,achievement}
       <div><dt>Selisih ke target periode</dt><dd>{rupiahJuta(gap)}</dd></div>
       <div><dt>Capaian target periode</dt><dd>{achievement===null?'—':format.format(achievement)+'%'}</dd></div>
     </dl>
-    <p>{target.monthly?'Mengikuti pembagian bulanan di Data master.':'Bobot setiap kuartal dibagi rata ke tiga bulan.'}{!fullScope?' Capaian dan selisih hanya tersedia pada cakupan korporat lengkap tanpa filter.':''}</p>
+    <p>{target.monthly?'Mengikuti pembagian bulanan di Data master.':'Bobot setiap kuartal dibagi rata ke tiga bulan.'}{!fullScope?' Capaian dan selisih hanya tersedia untuk akun dengan cakupan korporat lengkap.':' Capaian dan selisih menggunakan seluruh portofolio, tidak mengikuti filter proyek.'}</p>
   </section>;
 }

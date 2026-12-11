@@ -1,12 +1,12 @@
 import type {CSSProperties} from 'react';
-import {pillars,resolvePillar,type Pillar} from '../../../packages/shared/domain';
-import type {SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {pillars,type Pillar} from '../../../packages/shared/domain';
+import {snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 
 const colors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 const unknownPillar='Pilar belum terpetakan';
 const unknownSub='Belum tersedia';
 export type SnapshotPillarDrill={pillar:Pillar|null;sub?:string|null};
-const pillarFor=(row:SnapshotRow)=>resolvePillar(String(row.source_values[6]??''))?.label??null;
+const pillarFor=(row:SnapshotRow)=>snapshotPillarValue(row.source_values[6]);
 const subFor=(row:SnapshotRow)=>String(row.source_values[7]??'').trim()||null;
 export const snapshotPillarLabel=(choice:SnapshotPillarDrill)=>(choice.pillar??unknownPillar)+(choice.sub===undefined?'':' · '+(choice.sub??unknownSub));
 export const sameSnapshotPillar=(a:SnapshotPillarDrill|undefined,b:SnapshotPillarDrill)=>a!==undefined&&a.pillar===b.pillar&&a.sub===b.sub;

@@ -1710,3 +1710,10 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-workbook-list .data-table td.col-project{z-index:1}
 .portfolio-workbook-list .data-table tr:not(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green)>td.col-project{background:var(--panel)}
 .portfolio-workbook-list .data-table tr:not(.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green):hover>td.col-project{background:var(--soft)}
+
+/* Sites v133: one portfolio search and quick chip state; all controls reflow. */
+.portfolio-search-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,0.55fr);align-items:end;gap:10px;min-width:0}
+.portfolio-search-controls>.search-box{min-width:0}
+.portfolio-quick-chips{align-items:flex-end;min-width:0}
+.snapshot-portfolio-summary .portfolio-revenue-centered{align-self:center}
+@media(max-width:760px){.portfolio-search-controls{grid-template-columns:minmax(0,1fr)}}
