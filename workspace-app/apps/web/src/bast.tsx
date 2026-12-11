@@ -45,10 +45,10 @@ const verification:Field[]=[
 ];
 const examples:Record<Field['key'],string>={
   work:'Pengembangan Portal Layanan',date:'24/11/2026',city:'Jakarta',location:'Kantor pusat, Jakarta Selatan',
-  attachments:'Berita acara pengujian\nLaporan penyelesaian pekerjaan',customer:'PT Nusantara Digital',division:'Divisi Teknologi Informasi',
-  customerSigner:'Rani Pratama',customerRole:'Manajer Teknologi Informasi',provider:'PT Mitra Solusi Teknologi',
-  providerSigner:'Dimas Saputra',providerRole:'Manajer Proyek',address:'Jl. Melati No. 12, Jakarta',
-  start:'01/09/2026',end:'30/11/2026',spk:'SPK-014/2026',spkDate:'27/08/2026',pks:'PKS-008/2026',pksDate:'24/08/2026',
+  attachments:'Berita acara pengujian\nLaporan penyelesaian pekerjaan',customer:'PT Contoh Dokumen 01',division:'Divisi Teknologi Informasi',
+  customerSigner:'PM Dokumen Contoh 01',customerRole:'Manajer Teknologi Informasi',provider:'PT Contoh Penyedia 01',
+  providerSigner:'Sales Dokumen Contoh 01',providerRole:'Manajer Proyek',address:'Alamat Demo 01, Jakarta',
+  start:'01/09/2026',end:'30/11/2026',spk:'SPK/DEMO/014/2026',spkDate:'27/08/2026',pks:'PKS/DEMO/008/2026',pksDate:'24/08/2026',
   commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];

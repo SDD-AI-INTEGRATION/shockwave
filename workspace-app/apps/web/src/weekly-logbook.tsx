@@ -122,7 +122,7 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
       <h3>{title}</h3>
       <div className="field-grid space-top">
         <label><FieldLabel label="Tanggal aktivitas" required/><DateInput label="Tanggal aktivitas" required value={form.date} onValue={date=>setForm({...form,date})}/></label>
-        <label>PIC<TextInput placeholder="Rani Pratama" value={form.owner} maxLength={120} onChange={e=>setForm({...form,owner:e.target.value})}/></label>
+        <label>PIC<TextInput placeholder="PM Dokumen Contoh 01" value={form.owner} maxLength={120} onChange={e=>setForm({...form,owner:e.target.value})}/></label>
         <label className="span-full"><FieldLabel label="Aktivitas" required/><TextInput required autoFocus placeholder="Uji integrasi portal" value={form.activity} maxLength={240} onChange={e=>setForm({...form,activity:e.target.value})}/></label>
         <label className="span-full">Hasil / catatan<Textarea rows={3} placeholder="12 skenario lulus, satu temuan ditindaklanjuti." value={form.result} maxLength={2000} onChange={e=>setForm({...form,result:e.target.value})}/></label>
         <div className="span-full">

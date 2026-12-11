@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { memoSections, type ExecutiveMemo } from '../../../packages/shared/executive-memo';
+import { memoActionStatus } from '../../../packages/shared/memo-action-status';
 import type { Meeting } from '../../../packages/shared/domain';
 import { Button, dateLabel, ErrorBox, PendingButton, PendingStatus } from './ui';
 
@@ -22,7 +23,7 @@ async function requestMemo(meeting:Meeting,method:'GET'|'POST',signal?:AbortSign
   };
   if(data?.memo===null&&method==='GET')return {status:'empty'};
   let memo=data?.memo;
-  if(memo&&import.meta.env.MODE==='self-hosted')memo={...memo,meetingId:meeting.id,mode:'prototype',coverage:{...memo.coverage,source:0},actions:memo.actions.map((a,i)=>({...a,ref:String(i+1)}))};
+  if(memo&&import.meta.env.MODE==='self-hosted')memo={...memo,meetingId:meeting.id,mode:'prototype',coverage:{...memo.coverage,source:0},actions:memo.actions.map((a,i)=>({...a,ref:String(i+1),status:memoActionStatus(a.status)}))};
   if(!memo||memo.mode!=='prototype'||memo.meetingId!==meeting.id||memo.sourceVersion!==meeting.version){
     return {status:'failed',message:'Memo tidak sesuai dengan versi arsip rapat. Muat ulang status.',during:'open'};
   }
@@ -76,7 +77,7 @@ export function ExecutiveMemoControl({state,sending,canGenerate,generate,refresh
   if(state.status==='loading')return <PendingStatus message="Memeriksa memo eksekutif…"/>;
   const canSubmit=canGenerate&&!(state.status==='failed'&&state.during==='open');
   return <section className="space-top fields" aria-label="Memo eksekutif">
-    {canGenerate&&<p className="muted">Prototipe · Memo diolah dari ringkasan rapat di perangkat ini.</p>}
+    {canGenerate&&<p className="muted">{import.meta.env.MODE==='self-hosted'?'Prototipe · Memo diolah dari ringkasan rapat di server.':'Prototipe · Memo diolah dari ringkasan rapat di perangkat ini.'}</p>}
     {state.status==='failed'&&<ErrorBox message={state.message}/>}
     {state.status==='empty'&&!canGenerate&&<p className="muted">Memo eksekutif belum dibuat.</p>}
     {canSubmit&&<PendingButton type="button" className="button primary"
@@ -93,7 +94,7 @@ export function ExecutiveMemoContents({memo,meeting}:{memo:ExecutiveMemo;meeting
   const {reviewed,total,updated,unchanged,source}=memo.coverage;
   const coverage=[reviewed+' dari '+total+' proyek ditinjau',updated+' diperbarui',unchanged+' tanpa perubahan',...(source?[source+' dari arsip sumber']:[])];
   return <>
-    <p className="muted">Prototipe · Diolah lokal dari ringkasan rapat</p>
+    <p className="muted">{import.meta.env.MODE==='self-hosted'?'Prototipe · Diolah di server dari ringkasan rapat':'Prototipe · Diolah lokal dari ringkasan rapat'}</p>
     {memoSections.map(([id,label])=><section className="paper-section executive-memo-section" key={id}>
       <h3>{label}</h3>
       {id==='summary'&&<p>{coverage.join(' · ')}</p>}

@@ -258,3 +258,11 @@ test('v133 assistant MOM sample and participant groups match the published refer
   assert.deepEqual(participantNames('A; B\r\nC'),['A','B','C']);
   assert.equal(active.sampleMomReply('Ringkas progres'),null);
 });
+
+test('v133 executive memo action statuses match the review UI',async()=>{
+  const {memoActionStatus}=await import(canonical('memo-action-status'));
+  const expected=['Belum dimulai','Sedang berjalan','Tertunda','Selesai'];
+  assert.deepEqual(['not_started','in_progress','pending','done'].map(memoActionStatus),expected);
+  assert.deepEqual(expected.map(memoActionStatus),expected);
+  assert.equal(memoActionStatus('legacy-status'),'legacy-status');
+});
