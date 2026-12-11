@@ -177,7 +177,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {showPortfolio&&<><CorporateTargetSummary/><PortfolioSnapshot importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
+    {showPortfolio&&<><CorporateTargetSummary/><PortfolioSnapshot reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={id=>{const project=projects.find(row=>row.id===id);if(project)openProject(project);else notify('Detail proyek tidak tersedia atau akses ditolak.')}}/></>}
     {showPortfolio&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>Data proyek, dokumen dan aktivitas yang dikelola di Shockwave. Terpisah dari revisi workbook.</p></div>}
     <section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">

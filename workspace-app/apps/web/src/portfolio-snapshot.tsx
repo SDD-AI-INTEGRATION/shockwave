@@ -138,7 +138,7 @@ async function downloadTemplate(year:number,weekly=false){
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
-export function PortfolioSnapshot({importFile,closeImport,userId,canImport,canOpenOperational,openOperational,downloadTarget}:{importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null}){
+export function PortfolioSnapshot({importFile,closeImport,userId,canImport,canOpenOperational,openOperational,downloadTarget,reloadProjects}:{importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -352,7 +352,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,canImport,canOp
         </Dialog>}
       </>:<p role="status">Memuat snapshot periode…</p>}
     </>}
-    {canImport&&importFile&&<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={id=>{closeImport();setSelection(id);setAttempt(v=>v+1)}}/>}
+    {canImport&&importFile&&<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={(id,integrated)=>{closeImport();setSelection(id);setAttempt(v=>v+1);if(integrated)void reloadProjects().catch(()=>setError('Workbook tersimpan. Muat ulang untuk memperbarui daftar proyek operasional.'))}}/>}
   </section>;
 }
 // A missing workbook is not a zero-valued financial report. Keep the
@@ -464,7 +464,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
   </details>;
 }
 
-function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
+function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;periods:SnapshotHeader[];close:()=>void;saved:(id:string,integrated:boolean)=>void}){
   const [data,setData]=useState<{year:number;rows:SnapshotSource[];file:File}>();
   const [month,setMonth]=useState(12);
   const [busy,setBusy]=useState(false);
@@ -473,27 +473,31 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   const [impact,setImpact]=useState<PublicationPreview>();
   const [checking,setChecking]=useState(false);
   const [previewAttempt,setPreviewAttempt]=useState(0);
+  const [integrateProjects,setIntegrateProjects]=useState(false);
+  const [approveNameMatches,setApproveNameMatches]=useState(false);
+  const reconciliation=impact?.reconciliation;
+  const integrationBlocked=integrateProjects&&(!reconciliation||reconciliation.conflicts>0||(reconciliation.review>0&&!approveNameMatches));
   useEffect(()=>{
-    setImpact(undefined);setConfirmed(false);
+    setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);
     if(!data){setChecking(false);return}
     let live=true;setChecking(true);setError('');
-    void api<PublicationPreview>('/projects/portfolio-publication-preview','POST',{year:data.year,month,rows:data.rows})
+    void api<PublicationPreview>('/projects/portfolio-publication-preview','POST',{year:data.year,month,rows:data.rows,integrateProjects})
       .then(result=>{if(live)setImpact(result)})
       .catch(e=>{if(live)setError(e.message)})
       .finally(()=>{if(live)setChecking(false)});
     return ()=>{live=false};
-  },[data,month,previewAttempt]);
+  },[data,month,previewAttempt,integrateProjects]);
   async function choose(file:File|undefined){
     setData(undefined);setImpact(undefined);setConfirmed(false);setError('');if(!file)return;
     setBusy(true);try{setData({...await parseWorkbook(file),file})}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   useEffect(()=>{void choose(initialFile)},[initialFile]);
   async function save(){
-    if(!data||!impact||!confirmed||busy||checking)return;
+    if(!data||!impact||!confirmed||busy||checking||integrationBlocked)return;
     setBusy(true);setError('');
     try{
       const {file,...preview}=data;
-      const metadata=new TextEncoder().encode(JSON.stringify({...preview,month,expectedSnapshotId:impact.expectedSnapshotId,
+      const metadata=new TextEncoder().encode(JSON.stringify({...preview,month,integrateProjects,approveNameMatches,expectedSnapshotId:impact.expectedSnapshotId,
         expectedActiveSnapshotId:impact.expectedActiveSnapshotId,previewToken:impact.token}));
       const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
       const response=await fetch('/api/v1/projects/portfolio-snapshot/import',{method:'POST',headers:{
@@ -502,7 +506,7 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
       const result=await response.json().catch(()=>null);
       if(response.status===409){setImpact(undefined);setConfirmed(false)}
       if(!response.ok||!result?.snapshot?.id)throw Error(typeof result?.message==='string'?result.message:'Snapshot dan file asli gagal disimpan.');
-      saved(result.snapshot.id);
+      saved(result.snapshot.id,integrateProjects);
     }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   async function template(weekly=false){
@@ -512,19 +516,27 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   }
   return <Dialog title="Impor Excel" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
-      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi mengganti versi workbook aktif, bukan proyek operasional, target atau termin pembayaran.</p>
+      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. Pilih integrasi jika proyek baru perlu tersedia di modul operasional. Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
       <div className="heading-actions"><Button disabled={busy} onClick={()=>void template()}>Unduh template snapshot</Button>
       <Button disabled={busy} onClick={()=>void template(true)}>Unduh template v133</Button></div>
       <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
       <FormField label="Bulan cutoff"><Select aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{setMonth(Number(e.target.value));setImpact(undefined);setConfirmed(false)}}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select></FormField>
+      <label><input type="checkbox" checked={integrateProjects} disabled={busy} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/> Integrasikan proyek operasional (rekonsiliasi UUID dan buat proyek baru)</label>
       {data&&<><p>{data.rows.length} baris valid · tahun {data.year}.</p>
         {checking?<p role="status">Memeriksa versi aktif dan perbandingan…</p>:impact?<section className="project-facts" aria-label="Dampak publikasi">
           <h3>Pratinjau publikasi · {months[month-1]} {data.year} · revisi {impact.nextRevision}</h3>
           <p>{impact.active?'Versi aktif sebelumnya: '+months[impact.active.month-1]+' '+impact.active.year+' · revisi '+impact.active.revision:'Belum ada versi workbook aktif.'}</p>
           <p><strong>{impact.added} baru · {impact.updated} berubah · {impact.removed} keluar dari workbook aktif · {impact.unchanged} tetap.</strong></p>
-          <p>Seluruh revisi lama dan proyek operasional dipertahankan.</p>
+          <p>Seluruh revisi lama dan proyek operasional dipertahankan. Proyek di luar workbook tidak diarsipkan otomatis.</p>
+          {reconciliation&&<section aria-label="Rekonsiliasi proyek operasional">
+            <h4>Rekonsiliasi proyek operasional</h4>
+            <p><strong>{reconciliation.linked} terhubung · {reconciliation.review} perlu persetujuan UUID · {reconciliation.created} proyek baru · {reconciliation.conflicts} konflik</strong></p>
+            <div className="table-scroll"><table><thead><tr><th>Kode workbook</th><th>Proyek</th><th>Tindakan</th><th>UUID / kode existing</th><th>Catatan</th></tr></thead><tbody>{reconciliation.rows.map(row=><tr key={row.row}><td>{row.code}</td><td>{row.name}</td><td>{{link:'Hubungkan',review:'Konfirmasi relasi',create:'Buat proyek',conflict:'Konflik'}[row.action]}</td><td>{row.projectId?row.projectCode+' · '+row.projectId:'—'}</td><td>{row.messages.join(' ')}</td></tr>)}</tbody></table></div>
+            {reconciliation.conflicts>0&&<ErrorBox message="Selesaikan konflik data sebelum menerbitkan dengan integrasi."/>}
+            {reconciliation.review>0&&<label><input type="checkbox" checked={approveNameMatches} disabled={busy||checking||reconciliation.conflicts>0} onChange={e=>{setConfirmed(false);setApproveNameMatches(e.target.checked)}}/> Saya menyetujui semua relasi UUID berkode berbeda yang tercantum di atas.</label>}
+          </section>}
         </section>:<Button type="button" disabled={busy} onClick={()=>setPreviewAttempt(n=>n+1)}>Periksa ulang publikasi</Button>}<div className="table-scroll"><table><thead><tr><th>No project</th><th>Nama</th><th>Realisasi (Rp juta)</th></tr></thead><tbody>{data.rows.map(r=><tr key={r.row}><td>{String(r.values[1])}</td><td>{String(r.values[2])}</td><td>{typeof r.values[11]==='number'?rupiahJuta(Math.round(r.values[11]*1_000_000)):'—'}</td></tr>)}</tbody></table></div><label><input type="checkbox" checked={confirmed} disabled={busy||checking||!impact} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</label></>}
       {error&&<ErrorBox message={error}/>}
-    </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!impact||!confirmed||busy||checking} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
+    </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
   </Dialog>;
 }
