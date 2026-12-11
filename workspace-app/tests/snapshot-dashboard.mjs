@@ -185,7 +185,7 @@ test('F7: canonical operating-unit labels and PM candidates ignore casing withou
   assert.equal(snapshotOwnerLabel(' SlS '),'SLS');
   assert.equal(snapshotOwnerLabel('Other Unit'),'Other Unit');
   assert.deepEqual(snapshotPmCandidates([a,b,c],[],['PMO']).map(row=>row.project_id),['pmo']);
-  assert.deepEqual(snapshotPmCandidates([a,b,c],['engineering'],[]).map(row=>row.project_id),['pmo']);
+  assert.deepEqual(snapshotPmCandidates([a,b,c],[' Engineering '],[]).map(row=>row.project_id),['pmo']);
   assert.equal(a.source_values[29],' pmo ','source remains unchanged');
 });
 
