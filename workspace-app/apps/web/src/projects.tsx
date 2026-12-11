@@ -3,7 +3,7 @@ import { FilterChips } from './choice-bar';
 import { useColumnSettings } from './column-settings';
 import { FilterDock } from './filter-dock';
 import { SearchableMultiSelect } from './search-select';
-import {matchesProjectMetadata,projectMetadataLabels,projectMetadataOptions,projectMetadataValue,type ProjectMetadataField,type ProjectMetadataFilters} from '../../../packages/shared/project-metadata-filters';
+import {matchesProjectMetadata,projectMetadataLabels,projectMetadataOptions,type ProjectMetadataField,type ProjectMetadataFilters} from '../../../packages/shared/project-metadata-filters';
 import { CheckOptions, matchingChecks } from './searchable-checks';
 import { FloatingPopover } from './floating-popover';
 import { CountUp } from './count-up';
