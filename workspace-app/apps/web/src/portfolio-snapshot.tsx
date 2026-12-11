@@ -131,7 +131,7 @@ async function downloadTemplate(year:number){
   await (await import('./project-workbook')).downloadMasterProjectTemplate(year);
 }
 export type PortfolioDashboardScope={ready:boolean;projectIds:string[]|null;detailContext:SnapshotDetailContext|null;importPeriod:PortfolioPeriod|null};
-export function PortfolioSnapshot({importFile,closeImport,userId,projects,workflowProjects,creationVersion,canImport,canOpenOperational,openOperational,archiveProject,downloadTarget,reloadProjects,onDashboardScope,tableActions}:{tableActions?:ReactNode;projects:ProjectRow[];workflowProjects:ProjectRow[];creationVersion:number;importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;archiveProject?:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void}){
+export function PortfolioSnapshot({importFile,closeImport,userId,projects,workflowProjects,creationVersion,previousProjectIds,canImport,canOpenOperational,openOperational,archiveProject,downloadTarget,reloadProjects,onDashboardScope,tableActions}:{tableActions?:ReactNode;projects:ProjectRow[];workflowProjects:ProjectRow[];creationVersion:number;previousProjectIds:string[];importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;archiveProject?:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -150,6 +150,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const [exporting,setExporting]=useState(false);
   const [detailRow,setDetailRow]=useState<number>();
   const [table,setTable]=useState(initialTableState);
+  const [pendingCreation,setPendingCreation]=useState<Set<string>|null>(null);
   const detailIdentity=useRef<HTMLHeadingElement>(null);
   const authorizedProjectIds=useMemo(()=>new Set(projects.map(project=>project.id)),[projects]);
   useEffect(()=>{
@@ -165,8 +166,9 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
     previousCreation.current=creationVersion;
     const current=periods?.find(period=>period.is_active);
     setSelection(current?.id??'current');
+    setPendingCreation(new Set(previousProjectIds));
     setFilters({});setSearch('');setSearchOpen(false);setDrill(undefined);setDetailRow(undefined);setTable(previous=>({...previous,page:1}));
-  },[creationVersion,periods]);
+  },[creationVersion,periods,previousProjectIds]);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
     setReport(undefined);setTarget(undefined);setFilters({});setSearch('');setSearchOpen(false);setDrill(undefined);setDetailRow(undefined);
@@ -200,6 +202,14 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const financialRows=useMemo(()=>dashboardReportRows(rows),[rows]);
   const financialScope=useMemo(()=>dashboardReportRows(scope),[scope]);
   useEffect(()=>{setTable(previous=>previous.page===1?previous:{...previous,page:1})},[filters,query,drill,selection]);
+  useEffect(()=>{
+    if(!pendingCreation)return;
+    if(periods&&!periods.some(period=>period.is_active)){setPendingCreation(null);return}
+    if(!active)return;
+    const index=sortSnapshotRows(all,table.sort).findIndex(row=>row.project_id&&!pendingCreation.has(row.project_id));
+    setPendingCreation(null);
+    if(index>=0)setTable(previous=>({...previous,page:Math.floor(index/previous.size)+1}));
+  },[pendingCreation,active,all,table.sort,periods]);
   useEffect(()=>{if(detailRow!==undefined)detailIdentity.current?.focus({preventScroll:true})},[detailRow]);
   // Drawer navigation follows the visible table; finance context remains the
   // report's real source rows, including when a current project has no report.

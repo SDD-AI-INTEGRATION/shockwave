@@ -496,7 +496,8 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.deepEqual(await codes(surface),expectedCodes);await assertSingleProjectSurface(surface);
   const sourceBefore=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[activePublication.id])).rows;
   const summaryBefore=await financialSummary(surface);
-  const manualName='AA F1 manual native',importedName='AA F1 imported native';
+  const manualName='ZZ F1 manual native',importedName='ZZZ F1 imported native';
+  await primaryRegion(surface).getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('10');
 
   await page.locator('.page-heading').getByRole('button',{name:'Tambah proyek',exact:true}).click();
   const form=page.getByRole('dialog',{name:'Tambah proyek',exact:true});
@@ -507,6 +508,7 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   await primaryRegion(surface).locator('.pagination').getByText(new RegExp('dari '+(fixture.rows.length+1)+'$')).waitFor();
   await assertSingleProjectSurface(surface);
   const manualRow=await assertNativeWorkbookCells(surface,manualName);
+  assert.equal(await primaryRegion(surface).getByRole('combobox',{name:'Baris per halaman',exact:true}).inputValue(),'10','Add preserves page size and opens the page containing the new project');
   assert.deepEqual(await financialSummary(surface),summaryBefore,'Adding a native project does not change report-only financial metrics');
   await manualRow.getByRole('button',{name:manualName,exact:true}).click();
   const nativeDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
@@ -514,6 +516,11 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.equal(await nativeDrawer.getByRole('button',{name:'Ubah detail',exact:true}).isEnabled(),true);
   assert.equal(await nativeDrawer.getByRole('region',{name:'Keuangan '+fixture.year,exact:true}).count(),0,'A native drawer does not pretend to have workbook financial facts');
   await closeDrawer(nativeDrawer);
+  const previousPage=primaryRegion(surface).getByRole('button',{name:'Halaman sebelumnya',exact:true});
+  await primaryRegion(surface).locator('.pagination').getByText('3 / 3',{exact:true}).waitFor();
+  await previousPage.click();await previousPage.click();
+  assert.equal(await previousPage.isDisabled(),true,'Start native import from the first page, away from the newly appended project');
+  assert.equal(await table(surface).getByRole('button',{name:manualName,exact:true}).count(),0);
 
   const heading=page.locator('.page-heading');
   await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
@@ -574,6 +581,7 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.deepEqual(await originalBytes(page,'/api/v1/projects/master-project-history/'+historicalPublication.id+'/file'),fixtureBytes,'Historical original workbook bytes remain unchanged');
   await primaryRegion(surface).getByLabel('Periode snapshot',{exact:true}).selectOption(activePublication.id);
   await primaryRegion(surface).getByText('Versi workbook aktif',{exact:true}).waitFor();
+  await primaryRegion(surface).getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('50');
   await assertNativeWorkbookCells(surface,manualName);await assertNativeWorkbookCells(surface,importedName);
   await assertSingleProjectSurface(surface);
   report.workflowRegressions.push({name:'F1 native Add/import in one project table; report-only money/export; current-project export; immutable history',status:'passed'},

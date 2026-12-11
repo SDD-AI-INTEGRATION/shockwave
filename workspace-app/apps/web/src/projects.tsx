@@ -52,13 +52,15 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
   const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null,importPeriod:null});
   const [drawerSource,setDrawerSource]=useState<'operational'|'snapshot'>('operational');
-  const [creationVersion,setCreationVersion]=useState(0);
+  const [creation,setCreation]=useState({version:0,previousIds:[] as string[]});
+  const focusedCreation=useRef(0);
   const showOperational=!showPortfolio||!portfolioScope.ready;
   async function reloadOperationalProjects(){
+    const previousIds=projects.map(project=>project.id);
     await reload();
     updateList({...list,status:'',pillars:[],query:'',projectIds:[],page:1});
     setSearchOpen(false);
-    setCreationVersion(value=>value+1);
+    setCreation(value=>({version:value.version+1,previousIds}));
   }
   function openOperationalDetail(project:ProjectRow){setDrawerSource('operational');openProject(project)}
   function openSnapshotDetail(id:string){
@@ -138,6 +140,15 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
   if(query)params.set('q',query);
   if(sort.id){params.set('sort',sort.id);params.set('direction',sort.direction===-1?'desc':'asc')}
   const filtered=selectProjectRows(currentProjects,params,true).filter(project=>!selectedIds.size||selectedIds.has(project.id));
+  useEffect(()=>{
+    if(!creation.version||focusedCreation.current===creation.version)return;
+    if(!showOperational){if(portfolioScope.importPeriod)focusedCreation.current=creation.version;return}
+    const previousIds=new Set(creation.previousIds);
+    const index=filtered.findIndex(project=>!previousIds.has(project.id));
+    if(index<0)return;
+    focusedCreation.current=creation.version;
+    updateList({...list,page:Math.floor(index/list.size)+1});
+  },[creation,showOperational,portfolioScope.importPeriod,filtered,list,updateList]);
   const filters=params.toString();
   const hasFilters=Boolean(status||selected.length||q.trim()||projectIds.length);
   const activeChoices=[
@@ -213,7 +224,7 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
     {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
     {showPortfolio&&<div>
       {!portfolioScope.ready&&<CorporateTargetSummary/>}
-      <PortfolioSnapshot projects={projects} workflowProjects={workflowProjects} creationVersion={creationVersion} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>
+      <PortfolioSnapshot projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>
     </div>}
     {showOperational&&<>
     {(!showPortfolio||!portfolioScope.ready)&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
