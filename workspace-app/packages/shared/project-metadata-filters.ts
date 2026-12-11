@@ -14,7 +14,7 @@ export const projectMetadataLabels={
 export type ProjectMetadataField=keyof typeof projectMetadataLabels;
 export type ProjectMetadataFilters=Partial<Record<ProjectMetadataField,string[]>>;
 const text=(value:unknown)=>String(value??'').trim();
-const key=(value:string)=>value.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase('id');
+const key=(value:string)=>value.trim().normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase('id');
 export function projectMetadataValue(row:ProjectRow,field:ProjectMetadataField):string{
   switch(field){
     case 'customer':return text(projectCustomer(row));
