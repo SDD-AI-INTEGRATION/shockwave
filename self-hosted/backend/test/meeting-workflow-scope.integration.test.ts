@@ -16,7 +16,7 @@ const blankReview = (): Review => ({ review: "pending", health: "unrated", summa
 const reviewed = (summary: string, actions: Review["actions"] = [], health: Review["health"] = "on_track"): Review =>
   ({ review: "updated", health, summary, items: [], actions });
 const action = (text: string): Review["actions"][number] =>
-  ({ id: randomUUID(), text, pic: "Admin", due: "2027-12-31", status: "not_started" });
+  ({ id: randomUUID(), text, pic: "Admin", due: "2027-12-31", status: "not_started", side: "internal" });
 
 test("meeting creation accepts a complete large queue without the former 100-project cutoff", () => {
   const info = { title: "Large queue", date: "2027-03-01", moderator: "Admin", moderatorId: randomUUID(), notes: "" };

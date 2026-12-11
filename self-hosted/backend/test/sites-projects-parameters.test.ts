@@ -46,7 +46,7 @@ test('project edit rejects non-string or malformed IDs before any write transact
     {toString(){coercions++;return projectId}},null,undefined,42,true,'','not-a-uuid',projectId+','+projectId];
   const {controller,connections,statements}=fixture();
   for(const id of invalid)await assert.rejects(controller.edit(request(id),id,body),error=>
-    error instanceof BadRequestException&&error.getStatus()===400&&error.message==='ID tidak valid.');
+    error instanceof BadRequestException && error.getStatus()===400 && error.message==='ID tidak valid.');
   assert.equal(coercions,0,'Objects must not be coerced into project identifiers.');
   assert.equal(connections(),0);assert.deepEqual(statements,[]);
 });
@@ -54,7 +54,7 @@ test('project edit rejects non-string or malformed IDs before any write transact
 test('a scalar UUID still goes through the original project ACL and rolls back a denied edit',async()=>{
   const {controller,connections,statements,released}=fixture();
   await assert.rejects(controller.edit(request(projectId),projectId,body),error=>
-    error instanceof ForbiddenException&&error.getStatus()===403);
+    error instanceof ForbiddenException && error.getStatus()===403);
   assert.equal(connections(),1);assert.equal(released(),true);
   const projectLookup=statements.find(statement=>statement.sql.includes('SELECT p.*,u.name AS manager_name'));
   assert.deepEqual(projectLookup?.values,[projectId,'admin',administrator.id]);
@@ -67,10 +67,27 @@ test('parameter validation preserves authentication and read-only checks',async(
   const unauthenticated=request(id);unauthenticated.cookies={};
   const anonymous=fixture();
   await assert.rejects(anonymous.controller.edit(unauthenticated,id,body),error=>
-    error instanceof UnauthorizedException&&error.getStatus()===401);
+    error instanceof UnauthorizedException && error.getStatus()===401);
   assert.equal(anonymous.connections(),0);
   const viewer=fixture('viewer');
   await assert.rejects(viewer.controller.edit(request(id),id,body),error=>
-    error instanceof ForbiddenException&&error.getStatus()===403);
+    error instanceof ForbiddenException && error.getStatus()===403);
   assert.equal(viewer.connections(),0);
+});
+
+test('project import rejects invalid collection shapes before any write transaction',async()=>{
+  const {controller,connections,statements}=fixture();
+  const req=()=>({...request(undefined),method:'POST',path:'/api/v1/projects/import',
+    route:{path:'/api/v1/projects/import'}} as Request);
+  for(const value of [JSON.stringify([body]),body,{0:body,length:1},null,undefined,42,true]){
+    await assert.rejects(controller.bulk(req(),value),error=>
+      error instanceof BadRequestException && error.getStatus()===400 &&
+      error.message==='Data impor harus berupa daftar proyek.');
+  }
+  // The explicit array boundary retains per-row validation and the 200-row limit.
+  for(const rows of [[],[{...body,name:['invalid']}],Array.from({length:201},()=>body)]){
+    await assert.rejects(controller.bulk(req(),rows),error=>
+      error instanceof BadRequestException && error.getStatus()===400);
+  }
+  assert.equal(connections(),0);assert.deepEqual(statements,[]);
 });

@@ -1,13 +1,14 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
-import {readdir,readFile} from 'node:fs/promises';
+import {readdir} from 'node:fs/promises';
 import {test} from 'node:test';
 import {Pool} from 'pg';
 import {migrate} from '../src/migrate.js';
 import {workflowScope} from '../src/project-workflow.js';
 import type {User} from '../src/security.js';
 import {portfolioFixture} from './portfolio-fixture.js';
+import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const review=(summary:string,health='on_track')=>({review:'updated',health,summary,items:[],actions:[]});
@@ -19,13 +20,9 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
   const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
   try{
     await database.query('CREATE SCHEMA '+schema);
-    await pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())');
     const oldFiles=(await readdir(directory)).filter(name=>/^\d+.*\.sql$/.test(name)&&Number(name.slice(0,3))<=17).sort();
     assert.ok(oldFiles.includes('017-portfolio-publication.sql'));
-    for(const name of oldFiles){
-      await pool.query(await readFile(new URL(name,directory),'utf8'));
-      await pool.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
-    }
+    await applyHistoricalMigrations(pool,oldFiles);
     const {rows:[admin,pm]}=await pool.query<User>(`INSERT INTO users(email,name,password_hash,role) VALUES
       ('admin@workflow-upgrade.test','Upgrade administrator','fixture','admin'),
       ('pm@workflow-upgrade.test','Upgrade PM','fixture','pm') RETURNING id,email,name,role`);

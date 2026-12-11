@@ -117,6 +117,7 @@ export class SitesProjectsController {
   @Post('import') async bulk(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
     if(u.role!=='admin')throw new ForbiddenException();
+    if(!Array.isArray(body))throw new BadRequestException('Data impor harus berupa daftar proyek.');
     const rows=parse(z.array(input).min(1).max(200),body);
     return transaction(this.db,async c=>{for(const row of rows)await this.write(c,u,row,null,'excel');await syncWorkflowMeetings(c,u);return {count:rows.length}});
   }
