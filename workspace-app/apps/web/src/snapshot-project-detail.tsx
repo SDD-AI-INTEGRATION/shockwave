@@ -22,8 +22,8 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
   return <>
     {embedded?<p className="project-facts muted"><span className="project-id">{contextLabel}</span></p>:
       <div className="project-identity"><div className="detail-tags"><span className="project-id">{contextLabel}</span></div><h2 ref={identityRef??identity} tabIndex={-1}>{source(2)}</h2></div>}
-    <p className="muted project-facts" role="status">{linked?'Data workbook bersifat historis dan hanya baca. Keterangan operasional disimpan terpisah sesuai hak akses.':'Proyek operasional tidak terhubung atau tidak tersedia. Hanya informasi keuangan workbook yang ditampilkan.'}</p>
-    {linked&&<section className="project-facts" aria-label={embedded?'Informasi workbook':'Informasi utama'}>
+    <p className="muted project-facts" role="status">{linked?'Data workbook bersifat historis dan hanya baca. Keterangan operasional disimpan terpisah sesuai hak akses.':'Baris workbook ini belum terhubung ke proyek operasional yang dapat dibuka. Metadata dan keuangan workbook ditampilkan hanya-baca sesuai akses laporan; tidak ada relasi UUID yang ditebak.'}</p>
+    {<section className="project-facts" aria-label={embedded?'Informasi workbook':'Informasi utama'}>
       <h3>{embedded?'Informasi workbook':'Informasi utama'}</h3>
       <dl className="detail-grid">{[
         ['Pelanggan',source(4)],['Project Manager',source(28)],['Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],['Alias',source(3)],
@@ -42,7 +42,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
       </dl>
       <MonthlyInvoice key={period.id+':'+row.source_row} year={period.year} values={row.monthly_amounts}/>
     </section>
-    {linked&&<>
+    {<>
       <section className="project-facts" aria-label="Penagihan dan dokumen">
         <h3>Penagihan dan dokumen</h3>
         <dl className="detail-grid">{[
