@@ -887,8 +887,9 @@ try {
     await page.locator('html').evaluate((el,theme)=>theme===null?el.removeAttribute('data-theme'):el.setAttribute('data-theme',theme),oldDrawerTheme);
     if(originalDrawerViewport)await page.setViewportSize(originalDrawerViewport);
   }
-  // C374b: unlinked workbook details deliberately expose financial snapshot data only.
-  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),0);
+  // F6: an authorized administrator may inspect original unlinked workbook
+  // metadata without implying that an operational UUID or access exists.
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi utama',exact:true}).count(),1);
   assert.equal(await invoiceDialog.getByRole('button',{name:'Buka proyek operasional',exact:true}).count(),0);
   assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   const financeDetail=invoiceDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
@@ -897,9 +898,9 @@ try {
   assert.equal(await financeDetail.getByText('Rp 20 juta',{exact:true}).count(),1);
   assert.equal(await financeDetail.getByText('Rp 100 juta',{exact:true}).count(),1);
   assert.equal(await financeDetail.getByText('Rp 80 juta',{exact:true}).count(),1);
-  assert.equal(await invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),1);
   assert.equal(await invoiceDialog.getByText('Data asli Excel',{exact:true}).count(),0);
-  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).count(),0);
+  assert.equal(await invoiceDialog.getByRole('region',{name:'Informasi tambahan',exact:true}).count(),1);
   const invoice=invoiceDialog.locator('.monthly-invoice');
   const invoiceTable=invoice.getByRole('table',{name:'Rincian invoice bulanan 2027'});
   assert.equal(await invoice.evaluate(el=>el.open),true);
