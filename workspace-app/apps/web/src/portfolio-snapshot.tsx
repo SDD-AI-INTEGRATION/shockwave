@@ -270,7 +270,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
     if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!financialRows.length)))return;
     setExporting(true);setError('');
     try{
-      if(kind==='template'){await downloadTemplate(importPeriod?.year??year??new Date().getFullYear());return}
+      if(kind==='template'){await downloadTemplate(importPeriod?.year??new Date().getFullYear());return}
       if(kind==='projects'){if(active)await (await import('./project-workbook')).downloadProjectRows(currentProjectRows);return}
       if(report?.snapshot)await downloadWorkbook(report.snapshot.year,financialRows,report.snapshot.month,report.snapshot.revision,target,active);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
