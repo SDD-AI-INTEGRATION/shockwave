@@ -5,6 +5,8 @@ import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './access.js';
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
+import {appendWorkflowProjects,lockWorkflowScope,touchWorkflowScope} from './project-workflow.js';
+import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {mayUse} from './menu-access.js';
 import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
 
@@ -33,6 +35,7 @@ export class SitesProjectsController {
     const p={...project};
     // Match the master CRUD lock so deactivation and deletion cannot race new references.
     await c.query('SELECT pg_advisory_xact_lock(736492031)');
+    await lockWorkflowScope(c);
     if(p.weeklyNotes){
       if(!mayReadWeeklyNotes(user))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
       if(id)await updateWeeklyNotes(c,user,id,p.weeklyNotes);
@@ -77,12 +80,14 @@ export class SitesProjectsController {
     await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
     if(!existing&&p.weeklyNotes)await updateWeeklyNotes(c,user,id!,{...p.weeklyNotes,weeklyBaseline:{lastWeek:'',currentWeek:''}});
+    if(!existing)await appendWorkflowProjects(c,user,[id!]);
+    else await touchWorkflowScope(c,[id!]);
     await audit(c,user,existing?'project.updated':'project.created',id!);
     return {id};
   }
   @Post() async create(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
-    return transaction(this.db,c=>this.write(c,u,parse(input,body),null,'manual'));
+    return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),null,'manual');await syncWorkflowMeetings(c,u);return saved});
   }
   private async weeklyEditor(req:Request){
     const u=await currentUser(this.db,req);writeAccess(u);
@@ -103,14 +108,17 @@ export class SitesProjectsController {
     const changes=parse(weeklyNotesInput,body);
     return transaction(this.db,c=>updateWeeklyNotes(c,u,validId(id),changes));
   }
-  @Patch(':id') async edit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+  @Patch(':id') async edit(@Req() req:Request,@Param('id') id:unknown,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
-    return transaction(this.db,c=>this.write(c,u,parse(input,body),id,'manual'));
+    if(typeof id!=='string')throw new BadRequestException('ID tidak valid.');
+    const projectId=validId(id);
+    return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),projectId,'manual');await syncWorkflowMeetings(c,u);return saved});
   }
   @Post('import') async bulk(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
     if(u.role!=='admin')throw new ForbiddenException();
+    if(!Array.isArray(body))throw new BadRequestException('Data impor harus berupa daftar proyek.');
     const rows=parse(z.array(input).min(1).max(200),body);
-    return transaction(this.db,async c=>{for(const row of rows)await this.write(c,u,row,null,'excel');return {count:rows.length}});
+    return transaction(this.db,async c=>{for(const row of rows)await this.write(c,u,row,null,'excel');await syncWorkflowMeetings(c,u);return {count:rows.length}});
   }
 }

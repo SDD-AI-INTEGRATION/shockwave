@@ -302,7 +302,7 @@ export const meetingInfoSchema = z.object({
 });
 export const meetingCreateSchema = meetingInfoSchema
   .extend({
-    project_ids: z.array(id).min(1).max(100),
+    project_ids: z.array(id).min(1).max(5000),
     previous_id: id.nullable().default(null),
   })
   .refine((v) => new Set(v.project_ids).size === v.project_ids.length, {

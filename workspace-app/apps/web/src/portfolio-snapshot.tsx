@@ -474,12 +474,12 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   }
   return <Dialog title="Impor Excel" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
-      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. Pilih integrasi jika proyek baru perlu tersedia di modul operasional. Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
+      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. Pilih integrasi untuk menjadikan workbook ini daftar proyek aktif seluruh modul dan memperbarui antrean rapat draft. Publikasi tanpa integrasi hanya memperbarui laporan keuangan; daftar aktif modul tetap mengikuti integrasi terakhir. Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
       <div className="heading-actions"><Button disabled={busy} onClick={()=>void template()}>Unduh template snapshot</Button>
       <Button disabled={busy} onClick={()=>void template(true)}>Unduh template v133</Button></div>
       <FormField label="Workbook snapshot"><TextInput type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
       <FormField label="Bulan cutoff"><Select aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{setMonth(Number(e.target.value));setImpact(undefined);setConfirmed(false)}}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select></FormField>
-      <label><input type="checkbox" checked={integrateProjects} disabled={busy} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/> Integrasikan proyek operasional (rekonsiliasi UUID dan buat proyek baru)</label>
+      <label><input type="checkbox" checked={integrateProjects} disabled={busy} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/> Integrasikan proyek operasional dan daftar aktif seluruh modul</label>
       {data&&<><p>{data.rows.length} baris valid · tahun {data.year}.</p>
         {checking?<p role="status">Memeriksa versi aktif dan perbandingan…</p>:impact?<section className="project-facts" aria-label="Dampak publikasi">
           <h3>Pratinjau publikasi · {months[month-1]} {data.year} · revisi {impact.nextRevision}</h3>
@@ -488,6 +488,7 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
           <p>Seluruh revisi lama dan proyek operasional dipertahankan. Proyek di luar workbook tidak diarsipkan otomatis.</p>
           {reconciliation&&<section aria-label="Rekonsiliasi proyek operasional">
             <h4>Rekonsiliasi proyek operasional</h4>
+            <p>Daftar ini menggantikan pilihan proyek aktif di Rapat Korporat, Penunjukan PM, WBS, BAST, MOM, Risk, Lesson Learned, dan Asisten. Review proyek yang keluar disimpan pada rapat draft dan dipulihkan jika UUID yang sama kembali. Rapat final dan dokumen tersimpan tetap tersedia.</p>
             <p><strong>{reconciliation.linked} terhubung · {reconciliation.review} perlu persetujuan UUID · {reconciliation.created} proyek baru · {reconciliation.conflicts} konflik</strong></p>
             <div className="table-scroll"><table><thead><tr><th>Kode workbook</th><th>Proyek</th><th>Tindakan</th><th>UUID / kode existing</th><th>Catatan</th></tr></thead><tbody>{reconciliation.rows.map(row=><tr key={row.row}><td>{row.code}</td><td>{row.name}</td><td>{{link:'Hubungkan',review:'Konfirmasi relasi',create:'Buat proyek',conflict:'Konflik'}[row.action]}</td><td>{row.projectId?row.projectCode+' · '+row.projectId:'—'}</td><td>{row.messages.join(' ')}</td></tr>)}</tbody></table></div>
             {reconciliation.conflicts>0&&<ErrorBox message="Selesaikan konflik data sebelum menerbitkan dengan integrasi."/>}

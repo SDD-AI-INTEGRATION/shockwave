@@ -44,6 +44,9 @@ import { DocumentBrandingController } from "./document-branding.js";
 import { LessonsController } from "./lessons.js";
 import { SimproController } from "./simpro.js";
 import { insertProject } from "./project-create.js";
+import {ProjectWorkflowController} from "./project-workflow-controller.js";
+import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
+import {syncWorkflowMeetings} from "./meeting-project-sync.js";
 import { mayUse } from "./menu-access.js";
 import {currentUser,checkOrigin,projectAccess as requireProjectAccess} from './access.js';
 import {randomUUID} from 'node:crypto';
@@ -111,6 +114,7 @@ class ApiController {
     try {
       await client.query('BEGIN');
       const result = await insertProject(client, user, parsed.data);
+      await syncWorkflowMeetings(client,user);
       await client.query('COMMIT'); return result;
     } catch(error) { await client.query('ROLLBACK'); if ((error as {code:string}).code==='23505') throw new ConflictException('Kode proyek sudah digunakan.'); throw error; } finally { client.release(); }
   }
@@ -130,12 +134,14 @@ class ApiController {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
+      await lockWorkflowScope(client);
       const { rows: conflicts } = await client.query<{ code: string }>(
         "SELECT code FROM projects WHERE code=ANY($1::text[])",
         [projects.map((project) => project.code)],
       );
       if (conflicts.length) throw new ConflictException(`Kode sudah digunakan: ${conflicts.map((row) => row.code).join(", ")}.`);
       for (const project of projects) await insertProject(client, user, project, "excel");
+      await syncWorkflowMeetings(client,user);
       await client.query('COMMIT');
       return { imported: projects.length };
     } catch (error) {
@@ -156,9 +162,12 @@ class ApiController {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
+      await lockWorkflowScope(client);
       await client.query('UPDATE projects SET progress=$1 WHERE id=$2',[input.data.progress,id]);
       await client.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)',[id,input.data.progress,user.id]);
       await client.query(`INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'project.progress_updated',$2)`,[user.id,id]);
+      await touchWorkflowScope(client,[id]);
+      await syncWorkflowMeetings(client,user);
       await client.query('COMMIT'); return { success: true };
     } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
   }
@@ -170,7 +179,7 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [ProjectWorkflowController, PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
   app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());

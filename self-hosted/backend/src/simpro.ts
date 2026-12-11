@@ -6,6 +6,8 @@ import { z } from "zod";
 import { checkOrigin, currentUser } from "./access.js";
 import { audit, parse, transaction } from "./db.js";
 import { insertProject } from "./project-create.js";
+import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
+import {syncWorkflowMeetings} from "./meeting-project-sync.js";
 import { importedProjectSchema } from "./security.js";
 
 const fields = ["code", "name", "customer", "start_date", "end_date", "description", "status", "progress", "pillar", "sub_pillar", "revenue_forecast"] as const;
@@ -143,6 +145,7 @@ export class SimproController {
     try {
       return await transaction(this.db, async (client) => {
         await client.query("SELECT pg_advisory_xact_lock(736492021)");
+        await lockWorkflowScope(client);
         const rows = await plan(client, records, input.link_existing, true);
         if (fingerprint(rows) !== input.digest) throw new ConflictException("Data berubah. Muat pratinjau terbaru sebelum menyinkronkan.");
         const summary = { created: 0, linked: 0, updated: 0 };
@@ -166,6 +169,8 @@ export class SimproController {
             summary.updated++;
           }
         }
+        await touchWorkflowScope(client,rows.flatMap(row=>row.action==="update"&&row.current?[row.current.id]:[]));
+        await syncWorkflowMeetings(client,user);
         await audit(client, user, "simpro.synced", "simpro");
         return summary;
       });

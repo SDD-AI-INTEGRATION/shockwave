@@ -13,6 +13,7 @@ import {effectiveDocumentLogo} from './sites-branding.js';
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
 import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-workflow.js';
+import {lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 import {validateSitesBast} from './sites-bast.js';
 const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
@@ -64,6 +65,7 @@ export class SitesDocumentsController {
     if(kind==='risk'){parse(riskRegisterSchema,data);if(!project)throw new BadRequestException('Pilih proyek untuk daftar risiko.');}
     if(['mom','risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
     return transaction(this.db,async c=>{
+      await lockWorkflowScope(c);
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
       const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id,attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
       if(old){
@@ -72,6 +74,10 @@ export class SitesDocumentsController {
       }
       if(kind==='bast'&&old&&(old.data.kind!==data.kind||old.project_id!==project))throw new ConflictException('Jenis dan proyek BAST tersimpan tidak dapat diganti. Buat draf baru.');
       if(old?.project_id&&old.project_id!==project)throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
+      if(project){
+        await projectAccess(c,u,project);
+        if(!old||old.project_id!==project)await assertWorkflowProject(c,u,project);
+      }
       if(!old&&(await c.query('SELECT 1 FROM workspace_document_revisions WHERE kind=$1 AND document_id=$2 LIMIT 1',[kind,id])).rowCount)throw new ConflictException('ID dokumen telah digunakan.');
       if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');
       let attachmentBytes=0;

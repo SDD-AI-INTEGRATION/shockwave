@@ -12,7 +12,7 @@ export type GroupPermissions = { id: string; name: string; menus: Menu[]; edit: 
 export const mayUse = (group: GroupPermissions | null | undefined, menu: Menu) =>
   !group || group.menus.includes(menu);
 
-const sharedRoutes = new Set(["/api/projects", "/api/activity", "/api/notifications"]);
+const sharedRoutes = new Set(["/api/projects", "/api/project-workflow-scope", "/api/activity", "/api/notifications"]);
 const moduleMenus = new Set<string>(["operations", "risks", "assignments", "mom", "bast"]);
 const projectRoutes: Record<string, Menu> = {
   baselines: "operations", closure: "closure", "change-requests": "changes",

@@ -1,14 +1,15 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 import { migrate } from '../src/migrate.js';
+import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
-const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql'];
+const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -16,11 +17,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
   const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
   try{
     await db.query('CREATE SCHEMA '+schema);
-    await pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())');
-    for(const name of oldFiles){
-      await pool.query(await readFile(new URL(name,directory),'utf8'));
-      await pool.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
-    }
+    await applyHistoricalMigrations(pool,oldFiles);
     const {rows:[owner,member]}=await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('owner@upgrade.test','Legacy owner','synthetic hash','pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('member@upgrade.test','Legacy member','synthetic hash','viewer',NULL) RETURNING id");
     const {rows:[project]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,sales_contact,progress) VALUES('RC-LEGACY','Legacy project','Legacy customer',$1,'2026-01-01','2027-01-01','Legacy sales',37) RETURNING id",[owner.id]);
     await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,member.id]);
@@ -51,7 +48,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     for(const name of tables){
       assert.equal(after[name].length,before[name].length,name);
       const keys=Object.keys(before[name][0]);
-      assert.deepEqual(ordered(after[name].map(row=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name]),name);
+      assert.deepEqual(ordered(after[name].map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name]),name);
     }
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
     assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
@@ -85,11 +82,7 @@ test('G5.5 upgrade from populated migration 016 preserves cutoff rows and backfi
   const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
   try{
     await db.query('CREATE SCHEMA '+schema);
-    await pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())');
-    for(const name of [...oldFiles,...newFiles.slice(0,-1)]){
-      await pool.query(await readFile(new URL(name,directory),'utf8'));
-      await pool.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
-    }
+    await applyHistoricalMigrations(pool,[...oldFiles,...newFiles.filter(name=>name<'017-')]);
     const {rows:[newerCutoff,newerUpload]}=await pool.query(`INSERT INTO portfolio_snapshots(year,month,revision,created_at) VALUES
       (2027,12,1,'2027-12-01T00:00:00Z'),(2027,6,1,'2027-12-02T00:00:00Z') RETURNING id`);
     const values=Array(32).fill(null);values[1]='LEGACY';values[2]='Legacy workbook';values[31]='Legacy note';
