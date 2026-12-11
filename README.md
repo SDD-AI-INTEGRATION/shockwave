@@ -23,14 +23,14 @@
 
 ## Isi repositori
 
-Pilih folder sesuai cara menjalankan Shockwave. Keduanya dapat dijalankan secara terpisah.
+Pilih folder sesuai cara menjalankan Shockwave. Build deployment memakai sumber dari kedua folder pada commit yang sama.
 
 | Folder | Digunakan untuk | Stack |
 | --- | --- | --- |
-| [`workspace-app/`](workspace-app/) | Menjalankan versi dari workspace Sites untuk uji UI/UX dan alur kerja dengan data demo. Setiap origin menyimpan sesi dan data sendiri di browser. | React, Vite, Service Worker, IndexedDB |
+| [`workspace-app/`](workspace-app/) | Sumber UI: `npm run build` memakai referensi Sites v133 untuk preview dengan data browser; `npm run build:self-hosted` memakai UI yang terhubung ke API server. | React, Vite; Service Worker dan IndexedDB hanya untuk preview |
 | [`self-hosted/`](self-hosted/) | Memasang Shockwave di lingkungan sendiri. Paket ini mencakup web, API, migrasi database, dan worker OCR. Data proyek tersimpan di PostgreSQL. | Next.js, NestJS, PostgreSQL, Python, Docker Compose |
 
-Otomasi memeriksa revisi Sites setiap Senin–Jumat pukul 17.00 WIB dan mengajukan perubahan untuk `workspace-app/` melalui PR. Pembaruan fitur untuk `self-hosted/` mengikuti implementasi dan pengujian server. Kedua paket mendukung input manual dan impor proyek dari Excel. Konektor SIMPRO aktif masih memerlukan integrasi.
+Perubahan sumber diajukan melalui PR dan diperiksa oleh CI. Panduan server, updater, dan timer tersedia di [deployment Debian](self-hosted/deploy/debian13/README.md). Kedua mode mendukung input manual dan impor proyek dari Excel. Konektor SIMPRO memerlukan konfigurasi layanan perusahaan.
 
 ## Mulai cepat
 
@@ -64,7 +64,7 @@ Gunakan Bash, Node.js 24 atau lebih baru, dan Python 3. Akun demo memakai email 
     const password = readFileSync(0, "utf8");
     if (password.length < 12) throw new Error("Gunakan minimal 12 karakter.");
 
-    const path = "packages/shared/review.json";
+    const path = "sites-v133/packages/shared/review.json";
     const review = JSON.parse(readFileSync(path, "utf8"));
     review.passwordDigest = createHash("sha256")
       .update("shockwave-review:v1:" + password)
@@ -89,12 +89,16 @@ Untuk hosting, sajikan isi `dist/` dari root origin HTTPS, termasuk `review-api.
 | Topik | Panduan |
 | --- | --- |
 | Deployment, backup, dan restore | [Operasi self-hosted](self-hosted/docs/OPERATIONS.md) |
+| Instalasi dan updater server SDD | [Deployment Debian](self-hosted/deploy/debian13/README.md) |
 | Asisten PMO | [Konfigurasi OpenAI](self-hosted/docs/OPENAI.md) |
 | Grup PMO, SSO, passkey, BAST, dan SIMPRO | [Hak akses dan integrasi](self-hosted/docs/ACCESS-AND-INTEGRATIONS.md) |
 | Basis data | [Migrasi PostgreSQL](self-hosted/database/) |
 | Review UI dan akses workspace | [Sistem visual](workspace-app/docs/visual-system.md) · [Autentikasi aplikasi](workspace-app/docs/login-preview.md) |
 | Impor proyek di workspace | [Templat dan validasi Excel](workspace-app/docs/project-module.md) |
+| Pengujian v133, perbedaan yang dipertahankan, dan tindak lanjut UAT | [Acceptance](self-hosted/docs/ACCEPTANCE.md) · [UAT bisnis](self-hosted/docs/UAT.md) |
 
 ## Revisi sumber
 
-Paket self-hosted dikembangkan dari snapshot 18 November 2026, versi `0.1.0`. Pembaruan dari workspace v85 mencakup Laporan Mingguan, Log Book, impor proyek, Rapat Korporat, Daftar Risiko, format Notulen, serta unduhan dari Asisten PMO. Aplikasi workspace mengacu pada Sites v85 (`b05387e`). Revisi lengkap, hash snapshot, dan catatan sanitasi tersedia di [SOURCE-REVISIONS.json](SOURCE-REVISIONS.json).
+Referensi acceptance berasal dari publikasi Sites v133, commit `def87cdf2d2556a78178f790c91b386a264ec280`. [Manifest sumber acceptance](workspace-app/acceptance/v133/source-manifest.json) dan [delta sumber](workspace-app/acceptance/v133/source-patch.json) dipakai pengujian untuk merekonstruksi dan memverifikasi sumber asli dengan data sintetis. Penjelasan adaptasi build dan batas perbandingannya tersedia di [panduan acceptance](self-hosted/docs/ACCEPTANCE.md).
+
+`workspace-app/sites-v133/` tetap diperlukan oleh build preview dan acceptance. `workspace-app/sites-v122/` tetap menjadi referensi beberapa tes regresi. Panduan workspace dipusatkan di `workspace-app/docs/`; catatan fase dan manifest ekspor lama dapat ditelusuri melalui riwayat Git dan PR.
