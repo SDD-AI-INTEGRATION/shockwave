@@ -5,6 +5,19 @@ import { test } from 'node:test';
 const canonical = name => new URL('../packages/shared/' + name + '.ts', import.meta.url);
 const preview = name => new URL('../sites-v122/packages/shared/' + name + '.ts', import.meta.url);
 
+const bundledModules = new Map();
+function bundledCanonical(name) {
+  if (!bundledModules.has(name)) bundledModules.set(name, (async () => {
+    // Exercise the real browser module and its dependencies through the same
+    // bundler as the app. Native Node cannot resolve its extensionless imports.
+    const {build} = await import('esbuild');
+    const {fileURLToPath} = await import('node:url');
+    const bundle = await build({entryPoints:[fileURLToPath(canonical(name))],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});
+    return import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  })());
+  return bundledModules.get(name);
+}
+
 for (const name of ['assignment', 'risk-register', 'form-number', 'money']) {
   test(name + ': both frontends expose the same exports', async () => {
     const [shared, sites] = await Promise.all([import(canonical(name)), import(preview(name))]);
@@ -71,7 +84,7 @@ test('phase 7 preserves deployed API adapters, financial permissions and BAST hi
 });
 
 test('C330: outstanding BA is the sum of known positive project balances, not net revenue', async()=>{
-  const {snapshotOutstanding}=await import(canonical('portfolio-snapshot'));
+  const {snapshotOutstanding}=await bundledCanonical('portfolio-snapshot');
   const row=(contract_amount,actual_amount)=>({contract_amount,actual_amount});
   const rows=[row('100000000','20000000'),row('5000000','10000000')];
   assert.equal(snapshotOutstanding(rows),80000000n);
@@ -83,7 +96,7 @@ test('C330: outstanding BA is the sum of known positive project balances, not ne
 });
 
 test('C335: period and annual achievement preserve full scope and unknown versus zero',async()=>{
-  const {snapshotTargetProgress}=await import(canonical('portfolio-snapshot'));
+  const {snapshotTargetProgress}=await bundledCanonical('portfolio-snapshot');
   const {cumulativeTarget}=await import(canonical('corporate-target'));
   const target={year:2027,amount:120000000,weights:[25,25,25,25],monthly:[[20,30,50],[25,25,50],[20,30,50],[10,20,70]]};
   assert.equal(cumulativeTarget(target,1),6000000);
@@ -115,7 +128,7 @@ test('C342: presentation in million Rupiah does not alter full-Rupiah inputs or 
 
 test('G1: sum original Rupiah before rounding the displayed aggregate',async()=>{
   const {rupiahJuta}=await import(canonical('money-display'));
-  const {sumKnown,snapshotTotal,snapshotForecast,snapshotOutstanding}=await import(canonical('portfolio-snapshot'));
+  const {sumKnown,snapshotTotal,snapshotForecast,snapshotOutstanding}=await bundledCanonical('portfolio-snapshot');
   const values=['334000','334000','334000'];
   const rows=values.map(actual_amount=>({actual_amount,contract_amount:'1334000',monthly_amounts:[null,actual_amount]}));
   assert.deepEqual(values.map(rupiahJuta),['Rp 0,33 juta','Rp 0,33 juta','Rp 0,33 juta']);
@@ -134,7 +147,7 @@ test('G1: sum original Rupiah before rounding the displayed aggregate',async()=>
 });
 
 test('C362: Conclusion row classes use v122 categories and neutral fallback',async()=>{
-  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  const {snapshotConclusion,snapshotConclusionClass}=await bundledCanonical('portfolio-snapshot');
   for(const [value,expected] of [['Merah','red'],[' KUNING ','amber'],['hijau','green'],['BAU','neutral'],['Tanpa Conclusion','neutral'],['','neutral'],['—','neutral'],[null,'neutral'],[undefined,'neutral'],['QA Conclusion','neutral']]){
     assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-'+expected);
   }
@@ -179,7 +192,7 @@ test('C374a: DataTable row activation is opt-in and skips interactive descendant
 });
 
 test('C362 v133: Conclusion aliases and theme-aware row backgrounds match the staged reference',async()=>{
-  const {snapshotConclusion,snapshotConclusionClass}=await import(canonical('portfolio-snapshot'));
+  const {snapshotConclusion,snapshotConclusionClass}=await bundledCanonical('portfolio-snapshot');
   for(const value of ['',null,'BAU','Tanpa Conclusion','Tidak ada conclusion','Business as usual','—','–','-']){
     assert.equal(snapshotConclusion(value),'BAU');assert.equal(snapshotConclusionClass(value),'snapshot-conclusion-neutral');
   }
@@ -195,7 +208,7 @@ test('C362 v133: Conclusion aliases and theme-aware row backgrounds match the st
 });
 
 test('G5.7 PM options follow configured unit name or code, with legacy fallback and PMO precedence', async()=>{
-  const {snapshotPmCandidates}=await import(canonical('portfolio-snapshot'));
+  const {snapshotPmCandidates}=await bundledCanonical('portfolio-snapshot');
   const row=(pm,division,owner,unit)=>{const source_values=Array(32).fill(null);source_values[28]=pm;source_values[5]=division;source_values[29]=owner;return {source_values,pm_unit:unit}};
   const mapped=row('PM A','Unrelated source division','OPR',{name:'Project Management Officer',code:'PMO'});
   const other=row('PM B','PMO','OPR',{name:'Operations',code:'OPR'});
@@ -212,11 +225,7 @@ test('G5.7 PM options follow configured unit name or code, with legacy fallback 
 });
 
 test('G5.10 revenue report preserves exact totals and scope, while narrative and PDF/Word use Rp juta', async()=>{
-  // Bundle the actual module including its domain and money dependencies, not a mock.
-  const {build}=await import('esbuild');
-  const {fileURLToPath}=await import('node:url');
-  const bundle=await build({entryPoints:[fileURLToPath(canonical('assistant-reports'))],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});
-  const {assistantReportReply,revenueDisplayCurrency,revenueDocumentCurrency}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const {assistantReportReply,revenueDisplayCurrency,revenueDocumentCurrency}=await bundledCanonical('assistant-reports');
   const rows=[
     {id:'P101',detail:{name:'QA Recorded'},pillar:'IT Infrastructure',status:'Aktif',plan:12345678,actual:7654321,reported:true,simulated:false},
     {id:'P102',detail:{name:'QA Estimated'},pillar:'IT Infrastructure',status:'Aktif',plan:2500000,actual:1234567,reported:false,simulated:true},
@@ -269,7 +278,7 @@ test('v133 executive memo action statuses match the review UI',async()=>{
 
 
 test('v133 snapshot presentation normalizes status, document and pillar labels without mutating source',async()=>{
-  const {snapshotOperationalCategory,snapshotPillarValue,snapshotMatchesQuery}=await import(canonical('portfolio-snapshot'));
+  const {snapshotOperationalCategory,snapshotPillarValue,snapshotMatchesQuery}=await bundledCanonical('portfolio-snapshot');
   assert.deepEqual(['Open','open',' AKTIF ','Close','closed','Selesai',null,'-','other'].map(v=>snapshotOperationalCategory('status',v)),['Aktif','Aktif','Aktif','Selesai','Selesai','Selesai','Belum tersedia','Belum tersedia','other']);
   assert.deepEqual(['Y','ya','N','tidak'].map(v=>snapshotOperationalCategory('billing',v)),['Ya','Ya','Tidak','Tidak']);
   assert.deepEqual(['LKP','lengkap','pks','spk',0].map(v=>snapshotOperationalCategory('docs',v)),['Lengkap','Lengkap','PKS','SPK','Kode 0']);
@@ -284,3 +293,4 @@ test('v133 snapshot presentation normalizes status, document and pillar labels w
   assert.equal(snapshotMatchesQuery(row,'not matched'),false);
   assert.equal(values[24],'Open');assert.equal(values[6],'Infrastructure');
 });
+

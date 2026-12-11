@@ -310,7 +310,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,canImport,canOp
                   onFocus={()=>setSearchOpen(true)} onClick={()=>setSearchOpen(true)}
                   onChange={event=>{changeSearch(event.target.value);setSearchOpen(true)}}
                   onKeyDown={event=>{
-                    if(event.key==='Escape')setSearchOpen(false);
+                    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSearchOpen(false)}
                     if(event.key==='ArrowDown'&&searchOpen){event.preventDefault();document.getElementById(searchId)?.querySelector<HTMLInputElement>('input')?.focus()}
                   }}/>
                 {search&&<button type="button" className="icon-button" aria-label="Hapus pencarian portofolio" onClick={()=>changeSearch('')}><X size={13}/></button>}
@@ -592,3 +592,4 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
     </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
   </Dialog>;
 }
+

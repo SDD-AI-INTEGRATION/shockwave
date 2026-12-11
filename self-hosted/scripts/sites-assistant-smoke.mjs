@@ -328,11 +328,15 @@ try {
   await snapshot.locator('.portfolio-multi-options').getByRole('checkbox',{name:/^Workbook QA B/}).check();
   await globalSearch.fill('different text');
   await globalSearch.press('Escape');
+  assert.equal(await globalSearch.inputValue(),'different text','Escape closes project choices without clearing the typed query');
+  assert.equal(await globalSearch.getAttribute('aria-expanded'),'false');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await globalSearch.fill('Client A');
   await globalSearch.press('Escape');
+  assert.equal(await globalSearch.inputValue(),'Client A','Escape preserves the active dashboard search');
+  assert.equal(await globalSearch.getAttribute('aria-expanded'),'false');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor({state:'hidden'});
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
@@ -1573,6 +1577,8 @@ try {
   const integratedSearch=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
   await integratedSearch.fill('no matching project');
   await integratedSearch.press('Escape');
+  assert.equal(await integratedSearch.inputValue(),'no matching project','Escape preserves the search driving the linked operational list');
+  assert.equal(await integratedSearch.getAttribute('aria-expanded'),'false');
   await integratedOperational.getByRole('button',{name:'Workbook split QA',exact:true}).waitFor({state:'hidden'});
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await integratedOperational.getByRole('button',{name:'Workbook split QA',exact:true}).waitFor();
@@ -1609,3 +1615,4 @@ try {
   if(originalStorageDir===undefined)delete process.env.STORAGE_DIR;else process.env.STORAGE_DIR=originalStorageDir;
   await rm(testStorage,{recursive:true,force:true});
 }
+
