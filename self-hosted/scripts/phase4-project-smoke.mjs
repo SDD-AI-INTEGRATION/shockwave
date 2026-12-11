@@ -189,7 +189,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     const search=restricted.getByRole('dialog',{name:'Cari proyek atau halaman',exact:true});
     await search.getByRole('textbox',{name:'Cari proyek atau halaman',exact:true}).fill(outside.name);
     await search.getByText('Tidak ada hasil untuk “'+outside.name+'”.',{exact:true}).waitFor();
-  }finally{await restricted.close()}
+  }finally{await restricted.close();}
 
   assert.deepEqual((await pool.query('SELECT kind,id,project_id,data,version FROM workspace_documents ORDER BY kind,id')).rows,documentsBefore,'Scoped choices and reopening historical documents never rewrite saved content');
   assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[period.id])).rows,sourceBefore);

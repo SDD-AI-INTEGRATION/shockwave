@@ -108,9 +108,11 @@ export class SitesProjectsController {
     const changes=parse(weeklyNotesInput,body);
     return transaction(this.db,c=>updateWeeklyNotes(c,u,validId(id),changes));
   }
-  @Patch(':id') async edit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+  @Patch(':id') async edit(@Req() req:Request,@Param('id') id:unknown,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
-    return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),id,'manual');await syncWorkflowMeetings(c,u);return saved});
+    if(typeof id!=='string')throw new BadRequestException('ID tidak valid.');
+    const projectId=validId(id);
+    return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),projectId,'manual');await syncWorkflowMeetings(c,u);return saved});
   }
   @Post('import') async bulk(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);

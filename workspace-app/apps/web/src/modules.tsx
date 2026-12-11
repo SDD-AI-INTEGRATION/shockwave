@@ -436,6 +436,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const logoField=canEdit&&<SessionDocumentLogo scope={kind} disabled={riskBusy}/>;
   function momFields(step:number){
     return <fieldset disabled={!canEdit} className="field-grid clean-fieldset">
+      {step===0&&projectPicker}
       {step===9?<>
         {renderFields(steps[step].fields.filter(([key])=>key!=='address'))}
         {renderFields(steps[step].fields.filter(([key])=>key==='address'))}
