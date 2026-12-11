@@ -83,3 +83,16 @@ export function dashboardViewRows(
   }
   return rows;
 }
+
+// Counts refer to authorized visible rows only, not the universe of projects.
+// Workbook-only rows can be unlinked; native current rows have no workbook
+// financial amounts. Neither category is inferred from matching names/codes.
+export function dashboardCohortCounts(rows:readonly DashboardRow[]){
+  let workbook=0,linkedWorkbook=0,unlinkedWorkbook=0,currentOnly=0;
+  for(const row of rows){
+    if(isNativeDashboardRow(row)){currentOnly++;continue}
+    workbook++;
+    if(row.project_id)linkedWorkbook++;else unlinkedWorkbook++;
+  }
+  return {total:rows.length,workbook,linkedWorkbook,unlinkedWorkbook,currentOnly};
+}

@@ -148,3 +148,29 @@ test('F1: report boundary rejects native, untagged synthetic and unknown-provena
   assert.throws(()=>assertReportRows([{...source,view_origin:'unknown'}]),/hanya dapat memuat baris dari laporan/);
   assert.throws(()=>dashboardViewRows(rows,[],false),/hanya dapat memuat baris dari laporan/);
 });
+
+test('P1: cohort reconciliation preserves unlinked workbook rows and native project identity',async()=>{
+  const {dashboardViewRows,dashboardCohortCounts}=await productionModule('snapshot-dashboard');
+  const source=[reportRow(2,'linked-one'),reportRow(3,null),reportRow(4,'linked-two')];
+  const current=[project('linked-one'),project('native-a'),project('native-b')];
+  const active=dashboardViewRows(source,current,true);
+  assert.deepEqual(dashboardCohortCounts(active),{
+    total:5,workbook:3,linkedWorkbook:2,unlinkedWorkbook:1,currentOnly:2,
+  });
+  assert.deepEqual(dashboardCohortCounts(dashboardViewRows(source,current,false)),{
+    total:3,workbook:3,linkedWorkbook:2,unlinkedWorkbook:1,currentOnly:0,
+  });
+  assert.equal(active.filter(row=>row.project_id==='linked-one').length,1,'linked project is not duplicated');
+});
+
+test('P0: suspect target detection never silently rescales the stored Rupiah value',async()=>{
+  const {targetAmountRequiresReview,cumulativeTarget}=await productionModule('corporate-target');
+  const saved={year:2026,amount:190000,weights:[15,25,30,30]};
+  const actual=151861870000n;
+  assert.equal(targetAmountRequiresReview(actual,BigInt(saved.amount)),true);
+  assert.equal(cumulativeTarget(saved,12),190000,'stored target stays in full Rupiah');
+  assert.equal(targetAmountRequiresReview(actual,190000000000n),false,'correct target does not warn');
+  assert.equal(targetAmountRequiresReview(null,190000n),false,'unknown actual cannot imply mismatch');
+  assert.equal(targetAmountRequiresReview(actual,null),false,'unknown target cannot imply mismatch');
+  assert.equal(targetAmountRequiresReview(190000000n,190000n),false,'threshold is strictly above 1000 times');
+});

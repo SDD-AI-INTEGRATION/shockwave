@@ -20,7 +20,7 @@ import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable,initialTableState} from './ui';
 import {snapshotTableColumns} from './snapshot-table';
 import {sortSnapshotRows} from '../../../packages/shared/snapshot-table';
-import {dashboardViewRows,dashboardReportRows,dashboardRowKey,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
+import {dashboardViewRows,dashboardReportRows,dashboardCohortCounts,dashboardRowKey,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {buildSnapshotWorkbook} from './snapshot-workbook';
 import {SnapshotProjectDetail,type SnapshotDetailContext} from './snapshot-project-detail';
 export {MonthlyInvoice} from './snapshot-project-detail';
@@ -28,7 +28,7 @@ import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookText} from './workspace-workbooks';
 import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
-import {cumulativeTarget,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
+import {cumulativeTarget,targetAmountRequiresReview,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 // The summary states its unit once; preserve the exact Rupiah formatter and rounding.
@@ -200,6 +200,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const active=Boolean(ready&&selected?.is_active);
   const all=useMemo(()=>dashboardViewRows(rawRows,workflowProjects,active,projects),[rawRows,workflowProjects,projects,active]);
   const reportRows=useMemo(()=>dashboardReportRows(all),[all]);
+  const cohort=useMemo(()=>dashboardCohortCounts(all),[all]);
   const query=filters.project?.length?'':search.trim();
   const scope=useMemo(()=>all.filter(row=>snapshotMatchesQuery(row,query)&&(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,row)))),[all,query,filters]);
   const cutoff=report?.snapshot?.month??12;
@@ -277,7 +278,8 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const corporateActual=corporateScope&&reportRows.length>0&&reportRows.every(row=>row.actual_amount!==null)?snapshotTotal(reportRows,'actual_amount'):null;
   // Site v133 keeps corporate achievement stable when project filters change.
   // Only a complete admin report can supply the full corporate numerator.
-  const progress=snapshotTargetProgress(reportRows,Boolean(corporateScope),annual,cumulative);
+  const targetNeedsReview=targetAmountRequiresReview(corporateActual,annual);
+  const progress=snapshotTargetProgress(reportRows,Boolean(corporateScope)&&!targetNeedsReview,targetNeedsReview?null:annual,targetNeedsReview?null:cumulative);
   const projectOptions=all.map(row=>({value:dashboardRowKey(row),label:String(row.source_values[2]??'').trim()||row.project_code,detail:row.project_code}));
   const statusChoices=[{id:'',label:'Semua',count:all.length},...['Aktif','Selesai'].map(status=>({id:status,label:status,count:all.filter(row=>snapshotFilterValue('status',row)===status).length}))];
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
@@ -349,12 +351,13 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
           </div>
         </div>
         <header className="snapshot-report-heading">
-          <div className="snapshot-report-title"><h2>Ringkasan portofolio</h2><p role="status">{scope.length} dari {all.length} proyek dalam cakupan</p><p role="status" aria-label="Cakupan laporan keuangan">{financialScope.length} dari {scope.length} proyek tercakup dalam laporan keuangan{active&&scope.length>financialScope.length?' · proyek lainnya belum memiliki data laporan':''}</p></div>
+          <div className="snapshot-report-title"><h2>Ringkasan portofolio</h2><p role="status">{scope.length} dari {all.length} proyek dalam cakupan</p><p role="status" aria-label="Cakupan laporan keuangan">{financialScope.length} dari {scope.length} baris tampilan berasal dari laporan keuangan{active&&scope.length>financialScope.length?' · sisanya proyek operasional tanpa angka laporan':''}</p></div>
           <div className="snapshot-report-period">
             {periodSelector}
             <span className={'snapshot-report-state'+(active?'':' historical')} role="status">{active?'Versi workbook aktif':periods.some(p=>p.is_active)?'Revisi historis · bukan versi aktif':'Revisi tersedia · tidak ada versi aktif dalam cakupan Anda'}</span>
           </div>
         </header>
+        {active&&<p className="muted" role="status" aria-label="Rekonsiliasi cakupan proyek">Cakupan yang dapat diakses: {cohort.workbook} baris workbook ({cohort.linkedWorkbook} terhubung UUID, {cohort.unlinkedWorkbook} belum terhubung) + {cohort.currentOnly} proyek operasional di luar workbook = {cohort.total} baris daftar. Perbedaan dari Sites bisa berasal dari dataset atau hak akses; tidak ada baris yang dihapus otomatis.</p>}
         <details className="snapshot-report-context">
           <summary>Tentang laporan</summary>
           <p>Realisasi mengikuti periode laporan yang dipilih. Pembayaran termin ditampilkan terpisah. {report.scope==='visible'?'Laporan hanya memuat proyek yang dapat Anda akses.':'Laporan memuat seluruh baris portofolio.'} Target dan pembayaran menggunakan data saat ini. {active?'Daftar juga memuat proyek aktif yang belum tercakup laporan. Nilai laporannya ditampilkan sebagai — dan tidak menambah nominal atau mengubah capaian korporat. Identitas dan keterangan proyek terhubung mengikuti data proyek saat ini.':'Revisi historis mempertahankan data dan daftar proyek pada saat diimpor.'} Ekspor Data laporan hanya memuat baris laporan; Daftar proyek saat ini mengekspor proyek terhubung dalam Rupiah.</p>
@@ -382,17 +385,18 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
             <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><p><strong title={rupiahJuta(outstanding)}>{summaryAmount(outstanding)}</strong></p><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
           </div>
           <div className="field-grid snapshot-portfolio-secondary">
-            <div data-portfolio-metric><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong title={rupiahJuta(cumulative)}>{summaryAmount(cumulative)}</strong></p></div>
+            <div data-portfolio-metric><small>Target kumulatif s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</small><p><strong title={rupiahJuta(cumulative)}>{targetNeedsReview?'—':summaryAmount(cumulative)}</strong></p></div>
             <div data-portfolio-metric><small>Capaian target tahunan (cakupan lengkap)</small><p><strong>{percent(progress.annual)}</strong></p></div>
             <div data-portfolio-metric><small>Prognosa bulan setelah cutoff</small><p><strong title={rupiahJuta(forecast)}>{summaryAmount(forecast)}</strong></p></div>
           </div>
         </section>
+        {targetNeedsReview&&<div role="alert" className="panel padded"><strong>Periksa satuan target korporat</strong><p>Realisasi laporan lebih dari 1.000 kali nilai target tahunan yang tersimpan. API dan database menggunakan Rupiah penuh, sedangkan dashboard memakai Rp juta. Nilai target tidak diubah otomatis. Verifikasi target tahun {report.snapshot.year} di pengaturan keuangan; persentase capaian dan pembagian target disembunyikan sampai nilainya dikonfirmasi.</p></div>}
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!corporateScope&&<p className="muted">Capaian korporat tidak tersedia pada cakupan akses sebagian.</p>}
         {corporateScope&&corporateActual===null&&<p className="muted">Realisasi portofolio belum lengkap; capaian korporat tidak dihitung.</p>}
         {!completeActual&&financialRows.length>0&&<p className="muted">Realisasi sebagian baris hasil filter belum tersedia.</p>}
         <div className="snapshot-dashboard-charts">
-        {target?.target&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period}/>}
+        {target?.target&&!targetNeedsReview&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period}/>}
         <SnapshotRiskChart scope={financialScope} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>
         <SnapshotPeriodChart scope={financialScope} cutoff={cutoff} active={drill?.kind==='period'?drill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
         <SnapshotInvoiceChart scope={financialScope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})}/>
