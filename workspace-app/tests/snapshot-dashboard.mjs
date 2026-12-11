@@ -174,3 +174,30 @@ test('P0: suspect target detection never silently rescales the stored Rupiah val
   assert.equal(targetAmountRequiresReview(actual,null),false,'unknown target cannot imply mismatch');
   assert.equal(targetAmountRequiresReview(190000000n,190000n),false,'threshold is strictly above 1000 times');
 });
+
+test('F7: canonical operating-unit labels and PM candidates ignore casing without rewriting workbook cells',async()=>{
+  const {snapshotOwnerLabel,snapshotPmCandidates}=await productionModule('portfolio-snapshot');
+  const a=reportRow(2,'pmo');a.source_values[29]=' pmo ';a.source_values[5]=' Engineering ';
+  const b=reportRow(3,'opr');b.source_values[29]='OPR';b.source_values[5]='operations';
+  const c=reportRow(4,'sls');c.source_values[29]='sls';c.source_values[5]=' SALES ';
+  assert.equal(snapshotOwnerLabel(a.source_values[29]),'PMO');
+  assert.equal(snapshotOwnerLabel('opr'),'OPR');
+  assert.equal(snapshotOwnerLabel(' SlS '),'SLS');
+  assert.equal(snapshotOwnerLabel('Other Unit'),'Other Unit');
+  assert.deepEqual(snapshotPmCandidates([a,b,c],[],['PMO']).map(row=>row.project_id),['pmo']);
+  assert.deepEqual(snapshotPmCandidates([a,b,c],['engineering'],[]).map(row=>row.project_id),['pmo']);
+  assert.equal(a.source_values[29],' pmo ','source remains unchanged');
+});
+
+test('F8: non-finance metadata filter is OR within fields and AND across authorized fields',async()=>{
+  const {matchesProjectMetadata,projectMetadataOptions,projectMetadataValue}=await productionModule('project-metadata-filters');
+  const first=project('alpha','Alpha'),second=project('beta','Beta');
+  first.detail.pm='Team A';first.detail.sales='Sales A';first.pmUnit={name:'Finance',code:'PMO'};
+  second.detail.pm='Team B';second.detail.sales='Sales B';second.pmUnit={name:'Operations',code:'OPR'};
+  assert.deepEqual(projectMetadataOptions([first,second],'pm'),['Team A','Team B']);
+  assert.equal(projectMetadataValue(first,'division'),'Finance');
+  assert.equal(matchesProjectMetadata(first,{pm:[' team a '],owner:['pmo']}),true);
+  assert.equal(matchesProjectMetadata(second,{pm:[' team a ','team b'],owner:['PMO']}),false);
+  assert.equal(matchesProjectMetadata(second,{pm:['team a','team b'],owner:[' opr ']}),true);
+  assert.equal(matchesProjectMetadata(first,{pm:['Team B']}),false);
+});
