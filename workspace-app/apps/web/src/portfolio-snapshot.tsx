@@ -138,7 +138,7 @@ async function downloadTemplate(year:number,weekly=false){
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
 }
-export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOperational,downloadTarget}:{userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null}){
+export function PortfolioSnapshot({importFile,closeImport,userId,canImport,canOpenOperational,openOperational,downloadTarget}:{importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;downloadTarget:HTMLElement|null}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -150,7 +150,6 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
   const advancedId=useId();
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
-  const [importing,setImporting]=useState(false);
   const [exporting,setExporting]=useState(false);
   const [detailRow,setDetailRow]=useState<number>();
   useEffect(()=>{
@@ -256,7 +255,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
     if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!rows.length)))return;
     setExporting(true);setError('');
     try{
-      if(kind==='template'){await downloadTemplate(year??new Date().getFullYear());return}
+      if(kind==='template'){await downloadTemplate(year??new Date().getFullYear(),true);return}
       if(report?.snapshot)await downloadWorkbook(report.snapshot.year,rows,report.snapshot.month,report.snapshot.revision,target);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
@@ -269,7 +268,6 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
       downloadTarget
     )}
     <div className="table-heading split portfolio-source-heading"><div><h2>Ringkasan portofolio</h2><p>Snapshot portofolio keuangan · Sumber workbook</p></div><div>
-      {canImport&&<Button disabled={!periods} onClick={()=>setImporting(true)}>Impor snapshot workbook</Button>}
 
     </div></div>
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
@@ -354,7 +352,7 @@ export function PortfolioSnapshot({userId,canImport,canOpenOperational,openOpera
         </Dialog>}
       </>:<p role="status">Memuat snapshot periode…</p>}
     </>}
-    {importing&&<SnapshotImport periods={periods??[]} close={()=>setImporting(false)} saved={id=>{setImporting(false);setSelection(id);setAttempt(v=>v+1)}}/>}
+    {canImport&&importFile&&<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={id=>{closeImport();setSelection(id);setAttempt(v=>v+1)}}/>}
   </section>;
 }
 // A missing workbook is not a zero-valued financial report. Keep the
@@ -466,7 +464,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
   </details>;
 }
 
-function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
+function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;periods:SnapshotHeader[];close:()=>void;saved:(id:string)=>void}){
   const [data,setData]=useState<{year:number;rows:SnapshotSource[];file:File}>();
   const [month,setMonth]=useState(12);
   const [busy,setBusy]=useState(false);
@@ -489,6 +487,7 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
     setData(undefined);setImpact(undefined);setConfirmed(false);setError('');if(!file)return;
     setBusy(true);try{setData({...await parseWorkbook(file),file})}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
+  useEffect(()=>{void choose(initialFile)},[initialFile]);
   async function save(){
     if(!data||!impact||!confirmed||busy||checking)return;
     setBusy(true);setError('');
@@ -511,7 +510,7 @@ function SnapshotImport({periods,close,saved}:{periods:SnapshotHeader[];close:()
     try{await downloadTemplate(data?.year??periods.find(p=>p.is_active)?.year??periods[0]?.year??new Date().getFullYear(),weekly)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  return <Dialog title="Impor snapshot workbook" close={()=>{if(!busy)close()}} restoreFocus>
+  return <Dialog title="Impor Excel" close={()=>{if(!busy)close()}} restoreFocus>
     <div className="dialog-content fields">
       <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi mengganti versi workbook aktif, bukan proyek operasional, target atau termin pembayaran.</p>
       <div className="heading-actions"><Button disabled={busy} onClick={()=>void template()}>Unduh template snapshot</Button>

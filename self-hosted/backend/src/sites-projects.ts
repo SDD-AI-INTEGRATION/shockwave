@@ -14,6 +14,7 @@ const input=z.object({
   name:text.min(1).max(500),customer:text,pm:z.uuid().nullable(),sales:text,pillar:z.enum(['IT Infrastructure','Managed Services','Software Development']),
   status:z.enum(['Aktif','Selesai']),start:z.iso.date().nullable(),end:z.iso.date().nullable(),value:amount.nullable(),
   resource:z.number().int().nonnegative().nullable(),billing:text,notes:text,plan:amount.optional(),actual:amount.optional(),
+  weeklyNotes:weeklyNotesInput.optional(),
   masterPmId:z.uuid().nullable().optional(),masterCustomerId:z.uuid().nullable().optional(),masterSalesId:z.uuid().nullable().optional(),
 }).refine(p=>!!p.start===!!p.end&&(!p.start||p.end!>=p.start),'Tanggal kontrak tidak valid.');
 type Input=z.infer<typeof input>;
@@ -32,6 +33,10 @@ export class SitesProjectsController {
     const p={...project};
     // Match the master CRUD lock so deactivation and deletion cannot race new references.
     await c.query('SELECT pg_advisory_xact_lock(736492031)');
+    if(p.weeklyNotes){
+      if(!mayReadWeeklyNotes(user))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
+      if(id)await updateWeeklyNotes(c,user,id,p.weeklyNotes);
+    }
     const existing=id?await projectAccess(c,user,validId(id)):null;
     const resolve=async(kind:'pm'|'customer'|'sales',requested:string|null|undefined,prior:string|null|undefined,snapshot:string)=>{
       if(requested===undefined)return {id:prior??null,label:snapshot};
@@ -71,6 +76,7 @@ export class SitesProjectsController {
     }
     await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
+    if(!existing&&p.weeklyNotes)await updateWeeklyNotes(c,user,id!,{...p.weeklyNotes,weeklyBaseline:{lastWeek:'',currentWeek:''}});
     await audit(c,user,existing?'project.updated':'project.created',id!);
     return {id};
   }

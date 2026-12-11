@@ -8,8 +8,8 @@ import { CurrencyInput } from './money-input';
 import { NumberInput } from './number-input';
 import { FieldLabel } from './ui';
 
-export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,onInvalidDate}:{
-  draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
+export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,showWeeklyNotes,onInvalidDate}:{
+  showWeeklyNotes:boolean;draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
   onInvalidDate:(key:'start'|'end',invalid:boolean)=>void;
   update:<K extends keyof ProjectDraft>(key:K,value:ProjectDraft[K])=>void;
 }){
@@ -28,7 +28,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
   function master(key:keyof ProjectCatalog){
     return field(key,masterLabels[key],<SearchableSelect id={prefix+key} name={key} label={masterLabels[key]} options={catalog[key]}
       emptyLabel={catalog[key].length?'Pilih '+masterLabels[key].toLowerCase():'Referensi belum tersedia'}
-      example={{customerId:'PT Nusantara Digital',pmId:'Rani Pratama',salesId:'Dimas Saputra'}[key]}
+      example={{customerId:'PT Contoh Dokumen 01',pmId:'PM Dokumen Contoh 01',salesId:'Sales Dokumen Contoh 01'}[key]}
       legacyLabel={previous?.detail[{customerId:'customer',pmId:'pm',salesId:'sales'}[key] as 'customer'|'pm'|'sales']}
       value={draft[key]} invalid={Boolean(errors[key])} describedBy={props(key)['aria-describedby']} onChange={value=>update(key,value)}/>);
   }
@@ -64,7 +64,12 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
         value={draft.resourceCount} onValue={value=>update('resourceCount',value)}/>)}
       {previous?.detail.resourceCount&&!/^\d+$/.test(String(previous.detail.resourceCount).trim())&&
         <p className="muted span-full">Sumber daya tercatat: {previous.detail.resourceCount}</p>}
-      {field('notes','Catatan SPK/PKS',<Textarea grow="note" {...props('notes')} placeholder="SPK-014/2026, termin pertama setelah UAT." value={draft.notes} onChange={e=>update('notes',e.target.value)}/>,true)}
+      {field('notes','Catatan SPK/PKS',<Textarea grow="note" {...props('notes')} placeholder="SPK/DEMO/014/2026, termin pertama setelah UAT." value={draft.notes} onChange={e=>update('notes',e.target.value)}/>,true)}
     </section>
+    {showWeeklyNotes&&<section className="field-grid project-fields-section" aria-labelledby={prefix+'weekly'}>
+      <h3 className="span-full" id={prefix+'weekly'}>Keterangan mingguan</h3>
+      {field('lastWeek','Keterangan Minggu Lalu',<Textarea grow="note" {...props('lastWeek')} maxLength={16000} value={draft.lastWeek??''} onChange={e=>update('lastWeek',e.target.value)}/>)}
+      {field('currentWeek','Keterangan Saat Ini',<Textarea grow="note" {...props('currentWeek')} maxLength={16000} value={draft.currentWeek??''} onChange={e=>update('currentWeek',e.target.value)}/>)}
+    </section>}
   </fieldset>;
 }
