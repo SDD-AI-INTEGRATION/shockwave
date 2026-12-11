@@ -738,7 +738,7 @@ try {
   await filterDock.getByRole('button',{name:'Lepas ID proyek: QA-W2',exact:true}).click();
   await expectPortfolioCount(1,2);
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'Rp 20');
-  assert.equal(await filterDock.evaluate(el=>getComputedStyle(el).position),'fixed');
+  assert.equal(await filterDock.evaluate(el=>getComputedStyle(el).position),'static','Portfolio filter controls stay in document flow above the summary');
   await capture('C360-active-filter-dock');
   await filterDock.getByRole('button',{name:'Reset semua filter portofolio',exact:true}).click();
   await filterDock.waitFor({state:'hidden'});

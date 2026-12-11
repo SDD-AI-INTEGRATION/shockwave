@@ -274,3 +274,16 @@
     width:100%;
   }
 }
+
+/* Active filters take a layout row so they cannot cover paging or assistant controls. */
+.snapshot-portfolio-page .portfolio-filter-dock {
+  position:static;
+  inset:auto;
+  z-index:auto;
+  width:auto;
+  max-width:100%;
+  box-shadow:none;
+}
+.snapshot-portfolio-page .portfolio-filter-dock>div:first-child {
+  flex-wrap:wrap;
+}

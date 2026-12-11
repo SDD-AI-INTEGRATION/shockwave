@@ -440,7 +440,7 @@ async function paginationFlow(surface,fixture){
     assert.equal(await next.isEnabled(),true);await next.focus();await next.press('Enter');
   }else{
     await next.click();
-    assert.equal(pointer.unobstructed,true,'Self-hosted filtered pagination must remain pointer accessible');
+    assert.equal(pointer.unobstructed,true,'Self-hosted filtered pagination must remain pointer accessible: '+JSON.stringify(pointer));
   }
   assert.deepEqual(await codes(surface),filtered.slice(10));
   await capture(surface,'admin','desktop','filtered-second-page');
