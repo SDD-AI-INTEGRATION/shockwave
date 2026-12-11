@@ -34,7 +34,7 @@ export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable,ar
     {id:'end',label:'Periode akhir',className:'col-end',sortable:true,render:row=>snapshotDateLabel(row.source_values[9])},
     {id:'contract',label:'Kontrak porsi (Rp juta)',className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney value={row.contract_amount}/>},
     {id:'actual',label:'Realisasi workbook (Rp juta)',className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney value={row.actual_amount}/>},
-    {id:'revenue',label:'Realisasi & prognosa (Rp juta)',className:'col-revenue',sortable:true,render:row=>{const future=snapshotForecast([row],cutoff);return <div className="row-revenue"><strong><SnapshotMoney value={row.actual_amount}/></strong><small>Prognosa {rupiahJuta(future)}</small></div>;}},
+    {id:'revenue',label:'Realisasi & prognosa (Rp juta)',className:'col-revenue',sortable:true,render:row=>{const future=snapshotForecast([row],cutoff);return <div className="row-revenue"><div><strong><SnapshotMoney value={row.actual_amount}/></strong></div><small>Prognosa {rupiahJuta(future)}</small></div>;}},
     ...months.map((month,index)=>({id:'invoice-'+index,label:month,className:'col-portfolio-amount',sortable:true,render:(row:SnapshotRow)=><SnapshotMoney value={row.monthly_amounts[index]??null}/>})),
     {id:'status',label:'Status proyek',className:'col-status',sortable:true,render:row=>snapshotOperationalCategory('status',row.source_values[24])},
     {id:'billing',label:'Penagihan',sortable:true,render:row=>snapshotOperationalCategory('billing',row.source_values[25])},
