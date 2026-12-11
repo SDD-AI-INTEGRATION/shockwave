@@ -2,6 +2,8 @@ import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { useColumnSettings } from './column-settings';
 import { FilterDock } from './filter-dock';
+import { SearchableMultiSelect } from './search-select';
+import {matchesProjectMetadata,projectMetadataLabels,projectMetadataOptions,projectMetadataValue,type ProjectMetadataField,type ProjectMetadataFilters} from '../../../packages/shared/project-metadata-filters';
 import { CheckOptions, matchingChecks } from './searchable-checks';
 import { FloatingPopover } from './floating-popover';
 import { CountUp } from './count-up';
@@ -43,6 +45,8 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
   const searchAnchor=useRef<HTMLDivElement>(null);
   const searchId=useId();
   const [searchOpen,setSearchOpen]=useState(false);
+  const [metadataFilters,setMetadataFilters]=useState<ProjectMetadataFilters>({});
+  const [metadataOpen,setMetadataOpen]=useState(false);
   const selectedIds=new Set(projectIds);
   const projectOptions=currentProjects.map(project=>({value:project.id,label:project.detail.name,detail:project.id}));
   const pickedProjects=projectOptions.filter(option=>selectedIds.has(option.value));
@@ -139,7 +143,7 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
   for(const pillar of pillars)if(selected.includes(pillar))params.append('pillar',pillar);
   if(query)params.set('q',query);
   if(sort.id){params.set('sort',sort.id);params.set('direction',sort.direction===-1?'desc':'asc')}
-  const filtered=selectProjectRows(currentProjects,params,true).filter(project=>!selectedIds.size||selectedIds.has(project.id));
+  const filtered=selectProjectRows(currentProjects,params,true).filter(project=>(!selectedIds.size||selectedIds.has(project.id))&&matchesProjectMetadata(project,metadataFilters));
   useEffect(()=>{
     if(!creation.version||focusedCreation.current===creation.version)return;
     if(!showOperational){if(portfolioScope.importPeriod)focusedCreation.current=creation.version;return}
@@ -150,16 +154,20 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
     updateList({...list,page:Math.floor(index/list.size)+1});
   },[creation,showOperational,portfolioScope.importPeriod,filtered,list,updateList]);
   const filters=params.toString();
-  const hasFilters=Boolean(status||selected.length||q.trim()||projectIds.length);
+  const metadataActive=Object.values(metadataFilters).some(values=>Boolean(values?.length));
+  const hasFilters=Boolean(status||selected.length||q.trim()||projectIds.length||metadataActive);
+  function updateMetadataFilter(field:ProjectMetadataField,values:string[]){setMetadataFilters(previous=>({...previous,[field]:values}));updateList({...list,page:1})}
   const activeChoices=[
     ...(query?[{key:'q',label:'Pencarian: '+query,remove:()=>filter({query:''})}]:[]),
     ...pickedProjects.map(option=>({key:'project-'+option.value,label:'Proyek: '+option.label,remove:()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})})),
     ...(status?[{key:'status',label:'Status: '+status,remove:()=>filter({status:''})}]:[]),
     ...selected.map(pillar=>({key:'pillar-'+pillar,label:'Pilar: '+pillar,remove:()=>togglePillar(pillar)})),
+    ...(Object.keys(projectMetadataLabels) as ProjectMetadataField[]).flatMap(field=>(metadataFilters[field]??[]).map(value=>({key:'metadata-'+field+'-'+value,label:projectMetadataLabels[field]+': '+value,remove:()=>updateMetadataFilter(field,(metadataFilters[field]??[]).filter(item=>item!==value))}))),
   ];
   const defaultStatus=useRef<HTMLButtonElement>(null);
   function clear(){
     setSearchOpen(false);
+    setMetadataFilters({});
     filter({status:initialProjectListState.status,pillars:initialProjectListState.pillars,query:'',projectIds:[]});
     defaultStatus.current?.focus({preventScroll:true});
   }
@@ -283,6 +291,7 @@ export function Projects({userId,projects,workflowProjects,catalog,catalogError,
           </FloatingPopover>}
         </div>
       </div>
+      {!financeAccess&&<div className="portfolio-metadata-filter"><Button type="button" className="button" aria-expanded={metadataOpen} onClick={()=>setMetadataOpen(value=>!value)}>Filter metadata {metadataActive?'(aktif)':''}</Button><div className="portfolio-filter-grid" hidden={!metadataOpen}>{(Object.keys(projectMetadataLabels) as ProjectMetadataField[]).map(field=><div className="field" key={field}><span>{projectMetadataLabels[field]}</span><SearchableMultiSelect label={'Filter '+projectMetadataLabels[field]} options={projectMetadataOptions(currentProjects,field).map(value=>({id:value,label:value}))} value={metadataFilters[field]??[]} onChange={values=>updateMetadataFilter(field,values)}/></div>)}</div></div>}
       {financeAccess&&pickedProjects.length>0&&<div className="chips padded" role="group" aria-label="Proyek operasional terpilih">
         {pickedProjects.map(option=><button key={option.value} type="button" className="chip filter-selected" aria-label={'Lepas Proyek: '+option.label} onClick={()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})}>{option.label} <X size={12} aria-hidden="true"/></button>)}
       </div>}
