@@ -146,6 +146,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const resultHeading=useRef<HTMLHeadingElement>(null);
   const advancedId=useId();
   const [error,setError]=useState('');
+  const [targetError,setTargetError]=useState('');
   const [attempt,setAttempt]=useState(0);
   const [exporting,setExporting]=useState(false);
   const [detailRow,setDetailRow]=useState<number>();
@@ -171,10 +172,15 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   },[creationVersion,periods,previousProjectIds]);
   const year=selected?.year,month=selected?.month,revision=selected?.revision;
   useEffect(()=>{
-    setReport(undefined);setTarget(undefined);setFilters({});setSearch('');setSearchOpen(false);setDrill(undefined);setDetailRow(undefined);
+    setReport(undefined);setTarget(undefined);setTargetError('');setError('');setFilters({});setSearch('');setSearchOpen(false);setDrill(undefined);setDetailRow(undefined);
     if(year===undefined||month===undefined||revision===undefined)return;
     let live=true;const query='?year='+year+'&month='+month;
-    Promise.all([api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision),api<PortfolioTargetInfo>('/projects/portfolio-target'+query)]).then(([r,t])=>{if(live){setReport(r);setTarget(t)}}).catch(e=>{if(live)setError(e.message)});
+    void api<SnapshotReport>('/projects/portfolio-snapshot'+query+'&revision='+revision)
+      .then(r=>{if(live)setReport(r)})
+      .catch(e=>{if(live)setError(e instanceof Error?e.message:'Laporan portofolio gagal dimuat.')});
+    void api<PortfolioTargetInfo>('/projects/portfolio-target'+query)
+      .then(t=>{if(live)setTarget(t)})
+      .catch(e=>{if(live)setTargetError(e instanceof Error?e.message:'Target korporat gagal dimuat.')});
     return ()=>{live=false};
   },[year,month,revision,attempt]);
   function linkedAvailable(row:SnapshotRow){
@@ -296,6 +302,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
       downloadTarget
     )}
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
+    {targetError&&<><ErrorBox message={'Target korporat tidak tersedia: '+targetError+' Data laporan tetap dapat digunakan.'}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi target</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport}/>:<>
       {ready&&report?.snapshot?<>
         <div className="panel portfolio-controls">
