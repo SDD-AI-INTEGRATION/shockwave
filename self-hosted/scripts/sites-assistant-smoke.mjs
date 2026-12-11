@@ -662,6 +662,14 @@ try {
   await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).getByText('ID proyek: Workbook QA A',{exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   assert.equal(await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).count(),0);
+  // PR74: source/cohort reconciliation remains available on demand without
+  // occupying the full dashboard above the KPI summary.
+  const reportContext=snapshot.locator('details.snapshot-report-context');
+  assert.equal(await reportContext.evaluate(el=>el.open),false);
+  await reportContext.locator('summary').click();
+  await reportContext.getByText('Cakupan yang dapat diakses:',{exact:false}).waitFor();
+  await reportContext.locator('summary').click();
+  assert.equal(await reportContext.evaluate(el=>el.open),false);
   if(await advancedToggle.getAttribute('aria-expanded')==='true')await advancedToggle.click();
   const visualViewport=page.viewportSize();
   const visualTheme=await page.locator('html').getAttribute('data-theme');
