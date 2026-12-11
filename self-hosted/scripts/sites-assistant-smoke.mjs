@@ -679,6 +679,30 @@ try {
         });
         assert.equal(geometry.sections.length,6);
         assert.ok(geometry.scrollWidth<=geometry.clientWidth+2,JSON.stringify(geometry));
+        // PR74: the financial summary must not overflow or clip any KPI
+        // on desktop/tablet/mobile, in either the light or dark theme.
+        const summaryGeometry=await portfolioSummary.evaluate(el=>{
+          const summary=el.getBoundingClientRect();
+          const cards=[...el.querySelectorAll('.overview-stat')].map(card=>{
+            const box=card.getBoundingClientRect();
+            const value=card.querySelector('strong')?.getBoundingClientRect();
+            return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,
+              valueLeft:value?.left??box.left,valueRight:value?.right??box.right,
+              scrollWidth:card.scrollWidth,clientWidth:card.clientWidth};
+          });
+          return {left:summary.left,right:summary.right,scrollWidth:el.scrollWidth,
+            clientWidth:el.clientWidth,cards};
+        });
+        assert.equal(summaryGeometry.cards.length,4);
+        assert.ok(summaryGeometry.scrollWidth<=summaryGeometry.clientWidth+2,JSON.stringify(summaryGeometry));
+        for(const card of summaryGeometry.cards){
+          assert.ok(card.left>=summaryGeometry.left-1&&card.right<=summaryGeometry.right+1,JSON.stringify(summaryGeometry));
+          assert.ok(card.scrollWidth<=card.clientWidth+2,JSON.stringify(card));
+        }
+        if(width===390){
+          // Two rows or more; never squeeze four KPI columns on a phone.
+          assert.ok(summaryGeometry.cards[2].top>=summaryGeometry.cards[0].bottom-1,JSON.stringify(summaryGeometry));
+        }
         for(const section of geometry.sections){
           assert.ok(section.left>=geometry.left-1&&section.right<=geometry.right+1,JSON.stringify(section));
           assert.ok(section.scrollWidth<=section.clientWidth+2,JSON.stringify(section));
