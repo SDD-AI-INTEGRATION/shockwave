@@ -1002,7 +1002,7 @@ try {
     assert.equal(await fact.locator('dd').innerText(),'—');
   }
   assert.equal(await missingDialog.locator('.monthly-invoice tbody tr').count(),12);
-  assert.equal(await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),0);
+  assert.equal(await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),1);
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
   await chooseFilter('Conclusion',['BAU']);
