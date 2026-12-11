@@ -2,6 +2,14 @@
 set -Eeuo pipefail
 umask 077
 export GIT_TERMINAL_PROMPT=0
+expected=""
+if (( $# != 0 )); then
+  if [[ $# -ne 2 || $1 != --expect-revision || ! $2 =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Usage: shockwave-update [--expect-revision COMMIT_SHA]" >&2
+    exit 2
+  fi
+  expected=$2
+fi
 root=/opt/shockwave
 repo="$root/repo"
 state=/var/lib/shockwave
@@ -16,6 +24,10 @@ if [[ -e "$state/pending" ]]; then
 fi
 git -C "$repo" fetch --no-tags origin refs/heads/main
 target=$(git -C "$repo" rev-parse FETCH_HEAD^{commit})
+if [[ -n "$expected" && "$target" != "$expected" ]]; then
+  echo "Main has changed since the approved revision. Review the new commit before deployment." >&2
+  exit 1
+fi
 current=""
 if [[ -f "$state/current" ]]; then
   read -r current < "$state/current"
@@ -75,6 +87,10 @@ compose "$target" up -d --no-build --pull never --wait --wait-timeout 300
 # Periksa backend melalui proxy Next.js dari dalam container.
 compose "$target" exec -T frontend node -e \
   'fetch("http://127.0.0.1:3000/api/health", {signal: AbortSignal.timeout(10000)}).then(r => { if (!r.ok) throw new Error("Health HTTP " + r.status); }).catch(e => { console.error(e.message); process.exitCode = 1; })'
+# A successful database health check alone does not prove the scanner is ready.
+# Leave the pending marker and previous current revision intact on failure.
+compose "$target" exec -T frontend node --input-type=module - \
+  < "$root/releases/$target/self-hosted/deploy/debian13/verify-release-readiness.mjs"
 printf '%s\n' "$target" > "$state/current.tmp"
 mv -- "$state/current.tmp" "$state/current"
 rm -- "$state/pending"
