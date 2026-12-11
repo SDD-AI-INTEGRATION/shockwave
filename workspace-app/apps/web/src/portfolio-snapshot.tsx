@@ -194,7 +194,7 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   }
   const cutoff=report?.snapshot?.month??12;
   const columns=snapshotTableColumns({openDetail,openWorkbook:row=>setDetailRow(row.source_row),linkedAvailable,archiveProject,cutoff});
-  const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
+  const columnSettings=useColumnSettings(columns,['name','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   // The API already applies project ACL; all downstream consumers use this same base.
   const rawRows=useMemo(()=>ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],[ready,report,canImport]);
