@@ -81,9 +81,14 @@ Setelah PR versi Sites masuk ke `main`, jalankan sekali sebagai root. Updater in
   bash -n "$sw_script"
   install -m 0755 "$sw_script" /usr/local/sbin/shockwave-update
 )
+# Setelah memeriksa CI/CodeQL/security gate dan mendapat persetujuan rilis:
 systemctl start shockwave-update.service
 journalctl -u shockwave-update.service -n 80 --no-pager
 ```
+
+Untuk rilis manual yang sudah disetujui pada SHA tertentu, gunakan `/usr/local/sbin/shockwave-update --expect-revision SHA_40_KARAKTER` sebagai root. Jika main berubah, updater berhenti sebelum build dan perubahan container. Jadwal timer tidak berubah. Pastikan timer tidak berjalan bersamaan dengan pemasangan updater; lock updater melindungi proses deployment, bukan penggantian file installer.
+
+Updater memeriksa `/api/health` dan kemudian `/api/ready` melalui frontend, menunggu kesiapan ClamAV paling lama lima menit. Scanner yang dinonaktifkan, respons tidak valid, dan kegagalan readiness tidak boleh menandai revisi baru sebagai berhasil. Jika kegagalan terjadi setelah container diganti, marker `pending` tetap ada; ini bukan rollback otomatis. Periksa log dan lakukan prosedur pemulihan bersama Infra. Jangan hapus marker atau nonaktifkan scanner hanya agar status hijau.
 
 ## 4. Buat konfigurasi produksi dan jalankan aplikasi
 

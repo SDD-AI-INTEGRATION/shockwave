@@ -48,6 +48,7 @@ jobs:
       - name: Validate Debian HTTPS deployment configuration
         run: |
           bash -n self-hosted/deploy/debian13/shockwave-update
+          node --test self-hosted/scripts/tests/release-readiness.test.mjs
           bash -n self-hosted/scripts/tests/debian-restore-drill.sh
           APP_ORIGIN=https://shockwave.example.test SHOCKWAVE_REVISION="$(git rev-parse HEAD)" docker compose -f self-hosted/compose.production.yaml -f self-hosted/deploy/debian13/compose.https.yaml config --format json | node --input-type=module -e '
             import assert from "node:assert/strict";
