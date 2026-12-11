@@ -19,7 +19,7 @@ export class LessonsController {
     const user = await currentUser(this.db, req);
     const scope=await workflowScope(this.db,user);
     const projects = await this.db.query<LessonIndex["projects"][number]>(
-      `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY p.name`, [user.role, user.id,scope.projectIds],
+      `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY array_position($3::uuid[],p.id)`, [user.role, user.id,scope.projectIds],
     );
     const documents = await this.db.query<{ record: StoredLesson }>(
       `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],

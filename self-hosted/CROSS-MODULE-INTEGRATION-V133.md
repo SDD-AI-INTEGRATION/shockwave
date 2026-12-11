@@ -1,7 +1,7 @@
 # Phase 4 — Cross-Module Integration v133
 
 Baseline: main `91985509e04afb6325fe64bfb85dc40a7a49bbe2`, merged PR #65.
-Reference: published v133 `workbookProjectIds`, `portfolioProjects`, `syncDraftMeetingProjects`, native project creation, and the agreed Phase 4 module list. Phase 5 remains the actual Sites/self-hosted acceptance comparison with matching business data and roles.
+Reference: published v133 `workbookProjectIds`, `portfolioProjects`, `syncDraftMeetingProjects`, native project creation, and the agreed Phase 4 module list. The subsequent [Phase 5 acceptance](PHASE5-PARITY-ACCEPTANCE-V133.md) records the original Sites/self-hosted comparison with matching synthetic business data and effective permissions, including explicit production differences.
 
 ## One operational scope
 

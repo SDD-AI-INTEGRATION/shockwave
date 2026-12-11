@@ -56,12 +56,27 @@ jobs:
         run: |
           npm ci
           npm run build:self-hosted
+      - name: Build pinned v133 reference with synthetic data
+        working-directory: workspace-app
+        run: npm run build:acceptance-v133
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser regression against isolated PostgreSQL
         env:
           SW_VISUAL_EVIDENCE_DIR: ${{ runner.temp }}/shockwave-visual-evidence
         run: node scripts/sites-assistant-smoke.mjs
+      - name: Compare published v133 and self-hosted behavior
+        env:
+          SW_PARITY_EVIDENCE_DIR: ${{ runner.temp }}/shockwave-phase5-parity-evidence
+        run: node scripts/phase5-parity-smoke.mjs
+      - name: Upload synthetic Phase 5 comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shockwave-phase5-parity-evidence
+          path: ${{ runner.temp }}/shockwave-phase5-parity-evidence
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload synthetic visual review evidence
         if: always()
         uses: actions/upload-artifact@v4

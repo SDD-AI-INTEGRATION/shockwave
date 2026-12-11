@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node scripts/build-browser.mjs",
     "build:self-hosted": "node scripts/build-browser.mjs --self-hosted",
+    "build:acceptance-v133": "node scripts/prepare-v133-acceptance.mjs --build",
     "build:legacy-sites": "node scripts/build-browser.mjs --legacy-sites",
     "test": "node scripts/test-sites.mjs",
     "test:legacy-sites": "node scripts/test-legacy-sites.mjs"

@@ -1,0 +1,536 @@
+// Actual browser comparison against pinned original v133 application logic.
+// Run after both builds, against a disposable DB. Every server is loopback-only.
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {mkdir,mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buffer} from 'node:stream/consumers';
+import {createServer} from 'node:net';
+import express from 'express';
+import argon2 from 'argon2';
+import {Pool} from 'pg';
+import {chromium} from 'playwright';
+import {createApp} from '../backend/dist/app.js';
+import {migrate} from '../backend/dist/migrate.js';
+import {phase5Fixture,parityExpectations,publicReferenceLogin,workbookBytes} from './phase5-parity-fixture.mjs';
+
+const selfHosted=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const workspace=resolve(selfHosted,'../workspace-app');
+const referenceDist=resolve(workspace,'.generated/acceptance-v133-dist');
+const requireWorkspace=createRequire(resolve(workspace,'package.json'));
+const ExcelJS=requireWorkspace('exceljs');
+const sha256=value=>createHash('sha256').update(value).digest('hex');
+const evidence=resolve(process.env.SW_PARITY_EVIDENCE_DIR||resolve(selfHosted,'test-results/phase5-parity'));
+const fixtureBytes=workbookBytes();
+const allMenus=['projects','meetings','assignment','risk','operations','mom','bast','lesson-learned','assistant'];
+const serverMenus=['projects','meetings','assignments','risks','operations','mom','bast','closure','assistant','finance'];
+const roles=[
+  {key:'editor',name:'Phase 5 Staff',edit:true,approve:false,menus:allMenus},
+  {key:'viewer',name:'Phase 5 Viewer',edit:false,approve:false,menus:allMenus},
+  {key:'denied-menu',name:'Phase 5 Project Reader',edit:false,approve:false,menus:['projects']},
+  {key:'approver',name:'Phase 5 Manager',edit:true,approve:true,menus:allMenus},
+];
+const report={schema:1,reference:null,fixture:{sha256:sha256(fixtureBytes),rows:phase5Fixture.rows.length,year:2027,month:9},
+  viewports:[{width:1440,height:1000},{width:390,height:844}],comparisons:[],protections:[],pointerObservations:[],screenshots:[],status:'running',
+  limitations:['Screenshots are review evidence; no whole-screen pixel equality is claimed.',
+    'The reference uses original application source with explicitly synthetic seed and audited dependencies, not immutable deployment bytes.',
+    'The local INSTREAM fixture verifies the upload protocol; real antivirus validation remains a separate existing CI gate.']};
+const failures=[];
+const contexts=[];
+const originalEnv=Object.fromEntries(['STORAGE_DIR','APP_ORIGIN','CLAMAV_ENABLED','CLAMAV_HOST','CLAMAV_PORT','ASSISTANT_AI','OPENAI_API_KEY'].map(key=>[key,process.env[key]]));
+let db,pool,app,referenceServer,scanner,browser,storage,schema,scans=0;
+
+async function api(page,path,method='GET',body){
+  return page.evaluate(async({path,method,body})=>{
+    const response=await fetch(path,{method,headers:body===undefined?undefined:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+    const text=await response.text();let data;try{data=JSON.parse(text)}catch{data=text}
+    return {status:response.status,data};
+  },{path,method,body});
+}
+async function json(page,path,method='GET',body,status=200){
+  const result=await api(page,path,method,body);
+  assert.equal(result.status,status,path+': '+JSON.stringify(result.data));return result.data;
+}
+async function originalBytes(page,path){
+  return Buffer.from(await page.evaluate(async path=>{
+    const response=await fetch(path);if(!response.ok)throw new Error('Original workbook download failed: '+response.status);
+    return [...new Uint8Array(await response.arrayBuffer())];
+  },path));
+}
+async function readPreviewState(page){
+  return page.evaluate(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('shockwave-review',1);
+    request.onsuccess=()=>{const db=request.result;const item=db.transaction('review').objectStore('review').get('state');
+      item.onsuccess=()=>{resolve(item.result);db.close()};item.onerror=()=>reject(item.error)};
+    request.onerror=()=>reject(request.error);
+  }));
+}
+async function seedPreview(page,origin,state){
+  // A test-server-only empty page prevents a race between seeding IndexedDB
+  // and the original worker's first read. No production endpoint is modified.
+  await page.goto(origin+'/__acceptance_bootstrap__');
+  await page.evaluate(state=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('shockwave-review',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('review');
+    request.onsuccess=()=>{const db=request.result;const transaction=db.transaction('review','readwrite');
+      transaction.objectStore('review').put(state,'state');transaction.oncomplete=()=>{db.close();resolve()};
+      transaction.onerror=()=>reject(transaction.error)};
+    request.onerror=()=>reject(request.error);
+  }),state);
+}
+async function newPage(kind,origin,email,password,state){
+  const context=await browser.newContext({viewport:report.viewports[0],locale:'id-ID',timezoneId:'Asia/Jakarta',reducedMotion:'reduce',serviceWorkers:'allow'});
+  contexts.push(context);
+  // No live identity provider, external AI or remote business endpoint is used.
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){failures.push(kind+' unexpected external request: '+url.origin);return route.abort();}
+    return route.continue();
+  });
+  const page=await context.newPage();page.setDefaultTimeout(20_000);
+  page.on('pageerror',error=>failures.push(kind+' '+error.message));
+  if(kind==='published')await seedPreview(page,origin,state);
+  await page.goto(origin);
+  await page.locator('#login-id').fill(email);await page.locator('#login-password').fill(password);
+  await page.getByRole('button',{name:'Masuk',exact:true}).click();
+  await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+  return {kind,origin,page};
+}
+const primaryRegion=surface=>surface.kind==='published'
+  ?surface.page.getByRole('region',{name:'Daftar proyek',exact:true})
+  :surface.page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true});
+const table=surface=>primaryRegion(surface).locator('table.data-table');
+const rowFor=(surface,code)=>table(surface).getByRole('row').filter({has:surface.page.getByRole('cell',{name:code,exact:true})});
+const search=surface=>surface.page.getByRole('searchbox',{name:surface.kind==='published'?'Cari dalam daftar proyek':'Cari proyek portofolio',exact:true});
+async function setQuery(surface,value){
+  await search(surface).fill(value);
+  // Dismiss through a real outside click. The original type=search input lets
+  // Chromium's native Escape action clear its value; it does not implement the
+  // newer self-hosted Escape preservation behavior.
+  await surface.page.getByRole('heading',{level:1,name:'Proyek',exact:true}).click();
+  assert.equal(await search(surface).inputValue(),value,'The query being compared remains applied');
+}
+async function codes(surface){return (await table(surface).locator('tbody td[data-label="'+(surface.kind==='published'?'Nomor proyek':'No project')+'"]').allTextContents()).map(value=>value.trim());}
+async function sortByName(surface){
+  const control=table(surface).getByRole('button',{name:'Urutkan menurut Nama proyek',exact:true});
+  for(let i=0;i<2&&await control.locator('..').getAttribute('aria-sort')!=='ascending';i++)await control.click();
+  assert.equal(await control.locator('..').getAttribute('aria-sort'),'ascending');
+}
+async function navigate(surface,name){
+  await surface.page.setViewportSize(report.viewports[0]);
+  await surface.page.getByRole('button',{name,exact:true}).first().click();
+  await surface.page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
+}
+async function capture(surface,role,viewport,part){
+  const name=surface.kind+'-'+role+'-'+viewport+'-'+part+'.png';
+  await surface.page.screenshot({path:resolve(evidence,name),animations:'disabled'});report.screenshots.push(name);
+}
+async function layout(surface,role,viewport,part='table'){
+  const metrics=await surface.page.evaluate(()=>{
+    const width=innerWidth;const main=document.querySelector('main')?.getBoundingClientRect();
+    const dialog=document.querySelector('dialog[open]')?.getBoundingClientRect();
+    return {width,documentWidth:document.documentElement.scrollWidth,main:main?{left:main.left,right:main.right}:null,
+      dialog:dialog?{left:dialog.left,right:dialog.right,width:dialog.width}:null};
+  });
+  assert.ok(metrics.documentWidth<=metrics.width+2,surface.kind+' '+viewport+' contains horizontal overflow: '+JSON.stringify(metrics));
+  assert.ok(metrics.main&&metrics.main.left>=-2&&metrics.main.right<=metrics.width+2,surface.kind+' main fits viewport');
+  if(metrics.dialog)assert.ok(metrics.dialog.left>=-2&&metrics.dialog.right<=metrics.width+2&&metrics.dialog.width>0,surface.kind+' drawer fits viewport');
+  await capture(surface,role,viewport,part);
+  return metrics;
+}
+
+async function publish(surface,fixture=phase5Fixture){
+  const {page,kind}=surface;await page.setViewportSize(report.viewports[0]);
+  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+  const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
+  await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:fixture.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbookBytes(fixture)});
+  if(kind==='published'){
+    await importer.getByText(new RegExp(fixture.rows.length+' siap diimpor')).waitFor();
+    // The canonical label wraps the select and all option text. Match its
+    // visible label prefix, then operate on the actual contained control.
+    const cutoff=importer.locator('label').filter({hasText:new RegExp('^Bulan cut-off realisasi '+fixture.year)}).locator('select');
+    assert.equal(await cutoff.count(),1);await cutoff.selectOption(String(fixture.month));
+    assert.equal(await cutoff.inputValue(),String(fixture.month));
+    await importer.getByRole('button',{name:'Lanjutkan ke konfirmasi',exact:true}).click();
+    const confirmation=page.getByRole('dialog',{name:'Terbitkan data proyek?',exact:true});
+    await confirmation.getByRole('button',{name:'Terbitkan versi ini',exact:true}).click();
+    await importer.getByText(new RegExp('^'+fixture.rows.length+' berhasil')).waitFor();
+    await importer.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  }else{
+    await importer.getByText(new RegExp('^'+fixture.rows.length+' baris valid')).waitFor();
+    await importer.getByLabel('Bulan cutoff',{exact:true}).selectOption(String(fixture.month));
+    await importer.getByRole('checkbox',{name:/Integrasikan proyek operasional/}).check();
+    await importer.getByRole('region',{name:'Dampak publikasi',exact:true}).getByRole('heading',{name:/^Pratinjau publikasi/}).waitFor();
+    await importer.getByRole('region',{name:'Rekonsiliasi proyek operasional',exact:true}).waitFor();
+    await importer.getByRole('checkbox',{name:/Saya telah memeriksa periode/}).check();
+    const response=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
+    await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
+    const result=await response;assert.equal(result.status(),201,await result.text());surface.publication=(await result.json()).snapshot;
+  }
+  await importer.waitFor({state:'hidden'});
+  await table(surface).locator('tbody tr').first().waitFor();
+  await primaryRegion(surface).locator('.pagination').getByText(new RegExp('dari '+fixture.rows.length+'$')).waitFor();
+}
+async function exportWorkbook(surface,filtered=false){
+  const heading=surface.page.locator('.page-heading');
+  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const pending=surface.page.waitForEvent('download');
+  await heading.getByRole('menuitem',{name:filtered?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',exact:true}).click();
+  const download=await pending;const stream=await download.createReadStream();assert.ok(stream);
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));
+  const sheet=book.getWorksheet('Data proyek');assert.ok(sheet);
+  return sheet;
+}
+function normalizedCell(value){return value instanceof Date?value.toISOString().slice(0,10):value===undefined?null:value;}
+function workbookObservation(sheet){
+  return {headers:sheet.getRow(1).values.slice(1),rows:Array.from({length:sheet.actualRowCount-1},(_,index)=>
+    Array.from({length:34},(_,column)=>normalizedCell(sheet.getCell(index+2,column+1).value)))};
+}
+function verifyWorkbook(sheet,fixture,expectedCodes,notes){
+  const observed=workbookObservation(sheet);assert.equal(sheet.actualColumnCount,34);assert.deepEqual(observed.headers,fixture.headers);
+  assert.deepEqual(observed.rows.map(row=>row[1]),expectedCodes,'Downloaded full-result order is independent of pagination');
+  const source=new Map(fixture.rows.map(row=>[row.values[1],row.values]));
+  for(const [index,row] of observed.rows.entries()){
+    const expected=[...source.get(row[1])];expected[0]=index+1;
+    if(notes&&row[1]==='QA-P5-Z'){expected[31]=notes.lastWeek;expected[32]=notes.currentWeek;}
+    assert.deepEqual(row,expected,'Original numeric precision, identity and all 34 workbook columns: '+row[1]);
+    for(let col=11;col<=24;col++)assert.equal(sheet.getCell(index+2,col).numFmt,'#,##0.00');
+  }
+  return observed;
+}
+async function openDrawer(surface,code){
+  const row=rowFor(surface,code);await row.waitFor();
+  if(surface.kind==='published')await row.getByRole('button',{name:phase5Fixture.rows.find(row=>row.values[1]===code).values[2],exact:true}).click();
+  else await row.getByRole('button',{name:'Detail proyek '+code,exact:true}).click();
+  const dialog=surface.page.getByRole('dialog',{name:'Detail proyek',exact:true});await dialog.waitFor();return dialog;
+}
+async function closeDrawer(dialog){await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();await dialog.waitFor({state:'hidden'});}
+async function financeFacts(dialog){
+  const section=dialog.locator('.project-facts').filter({hasText:/Keuangan 2027/});
+  await section.waitFor();const result={};const heading=await section.getByRole('heading').innerText();
+  for(const label of ['Kontrak porsi 2027','Realisasi periode','BA yang dikejar']){
+    const value=await section.locator('dl > div').filter({hasText:new RegExp('^'+label)}).locator('dd').innerText();
+    assert.match(value,/Rp/);assert.ok(/juta/.test(value)||/Rp juta/.test(heading),'The million-rupiah unit must be explicit in the value or section heading');
+    result[label]=Number(value.replace(/[^\d,.-]/g,'').replaceAll('.','').replace(',','.'))*1_000_000;
+  }
+  return result;
+}
+async function editNotes(surface,dialog){
+  const {page,kind}=surface;
+  if(kind==='published')await dialog.getByRole('button',{name:'Ubah informasi operasional',exact:true}).click();
+  else await dialog.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).click();
+  const editor=page.getByRole('dialog',{name:kind==='published'?'Ubah informasi operasional':'Ubah keterangan mingguan',exact:true});
+  await editor.getByRole('textbox',{name:'Keterangan Minggu Lalu',exact:true}).fill(phase5Fixture.notes.lastWeek);
+  await editor.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true}).fill(phase5Fixture.notes.currentWeek);
+  await editor.getByRole('button',{name:kind==='published'?'Simpan perubahan':'Simpan keterangan',exact:true}).click();
+  const updated=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  await updated.getByText(phase5Fixture.notes.currentWeek,{exact:true}).waitFor();return updated;
+}
+async function coreFlow(surface){
+  await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
+  const initial=verifyWorkbook(await exportWorkbook(surface),phase5Fixture,parityExpectations.alphabeticalCodes);
+  // The exact percentage is an independent fixture expectation. Its rounding
+  // is also compared against the actual original formatter in the shared tests.
+  await surface.page.getByText('43,8%',{exact:true}).first().waitFor();
+  for(const [index,viewport] of report.viewports.entries()){
+    const label=index?'mobile':'desktop';await surface.page.setViewportSize(viewport);
+    await surface.page.evaluate(()=>scrollTo(0,0));await layout(surface,'admin',label,'dashboard');
+    await table(surface).scrollIntoViewIfNeeded();await layout(surface,'admin',label);
+    let dialog=await openDrawer(surface,'QA-P5-A');
+    await dialog.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
+    assert.deepEqual(await financeFacts(dialog),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
+    await layout(surface,'admin',label,'drawer');
+    const nav=dialog.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
+    assert.equal(await nav.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
+    await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).click();
+    await dialog.getByRole('heading',{name:'Zulu acceptance',exact:true}).waitFor();
+    assert.deepEqual(await financeFacts(dialog),{'Kontrak porsi 2027':100_000_000,'Realisasi periode':60_000_000,'BA yang dikejar':40_000_000});
+    assert.equal(await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
+    if(index===0)dialog=await editNotes(surface,dialog);
+    await closeDrawer(dialog);
+  }
+  await surface.page.setViewportSize(report.viewports[0]);
+  await setQuery(surface,'Zulu acceptance');
+  await rowFor(surface,'QA-P5-A').waitFor({state:'hidden'});assert.deepEqual(await codes(surface),['QA-P5-Z']);
+  verifyWorkbook(await exportWorkbook(surface,true),phase5Fixture,['QA-P5-Z'],phase5Fixture.notes);
+  await setQuery(surface,'');await rowFor(surface,'QA-P5-A').waitFor();
+  await surface.page.reload();await surface.page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+  await sortByName(surface);await rowFor(surface,'QA-P5-Z').getByRole('cell',{name:phase5Fixture.notes.currentWeek,exact:true}).waitFor();
+  const updated=verifyWorkbook(await exportWorkbook(surface),phase5Fixture,parityExpectations.alphabeticalCodes,phase5Fixture.notes);
+  let path;
+  if(surface.kind==='published'){const history=await json(surface.page,'/api/v1/projects/import-history');path='/api/v1/projects/import-history/'+history.activeId;}
+  else path='/api/v1/projects/master-project-history/'+surface.publication.id+'/file';
+  assert.deepEqual(await originalBytes(surface.page,path),fixtureBytes,'Live note edits preserve original uploaded workbook bytes');
+  console.log('Phase 5 '+surface.kind+': desktop/mobile core flow and real workbook downloads passed.');
+  return {initial,updated};
+}
+
+async function inspectPicker(surface,id,label){
+  const trigger=surface.page.locator('#'+id);await trigger.click();
+  const list=surface.page.getByRole('listbox',{name:label,exact:true});await list.waitFor();
+  const values=(await list.getByRole('option').allTextContents()).map(value=>value.replace(/^[^·]+ · /,'').trim());
+  await surface.page.keyboard.press('Escape');await list.waitFor({state:'hidden'});return values;
+}
+async function commonScope(surface){
+  const values={};
+  await navigate(surface,'Penunjukan PM');values.assignment=await inspectPicker(surface,'assignment-project','Proyek');
+  await navigate(surface,'Daftar risiko');values.risk=await inspectPicker(surface,'document-project','Proyek terkait');
+  await navigate(surface,'Lesson Learned');values.lessons=await inspectPicker(surface,'ll-project','Proyek terkait');
+  await navigate(surface,'Notulen (MOM)');
+  assert.equal(await surface.page.locator('#document-project').count(),surface.kind==='published'?0:1,'Original MOM omission vs explicit self-hosted active picker');
+  await navigate(surface,'Proyek');return values;
+}
+
+async function matchedRole(surface,role){
+  await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
+  assert.equal(await surface.page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).count(),0,'Only administrator imports');
+  for(const [index,viewport] of report.viewports.entries()){
+    await surface.page.setViewportSize(viewport);await table(surface).scrollIntoViewIfNeeded();
+    const dialog=await openDrawer(surface,'QA-P5-Z');
+    const action=dialog.getByRole('button',{name:surface.kind==='published'?'Ubah informasi operasional':'Ubah keterangan mingguan',exact:true});
+    assert.equal(await action.count(),role.edit?1:0,'Matching edit capability controls weekly-note mutation');
+    if(role.edit)assert.equal(await action.isEnabled(),true);
+    await layout(surface,role.key,index?'mobile':'desktop','drawer');await closeDrawer(dialog);
+  }
+  await surface.page.setViewportSize(report.viewports[0]);
+  if(!role.menus.includes('risk')){
+    assert.equal(await surface.page.getByRole('button',{name:'Daftar risiko',exact:true}).count(),0);
+    assert.equal((await api(surface.page,'/api/v1/documents/risk')).status,403,'Denied menu remains denied at API');
+  }
+  if(!role.edit)assert.equal((await api(surface.page,'/api/v1/documents/mom/'+randomUUID(),'PUT',{
+    version:0,data:{fields:{purpose:'Read-only requests must not save'}}})).status,403,'Read-only capability is enforced beyond hidden controls');
+  return {codes:await codes(surface),canEdit:role.edit,riskMenu:role.menus.includes('risk')};
+}
+
+async function selfHostedProtections(surface,restricted,users,projects){
+  const page=restricted.page;
+  const visible=(await json(page,'/api/projects')).projects;
+  assert.deepEqual(visible.map(project=>project.id),[projects.get('QA-P5-A')]);
+  assert.equal((await api(page,'/api/v1/projects/portfolio-snapshot?year=2027&month=9')).status,403);
+  assert.equal((await api(page,'/api/projects/'+projects.get('QA-P5-Z')+'/metadata','PATCH',{pillar:'Managed Services',sub_pillar:'Denied'})).status,403);
+  assert.equal((await api(page,'/api/v1/projects/'+projects.get('QA-P5-A')+'/weekly-notes','PATCH',{
+    currentWeek:'must not save',weeklyBaseline:{lastWeek:'Alpha previous source week',currentWeek:'Alpha current source week'}})).status,403);
+  await page.getByRole('button',{name:'Alpha acceptance',exact:true}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0);
+  report.protections.push({name:'self-hosted project ACL and separate finance capability',status:'passed'});
+
+  // Use ready documents and matching authorized projects. This distinguishes
+  // the approval restriction from a merely incomplete or inaccessible draft.
+  const projectId=projects.get('QA-P5-Z');
+  const master=(await pool.query("SELECT id FROM master_entries WHERE kind='pm' AND name='Synthetic manager Z'")).rows[0].id;
+  const assignmentId=randomUUID(),lessonId=randomUUID();
+  const fields={projectName:'Zulu acceptance',projectNo:'QA-P5-Z',customer:'Synthetic customer Z',classification:'Sedang',
+    pmId:master,pm:'Synthetic manager Z',pmTitle:'Project Manager',pmUnit:'',signer:'Synthetic signer',signerTitle:'Manager',signerUnit:'PMO',
+    numberMode:'Otomatis',number:'',place:'Jakarta',date:'2027-09-30'};
+  await json(surface.page,'/api/v1/documents/assignment/'+assignmentId,'PUT',{version:0,data:{projectId,fields}},200);
+  const lessonData={projectId,projectName:'Zulu acceptance',preparedByName:'Synthetic author',projectManagerName:'Synthetic manager Z',documentDate:'2027-09-30',
+    categories:[{id:randomUUID(),name:'Synthetic acceptance',items:[{id:randomUUID(),prompt:'Was the synthetic project reviewed?',answer:'YES'}]}],description:'Synthetic completed checklist'};
+  await json(surface.page,'/api/lessons/'+lessonId,'PUT',{expectedVersion:0,requestId:randomUUID(),status:'DRAFT',data:lessonData});
+  const meeting=await json(surface.page,'/api/meetings','POST',{title:'Phase 5 ready meeting',date:'2027-09-30',moderatorId:users.admin.id,moderator:'Phase 5 Admin',notes:'Synthetic acceptance',project_ids:[...projects.values()]},201);
+  let version=meeting.version;
+  for(const id of projects.values()){
+    const saved=await json(surface.page,'/api/meetings/'+meeting.id+'/reviews/'+id,'PUT',{version,review:{review:'updated',health:'on_track',summary:'Synthetic review complete',items:[],actions:[]}});
+    version=saved.version;
+  }
+  for(const key of ['editor','approver']){
+    const actor=users[key].surface;const allowed=key==='approver';
+    await navigate(actor,'Rapat korporat');
+    await actor.page.getByRole('row').filter({has:actor.page.getByRole('button',{name:'Phase 5 ready meeting',exact:true})}).getByRole('button',{name:'Tinjau dokumen',exact:true}).click();
+    await actor.page.getByText('Siap',{exact:true}).waitFor();
+    const finalize=actor.page.getByRole('button',{name:'Finalkan rapat',exact:true});
+    assert.equal(await finalize.isEnabled(),allowed,'Ready meeting approval capability');
+    if(!allowed)await actor.page.locator('#meeting-approval-permission').waitFor();
+    await navigate(actor,'Penunjukan PM');await actor.page.getByRole('button',{name:/^Arsip dokumen/}).click();
+    const archive=actor.page.getByRole('dialog',{name:'Arsip dokumen',exact:true});
+    await archive.getByRole('button',{name:/^Zulu acceptance/}).click();await archive.waitFor({state:'hidden'});
+    assert.equal(await actor.page.getByRole('button',{name:'Terbitkan surat',exact:true}).isEnabled(),allowed,'Complete assignment approval capability');
+    if(!allowed)await actor.page.locator('#assignment-approval-permission').waitFor();
+    const savedAssignment=actor.page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/v1/documents/assignment/'+assignmentId);
+    await actor.page.getByLabel('Tempat',{exact:true}).fill('Synthetic editable draft '+key);
+    assert.equal(await actor.page.getByRole('button',{name:'Simpan perubahan',exact:true}).isEnabled(),true,'Draft editing remains available');
+    await actor.page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
+    const assignmentResponse=await savedAssignment;assert.equal(assignmentResponse.status(),200,await assignmentResponse.text());
+    assert.equal((await assignmentResponse.json()).data.fields.place,'Synthetic editable draft '+key);
+    await actor.page.getByText('Tersimpan',{exact:true}).first().waitFor();
+    await navigate(actor,'Lesson Learned');await actor.page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
+    await actor.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
+    await actor.page.getByText('Siap finalisasi',{exact:true}).first().waitFor();
+    assert.equal(await actor.page.getByRole('button',{name:'Finalisasi',exact:true}).isEnabled(),allowed,'Answered checklist approval capability');
+    if(!allowed)await actor.page.locator('#ll-approval-permission').waitFor();
+    // FieldLabel includes the required marker in the accessible label.
+    await actor.page.getByRole('textbox',{name:/^Disusun oleh/}).fill('Synthetic editable '+key);
+    assert.equal(await actor.page.getByRole('button',{name:'Simpan draf',exact:true}).isEnabled(),true);
+    const savedLesson=actor.page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/lessons/'+lessonId);
+    await actor.page.getByRole('button',{name:'Simpan draf',exact:true}).click();
+    const lessonResponse=await savedLesson;assert.equal(lessonResponse.status(),200,await lessonResponse.text());
+    assert.equal((await lessonResponse.json()).data.preparedByName,'Synthetic editable '+key);
+    await actor.page.getByText('Draf Lesson Learned disimpan.',{exact:true}).waitFor();
+    await navigate(actor,'Proyek');
+  }
+  const staff=users.editor.surface.page;
+  assert.equal((await api(staff,'/api/meetings/'+meeting.id+'/finalize','POST',{version})).status,403);
+  const assignment=await json(staff,'/api/v1/documents/assignment/'+assignmentId);
+  assert.equal((await api(staff,'/api/v1/documents/assignment/'+assignmentId,'PUT',{version:assignment.version,data:assignment.data,publish:true})).status,403);
+  const lesson=await json(staff,'/api/lessons/'+lessonId);
+  assert.equal((await api(staff,'/api/lessons/'+lessonId,'PUT',{expectedVersion:lesson.version,requestId:randomUUID(),status:'FINAL',data:lesson.data})).status,403);
+  report.protections.push({name:'ready meeting, assignment and Lesson approval controls plus server 403; editable drafts retained',status:'passed'});
+}
+
+function paginationFixture(){
+  return {...phase5Fixture,filename:'phase5-synthetic-pagination.xlsx',rows:Array.from({length:24},(_,index)=>{
+    const values=[...phase5Fixture.rows[0].values];values[0]=index+1;values[1]='QA-P5-P'+String(index+1).padStart(2,'0');
+    values[2]=(index<14?'Batch match ':'Other page ')+String(24-index).padStart(2,'0');
+    for(let col=10;col<=23;col++)values[col]=0;
+    values[31]='Pagination previous '+index;values[32]='Pagination current '+index;return {row:index+2,values};
+  })};
+}
+async function paginationFlow(surface,fixture){
+  await navigate(surface,'Proyek');await publish(surface,fixture);await sortByName(surface);
+  await primaryRegion(surface).getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('10');
+  const expected=[...fixture.rows].sort((a,b)=>String(a.values[2]).localeCompare(String(b.values[2]),'id')).map(row=>row.values[1]);
+  const collected=[];let pageNumber=0;
+  do{
+    await table(surface).locator('tbody tr').first().waitFor();
+    collected.push(...await codes(surface));pageNumber++;
+    const next=primaryRegion(surface).getByRole('button',{name:'Halaman berikutnya',exact:true});
+    if(await next.isDisabled())break;await next.click();
+  }while(pageNumber<4);
+  assert.equal(pageNumber,3);assert.deepEqual(collected,expected);
+  verifyWorkbook(await exportWorkbook(surface),fixture,expected);
+  await setQuery(surface,'Batch match');
+  const filtered=expected.filter(code=>fixture.rows.find(row=>row.values[1]===code).values[2].startsWith('Batch match'));
+  assert.deepEqual(await codes(surface),filtered.slice(0,10),'Changing filter returns to the first page');
+  verifyWorkbook(await exportWorkbook(surface,true),fixture,filtered);
+  const notification=surface.page.getByRole('button',{name:'Tutup notifikasi',exact:true});
+  if(await notification.isVisible())await notification.click();
+  const next=primaryRegion(surface).getByRole('button',{name:'Halaman berikutnya',exact:true});
+  await next.scrollIntoViewIfNeeded();
+  const pointer=await next.evaluate(button=>{
+    const rect=button.getBoundingClientRect();const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    const hit=document.elementFromPoint(x,y);const overlay=hit?.closest('[aria-label]');
+    return {viewport:{width:innerWidth,height:innerHeight},button:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},
+      unobstructed:Boolean(hit&&button.contains(hit)),hit:hit?{tag:hit.tagName,className:hit.getAttribute('class'),label:overlay?.getAttribute('aria-label')}:null};
+  });
+  report.pointerObservations.push({surface:surface.kind,control:'filtered next page',...pointer});
+  await capture(surface,'admin','desktop','filtered-first-page');
+  if(surface.kind==='published'){
+    // The immutable original filter dock overlaps this footer at the tested
+    // viewport. Verify its real keyboard path; do not force-click through it
+    // or claim pointer acceptance for the original control.
+    if(!pointer.unobstructed)report.limitations.push('Original v133 active filter dock obstructs the filtered Next button at 1440×1000; reference page transition is verified using keyboard focus and Enter.');
+    assert.equal(await next.isEnabled(),true);await next.focus();await next.press('Enter');
+  }else{
+    await next.click();
+    assert.equal(pointer.unobstructed,true,'Self-hosted filtered pagination must remain pointer accessible');
+  }
+  assert.deepEqual(await codes(surface),filtered.slice(10));
+  await capture(surface,'admin','desktop','filtered-second-page');
+  return {pages:pageNumber,codes:collected,filtered};
+}
+
+try{
+  assert.ok(process.env.DATABASE_URL,'DATABASE_URL is required; this acceptance must not silently skip.');
+  await mkdir(evidence,{recursive:true});
+  report.reference=JSON.parse(await readFile(resolve(referenceDist,'ACCEPTANCE-PROVENANCE.json'),'utf8'));
+  assert.equal(report.reference.commit,'def87cdf2d2556a78178f790c91b386a264ec280');
+  storage=await mkdtemp(resolve(tmpdir(),'shockwave-phase5-'));process.env.STORAGE_DIR=storage;process.env.ASSISTANT_AI='off';delete process.env.OPENAI_API_KEY;
+  process.env.CLAMAV_ENABLED='true';
+  scanner=createServer(socket=>{
+    let packet=Buffer.alloc(0),offset=10;socket.on('error',()=>{});
+    socket.on('data',chunk=>{
+      packet=Buffer.concat([packet,chunk]);
+      while(packet.length>=offset+4){const length=packet.readUInt32BE(offset);if(packet.length<offset+4+length)return;offset+=4+length;
+        if(!length){scans++;socket.end('stream: OK\0');return;}}
+    });
+  });
+  await new Promise(resolve=>scanner.listen(0,'127.0.0.1',resolve));
+  process.env.CLAMAV_HOST='127.0.0.1';process.env.CLAMAV_PORT=String(scanner.address().port);
+  db=new Pool({connectionString:process.env.DATABASE_URL});schema='test_'+randomUUID().replaceAll('-','');await db.query('CREATE SCHEMA '+schema);
+  pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});await migrate(pool);
+  const password=randomUUID();const passwordHash=await argon2.hash(password);
+  const users={admin:(await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('phase5-admin@example.test','Phase 5 Admin',$1,'admin') RETURNING id,email",[passwordHash])).rows[0]};
+  for(const role of roles){
+    const menus=role.key==='denied-menu'?['projects','finance']:serverMenus;
+    const group=(await pool.query('INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,$4) RETURNING id',[role.name,menus,role.edit,role.approve])).rows[0].id;
+    users[role.key]=(await pool.query('INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES($1,$2,$3,$4,$5) RETURNING id,email',
+      ['phase5-'+role.key+'@example.test',role.name,passwordHash,role.edit?'pm':'viewer',group])).rows[0];users[role.key].group=group;
+  }
+  const restrictedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('Phase 5 Restricted',$1,true,false) RETURNING id",[serverMenus.filter(menu=>menu!=='finance')])).rows[0].id;
+  users.restricted=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('phase5-restricted@example.test','Phase 5 Restricted',$1,'pm',$2) RETURNING id,email",[passwordHash,restrictedGroup])).rows[0];
+  await pool.query("INSERT INTO master_entries(kind,name) VALUES('pm','Synthetic manager Z'),('pm','Synthetic manager A')");
+  await pool.query('INSERT INTO corporate_targets(year,amount,weights) VALUES($1,$2,$3)',[phase5Fixture.year,phase5Fixture.target.amount,[0,0,10000,0]]);
+  app=await createApp(pool);app.use(express.static(resolve(workspace,'dist-self-hosted')));await app.listen(0,'127.0.0.1');
+  const productionOrigin=await app.getUrl();process.env.APP_ORIGIN=productionOrigin;
+  const referenceApp=express();referenceApp.get('/__acceptance_bootstrap__',(_req,res)=>res.type('html').send('<!doctype html><title>Synthetic acceptance bootstrap</title>'));
+  referenceApp.use(express.static(referenceDist));referenceServer=await new Promise(resolve=>{const server=referenceApp.listen(0,'127.0.0.1',()=>resolve(server))});
+  const publishedOrigin='http://127.0.0.1:'+referenceServer.address().port;
+  const previewState={loggedIn:false,failures:0,blockedUntil:0,expires:0,password:publicReferenceLogin.digest,preferences:{theme:'light',accent:'shockwave',collapsed:false},
+    meetings:[],documents:{},importedProjects:[],activeWorkbookProjectIds:[],activePortfolioPeriod:{year:2027,month:9},corporateTargets:[phase5Fixture.target],
+    groups:roles.map(role=>({id:users[role.key].group,name:role.name,menus:role.menus,edit:role.edit})),
+    people:[],
+    masterEntries:[{id:'phase5-master-z',kind:'pm',name:'Synthetic manager Z',code:'',unitId:'',shortName:'',userId:'',active:true},
+      {id:'phase5-master-a',kind:'pm',name:'Synthetic manager A',code:'',unitId:'',shortName:'',userId:'',active:true}],previewMasterInitialized:true};
+  browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true,args:['--no-sandbox']});
+  const published=await newPage('published',publishedOrigin,publicReferenceLogin.email,publicReferenceLogin.password,previewState);
+  // Let the original worker create role accounts using its own unchanged
+  // schema and authentication implementation. No legacy credential hashing
+  // is introduced into the self-hosted server or the acceptance harness.
+  for(const role of roles)await json(published.page,'/api/v1/workspace/users','POST',{
+    name:role.name,email:users[role.key].email,password:publicReferenceLogin.password,groupId:users[role.key].group},201);
+  const production=await newPage('self-hosted',productionOrigin,users.admin.email,password);
+  await publish(published);await publish(production);
+  const projects=new Map((await pool.query('SELECT code,id FROM projects ORDER BY code DESC')).rows.map(row=>[row.code,row.id]));
+  assert.deepEqual([...projects.keys()],parityExpectations.sourceCodes);
+  for(const role of roles)for(const projectId of projects.values())await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[projectId,users[role.key].id]);
+  await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[projects.get('QA-P5-A'),users.restricted.id]);
+  const originalRows=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[production.publication.id])).rows;
+  const publishedCore=await coreFlow(published),productionCore=await coreFlow(production);
+  assert.deepEqual(productionCore,publishedCore,'Actual downloaded workbooks match the independent literal fixture and original v133');
+  assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[production.publication.id])).rows,originalRows);
+  report.comparisons.push({name:'desktop/mobile table, drawer, live notes, reload, raw Excel, filtered Excel and unchanged original workbook',status:'passed'});
+  const referenceScope=await commonScope(published),productionScope=await commonScope(production);
+  // Canonical PATCH appends the edited record to importedProjects. After the
+  // real note edit/reload above, its choices therefore change insertion order.
+  // Phase 4 intentionally keeps the self-hosted workflow's workbook order.
+  for(const key of ['assignment','risk']){
+    assert.deepEqual(referenceScope[key],['Alpha acceptance','Zulu acceptance']);
+    assert.deepEqual(productionScope[key],['Zulu acceptance','Alpha acceptance']);
+    assert.deepEqual(new Set(productionScope[key]),new Set(referenceScope[key]),'Common picker business membership stays equal');
+  }
+  assert.deepEqual(productionScope.lessons,['Zulu acceptance','Alpha acceptance']);
+  assert.deepEqual(referenceScope.lessons,['Shockwave PMO','Alpha acceptance','Zulu acceptance']);
+  report.comparisons.push({name:'common picker membership; explicit edit-order, Lesson/P009 and MOM differences',status:'passed',published:referenceScope,selfHosted:productionScope});
+  const savedPreview=await readPreviewState(published.page);savedPreview.loggedIn=false;delete savedPreview.sessionUser;
+  for(const role of roles){
+    const referenceRole=await newPage('published',publishedOrigin,users[role.key].email,publicReferenceLogin.password,savedPreview);
+    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password);users[role.key].surface=productionRole;
+    assert.deepEqual(await matchedRole(productionRole,role),await matchedRole(referenceRole,role));
+    report.comparisons.push({name:'matched '+role.key+' role on desktop/mobile',status:'passed'});
+  }
+  const restricted=await newPage('self-hosted',productionOrigin,users.restricted.email,password);
+  await selfHostedProtections(production,restricted,users,projects);
+  const large=paginationFixture();
+  const productionPagination=await paginationFlow(production,large),referencePagination=await paginationFlow(published,large);
+  assert.deepEqual(productionPagination,referencePagination);
+  report.comparisons.push({name:'24-row three-page sort/filter/full-result export',status:'passed',...productionPagination});
+  assert.equal(scans,2,'Both self-hosted source uploads used the scanner protocol');
+  assert.deepEqual(failures,[],'No uncaught browser error or unexpected external request');
+  report.status='passed';console.log('Phase 5 actual canonical-v133 browser differential passed: '+report.comparisons.length+' comparisons, '+report.protections.length+' production protections.');
+}catch(error){
+  report.status='failed';report.error=error?.stack||String(error);
+  for(const [index,context] of contexts.entries())for(const [tab,page] of context.pages().entries()){
+    const name='failure-context-'+(index+1)+'-page-'+(tab+1)+'.png';
+    try{await page.screenshot({path:resolve(evidence,name),animations:'disabled'});report.screenshots.push(name);}catch{}
+  }
+  throw error;
+}finally{
+  report.browserErrors=failures;await mkdir(evidence,{recursive:true});await writeFile(resolve(evidence,'acceptance-result.json'),JSON.stringify(report,null,2)+'\n');
+  await Promise.allSettled(contexts.map(context=>context.close()));if(browser)await browser.close();
+  if(referenceServer)await new Promise(resolve=>referenceServer.close(resolve));if(app)await app.close();if(scanner)await new Promise(resolve=>scanner.close(resolve));
+  if(pool)await pool.end();if(db){if(schema)await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();}
+  if(storage)await rm(storage,{recursive:true,force:true});
+  for(const [key,value] of Object.entries(originalEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+}

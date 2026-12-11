@@ -8,7 +8,7 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {menus:string[];edit:boolean}|null;
+  access_group?: {menus:string[];edit:boolean;approve?:boolean}|null;
 };
 
 function sessionUser(user:ServerUser) {
@@ -18,6 +18,7 @@ function sessionUser(user:ServerUser) {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
     role:admin?'SUPER_ADMIN':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
+    approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
     workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])),
   };
 }

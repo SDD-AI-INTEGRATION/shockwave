@@ -277,7 +277,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     return true;
   }
   async function save(target:LessonStatus){
-    if(pending.current||readonly||!check(target))return;
+    if(pending.current||readonly||target==='FINAL'&&user.approvalAccess===false||!check(target))return;
     pending.current=true;setSaving(target==='FINAL'?'Memfinalisasi…':'Menyimpan…');setError('');setConflict(false);
     const candidate={expectedVersion:record?.version??0, data,status:target};
     const previous=lastAttempt.current;
@@ -459,13 +459,15 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
               {invalidStructure&&<li><Button className="table-link" onClick={()=>{setStructure(true);focus('ll-checklist')}}>Periksa nama kategori dan teks pertanyaan</Button></li>}
               {pendingReviews&&<li><Button className="table-link" onClick={()=>jumpToAnswer(true)}>Tinjau jawaban yang redaksinya berubah</Button></li>}
             </ul>}
+            {user.approvalAccess===false&&<p id="ll-approval-permission" className="muted">Finalisasi memerlukan hak persetujuan.</p>}
           </div>
         </section>}
       </div>
       {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap finalisasi':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
           disabled={!data.projectId||Boolean(record&&!dirty)||Boolean(saving)||exporting} onClick={()=>void save('DRAFT')}>{error?'Coba simpan lagi':'Simpan draf'}</Button>
-        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting} aria-describedby="ll-readiness" pending={saving==='Memfinalisasi…'?saving:undefined} onClick={()=>{
+        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting||user.approvalAccess===false}
+          aria-describedby={user.approvalAccess===false?'ll-approval-permission':'ll-readiness'} pending={saving==='Memfinalisasi…'?saving:undefined} onClick={()=>{
           if(check('FINAL'))setConfirmation({title:'Finalisasi Lesson Learned',object:data.projectName,
             consequence:'Isian akan disimpan sebagai dokumen final yang terkunci dan tersedia di arsip.',label:'Finalisasi dokumen',run:()=>void save('FINAL')});
         }}>Finalisasi</Button>
