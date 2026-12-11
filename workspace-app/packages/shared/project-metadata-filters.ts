@@ -18,7 +18,7 @@ const key=(value:string)=>value.normalize('NFKC').replace(/\s+/g,' ').toLocaleLo
 export function projectMetadataValue(row:ProjectRow,field:ProjectMetadataField):string{
   switch(field){
     case 'customer':return text(projectCustomer(row));
-    case 'division':return text(row.migrationSource?.values[5])||text(row.pmUnit?.name);
+    case 'division':return text(row.pmUnit?.name);
     case 'subpillar':return text(row.sub);
     case 'pm':return text(row.detail.pm);
     case 'sales':return text(row.detail.sales);
