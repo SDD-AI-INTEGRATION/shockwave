@@ -1,7 +1,6 @@
-import type {SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotOperationalCategory,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {Pill} from './ui';
 
-const missing='Belum tersedia';
 const groups=[
   {field:'status',title:'Status proyek',feature:'Aktif',colors:{Selesai:'var(--muted)',Aktif:'var(--green)'}},
   {field:'billing',title:'Status penagihan',feature:'Tidak',colors:{Ya:'var(--green)',Tidak:'var(--amber)'}},
@@ -10,15 +9,7 @@ const groups=[
 type Field=typeof groups[number]['field'];
 export type SnapshotStatusDrill={field:Field;category:string};
 function categoryFor(row:SnapshotRow,field:Field){
-  const index=field==='status'?24:field==='billing'?25:26;
-  const raw=String(row.source_values[index]??'').trim();
-  if(!raw||/^[—–-]$/.test(raw))return missing;
-  const code=raw.toUpperCase();
-  if(field==='status')return code==='AKTIF'?'Aktif':code==='SELESAI'?'Selesai':raw;
-  if(field==='billing')return code==='Y'||code==='YA'?'Ya':code==='N'||code==='TIDAK'?'Tidak':raw;
-  if(code==='LKP'||code==='LENGKAP')return 'Lengkap';
-  if(code==='PKS'||code==='SPK')return code;
-  return code==='0'?'Kode 0':raw;
+  return snapshotOperationalCategory(field,row.source_values[field==='status'?24:field==='billing'?25:26]);
 }
 export const snapshotStatusLabel=(choice:SnapshotStatusDrill)=>groups.find(group=>group.field===choice.field)!.title+' · '+choice.category;
 export const sameSnapshotStatus=(a:SnapshotStatusDrill|undefined,b:SnapshotStatusDrill)=>a!==undefined&&a.field===b.field&&a.category===b.category;

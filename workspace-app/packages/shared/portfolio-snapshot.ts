@@ -1,4 +1,4 @@
-import type {PmUnit} from './domain';
+import {resolvePillar,type Pillar,type PmUnit} from './domain';
 
 export const sourceColumns=[
   'No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar',
@@ -22,6 +22,34 @@ export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:st
 export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
+// Normalize presentation and filter values, never the immutable source cells.
+export function snapshotOperationalCategory(field:'status'|'billing'|'docs',value:unknown):string {
+  const raw=String(value??'').trim();
+  if(!raw||/^[—–-]$/.test(raw))return 'Belum tersedia';
+  const code=raw.toUpperCase();
+  if(field==='status')return ['OPEN','AKTIF'].includes(code)?'Aktif':['CLOSE','CLOSED','SELESAI'].includes(code)?'Selesai':raw;
+  if(field==='billing')return ['Y','YA'].includes(code)?'Ya':['N','TIDAK'].includes(code)?'Tidak':raw;
+  if(['LKP','LENGKAP'].includes(code))return 'Lengkap';
+  if(['PKS','SPK'].includes(code))return code;
+  return code==='0'?'Kode 0':raw;
+}
+export function snapshotPillarValue(value:unknown):Pillar|null {
+  const text=String(value??'').trim();
+  const known=resolvePillar(text)?.label;
+  if(known)return known;
+  switch(text.toLocaleLowerCase('id')){
+    case 'infrastructure':return 'IT Infrastructure';
+    case 'manage services':return 'Managed Services';
+    case 'software':return 'Software Development';
+    default:return null;
+  }
+}
+export function snapshotMatchesQuery(row:SnapshotRow,query:string){
+  const key=query.trim().normalize('NFKC').toLocaleLowerCase('id');
+  return !key||[row.project_code,row.project_id,row.source_values[2],row.source_values[4],row.source_values[28],
+    row.source_values[6],snapshotPillarValue(row.source_values[6]),row.source_values[7]].map(value=>String(value??''))
+    .join(' ').normalize('NFKC').toLocaleLowerCase('id').includes(key);
+}
 export function snapshotMoney(value:bigint|string|null){return value===null?'—':'Rp '+BigInt(value).toLocaleString('id-ID')}
 export function snapshotDecimal(value:string|null){
   if(value===null)return '—';
@@ -46,7 +74,8 @@ export function snapshotOutstanding(rows:Pick<SnapshotRow,'contract_amount'|'act
 }
 
 // C335: cutoff actual is compared to both the period and annual targets.
-// Do not report a corporate-wide percentage for a filtered or ACL-limited view.
+// Caller supplies the complete authorized portfolio, never a filtered subset.
+// An ACL-limited report must not expose corporate-wide achievement.
 export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],fullScope:boolean,annual:bigint|null,period:bigint|null){
   const actual=fullScope&&rows.length&&rows.every(r=>r.actual_amount!==null)?sumKnown(rows.map(r=>r.actual_amount)):null;
   const percentage=(denominator:bigint|null)=>actual!==null&&denominator!==null&&denominator>0n?Number(actual*1000n/denominator)/10:null;
