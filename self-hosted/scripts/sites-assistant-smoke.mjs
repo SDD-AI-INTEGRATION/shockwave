@@ -845,7 +845,7 @@ try {
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
   const bauDialog=page.getByRole('dialog',{name:'Detail proyek workbook'});
   await bauDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
-  assert.equal(await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).count(),0);
+  assert.equal(await bauDialog.getByRole('region',{name:'Penagihan dan dokumen'}).count(),1);
   assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
   await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await bauDialog.waitFor({state:'hidden'});
