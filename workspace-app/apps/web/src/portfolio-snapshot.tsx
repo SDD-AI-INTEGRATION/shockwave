@@ -27,7 +27,7 @@ export {MonthlyInvoice} from './snapshot-project-detail';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookText} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerLabel,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,targetAmountRequiresReview,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
@@ -192,7 +192,8 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
     // Never resolve an unavailable UUID by workbook name or code.
     if(row.project_id)openOperational(row.project_id);
   }
-  const columns=snapshotTableColumns({openDetail,openWorkbook:row=>setDetailRow(row.source_row),linkedAvailable,archiveProject});
+  const cutoff=report?.snapshot?.month??12;
+  const columns=snapshotTableColumns({openDetail,openWorkbook:row=>setDetailRow(row.source_row),linkedAvailable,archiveProject,cutoff});
   const columnSettings=useColumnSettings(columns,['code','name','conclusion','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   // The API already applies project ACL; all downstream consumers use this same base.
@@ -203,7 +204,6 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
   const cohort=useMemo(()=>dashboardCohortCounts(all),[all]);
   const query=filters.project?.length?'':search.trim();
   const scope=useMemo(()=>all.filter(row=>snapshotMatchesQuery(row,query)&&(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,row)))),[all,query,filters]);
-  const cutoff=report?.snapshot?.month??12;
   const matches=useMemo(()=>drill?scope.filter(row=>drillMatches(row,drill,cutoff)):scope,[scope,drill,cutoff]);
   const rows=useMemo(()=>sortSnapshotRows(matches,table.sort),[matches,table.sort]);
   const financialRows=useMemo(()=>dashboardReportRows(rows),[rows]);
@@ -458,7 +458,7 @@ function snapshotFilterValue(field:Filter,row:SnapshotRow){
   const raw=row.source_values[snapshotFilters[field]];
   if(field==='billing'||field==='docs')return snapshotOperationalCategory(field,raw);
   if(field==='pillar')return snapshotPillarValue(raw)??String(raw??'').trim();
-  return field==='conclusion'?snapshotConclusion(raw):String(raw??'').trim();
+  return field==='conclusion'?snapshotConclusion(raw):field==='owner'?snapshotOwnerLabel(raw):String(raw??'').trim();
 }
 function snapshotDisplay(field:Filter,value:string){
   const code=value.trim().toUpperCase();
