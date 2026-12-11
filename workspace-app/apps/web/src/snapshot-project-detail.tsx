@@ -23,7 +23,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
     {embedded?<p className="project-facts muted"><span className="project-id">{contextLabel}</span></p>:
       <div className="project-identity"><div className="detail-tags"><span className="project-id">{contextLabel}</span></div><h2 ref={identityRef??identity} tabIndex={-1}>{source(2)}</h2></div>}
     <p className="muted project-facts" role="status">{linked?'Data workbook bersifat historis dan hanya baca. Keterangan operasional disimpan terpisah sesuai hak akses.':'Baris workbook ini belum terhubung ke proyek operasional yang dapat dibuka. Metadata dan keuangan workbook ditampilkan hanya-baca sesuai akses laporan; tidak ada relasi UUID yang ditebak.'}</p>
-    {<section className="project-facts" aria-label={embedded?'Informasi workbook':'Informasi utama'}>
+    <section className="project-facts" aria-label={embedded?'Informasi workbook':'Informasi utama'}>
       <h3>{embedded?'Informasi workbook':'Informasi utama'}</h3>
       <dl className="detail-grid">{[
         ['Pelanggan',source(4)],['Project Manager',source(28)],['Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],['Alias',source(3)],
@@ -31,7 +31,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
         ['Periode awal',snapshotDateLabel(row.source_values[8])],['Periode akhir',snapshotDateLabel(row.source_values[9])],['Unit pemegang proyek',source(29)],
         ['Status proyek',snapshotOperationalCategory('status',row.source_values[24])],
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    </section>}
+    </section>
     <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
       <h3>Keuangan {period.year}</h3>
       <dl className="detail-grid">
@@ -42,7 +42,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
       </dl>
       <MonthlyInvoice key={period.id+':'+row.source_row} year={period.year} values={row.monthly_amounts}/>
     </section>
-    {<>
+    <>
       <section className="project-facts" aria-label="Penagihan dan dokumen">
         <h3>Penagihan dan dokumen</h3>
         <dl className="detail-grid">{[
@@ -61,7 +61,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
             <div><dt>Keterangan</dt><dd className="preserve-lines">{source(31)}</dd></div>}
         </dl>
       </section>
-    </>}
+    </>
   </>;
 }
 
