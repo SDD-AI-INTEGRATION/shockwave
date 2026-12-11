@@ -294,3 +294,6 @@ test('v133 snapshot presentation normalizes status, document and pillar labels w
   assert.equal(values[24],'Open');assert.equal(values[6],'Infrastructure');
 });
 
+
+
+import './snapshot-phase3.mjs';

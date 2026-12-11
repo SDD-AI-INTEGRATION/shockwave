@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { roleNames, type Meeting, type ProjectRow } from '../../../packages/shared/domain';
 import { Button, PendingButton, PendingStatus, api, dateLabel, defaultAppearance, Dialog, ErrorBox, Pill, type Appearance, type User, Toast } from './ui';
 import { initialProjectListState, ProjectDrawer, Projects } from './projects';
+import type { SnapshotDetailContext } from './snapshot-project-detail';
 import { ProjectExitGuard, type ProjectExitRequestHandler } from './project-edit-guard';
 import { Meetings } from './meetings';
 import { Documents, Operations } from './modules';
@@ -310,9 +311,12 @@ function App() {
   const visibleNavigation=navigation.map(group=>({...group,items:group.items.filter(item=>available(item.id))})).filter(group=>group.items.length);
   const page=readPage(hash);
   const currentPage=available(page)&&!(page==='assignment'&&user.role==='NOTULIS')?page:visibleNavigation[0]?.items[0].id??'account';
-  function renderProjectDrawer(ordered:ProjectRow[]=[]) {
+  function renderProjectDrawer(ordered:ProjectRow[]=[],context?:SnapshotDetailContext|null) {
     if(!detail||!available('projects'))return null;
-    return <ProjectDrawer project={projects.find(project=>project.id===detail.id)??detail}
+    const current=projects.find(project=>project.id===detail.id);
+    const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
+    return <ProjectDrawer project={current??detail}
+      snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
       ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={canManage}
       saved={updated=>{setProjects(previous=>previous.map(project=>project.id===updated.id?updated:project));setDetail(updated)}}/>;
   }
@@ -553,3 +557,4 @@ const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
 const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
 startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
+

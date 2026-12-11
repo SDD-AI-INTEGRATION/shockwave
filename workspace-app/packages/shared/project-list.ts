@@ -8,6 +8,8 @@ const sortValues = {
   end: (project:ProjectRow) => project.end,
   revenue: (project:ProjectRow) => project.actualAvailable ? project.actual : null,
   status: (project:ProjectRow) => project.status,
+  'last-week': (project:ProjectRow) => project.weeklyNotes?.lastWeek??'',
+  'current-week': (project:ProjectRow) => project.weeklyNotes?.currentWeek??'',
 };
 
 export function projectCustomer(project:ProjectRow) {
@@ -37,3 +39,4 @@ export function selectProjectRows(rows:ProjectRow[],params:URLSearchParams, defa
     return direction*String(left).localeCompare(String(right),'id',{numeric:true});
   });
 }
+
