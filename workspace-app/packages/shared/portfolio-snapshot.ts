@@ -119,6 +119,6 @@ export function snapshotPmCandidates(rows:SnapshotRow[],divisions:string[]=[],ow
   const keys=new Set((owners.length?['PMO']:divisions).map(unitKey));
   return rows.filter(row=>row.pm_unit
     ?[row.pm_unit.name,row.pm_unit.code].some(value=>keys.has(unitKey(value)))
-    :(!divisions.length||divisions.some(value=>unitKey(value)===unitKey(String(row.source_values[5]??''))))&&
+    :(!divisions.length||divisions.includes(String(row.source_values[5]??'')))&&
       (!owners.length||owners.some(value=>unitKey(value)===unitKey(String(row.source_values[29]??'')))));
 }
