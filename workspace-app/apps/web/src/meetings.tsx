@@ -265,10 +265,10 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
           <FormField label="Judul" required><TextInput name="title" placeholder="Tinjauan Portofolio November" defaultValue={editing?.title??'Rapat Korporat'} required maxLength={300}/></FormField>
           <ModeratorField directory={moderators} value={moderatorId} onChange={setModeratorId} legacy={!editing?.moderatorId?editing?.moderator:undefined} disabled={busy}/>
           <FormField label="Catatan"><Textarea name="notes" grow="note" placeholder="Bahas persiapan UAT dan risiko jadwal." defaultValue={editing?.notes}/></FormField>
-          {!editing&&dateReady&&<div className="document-card" aria-live="polite"><h3>Cakupan tinjauan</h3><p>{projects.length} proyek akan dimuat untuk ditinjau.</p></div>}
+          {!editing&&dateReady&&<div className="document-card" aria-live="polite"><h3>Cakupan tinjauan</h3><p>{projects.length?projects.length+' proyek akan dimuat untuk ditinjau.':'Belum ada proyek yang dapat dipilih untuk rapat baru.'}</p></div>}
           {error&&<ErrorBox message={error}/>}
         </div>
-        <div className="dialog-actions"><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!validModerator||!dateReady} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></div>
+        <div className="dialog-actions"><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!validModerator||!dateReady||!editing&&!projects.length} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></div>
       </form>
     </Dialog>}
     {deleteRow&&<ConfirmDialog title="Hapus draf rapat" object={deleteRow.title} consequence="Draf dan seluruh tinjauan proyek dalam rapat ini akan dihapus." confirmLabel="Hapus draf" deleteAction onCancel={()=>setDeleteRow(null)} onConfirm={()=>remove(deleteRow)}/>}

@@ -1,6 +1,8 @@
 import { formatContractDates, projectMetrics, resolvePillar, type Project, type Review, type PmUnit, type WeeklyNotes } from '../../../packages/shared/domain';
 import { validateProjectDraft,projectCatalog,type ProjectDraft,type ProjectImportRow,type ProjectCatalog } from '../../../packages/shared/project-entry';
 
+export type ProjectWorkflowScope={constrained:boolean;projectIds:string[];version:number};
+
 type Row = {
   id:string;code:string;name:string;customer:string;manager_name:string;manager_id:string;
   pm_unit?:PmUnit|null;
@@ -56,6 +58,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
   if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
+  if(path==='/projects/workflow-scope'&&method==='GET')return fetch('/api/project-workflow-scope',{cache:'no-store'});
   // Reuse the existing administrative endpoints; their authorization and origin checks remain authoritative.
   if(path==='/projects/archive'&&method==='GET')return fetch('/api/admin/archives');
   const restore=/^\/projects\/([^/]+)\/restore$/.exec(path);
@@ -149,8 +152,9 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const moderator=(await options.json()).find((p:{id:string})=>p.id===input.moderatorId);
     const info={...input,date:input.date??prior?.date,moderator:moderator?.label??prior?.moderator};
     if(method==='POST'){
-      const projects=await fetch('/api/projects');if(!projects.ok)return projects;
-      payload={...info,project_ids:(await projects.json()).projects.map((p:Row)=>p.id),previous_id:result.find(m=>m.status==='final'&&m.date<info.date)?.id??null};
+      const response=await fetch('/api/project-workflow-scope',{cache:'no-store'});if(!response.ok)return response;
+      const scope:ProjectWorkflowScope=await response.json();
+      payload={...info,project_ids:scope.projectIds,previous_id:result.find(m=>m.status==='final'&&m.date<info.date)?.id??null};
     }else payload={version:input.version,info};
   }
   const saved=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -160,3 +164,4 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(!refreshed.ok)return refreshed;
   return Response.json((await refreshed.json()).find((m:{id:string})=>m.id===savedId));
 }
+

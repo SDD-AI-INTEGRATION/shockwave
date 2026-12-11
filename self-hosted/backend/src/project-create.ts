@@ -1,11 +1,13 @@
 import type { PoolClient } from "pg";
 import type { z } from "zod";
 import { audit } from "./db.js";
+import {appendWorkflowProjects,lockWorkflowScope} from "./project-workflow.js";
 import type { importedProjectSchema, projectSchema, User } from "./security.js";
 
 type ProjectInput = z.output<typeof projectSchema> & Partial<z.output<typeof importedProjectSchema>>;
 
 export async function insertProject(client: PoolClient, user: User, project: ProjectInput, source: "manual" | "excel" | "simpro" = "manual") {
+  await lockWorkflowScope(client);
   const { rows: [row] } = await client.query(
     `INSERT INTO projects(code,name,customer,description,status,start_date,end_date,progress,manager_id,pillar,sub_pillar,revenue_forecast,
                           source,sales_contact,resource_count,billing_terms,contract_notes)
@@ -17,5 +19,6 @@ export async function insertProject(client: PoolClient, user: User, project: Pro
   );
   await client.query("INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)", [row.id, project.progress, user.id]);
   await audit(client, user, "project.created", row.id);
+  await appendWorkflowProjects(client,user,[row.id]);
   return row;
 }

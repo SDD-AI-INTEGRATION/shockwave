@@ -9,7 +9,7 @@ import {
   ArrowRight, ChevronRight, FolderClosed,
   Paperclip, Search, X,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { roleNames, type Meeting, type ProjectRow } from '../../../packages/shared/domain';
 import { Button, PendingButton, PendingStatus, api, dateLabel, defaultAppearance, Dialog, ErrorBox, Pill, type Appearance, type User, Toast } from './ui';
@@ -30,6 +30,7 @@ import { AssistantRevenueExport, AssistantWeeklyExport } from './assistant-repor
 import { assistantReportReply, type AssistantReportReply } from '../../../packages/shared/assistant-reports';
 
 import type { ProjectCatalog } from '../../../packages/shared/project-entry';
+import type { ProjectWorkflowScope } from './server-workspace';
 
 const navigation = [
   {group:'Korporat', items:[
@@ -77,7 +78,20 @@ function App() {
   const [animateRail,setAnimateRail]=useState(false);
   const [projectList,setProjectList]=useState(initialProjectListState);
   const projectScroll=useRef(0);
-  const [projects,setProjects]=useState<ProjectRow[]>([]);
+  const [projectWorkspace,setProjectWorkspace]=useState<{projects:ProjectRow[];scope:ProjectWorkflowScope}>({
+    projects:[],scope:{constrained:false,projectIds:[],version:0},
+  });
+  const projects=projectWorkspace.projects;
+  const projectRequest=useRef(0);
+  const projectUser=useRef(user?.id);
+  projectUser.current=user?.id;
+  const activeProjects=useMemo(()=>{
+    const permitted=new Map(projects.map(project=>[project.id,project]));
+    return projectWorkspace.scope.projectIds.flatMap(id=>{
+      const project=permitted.get(id);
+      return project?[project]:[];
+    });
+  },[projectWorkspace]);
   const [projectCatalog,setProjectCatalog]=useState<ProjectCatalog>();
   const [masterRevision,setMasterRevision]=useState(0);
   const [catalogError,setCatalogError]=useState('');
@@ -194,7 +208,16 @@ function App() {
     })();
     return ()=>{live=false};
   },[]);
-  const reload=useCallback(async()=>{setProjects(await api<ProjectRow[]>('/projects'));},[]);
+  const reload=useCallback(async()=>{
+    const request=++projectRequest.current,session=projectUser.current;
+    const [projects,scope]=await Promise.all([
+      api<ProjectRow[]>('/projects'),
+      import.meta.env.MODE==='self-hosted'?api<ProjectWorkflowScope>('/projects/workflow-scope'):Promise.resolve(undefined),
+    ]);
+    if(request!==projectRequest.current||session!==projectUser.current)return;
+    if(import.meta.env.MODE==='self-hosted'&&(!scope||!Array.isArray(scope.projectIds)))throw new Error('Cakupan proyek belum dapat dimuat. Coba muat ruang kerja lagi.');
+    setProjectWorkspace({projects,scope:import.meta.env.MODE==='self-hosted'?scope!:{constrained:false,projectIds:projects.map(project=>project.id),version:0}});
+  },[]);
   const updateCount=useCallback((meetings:Meeting[])=>{
     const draft=meetings.find(meeting=>meeting.status==='draft');
     setDraftBadge(draft?{count:draft.projects.filter(project=>project.review.status==='pending').length,date:draft.date}:null);
@@ -292,6 +315,9 @@ function App() {
   }
   function login(next:User) {
     brandingSession.current++;
+    projectRequest.current++;
+    setProjectWorkspace({projects:[],scope:{constrained:false,projectIds:[],version:0}});
+    setDetail(null);setSearch(false);setAssistant(false);
     setDocumentBranding(defaultDocumentBranding);
     stableAppearance.current=appearanceRef.current=defaultAppearance;
     setAppearance(defaultAppearance);
@@ -318,7 +344,7 @@ function App() {
     return <ProjectDrawer project={current??detail}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
       ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={canManage}
-      saved={updated=>{setProjects(previous=>previous.map(project=>project.id===updated.id?updated:project));setDetail(updated)}}/>;
+      saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
@@ -373,18 +399,18 @@ function App() {
         {!ready&&!error&&<div className="fields"><PendingStatus message="Menyiapkan ruang kerja…"/><div className="skeleton" aria-hidden="true"/></div>}
         {!ready&&error&&<div><Button type="button" className="button" onClick={()=>setWorkspaceAttempt(attempt=>attempt+1)}>Coba muat ruang kerja lagi</Button></div>}
         {ready&&currentPage==='projects'&&<Projects userId={user.id} projects={projects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
-        {ready&&currentPage==='meetings'&&<Meetings user={user} projects={projects} notify={notify} onChange={updateCount}/>}
-        {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='operations'&&<Operations projects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='bast'&&<Bast projects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
+        {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
+        {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
+        {ready&&currentPage==='operations'&&<Operations projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
+        {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
         {ready&&currentPage==='account'&&<Account masterChanged={()=>setMasterRevision(revision=>revision+1)} passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
       </main></ShellBackTarget.Provider>
     </div>
-    {search&&<GlobalSearch available={available} projects={available('projects')?projects:[]} close={()=>setSearch(false)} choose={value=>{setSearch(false);if(typeof value==='string')navigate(value);else setDetail(value)}}/>}
+    {search&&<GlobalSearch available={available} projects={available('projects')?activeProjects:[]} close={()=>setSearch(false)} choose={value=>{setSearch(false);if(typeof value==='string')navigate(value);else setDetail(value)}}/>}
     {showAssistant&&<Assistant menus={user.menus} width={assistantWidth} resize={setAssistantWidth}
-      close={()=>{setAssistant(false);assistantTrigger.current?.focus()}} projects={projects} open={setDetail} navigate={navigate}
+      close={()=>{setAssistant(false);assistantTrigger.current?.focus()}} projects={activeProjects} open={setDetail} navigate={navigate}
       reload={reload} notify={notify} updateCount={updateCount}/>}
     {(!ready||currentPage!=='projects')&&renderProjectDrawer()}
     {toast&&<Toast message={toast} onClose={()=>setToast('')}/>}

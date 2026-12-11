@@ -6,6 +6,7 @@ import { audit, transaction, visibleProjects } from "./db.js";
 import { lessonWriteSchema, publicLesson, writeLesson, type LessonIndex } from "./lesson-learned.js";
 
 import {recordRevision} from './document-workflow.js';
+import {workflowScope,lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 type StoredLesson = Parameters<typeof publicLesson>[0];
 
@@ -16,8 +17,9 @@ export class LessonsController {
   @Get()
   async list(@Req() req: Request): Promise<LessonIndex> {
     const user = await currentUser(this.db, req);
+    const scope=await workflowScope(this.db,user);
     const projects = await this.db.query<LessonIndex["projects"][number]>(
-      `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} ORDER BY p.name`, [user.role, user.id],
+      `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY p.name`, [user.role, user.id,scope.projectIds],
     );
     const documents = await this.db.query<{ record: StoredLesson }>(
       `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],
@@ -63,12 +65,15 @@ export class LessonsController {
     const project = await projectAccess(this.db, user, input.data.data.projectId);
     validId(id);
     return transaction(this.db, async (client) => {
+      await lockWorkflowScope(client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`lesson:${id}`]);
       const { rows: [previous] } = await client.query<{ project_id: string; record: StoredLesson }>(
         "SELECT project_id,record FROM lesson_documents WHERE id=$1", [id],
       );
       if (previous && previous.project_id !== project.id)
         throw new ConflictException("Proyek dokumen yang tersimpan tidak dapat diganti.");
+      await projectAccess(client,user,project.id);
+      if(!previous)await assertWorkflowProject(client,user,project.id);
       const result = writeLesson(previous?.record, id, input.data, user.id, new Date().toISOString(), "/brand/sdd.png");
       if ("error" in result) {
         if (result.status === 422) throw new UnprocessableEntityException(result.error);

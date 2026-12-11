@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {buffer} from 'node:stream/consumers';
+
+const requireWorkspace=createRequire(new URL('../../workspace-app/package.json',import.meta.url));
+const ExcelJS=requireWorkspace('exceljs');
+const escaped=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+
+// Runs after the Phase 3 two-project integrated publication in the disposable
+// browser database. Existing documents and plans deliberately belong to a
+// different, still-authorized operational project.
+export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool,origin,period,restrictedUser}){
+  async function get(path){
+    const response=await page.request.get(origin+path);
+    assert.equal(response.status(),200,await response.text());
+    return response.json();
+  }
+  const scope=await get('/api/project-workflow-scope');
+  assert.equal(scope.constrained,true);
+  assert.ok(Number.isInteger(scope.version)&&scope.version>0);
+  const all=(await get('/api/projects')).projects;
+  const byId=new Map(all.map(project=>[project.id,project]));
+  const active=scope.projectIds.map(id=>byId.get(id));
+  assert.ok(active.every(Boolean),'Workflow membership is intersected with authorized projects');
+  assert.deepEqual(active.map(project=>project.code),['QA-V133','QA-V133-B']);
+  const outside=all.find(project=>project.name==='Proyek Bersama QA');
+  assert.ok(outside&&!scope.projectIds.includes(outside.id));
+  const documentsBefore=(await pool.query('SELECT kind,id,project_id,data,version FROM workspace_documents ORDER BY kind,id')).rows;
+  const sourceBefore=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[period.id])).rows;
+  const momRecords=await get('/api/v1/documents/mom');
+  const oldMom=momRecords.find(record=>record.data.projectId===outside.id);
+  assert.ok(oldMom,'The earlier workflow supplies an inactive-project MOM archive');
+  const plans=await get('/api/v1/documents/operations');
+  assert.ok(plans.some(record=>record.id===outside.id),'The earlier workflow supplies an inactive-project WBS');
+  const bastRecords=await get('/api/v1/documents/bast');
+  assert.ok(bastRecords.length>0);
+
+  async function navigate(name){
+    await page.getByRole('button',{name,exact:true}).first().click();
+    await page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
+  }
+  async function picker(id,label,namesOnly=false){
+    const trigger=page.locator('#'+id);
+    await trigger.waitFor();
+    await trigger.click();
+    const options=page.getByRole('listbox',{name:label,exact:true});
+    await options.waitFor();
+    assert.deepEqual(await options.getByRole('option').allTextContents(),active.map(project=>namesOnly?project.name:project.id+' · '+project.name),label+' uses the same ordered active UUIDs');
+    await page.keyboard.press('Escape');
+    await options.waitFor({state:'hidden'});
+  }
+
+  // A dashboard filter and a selected historical financial revision must never
+  // become the project-selection source for other modules.
+  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(period.id);
+  const search=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
+  await search.fill('Workbook split QA B');await search.press('Escape');
+  await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor({state:'hidden'});
+  await snapshot.getByRole('button',{name:'Detail proyek QA-V133-B',exact:true}).waitFor();
+  assert.deepEqual(await get('/api/project-workflow-scope'),scope);
+  await navigate('Penunjukan PM');await picker('assignment-project','Proyek');
+
+  await navigate('Proyek');
+  const historyOption=snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true})
+    .getByRole('option',{name:'September 2027 · revisi 2',exact:true});
+  await historyOption.waitFor({state:'attached'});
+  const historyId=await historyOption.getAttribute('value');assert.ok(historyId);
+  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(historyId);
+  await snapshot.getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
+  assert.deepEqual(await get('/api/project-workflow-scope'),scope);
+  await navigate('Daftar risiko');await picker('document-project','Proyek terkait');
+  await navigate('Notulen (MOM)');await picker('document-project','Proyek');
+
+  // Saved MOM content and revision access are independent of new-project choices.
+  await page.getByRole('button',{name:/Arsip dokumen/}).click();
+  const momArchive=page.getByRole('dialog',{name:'Arsip dokumen',exact:true});
+  const momTitle=oldMom.data.fields.projectName||oldMom.data.fields.purpose;
+  assert.ok(momTitle);
+  await momArchive.getByRole('button',{name:new RegExp('^'+escaped(momTitle)+'(?:\\s|$)')}).click();
+  await momArchive.waitFor({state:'hidden'});
+  assert.ok((await page.locator('#document-project').innerText()).includes(outside.name),'Saved inactive project identity remains readable');
+  assert.ok(!(await page.locator('#document-project').innerText()).includes('Nilai lama'));
+  await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
+  const revisions=page.getByRole('dialog',{name:'Riwayat versi',exact:true});
+  await revisions.locator('summary').first().waitFor();
+  await revisions.getByRole('button',{name:'Tutup',exact:true}).click();
+  await revisions.waitFor({state:'hidden'});
+
+  await navigate('BAST');await picker('bast-project','Proyek');
+  await page.getByRole('button',{name:'Arsip BAST',exact:true}).click();
+  const bastArchive=page.getByRole('dialog',{name:'Arsip BAST',exact:true});
+  const oldBast=bastRecords[0];
+  await bastArchive.getByRole('button',{name:new RegExp(escaped(oldBast.data.fields.work))}).click();
+  await bastArchive.waitFor({state:'hidden'});
+  assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),oldBast.data.fields.work);
+
+  await navigate('Lesson Learned');await picker('ll-project','Proyek terkait',true);
+  const lessonIndex=await get('/api/lessons');
+  assert.deepEqual(lessonIndex.projects.map(project=>project.id),scope.projectIds);
+
+  await navigate('Operasional');await picker('ops-project','Pilih proyek',true);
+  await page.getByRole('button',{name:'Buka rencana tersimpan',exact:true}).click();
+  await page.locator('#ops-saved-project').click();
+  await page.getByRole('listbox',{name:'Rencana tersimpan',exact:true}).getByRole('option',{name:outside.name,exact:true}).click();
+  const iframe=page.locator('iframe[title="Editor operasional"][src*="'+outside.id+'"]');
+  await iframe.waitFor({state:'visible'});
+  const frame=await (await iframe.elementHandle()).contentFrame();assert.ok(frame);
+  await frame.waitForFunction(()=>window.PMO_WBS?.get().phases.some(phase=>phase.items.some(item=>item.uid==='qa-task')));
+  assert.equal(await frame.evaluate(()=>window.PMO_WBS.totals().total),100);
+  await page.getByText('Proyek ini berada di luar daftar aktif. Rencana yang dibuka tetap tersedia.',{exact:true}).waitFor();
+
+  // The native meeting request must agree with the UI scope count. The server
+  // independently validates these IDs against the current workflow scope.
+  await navigate('Rapat korporat');
+  await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
+  const meetingForm=page.getByRole('dialog',{name:'Buat rapat',exact:true});
+  await meetingForm.getByLabel('Tanggal rapat',{exact:true}).fill('04/12/2026');
+  await meetingForm.locator('input[name=title]').fill('Rapat Phase 4 QA');
+  await meetingForm.getByText('2 proyek akan dimuat untuk ditinjau.',{exact:true}).waitFor();
+  await meetingForm.getByRole('button',{name:/^Moderator:/}).click();
+  await page.getByRole('option',{name:/Sites QA/}).click();
+  const created=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/meetings');
+  await meetingForm.getByRole('button',{name:'Buat rapat',exact:true}).click();
+  const response=await created;assert.equal(response.status(),201,await response.text());
+  assert.deepEqual(response.request().postDataJSON().project_ids,scope.projectIds);
+  const meeting=await response.json();
+  await page.getByRole('heading',{name:'Rapat Phase 4 QA',exact:true}).waitFor();
+  const meetingProjects=(await pool.query('SELECT project_id FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY project_id',[meeting.id])).rows.map(row=>row.project_id);
+  assert.deepEqual(meetingProjects,[...scope.projectIds].sort());
+
+  await page.getByRole('button',{name:'Cari proyek atau halaman',exact:true}).click();
+  const globalSearch=page.getByRole('dialog',{name:'Cari proyek atau halaman',exact:true});
+  await globalSearch.getByRole('textbox',{name:'Cari proyek atau halaman',exact:true}).fill(outside.name);
+  await globalSearch.getByText('Tidak ada hasil untuk “'+outside.name+'”.',{exact:true}).waitFor();
+  await globalSearch.getByRole('textbox',{name:'Cari proyek atau halaman',exact:true}).fill('Workbook split QA');
+  await globalSearch.locator('.command-results strong').first().waitFor();
+  assert.deepEqual(await globalSearch.locator('.command-results strong').allTextContents(),active.map(project=>project.name));
+  await globalSearch.getByRole('button',{name:'Tutup',exact:true}).click();
+  await globalSearch.waitFor({state:'hidden'});
+
+  // Search and the real Assistant Excel download use the same scope without an
+  // external AI request or financial-dashboard filter dependency.
+  await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+  const assistant=page.getByRole('complementary',{name:'Tanya asisten',exact:true});
+  async function ask(text){
+    await assistant.getByRole('textbox',{name:'Pesan',exact:true}).fill(text);
+    await assistant.getByRole('button',{name:'Kirim',exact:true}).click();
+    return assistant.getByRole('log').locator('.chat-message:not(.mine)').last();
+  }
+  await (await ask('cari proyek: '+outside.name)).getByText('Tidak ada proyek yang cocok.',{exact:true}).waitFor();
+  const found=await ask('cari proyek: Workbook split QA');
+  await found.getByText('Hasil pencarian proyek.',{exact:true}).waitFor();
+  assert.deepEqual((await found.getByRole('button').allTextContents()).map(text=>text.trim()),active.map(project=>project.name));
+  const exported=await ask('Ekspor proyek');
+  await exported.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
+  const pendingDownload=page.waitForEvent('download');
+  await exported.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const download=await pendingDownload;
+  const stream=await download.createReadStream();assert.ok(stream);
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));
+  const sheet=book.getWorksheet('Daftar Proyek');assert.ok(sheet);
+  assert.equal(sheet.actualRowCount,scope.projectIds.length+1);
+  assert.deepEqual(scope.projectIds.map((_,index)=>sheet.getCell(index+2,2).value),scope.projectIds);
+  await assistant.getByRole('button',{name:'Tutup asisten',exact:true}).click();
+
+  // An explicit management view still includes authorized projects outside the
+  // workflow scope. Its selection never expands the scope used above.
+  await navigate('Proyek');
+  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
+  const management=page.getByRole('region',{name:'Daftar proyek',exact:true});
+  await management.getByRole('button',{name:'Tampilkan semua proyek operasional',exact:true}).click();
+  await management.getByRole('button',{name:outside.name,exact:true}).waitFor();
+  assert.deepEqual(await get('/api/project-workflow-scope'),scope);
+  await management.getByRole('button',{name:'Ikuti hasil portofolio',exact:true}).click();
+
+  assert.ok(restrictedUser?.email&&restrictedUser?.password,'Pass the existing member with access only to the inactive project');
+  const restricted=await page.context().browser().newPage();
+  try{
+    await restricted.goto(origin);
+    await restricted.locator('#login-id').fill(restrictedUser.email);
+    await restricted.locator('#login-password').fill(restrictedUser.password);
+    await restricted.getByRole('button',{name:'Masuk',exact:true}).click();
+    await restricted.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+    const scopedResponse=await restricted.request.get(origin+'/api/project-workflow-scope');
+    assert.equal(scopedResponse.status(),200);
+    assert.deepEqual(await scopedResponse.json(),{...scope,projectIds:[]});
+    await restricted.getByRole('button',{name:outside.name,exact:true}).waitFor();
+    await restricted.getByRole('button',{name:'Cari proyek atau halaman',exact:true}).click();
+    const search=restricted.getByRole('dialog',{name:'Cari proyek atau halaman',exact:true});
+    await search.getByRole('textbox',{name:'Cari proyek atau halaman',exact:true}).fill(outside.name);
+    await search.getByText('Tidak ada hasil untuk “'+outside.name+'”.',{exact:true}).waitFor();
+  }finally{await restricted.close()}
+
+  assert.deepEqual((await pool.query('SELECT kind,id,project_id,data,version FROM workspace_documents ORDER BY kind,id')).rows,documentsBefore,'Scoped choices and reopening historical documents never rewrite saved content');
+  assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[period.id])).rows,sourceBefore);
+  console.log('Phase 4 cross-module scope: shared active choices, meeting membership, Assistant export, empty ACL scope and historical document/plan access passed.');
+  return {meetingId:meeting.id};
+}

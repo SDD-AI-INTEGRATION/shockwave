@@ -30,7 +30,6 @@ import {
   metrics,
   moduleSchemas,
   reviewSchema,
-  reviewText,
   type ModuleKind,
   type Assignment,
   type Mom,
@@ -38,12 +37,15 @@ import {
   type Review,
 } from "./pmo-models.js";
 import { projectMetadataFields, type User } from "./security.js";
-import { syncActions, trackerStatus } from "./actions.js";
+import { syncActions } from "./actions.js";
 import { recordBaseline } from "./changes.js";
 import { sessionLogo } from "./document-branding.js";
 import { createExecutiveMemo } from "./executive-memo.js";
 import { updateAssignmentArchive } from "./assignment-archive.js";
 import { mayUse } from "./menu-access.js";
+import { visibleProjects } from "./db.js";
+import { assertWorkflowProject, lockWorkflowScope, workflowScope } from "./project-workflow.js";
+import { initializeMeetingProject, syncWorkflowMeetings } from "./meeting-project-sync.js";
 function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success)
@@ -85,8 +87,8 @@ export class PmoController {
       client.release();
     }
   }
-  private async meetingAccess(user: User, id: string) {
-    const result = await this.db.query(
+  private async meetingAccess(user: User, id: string, client: Pool | PoolClient = this.db) {
+    const result = await client.query(
       `SELECT m.* FROM corporate_meetings m WHERE m.id=$1 AND ${accessSql}`,
       [validId(id), user.role, user.id],
     );
@@ -104,7 +106,7 @@ export class PmoController {
     if (!person || !person.name.trim()) throw new BadRequestException("Moderator tidak aktif atau tidak ditemukan. Pilih ulang dari master pengguna.");
     return person;
   }
-  private async draft(client: PoolClient, id: string, version: number) {
+  private async draft(client: PoolClient, user: User, id: string, version: number) {
     const m = (
       await client.query(
         "SELECT * FROM corporate_meetings WHERE id=$1 FOR UPDATE",
@@ -112,6 +114,9 @@ export class PmoController {
       )
     ).rows[0];
     if (!m) throw new ConflictException("Rapat tidak tersedia. Muat ulang daftar rapat.");
+    // Publication can change draft membership after the request's preflight.
+    // Retained inactive rows remain part of this authorization check.
+    await this.meetingAccess(user, id, client);
     if (m.status === "final")
       throw new ConflictException(
         "Rapat final terkunci dan tidak dapat diubah atau dihapus.",
@@ -167,7 +172,7 @@ export class PmoController {
     @Body() body: unknown,
   ) {
     const user = await this.mutation(req);
-    const accessibleProject = await projectAccess(this.db, user, id);
+    await projectAccess(this.db, user, id);
     const key = kindOf(kind);
     const input = parse(
       z.object({ version: versionSchema, data: z.unknown(), publish: z.string().max(150).optional() }),
@@ -175,9 +180,11 @@ export class PmoController {
     );
     const data = parse(moduleSchemas[key] as z.ZodType, input.data);
     return this.transaction(async (client) => {
+      await lockWorkflowScope(client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
         `${id}:${key}`,
       ]);
+      const accessibleProject = await projectAccess(client, user, id);
       // Change requests lock the project before updating the operations row.
       const project = key === "operations" ? (await client.query<{
         start_date: string;
@@ -194,6 +201,9 @@ export class PmoController {
         throw new ConflictException(
           "Data telah berubah. Muat ulang; perubahan Anda belum ditimpa.",
         );
+      // Existing history remains editable outside the current queue. Only a
+      // first module initialization must belong to the active workflow scope.
+      if (!old) await assertWorkflowProject(client, user, id);
       if (project) {
         const operations = data as Operations;
         if (!operations.logbook && old?.data.logbook) operations.logbook = old.data.logbook;
@@ -276,6 +286,7 @@ export class PmoController {
             "INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)",
             [id, progress, user.id],
           );
+          await syncWorkflowMeetings(client, user);
         }
       }
       await this.audit(client, user, `module.${key}.saved`, id);
@@ -305,6 +316,8 @@ export class PmoController {
       p.billing_terms !== undefined || p.contract_notes !== undefined))
       throw new ForbiddenException("Grup Anda tidak memiliki akses untuk mengubah pendapatan atau informasi kontrak.");
     return this.transaction(async (client) => {
+      await lockWorkflowScope(client);
+      await projectAccess(client, user, id);
       await client.query(
         `UPDATE projects SET pillar=$1,sub_pillar=$2,revenue_forecast=COALESCE($3,revenue_forecast),revenue_actual=COALESCE($4,revenue_actual),
           sales_contact=COALESCE($5,sales_contact),resource_count=CASE WHEN $6::boolean THEN $7 ELSE resource_count END,
@@ -313,6 +326,7 @@ export class PmoController {
           p.resource_count !== undefined, p.resource_count ?? null, p.billing_terms ?? null, p.contract_notes ?? null, id],
       );
       await this.audit(client, user, "project.metadata_updated", id);
+      await syncWorkflowMeetings(client, user);
       return { success: true };
     });
   }
@@ -320,7 +334,7 @@ export class PmoController {
   async meetings(@Req() req: Request) {
     const user = await currentUser(this.db, req);
     const result = await this.db.query(
-      `SELECT m.*,count(mp.project_id)::int AS total,count(mp.project_id) FILTER(WHERE mp.review->>'review'<>'pending')::int AS reviewed FROM corporate_meetings m JOIN corporate_meeting_projects mp ON mp.meeting_id=m.id WHERE $1::text IS NULL AND ${accessSql} GROUP BY m.id ORDER BY m.date DESC,m.created_at DESC`,
+      `SELECT m.*,count(mp.project_id)::int AS total,count(mp.project_id) FILTER(WHERE mp.review->>'review'<>'pending')::int AS reviewed FROM corporate_meetings m LEFT JOIN corporate_meeting_projects mp ON mp.meeting_id=m.id AND NOT mp.inactive WHERE $1::text IS NULL AND ${accessSql} GROUP BY m.id ORDER BY m.date DESC,m.created_at DESC`,
       [null, user.role, user.id],
     );
     return { meetings: result.rows };
@@ -332,14 +346,19 @@ export class PmoController {
   }
   @Get("meetings/:id")
   async meeting(@Req() req: Request, @Param("id") id: string) {
-    const user = await currentUser(this.db, req),
-      m = await this.meetingAccess(user, id);
-    const rows = await this.db.query(
-      "SELECT project_id,snapshot,previous_notes,review FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY snapshot->>'name'",
-      [id],
+    const user = await currentUser(this.db, req);
+    // One statement gives the ACL and returned queue the same database view.
+    const { rows: [meeting] } = await this.db.query(
+      `SELECT m.*,(SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'project_id',mp.project_id,'snapshot',mp.snapshot,'previous_notes',mp.previous_notes,'review',mp.review)
+          ORDER BY mp.scope_order,mp.snapshot->>'name',mp.project_id),'[]'::jsonb)
+        FROM corporate_meeting_projects mp WHERE mp.meeting_id=m.id AND NOT mp.inactive) AS projects
+       FROM corporate_meetings m WHERE m.id=$1 AND ${accessSql}`,
+      [validId(id), user.role, user.id],
     );
-    if (mayUse(user.access_group, "finance")) return { ...m, projects: rows.rows };
-    return { ...m, projects: rows.rows.map((row) => {
+    if (!meeting) throw new ForbiddenException("Rapat tidak dapat diakses.");
+    if (mayUse(user.access_group, "finance")) return meeting;
+    return { ...meeting, projects: meeting.projects.map((row: {snapshot: Record<string, unknown>}) => {
       const { revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...snapshot } = row.snapshot;
       return { ...row, snapshot };
     }) };
@@ -362,7 +381,7 @@ export class PmoController {
     if (meeting.status !== "final" || meeting.version !== version)
       throw new ConflictException("Memo memerlukan versi terbaru rapat yang sudah final.");
     const { rows } = await this.db.query(
-      "SELECT project_id,snapshot,review FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY snapshot->>'name',project_id",
+      "SELECT project_id,snapshot,review FROM corporate_meeting_projects WHERE meeting_id=$1 AND NOT inactive ORDER BY scope_order,snapshot->>'name',project_id",
       [id],
     );
     const generated = createExecutiveMemo(version, rows);
@@ -376,24 +395,30 @@ export class PmoController {
   async createMeeting(@Req() req: Request, @Body() body: unknown) {
     const user = await this.mutation(req),
       input = parse(meetingCreateSchema, body);
-    if (input.previous_id) {
-      const previous = await this.meetingAccess(user, input.previous_id);
-      if (
-        previous.status !== "final" ||
-        new Date(previous.date).toISOString().slice(0, 10) >= input.date
-      )
-        throw new BadRequestException(
-          "Referensi harus rapat final sebelum tanggal rapat baru.",
-        );
-    }
     return this.transaction(async (client) => {
-      const moderator = await this.moderator(client, input.moderatorId);
+      await lockWorkflowScope(client);
       // Check the existing visible scope without widening meeting permissions.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('corporate-meeting-calendar'))");
+      const moderator = await this.moderator(client, input.moderatorId);
+      if (input.previous_id) {
+        const previous = await this.meetingAccess(user, input.previous_id, client);
+        if (previous.status !== "final" || new Date(previous.date).toISOString().slice(0, 10) >= input.date)
+          throw new BadRequestException("Referensi harus rapat final sebelum tanggal rapat baru.");
+      }
       if ((await client.query(`SELECT 1 FROM corporate_meetings m WHERE m.date=$1 AND ${accessSql} LIMIT 1`,[input.date,user.role,user.id])).rowCount)
         throw new ConflictException("Sudah ada rapat pada tanggal ini.");
-      const projects: Awaited<ReturnType<typeof projectAccess>>[] = [];
-      for (const id of input.project_ids) projects.push(await projectAccess(client,user,id));
+      const scope = await workflowScope(client, user);
+      const { rows: accessibleProjects } = await client.query<Awaited<ReturnType<typeof projectAccess>>>(
+        `SELECT p.*,u.name AS manager_name FROM projects p JOIN users u ON u.id=p.manager_id
+         WHERE ${visibleProjects} AND p.id=ANY($3::uuid[])`, [user.role, user.id, input.project_ids],
+      );
+      if (accessibleProjects.length !== input.project_ids.length)
+        throw new ForbiddenException("Proyek tidak dapat diakses.");
+      const submitted = new Set(input.project_ids);
+      if (scope.constrained && (submitted.size !== scope.projectIds.length || scope.projectIds.some(id => !submitted.has(id))))
+        throw new ConflictException("Cakupan proyek aktif berubah. Muat ulang daftar proyek sebelum membuat rapat.");
+      const byId = new Map(accessibleProjects.map(project => [project.id, project]));
+      const projectIds = scope.constrained ? scope.projectIds : input.project_ids;
       const m = (
         await client.query(
           "INSERT INTO corporate_meetings(title,date,moderator,notulis,participants,notes,previous_id,created_by,moderator_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
@@ -410,50 +435,17 @@ export class PmoController {
           ],
         )
       ).rows[0];
-      for (const p of projects) {
-        const previous = input.previous_id
-          ? ((
-              await client.query(
-                "SELECT review,previous_notes,snapshot FROM corporate_meeting_projects WHERE meeting_id=$1 AND project_id=$2",
-                [input.previous_id, p.id],
-              )
-            ).rows[0] as {review:Review;previous_notes:string;snapshot:{previous_review_health?:Review["health"]}} | undefined)
-          : undefined;
-        const previousReview=previous?.review;
-        const previousHealth=previousReview?.review==="unchanged"
-          ? previous?.snapshot.previous_review_health??previousReview.health
-          : previousReview?.health;
-        // The central tracker is authoritative: actions closed there are not carried.
-        const tracked = await trackerStatus(
-          client,
-          (previousReview?.actions || []).map((a) => a.id),
-        );
-        const review = {
-          review: "pending",
-          health: previousHealth ?? "unrated",
-          summary: "",
-          items: [],
-          actions: (previousReview?.actions || [])
-            .map((a) => ({
-              ...a,
-              carried: true,
-              status: (tracked.get(a.id) as typeof a.status) || a.status,
-            }))
-            .filter(
-              (a) =>
-                a.status !== "done" &&
-                (a.status as string) !== "cancelled",
-            ),
-        };
-        const snapshot = { ...p, previous_review_health: previousHealth };
+      for (const [index, projectId] of projectIds.entries()) {
+        const entry = await initializeMeetingProject(client, byId.get(projectId)!, input.previous_id);
         await client.query(
-          "INSERT INTO corporate_meeting_projects(meeting_id,project_id,snapshot,previous_notes,review) VALUES($1,$2,$3,$4,$5)",
+          "INSERT INTO corporate_meeting_projects(meeting_id,project_id,snapshot,previous_notes,review,scope_order) VALUES($1,$2,$3,$4,$5,$6)",
           [
             m.id,
-            p.id,
-            JSON.stringify(snapshot),
-            previousReview ? (previousReview.review==="unchanged" ? previous?.previous_notes || reviewText(previousReview) : reviewText(previousReview)) : "",
-            JSON.stringify(review),
+            projectId,
+            JSON.stringify(entry.snapshot),
+            entry.previous_notes,
+            JSON.stringify(entry.review),
+            scope.constrained ? index + 1 : 0,
           ],
         );
       }
@@ -474,8 +466,9 @@ export class PmoController {
       body,
     );
     return this.transaction(async (client) => {
+      await lockWorkflowScope(client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('corporate-meeting-calendar'))");
-      const old = await this.draft(client, id, input.version),
+      const old = await this.draft(client, user, id, input.version),
         p = input.info;
       const moderator=await this.moderator(client,p.moderatorId ?? (p.moderator===old.moderator?old.moderator_id:null));
       if (String(old.date).slice(0,10)!==p.date) {
@@ -519,9 +512,10 @@ export class PmoController {
       body,
     );
     return this.transaction(async (client) => {
-      await this.draft(client, id, input.version);
+      await lockWorkflowScope(client);
+      await this.draft(client, user, id, input.version);
       const result = await client.query(
-        "UPDATE corporate_meeting_projects SET review=$1 WHERE meeting_id=$2 AND project_id=$3",
+        "UPDATE corporate_meeting_projects SET review=$1 WHERE meeting_id=$2 AND project_id=$3 AND NOT inactive",
         [JSON.stringify(input.review), id, projectId],
       );
       if (!result.rowCount)
@@ -544,10 +538,11 @@ export class PmoController {
     await this.meetingAccess(user, id);
     const input = parse(z.object({ version: versionSchema }), body);
     return this.transaction(async (client) => {
-      const m = await this.draft(client, id, input.version);
+      await lockWorkflowScope(client);
+      const m = await this.draft(client, user, id, input.version);
       const moderator=await this.moderator(client,m.moderator_id);
       const projects = await client.query(
-        "SELECT project_id,review FROM corporate_meeting_projects WHERE meeting_id=$1",
+        "SELECT project_id,review FROM corporate_meeting_projects WHERE meeting_id=$1 AND NOT inactive ORDER BY scope_order,project_id",
         [id],
       );
       if (
@@ -590,7 +585,8 @@ export class PmoController {
     await this.meetingAccess(user, id);
     const input = parse(z.object({ version: versionSchema }), body);
     return this.transaction(async (client) => {
-      await this.draft(client, id, input.version);
+      await lockWorkflowScope(client);
+      await this.draft(client, user, id, input.version);
       if ((await client.query("SELECT 1 FROM corporate_meetings WHERE previous_id=$1 LIMIT 1",[id])).rowCount)
         throw new ConflictException("Rapat masih dibutuhkan sebagai referensi.");
       await client.query("DELETE FROM corporate_meetings WHERE id=$1", [id]);

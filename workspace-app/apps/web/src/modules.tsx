@@ -93,7 +93,7 @@ const sampleRisks=[
 ];
 const id=()=>crypto.randomUUID();
 
-export function Documents({kind,projects,user,notify}: {kind:Kind;projects:ProjectRow[];user:User;notify:(message:string)=>void}) {
+export function Documents({kind,projects,allProjects=projects,user,notify}: {kind:Kind;projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void}) {
   const info=settings[kind];
   const sessionLogo=useDocumentLogo(kind);
   const endpoint='/documents/'+kind;
@@ -495,6 +495,7 @@ export function Documents({kind,projects,user,notify}: {kind:Kind;projects:Proje
   const projectPicker=<div className="span-full field"><label htmlFor={kind==='assignment'?'assignment-project':'document-project'}>{projectLabel}</label>
     <SearchableSelect id={kind==='assignment'?'assignment-project':'document-project'} label={projectLabel} value={draft.projectId}
       emptyLabel={kind==='risk'?'Pilih proyek':'Pilih proyek atau isi manual'}
+      legacyLabel={[draft.projectId,f.projectName||allProjects.find(project=>project.id===draft.projectId)?.detail.name].filter(Boolean).join(' · ')}
       example={kind==='mom'?'Pengembangan Portal Layanan':undefined}
       options={available.map(p=>({id:p.id,label:p.id+' · '+p.detail.name}))} onChange={selectProject}/></div>;
   const editorPane=kind==='risk'?<details className="panel padded no-print document-editor risk-identity" open={riskIdentityOpen}
@@ -611,21 +612,25 @@ const tabs=[{id:'main',label:'WBS'},{id:'scheduling',label:'Linimasa'},{id:'repo
 function templateFor(project?:ProjectRow){
   return resolvePillar(project?.pillar??'')?.operationsTemplate??'application';
 }
-export function Operations({projects,user,notify}: {projects:ProjectRow[];user:User;notify:(message:string)=>void}) {
+export function Operations({projects,allProjects=projects,user,notify}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void}) {
   const writable=['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','PM'].includes(user.role);
-  const own=(pid:string)=>user.role!=='PM'||projects.some(p=>pid===p.id&&p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase());
+  const own=(pid:string)=>allProjects.some(p=>pid===p.id&&(user.role!=='PM'||p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()));
   const [project,setProject]=useState(()=>projects.find(p=>own(p.id))?.id||projects[0]?.id||'');
+  const selected=allProjects.find(p=>p.id===project);
+  const activeIds=new Set(projects.map(project=>project.id));
+  const [savedPlansOpen,setSavedPlansOpen]=useState(false);
   const [tab,setTab]=useState(()=>{const saved=sessionStorage.getItem('ops-tab');return tabs.some(({id})=>id===saved)?saved!:'main'});
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
     =useLoadingList<Saved<Record<string,unknown>>>('/documents/operations');
+  const savedProjects=allProjects.filter(project=>!activeIds.has(project.id)&&records.some(record=>record.id===project.id));
   const [frameAttempt,setFrameAttempt]=useState(0);
   const [readyFrame,setReadyFrame]=useState('');
   const [failedFrame,setFailedFrame]=useState('');
   const frameKey=project+'/'+tab+'/'+frameAttempt;
   const editorReady=readyFrame===frameKey;
   const editorFailed=failedFrame===frameKey;
-  const editorAvailable=Boolean(project&&!recordsLoading&&!recordsError);
+  const editorAvailable=Boolean(selected&&!recordsLoading&&!recordsError);
   const [pending,setPending]=useState<null|{project:string; data:Record<string,unknown>}>(null);
   const pendingRef=useRef<typeof pending>(null);
   const [metrics,setMetrics]=useState<Metrics|null>(null);
@@ -633,7 +638,7 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
   const canEditPlan=writable&&own(project);
   const weightLocked=canEditPlan&&weightStatus?.frame===frameKey&&!weightStatus.balanced;
 
-  const [template,setTemplate]=useState<string>(()=>templateFor(projects.find(p=>p.id===project)));
+  const [template,setTemplate]=useState<string>(()=>templateFor(allProjects.find(p=>p.id===project)));
   const [reportPreview,setReportPreview]=useState(false);
   const [confirmTemplate,setConfirmTemplate]=useState<'apply'|'reset'>();
   const [confirmImport,setConfirmImport]=useState(false);
@@ -647,7 +652,6 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
     pendingRef.current=null;
     setPending(null);
   });
-  const selected=projects.find(p=>p.id===project);
   const reportName='Laporan-Mingguan-'+project+'-W'+(metrics?.week??0);
   const logbook=useWeeklyLogbook(project,tab==='report'?metrics?.week:undefined);
   const entries=logbook.record?.data.entries??[];
@@ -699,7 +703,7 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
       if(msg.type==='shockwave-operations-metrics'&&msg.project===project)setMetrics(msg.metrics);
     }
     addEventListener('message',event);return()=>removeEventListener('message',event);
-  },[project,writable,frameKey,tab]);
+  },[project,writable,frameKey,tab,allProjects]);
   function sendOperation(action:string){
     if(!editorReady)return;
     frame.current?.contentWindow?.postMessage({type:'shockwave-operations-action',action},location.origin);
@@ -734,8 +738,9 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
   },[pending,state,guard.confirming,weightLocked]);
   async function switchTo(next:string, nextTab:string){
     if(next===project&&nextTab===tab||weightLocked&&(next===project&&nextTab!=='main'||Boolean(pending)))return;
+    if(next&&!allProjects.some(project=>project.id===next))return;
     if(saving.current||pendingRef.current&&!await save())return;
-    if(next!==project)setTemplate(templateFor(projects.find(p=>p.id===next)));
+    if(next!==project)setTemplate(templateFor(allProjects.find(p=>p.id===next)));
     setFrameAttempt(value=>value+1);setProject(next);setTab(nextTab);sessionStorage.setItem('ops-tab',nextTab);setMetrics(null);setReportPreview(false);setState('');
   }
   const planMenu=writable&&own(project)&&<ActionMenu label="Kelola rencana" disabled={!editorReady} items={[
@@ -750,7 +755,18 @@ export function Operations({projects,user,notify}: {projects:ProjectRow[];user:U
     {weightLocked&&<ErrorBox message={'Total bobot WBS saat ini '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(weightStatus.total)+'%. Lengkapi atau sesuaikan bobot ke tepat 100% untuk menyimpan dan membuka Linimasa atau Laporan Mingguan.'}/>}
     <div className="ops-project-picker">
       <SearchableSelect id="ops-project" label="Pilih proyek" value={project} emptyLabel="Pilih proyek" required disabled={!projects.length||state==='Menyimpan…'||weightLocked&&Boolean(pending)}
-        options={projects.map(p=>({id:p.id,label:p.detail.name,keywords:p.id}))} onChange={next=>void switchTo(next,tab)}/>
+        legacyLabel={selected?.detail.name} options={projects.map(p=>({id:p.id,label:p.detail.name,keywords:p.id}))} onChange={next=>void switchTo(next,tab)}/>
+      {!projects.length&&<p className="muted">Belum ada proyek dalam daftar aktif.</p>}
+      {selected&&!activeIds.has(selected.id)&&<p className="muted" role="status">Proyek ini berada di luar daftar aktif. Rencana yang dibuka tetap tersedia.</p>}
+      {savedProjects.length>0&&<div className="space-top">
+        <Button type="button" className="button" aria-expanded={savedPlansOpen} onClick={()=>setSavedPlansOpen(open=>!open)}>Buka rencana tersimpan</Button>
+        {savedPlansOpen&&<div className="field space-top"><label htmlFor="ops-saved-project">Rencana tersimpan di luar daftar aktif</label>
+          <SearchableSelect id="ops-saved-project" label="Rencana tersimpan" value={activeIds.has(project)?'':project}
+            emptyLabel="Pilih rencana tersimpan" required disabled={state==='Menyimpan…'||weightLocked&&Boolean(pending)}
+            legacyLabel={selected?.detail.name} options={savedProjects.map(project=>({id:project.id,label:project.detail.name,keywords:project.id}))}
+            onChange={next=>void switchTo(next,tab)}/>
+        </div>}
+      </div>}
     </div>
     {selected&&<details className="panel padded ops-project-identity">
       <summary>Identitas proyek otomatis</summary>
@@ -888,3 +904,4 @@ function Curve({metrics,select}:{metrics:Metrics;select:(week:number)=>void}){
     </div>
   </section>;
 }
+

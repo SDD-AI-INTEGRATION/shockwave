@@ -70,7 +70,7 @@ function hasInput(draft:BastDraft){
 }
 
 type StoredBast={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind}};
-export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{projects:ProjectRow[];userId:string;allowLogoChange:boolean;canEdit?:boolean}){
+export function Bast({projects,allProjects=projects,userId,allowLogoChange,canEdit=allowLogoChange}:{projects:ProjectRow[];allProjects?:ProjectRow[];userId:string;allowLogoChange:boolean;canEdit?:boolean}){
   const persistent=import.meta.env.MODE==='self-hosted';
   const writable=!persistent||canEdit;
   const [records,setRecords]=useState<StoredBast[]>([]);
@@ -196,8 +196,9 @@ export function Bast({projects,userId,allowLogoChange,canEdit=allowLogoChange}:{
       <section className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset className="clean-fieldset" disabled={!writable||busy}>
         <h2>Isi dokumen</h2>
         <EditGroup title="Identitas dokumen">
-          {!!projects.length&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
+          {(projects.length>0||Boolean(draft.projectId))&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
             <SearchableSelect id="bast-project" label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual" example="Pengembangan Portal Layanan"
+              legacyLabel={[draft.projectId,allProjects.find(project=>project.id===draft.projectId)?.detail.name||fields.work].filter(Boolean).join(' · ')}
               options={projects.map(project=>({id:project.id,label:project.id+' · '+project.detail.name}))} disabled={Boolean(current)||!writable||busy} onChange={chooseProject}/>
           </div>}
           {inputs(common.slice(0,3))}

@@ -13,6 +13,7 @@ import {chromium} from 'playwright';
 import {createApp} from '../backend/dist/app.js';
 import {migrate} from '../backend/dist/migrate.js';
 import {verifyPhase3ProjectParity} from './phase3-project-smoke.mjs';
+import {verifyPhase4ProjectScope} from './phase4-project-smoke.mjs';
 
 assert.ok(process.env.DATABASE_URL,'DATABASE_URL diperlukan untuk tes.');
 const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -1601,6 +1602,7 @@ try {
   const phase3Bytes=Buffer.from(zipSync(phase3Parts));
   const phase3Period=await publishSplit(phase3Bytes,'phase3-v133.xlsx',4,true,[phase3First,phase3Second],'1 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik');
   await verifyPhase3ProjectParity({page,snapshot,projectHeader,pool,origin,period:phase3Period,sourceRows:[phase3First,phase3Second],originalBytes:phase3Bytes});
+  await verifyPhase4ProjectScope({page,snapshot,projectHeader,pool,origin,period:phase3Period,restrictedUser:{email:members.rows[0].email,password}});
   assert.deepEqual(failures,[]);
   assert.deepEqual(startupErrors,[],'Uncaught browser errors throughout document workflow');
   assert.deepEqual(violations,[]);

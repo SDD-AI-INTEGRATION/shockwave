@@ -6,7 +6,7 @@ import { checkOrigin, currentUser, projectAccess } from "./access.js";
 import { audit, parse } from "./db.js";
 import { projectHealth, todayIso, type ProjectHealth } from "./insights.js";
 import type { Operations, Risk } from "./pmo-models.js";
-import { visibleProjectIds } from "./portfolio.js";
+import { workflowScope,assertWorkflowProject } from './project-workflow.js';
 import type { User } from "./security.js";
 import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
@@ -213,9 +213,13 @@ export class AssistantController {
       }),
       body,
     );
-    const ids = input.project_id
-      ? [(await projectAccess(this.db, user, input.project_id)).id]
-      : await visibleProjectIds(this.db, user);
+    let ids:string[];
+    if(input.project_id){
+      // Preserve the existing ACL response before revealing workflow membership.
+      const project=await projectAccess(this.db,user,input.project_id);
+      await assertWorkflowProject(this.db,user,project.id);
+      ids=[project.id];
+    }else ids=(await workflowScope(this.db,user)).projectIds;
     const context = accessibleContext(await buildContext(this.db, ids), user);
     const sources = [...context.map((p) => p.code), ...input.attachments.map((file) => file.name)];
     const summary = () => input.attachments.length ?

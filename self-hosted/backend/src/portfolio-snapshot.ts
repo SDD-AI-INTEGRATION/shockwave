@@ -12,6 +12,8 @@ import {positiveSetting} from './limits.js';
 import {putObject,getObject,removeObject} from './storage.js';
 import {audit,parse,transaction,visibleProjects} from './db.js';
 import type {User} from './security.js';
+import {replaceWorkflowScope} from './project-workflow.js';
+import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
 import {planWorkbookProjects,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
 
@@ -57,11 +59,12 @@ async function publication(c:PoolClient,input:SourceInput){
   const {rows:[active]}=await c.query<Header>(`SELECT s.id,s.year,s.month,s.revision,s.created_at FROM portfolio_active_publication a
     JOIN portfolio_snapshots s ON s.id=a.snapshot_id WHERE a.singleton`);
   const {rows:[prior]}=await c.query<{id:string;revision:number}>('SELECT id,revision FROM portfolio_snapshots WHERE year=$1 AND month=$2 ORDER BY revision DESC LIMIT 1',[input.year,input.month]);
-  return {active:active??null,expectedSnapshotId:prior?.id??null,nextRevision:(prior?.revision??0)+1};
+  const {rows:[workflow]}=await c.query<{version:number}>('SELECT version FROM project_workflow_scope WHERE singleton');
+  return {active:active??null,expectedSnapshotId:prior?.id??null,nextRevision:(prior?.revision??0)+1,workflowVersion:workflow?.version??0};
 }
-function previewToken(u:User,input:SourceInput,activeId:string|null,priorId:string|null,plan?:ReconciliationRow[]){
+function previewToken(u:User,input:SourceInput,activeId:string|null,priorId:string|null,plan?:ReconciliationRow[],workflowVersion=0){
   const data=[u.id,activeId,priorId,input.year,input.month,input.rows];
-  return createHash('sha256').update(JSON.stringify(input.integrateProjects?[...data,'integrate-projects',plan]:data)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(input.integrateProjects?[...data,'integrate-projects',plan,workflowVersion]:data)).digest('hex');
 }
 // Compare by normalized project code. Ignore spreadsheet display ordinal, not
 // the underlying source facts. Normalize the legacy single weekly-note column
@@ -161,7 +164,7 @@ export class PortfolioSnapshotController{
       return {...state,...await comparePublication(c,state.active,rows),
         ...(plan?{reconciliation:reconciliationSummary(plan)}:{}),
         expectedActiveSnapshotId:state.active?.id??null,
-        token:previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan)};
+        token:previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan,state.workflowVersion)};
     });
   }
   @Post('portfolio-snapshot/import') async importOriginal(@Req() req:Request){
@@ -200,7 +203,7 @@ export class PortfolioSnapshotController{
       const plan=input.integrateProjects?await planWorkbookProjects(c,rows):undefined;
       if(state.expectedSnapshotId!==input.expectedSnapshotId)throw new ConflictException('Revisi snapshot berubah. Periksa ulang pratinjau sebelum mengimpor.');
       if(original&&(original.expectedActiveSnapshotId!==(state.active?.id??null)||
-        original.previewToken!==previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan)))
+        original.previewToken!==previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan,state.workflowVersion)))
         throw new ConflictException('Versi aktif atau isi pratinjau berubah. Periksa ulang sebelum menerbitkan.');
       const integrated=plan?await applyWorkbookProjects(c,u,plan,original?.approveNameMatches===true):undefined;
       const {rows:[s]}=await c.query('INSERT INTO portfolio_snapshots(year,month,revision,created_by) VALUES($1,$2,$3,$4) RETURNING id,year,month,revision,created_at',[input.year,input.month,state.nextRevision,u.id]);
@@ -234,7 +237,11 @@ export class PortfolioSnapshotController{
         await audit(c,u,'portfolio.snapshot.published',s.id);
       }
       await audit(c,u,'portfolio.snapshot.imported',s.id);
-      if(plan)await audit(c,u,'portfolio.projects.reconciled',s.id);
+      if(plan){
+        await replaceWorkflowScope(c,u,s.id);
+        await syncWorkflowMeetings(c,u);
+        await audit(c,u,'portfolio.projects.reconciled',s.id);
+      }
       return {snapshot:s,count:rows.length,linked,unlinked:rows.length-linked,...(plan?{reconciliation:reconciliationSummary(plan)}:{})};
     });}catch(error){
       if(writtenKey)await removeObject(writtenKey).catch(()=>{});

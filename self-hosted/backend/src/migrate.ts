@@ -1,5 +1,7 @@
 import "dotenv/config";
 import { Pool } from "pg";
+import {initializeWorkflowScope} from "./project-workflow-upgrade.js";
+import {lockWorkflowScope} from "./project-workflow.js";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 export async function migrate(pool: Pool) {
@@ -8,6 +10,8 @@ export async function migrate(pool: Pool) {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(736492018)");
+    await client.query("SELECT pg_advisory_xact_lock(736492031)");
+    await lockWorkflowScope(client);
     await client.query(
       "CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
     );
@@ -27,6 +31,7 @@ export async function migrate(pool: Pool) {
         name,
       ]);
     }
+    await initializeWorkflowScope(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

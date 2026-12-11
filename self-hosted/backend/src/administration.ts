@@ -1,3 +1,5 @@
+import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
+import {syncWorkflowMeetings} from "./meeting-project-sync.js";
 import {
   Body,
   Controller,
@@ -243,6 +245,9 @@ export class AdministrationController {
     if (u.role !== "admin" && p.manager_id !== u.id)
       throw new ForbiddenException("Khusus admin atau manager proyek.");
     return this.tx(async (c) => {
+      await lockWorkflowScope(c);
+      const current=await projectAccess(c,u,id);
+      if(u.role!=="admin"&&current.manager_id!==u.id)throw new ForbiddenException("Khusus admin atau manager proyek.");
       if (
         !(
           await c.query("SELECT id FROM users WHERE id=$1 AND active", [
@@ -255,6 +260,8 @@ export class AdministrationController {
         "INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
         [id, v.user_id],
       );
+      await touchWorkflowScope(c,[id]);
+      await syncWorkflowMeetings(c,u);
       await this.audit(c, u, "project.member_added", id);
       return { success: true };
     });
@@ -271,10 +278,15 @@ export class AdministrationController {
     if (u.role !== "admin" && p.manager_id !== u.id)
       throw new ForbiddenException("Khusus admin atau manager proyek.");
     return this.tx(async (c) => {
+      await lockWorkflowScope(c);
+      const current=await projectAccess(c,u,id);
+      if(u.role!=="admin"&&current.manager_id!==u.id)throw new ForbiddenException("Khusus admin atau manager proyek.");
       await c.query(
         "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2",
         [id, userId],
       );
+      await touchWorkflowScope(c,[id]);
+      await syncWorkflowMeetings(c,u);
       await this.audit(c, u, "project.member_removed", id);
       return { success: true };
     });
@@ -299,6 +311,10 @@ export class AdministrationController {
     if (p.manager_id && p.manager_id !== old.manager_id && u.role !== "admin")
       throw new ForbiddenException("Perubahan manager hanya oleh admin.");
     return this.tx(async (c) => {
+      await lockWorkflowScope(c);
+      const current=await projectAccess(c,u,id);
+      if(u.role!=="admin"&&current.manager_id!==u.id)throw new ForbiddenException("Khusus admin atau manager proyek.");
+      if(p.manager_id&&p.manager_id!==current.manager_id&&u.role!=="admin")throw new ForbiddenException("Perubahan manager hanya oleh admin.");
       if (
         p.manager_id &&
         !(
@@ -354,10 +370,12 @@ export class AdministrationController {
           p.status,
           p.start_date,
           p.end_date,
-          p.manager_id || old.manager_id,
+          p.manager_id || current.manager_id,
           id,
         ],
       );
+      await touchWorkflowScope(c,[id]);
+      await syncWorkflowMeetings(c,u);
       await this.audit(c, u, "project.updated", id);
       return { success: true };
     });
@@ -371,7 +389,11 @@ export class AdministrationController {
     const u = await this.admin(req, true);
     await projectAccess(this.db, u, id);
     return this.tx(async (c) => {
+      await lockWorkflowScope(c);
+      await projectAccess(c,u,id);
       await c.query("UPDATE projects SET archived_at=now() WHERE id=$1", [id]);
+      await touchWorkflowScope(c,[id]);
+      await syncWorkflowMeetings(c,u);
       await this.audit(c, u, "project.archived", id);
       return { success: true };
     });
@@ -395,6 +417,7 @@ export class AdministrationController {
     return this.tx(async (c) => {
       // Match the Sites project writer's lock order and normalized-name lock.
       await c.query("SELECT pg_advisory_xact_lock(736492031)");
+      await lockWorkflowScope(c);
       const { rows: [project] } = await c.query<{
         name: string;
         archived_at: Date | null;
@@ -415,6 +438,8 @@ export class AdministrationController {
           "Proyek tidak dapat dipulihkan karena nama yang sama sudah digunakan oleh proyek aktif.",
         );
       await c.query("UPDATE projects SET archived_at=NULL WHERE id=$1", [id]);
+      await touchWorkflowScope(c,[id]);
+      await syncWorkflowMeetings(c,u);
       await this.audit(c, u, "project.restored", id);
       return { success: true };
     });
