@@ -27,3 +27,11 @@ export function cumulativeTarget(target:CorporateTarget,month:number){
   }
   return Number((numerator+150000000n)/300000000n);
 }
+
+// A warning heuristic, never an automatic correction or database mutation.
+// 1000x realized revenue vs configured annual target strongly suggests a
+// Rupiah/Rp-juta unit mismatch. Legitimate extreme overperformance is possible;
+// authorized finance users must verify the persisted Rupiah amount.
+export function targetAmountRequiresReview(actual:bigint|null,annual:bigint|null):boolean{
+  return actual!==null&&annual!==null&&actual>0n&&annual>0n&&actual>annual*1000n;
+}
