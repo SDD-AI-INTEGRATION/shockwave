@@ -357,9 +357,9 @@ export function PortfolioSnapshot({importFile,closeImport,userId,projects,workfl
             <span className={'snapshot-report-state'+(active?'':' historical')} role="status">{active?'Versi workbook aktif':periods.some(p=>p.is_active)?'Revisi historis · bukan versi aktif':'Revisi tersedia · tidak ada versi aktif dalam cakupan Anda'}</span>
           </div>
         </header>
-        {active&&<p className="muted" role="status" aria-label="Rekonsiliasi cakupan proyek">Cakupan yang dapat diakses: {cohort.workbook} baris workbook ({cohort.linkedWorkbook} terhubung UUID, {cohort.unlinkedWorkbook} belum terhubung) + {cohort.currentOnly} proyek operasional di luar workbook = {cohort.total} baris daftar. Perbedaan dari Sites bisa berasal dari dataset atau hak akses; tidak ada baris yang dihapus otomatis.</p>}
         <details className="snapshot-report-context">
-          <summary>Tentang laporan</summary>
+          <summary>Tentang laporan dan cakupan data</summary>
+          {active&&<p className="muted" role="status" aria-label="Rekonsiliasi cakupan proyek">Cakupan yang dapat diakses: {cohort.workbook} baris workbook ({cohort.linkedWorkbook} terhubung UUID, {cohort.unlinkedWorkbook} belum terhubung) + {cohort.currentOnly} proyek operasional di luar workbook = {cohort.total} baris daftar. Perbedaan dari Sites bisa berasal dari dataset atau hak akses; tidak ada baris yang dihapus otomatis.</p>}
           <p>Realisasi mengikuti periode laporan yang dipilih. Pembayaran termin ditampilkan terpisah. {report.scope==='visible'?'Laporan hanya memuat proyek yang dapat Anda akses.':'Laporan memuat seluruh baris portofolio.'} Target dan pembayaran menggunakan data saat ini. {active?'Daftar juga memuat proyek aktif yang belum tercakup laporan. Nilai laporannya ditampilkan sebagai — dan tidak menambah nominal atau mengubah capaian korporat. Identitas dan keterangan proyek terhubung mengikuti data proyek saat ini.':'Revisi historis mempertahankan data dan daftar proyek pada saat diimpor.'} Ekspor Data laporan hanya memuat baris laporan; Daftar proyek saat ini mengekspor proyek terhubung dalam Rupiah.</p>
         </details>
         <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>

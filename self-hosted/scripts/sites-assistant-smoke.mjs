@@ -662,6 +662,14 @@ try {
   await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).getByText('ID proyek: Workbook QA A',{exact:true}).waitFor();
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   assert.equal(await portfolioSummary.getByRole('list',{name:'Filter ringkasan aktif'}).count(),0);
+  // PR74: source/cohort reconciliation remains available on demand without
+  // occupying the full dashboard above the KPI summary.
+  const reportContext=snapshot.locator('details.snapshot-report-context');
+  assert.equal(await reportContext.evaluate(el=>el.open),false);
+  await reportContext.locator('summary').click();
+  await reportContext.getByText('Cakupan yang dapat diakses:',{exact:false}).waitFor();
+  await reportContext.locator('summary').click();
+  assert.equal(await reportContext.evaluate(el=>el.open),false);
   if(await advancedToggle.getAttribute('aria-expanded')==='true')await advancedToggle.click();
   const visualViewport=page.viewportSize();
   const visualTheme=await page.locator('html').getAttribute('data-theme');
@@ -679,6 +687,30 @@ try {
         });
         assert.equal(geometry.sections.length,6);
         assert.ok(geometry.scrollWidth<=geometry.clientWidth+2,JSON.stringify(geometry));
+        // PR74: the financial summary must not overflow or clip any KPI
+        // on desktop/tablet/mobile, in either the light or dark theme.
+        const summaryGeometry=await portfolioSummary.evaluate(el=>{
+          const summary=el.getBoundingClientRect();
+          const cards=[...el.querySelectorAll('.overview-stat')].map(card=>{
+            const box=card.getBoundingClientRect();
+            const value=card.querySelector('strong')?.getBoundingClientRect();
+            return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,
+              valueLeft:value?.left??box.left,valueRight:value?.right??box.right,
+              scrollWidth:card.scrollWidth,clientWidth:card.clientWidth};
+          });
+          return {left:summary.left,right:summary.right,scrollWidth:el.scrollWidth,
+            clientWidth:el.clientWidth,cards};
+        });
+        assert.equal(summaryGeometry.cards.length,4);
+        assert.ok(summaryGeometry.scrollWidth<=summaryGeometry.clientWidth+2,JSON.stringify(summaryGeometry));
+        for(const card of summaryGeometry.cards){
+          assert.ok(card.left>=summaryGeometry.left-1&&card.right<=summaryGeometry.right+1,JSON.stringify(summaryGeometry));
+          assert.ok(card.scrollWidth<=card.clientWidth+2,JSON.stringify(card));
+        }
+        if(width===390){
+          // Two rows or more; never squeeze four KPI columns on a phone.
+          assert.ok(summaryGeometry.cards[2].top>=summaryGeometry.cards[0].bottom-1,JSON.stringify(summaryGeometry));
+        }
         for(const section of geometry.sections){
           assert.ok(section.left>=geometry.left-1&&section.right<=geometry.right+1,JSON.stringify(section));
           assert.ok(section.scrollWidth<=section.clientWidth+2,JSON.stringify(section));
