@@ -52,6 +52,12 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null});
   const [drawerSource,setDrawerSource]=useState<'operational'|'snapshot'>('operational');
   const [allOperational,setAllOperational]=useState(false);
+  const [operationalView,setOperationalView]=useState(false);
+  const showOperational=!showPortfolio||!portfolioScope.ready||operationalView;
+  async function reloadOperationalProjects(){
+    await reload();
+    if(showPortfolio&&portfolioScope.ready){setAllOperational(true);setOperationalView(true)}
+  }
   const followPortfolio=showPortfolio&&portfolioScope.projectIds!==null&&!allOperational;
   function openOperationalDetail(project:ProjectRow){setDrawerSource('operational');openProject(project)}
   function openSnapshotDetail(id:string){
@@ -197,15 +203,25 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
         <FormatIcon format="Excel"/> Ekspor Excel
       </PendingButton>
   </>;
+  const rolloverAction=rolloverAllowed?<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
+    pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>:null;
   return <>
     <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
-      {showPortfolio?<div className="heading-actions" ref={setPortfolioDownloadTarget}/>:operationalExport}
+      {showPortfolio?(!operationalView&&<div className="heading-actions" ref={setPortfolioDownloadTarget}/>):operationalExport}
+      {showPortfolio&&portfolioScope.ready&&<Button type="button" className="button" onClick={()=>{setSearchOpen(false);setOperationalView(value=>!value)}}>
+        {operationalView?'Kembali ke portofolio':'Kelola proyek operasional'}
+      </Button>}
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
       {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
-    {showPortfolio&&<>{!portfolioScope.ready&&<CorporateTargetSummary/>}<PortfolioSnapshot projects={projects} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail}/></>}
+    {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
+    {showPortfolio&&<div hidden={operationalView}>
+      {!portfolioScope.ready&&<CorporateTargetSummary/>}
+      <PortfolioSnapshot projects={projects} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} tableActions={rolloverAction}/>
+    </div>}
+    {showOperational&&<>
     {showPortfolio&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>{followPortfolio?'Daftar pengelolaan proyek mengikuti hasil portofolio aktif.':'Kelola dokumen dan aktivitas proyek operasional, termasuk di luar workbook.'}</p></div>}
     {(!showPortfolio||!portfolioScope.ready)&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">
@@ -230,11 +246,9 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
         <div className="heading-actions">
           {showPortfolio&&portfolioScope.projectIds!==null&&<Button className="button" onClick={()=>{setAllOperational(value=>!value);updateList({...list,page:1})}}>{followPortfolio?'Tampilkan semua proyek operasional':'Ikuti hasil portofolio'}</Button>}
           {showPortfolio&&operationalExport}
-          {rolloverAllowed&&<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
-            pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>}
+          {rolloverAction}
         </div>
       </div>
-      {rolloverError&&!rollover&&<div className="padded"><ErrorBox message={rolloverError}/></div>}
       {!followPortfolio&&<div className="table-toolbar">
         <div className="project-filter-groups">
           <div className="project-filter-group"><span>Status</span><FilterChips label="Status" choices={[
@@ -271,13 +285,15 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       </div>}
       {columnSettings.control}
       <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRowClick={openOperationalDetail} state={list}
-        stickyHeader onStateChange={table=>updateList({...list,...table})} renderAfter={renderProjectDetails}
+        stickyHeader onStateChange={table=>updateList({...list,...table})}
         empty={<><FolderOpen size={26}/><strong>{projects.length?(!followPortfolio&&query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{projects.length?(followPortfolio?'Ubah filter portofolio atau tampilkan semua proyek operasional.':query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
           {projects.length?(!followPortfolio&&(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>)):
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
+    </>}
+    {renderProjectDetails(filtered)}
     {rollover&&<ConfirmDialog title="Pindahkan semua ke minggu lalu?"
       object={rollover.count+' proyek akan diperbarui. Keterangan minggu lalu pada '+rollover.replaced+' proyek akan diganti.'}
       consequence="Aksi mencakup seluruh proyek yang dapat Anda edit, termasuk di luar hasil filter. Keterangan Saat Ini akan dipindahkan ke minggu lalu dan dikosongkan."
@@ -286,7 +302,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
     {!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={clear}/>}
     {catalog&&overlay==='add'&&<ProjectForm showWeeklyNotes={showPortfolio} catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
-      try{await reload();notify('Proyek ditambahkan.')}
+      try{await reloadOperationalProjects();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
       finally{setOverlay(undefined)}
     }}/>}
@@ -303,7 +319,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           try{await reload();notify('Proyek dipindahkan ke arsip.')}catch{notify('Proyek diarsipkan. Muat ulang untuk melihat perubahan.')}
         }catch(e){setRemoveError((e as Error).message)}finally{removalInFlight.current=false;setRemovePending(false)}
       }}/>}
-    {catalog&&overlay==='import'&&<ProjectImport openPortfolio={showPortfolio&&canImport?file=>{setOverlay(undefined);setPortfolioImport(file)}:undefined} catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reload} notify={notify}/>}
+    {catalog&&overlay==='import'&&<ProjectImport openPortfolio={showPortfolio&&canImport?file=>{setOverlay(undefined);setOperationalView(false);setPortfolioImport(file)}:undefined} catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reloadOperationalProjects} notify={notify}/>}
   </>;
 }
 

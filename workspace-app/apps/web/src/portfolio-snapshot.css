@@ -1,0 +1,289 @@
+/* Project dashboard presentation. All colors follow the user's existing theme. */
+.snapshot-portfolio-page .portfolio-controls {
+  gap:12px;
+  padding:14px 16px;
+}
+.snapshot-portfolio-page .portfolio-search-controls {
+  grid-template-columns:minmax(0,1fr);
+}
+.snapshot-portfolio-page .portfolio-filter-toolbar {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+}
+.snapshot-portfolio-page .snapshot-report-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px 18px;
+  min-width:0;
+}
+.snapshot-report-title {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:6px 18px;
+  min-width:0;
+}
+.snapshot-report-title h2 {
+  margin:0;
+  font-size:var(--type-section);
+}
+.snapshot-report-title p,
+.snapshot-report-context,
+.snapshot-report-state,
+.snapshot-table-unit,
+.snapshot-monthly-totals {
+  margin:0;
+  color:var(--muted);
+  font-size:var(--type-meta);
+}
+.snapshot-report-period {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 10px;
+  min-width:0;
+}
+.snapshot-report-period .field {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+}
+.snapshot-report-period .field>span {
+  white-space:nowrap;
+  font-size:var(--type-meta);
+}
+.snapshot-report-period select {
+  width:auto;
+  max-width:100%;
+  min-width:0;
+}
+.snapshot-report-state {
+  padding:3px 7px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--soft);
+}
+.snapshot-report-state.historical {
+  color:var(--amber);
+}
+.snapshot-report-context summary,
+.snapshot-monthly-totals summary {
+  width:fit-content;
+  max-width:100%;
+  cursor:pointer;
+  border-radius:4px;
+}
+.snapshot-report-context summary:focus-visible,
+.snapshot-monthly-totals summary:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:4px;
+}
+.snapshot-report-context p {
+  max-width:100ch;
+  margin:7px 0 0;
+  line-height:1.55;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary {
+  grid-template-columns:minmax(0,1.15fr) minmax(0,2.4fr);
+  align-items:stretch;
+  gap:16px 0;
+  padding:18px;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .revenue-main {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:8px 20px 8px 0;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .hero-number {
+  margin:5px 0;
+  font-size:clamp(1.5rem,2.5vw,2.1rem);
+  line-height:1.15;
+  letter-spacing:-.8px;
+  overflow-wrap:anywhere;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .overview-stats {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  padding:0;
+  border-top:0;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat {
+  gap:5px;
+  padding:8px 12px;
+  border-top:0;
+  border-left:1px solid var(--line);
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat p {
+  margin:0;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat strong {
+  margin:0;
+  font-size:clamp(1.05rem,1.6vw,1.55rem);
+  line-height:1.2;
+  letter-spacing:-.4px;
+  overflow-wrap:anywhere;
+}
+.snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat>span {
+  font-size:var(--type-ui);
+}
+.snapshot-portfolio-page .snapshot-portfolio-secondary {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px 18px;
+  padding-top:12px;
+}
+.snapshot-portfolio-secondary small {
+  color:var(--muted);
+  font-size:var(--type-meta);
+}
+.snapshot-portfolio-secondary p {
+  margin:4px 0 0;
+  font-size:var(--type-ui);
+  font-variant-numeric:tabular-nums;
+}
+.snapshot-portfolio-page .snapshot-table-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-width:0;
+}
+.snapshot-table-title {
+  display:grid;
+  gap:6px;
+  min-width:0;
+}
+.snapshot-table-title .portfolio-result-scope p {
+  margin:0;
+  color:var(--muted);
+  font-size:var(--type-meta);
+}
+.snapshot-table-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  min-width:0;
+  max-width:100%;
+}
+.snapshot-table-actions>.portfolio-multi-filter {
+  width:auto;
+  max-width:100%;
+}
+.snapshot-table-actions .button {
+  white-space:normal;
+}
+.snapshot-monthly-totals {
+  min-width:0;
+  max-width:100%;
+}
+.snapshot-monthly-totals .table-scroll {
+  margin-top:8px;
+}
+.snapshot-monthly-totals table {
+  min-width:800px;
+}
+@container workspace (max-width:960px) {
+  .snapshot-portfolio-page .snapshot-portfolio-summary {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .revenue-main {
+    padding:0;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stats {
+    padding-top:12px;
+    border-top:1px solid var(--line);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat:first-child {
+    border-left:0;
+    padding-left:0;
+  }
+}
+@container workspace (max-width:640px) {
+  .snapshot-portfolio-page .portfolio-filter-toolbar {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stats {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat:nth-child(odd) {
+    border-left:0;
+    padding-left:0;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat:nth-child(n+3) {
+    border-top:1px solid var(--line);
+    padding-top:12px;
+  }
+}
+@media (max-width:760px) {
+  .snapshot-portfolio-page .portfolio-filter-toolbar {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .revenue-main {
+    padding:0;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stats {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    padding-top:12px;
+    border-top:1px solid var(--line);
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat:nth-child(odd) {
+    border-left:0;
+    padding-left:0;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-summary .overview-stat:nth-child(n+3) {
+    border-top:1px solid var(--line);
+    padding-top:12px;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-secondary {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media (max-width:480px) {
+  .snapshot-portfolio-page {
+    padding-inline:0;
+  }
+  .snapshot-report-period,
+  .snapshot-report-period .field {
+    width:100%;
+  }
+  .snapshot-report-period .field {
+    flex-wrap:wrap;
+  }
+  .snapshot-report-period select {
+    flex:1;
+  }
+  .snapshot-portfolio-page .portfolio-controls,
+  .snapshot-portfolio-page .snapshot-portfolio-summary {
+    padding:12px;
+  }
+  .snapshot-portfolio-page .snapshot-portfolio-secondary {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .snapshot-table-actions {
+    justify-content:flex-start;
+    width:100%;
+  }
+}
+
+/* Active filters take a layout row so they cannot cover paging or assistant controls. */
+.snapshot-portfolio-page .portfolio-filter-dock {
+  position:static;
+  inset:auto;
+  z-index:auto;
+  width:auto;
+  max-width:100%;
+  box-shadow:none;
+}
+.snapshot-portfolio-page .portfolio-filter-dock>div:first-child {
+  flex-wrap:wrap;
+}

@@ -74,6 +74,30 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   }
   await verifyOriginal();
 
+  // A ready portfolio is the default project surface. Management is explicit,
+  // and hiding the mounted portfolio must preserve its exact selected scope.
+  const management=page.getByRole('region',{name:'Daftar proyek',exact:true});
+  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).waitFor();
+  assert.equal(await management.count(),0,'No duplicate operational list is rendered by default');
+  assert.equal(await page.locator('main table.data-table:visible').count(),1);
+  const query=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
+  await query.fill('Workbook split QA B');await query.press('Escape');
+  await rowFor('QA-V133').waitFor({state:'hidden'});
+  assert.deepEqual((await codes()).map(value=>value.trim()),['QA-V133-B']);
+  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).click();
+  await management.getByRole('button',{name:'Workbook split QA B',exact:true}).waitFor();
+  assert.equal(await management.getByRole('button',{name:'Workbook split QA',exact:true}).count(),0,'Management follows the preserved portfolio result scope');
+  assert.equal(await snapshot.isVisible(),false);
+  assert.equal(await page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true,includeHidden:true}).count(),1,'Portfolio state stays mounted during management');
+  assert.equal(await page.locator('main table.data-table:visible').count(),1);
+  await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).click();
+  await rowFor('QA-V133-B').waitFor();
+  assert.equal(await query.inputValue(),'Workbook split QA B');
+  assert.equal(await periodSelector.inputValue(),period.id);
+  assert.deepEqual((await codes()).map(value=>value.trim()),['QA-V133-B']);
+  assert.equal(await management.count(),0);
+  await reset.click();await rowFor('QA-V133').waitFor();
+
   await sortAscending('Nama proyek');
   await expectOrder(['QA-V133','QA-V133-B']);
   await sortAscending('Realisasi workbook');
@@ -102,6 +126,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await choices.waitFor({state:'hidden'});
 
   const projectDialog=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  assert.equal(await management.count(),0,'Linked drawer activation does not require rendering the operational table');
   await rowFor('QA-V133-B').getByRole('cell',{name:'QA-V133-B',exact:true}).click();
   await projectDialog.getByRole('heading',{name:'Workbook split QA B',exact:true}).waitFor();
   const finance=projectDialog.getByRole('region',{name:'Keuangan 2027',exact:true});

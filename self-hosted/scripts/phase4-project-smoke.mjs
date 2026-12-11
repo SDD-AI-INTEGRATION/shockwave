@@ -168,10 +168,17 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await navigate('Proyek');
   await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
   const management=page.getByRole('region',{name:'Daftar proyek',exact:true});
+  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).waitFor();
+  assert.equal(await management.count(),0,'Portfolio view does not render a second project list');
+  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).click();
+  await management.waitFor();
+  assert.equal(await page.locator('main table.data-table:visible').count(),1);
   await management.getByRole('button',{name:'Tampilkan semua proyek operasional',exact:true}).click();
   await management.getByRole('button',{name:outside.name,exact:true}).waitFor();
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
   await management.getByRole('button',{name:'Ikuti hasil portofolio',exact:true}).click();
+  await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).click();
+  await snapshot.waitFor();
 
   assert.ok(restrictedUser?.email&&restrictedUser?.password,'Pass the existing member with access only to the inactive project');
   const restricted=await page.context().browser().newPage();
@@ -185,6 +192,9 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     assert.equal(scopedResponse.status(),200);
     assert.deepEqual(await scopedResponse.json(),{...scope,projectIds:[]});
     await restricted.getByRole('button',{name:outside.name,exact:true}).waitFor();
+    assert.equal(await restricted.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0,'A user without finance access keeps the operational fallback');
+    assert.equal(await restricted.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
+    assert.equal(await restricted.locator('main table.data-table:visible').count(),1);
     await restricted.getByRole('button',{name:'Cari proyek atau halaman',exact:true}).click();
     const search=restricted.getByRole('dialog',{name:'Cari proyek atau halaman',exact:true});
     await search.getByRole('textbox',{name:'Cari proyek atau halaman',exact:true}).fill(outside.name);
