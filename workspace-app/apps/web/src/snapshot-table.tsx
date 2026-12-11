@@ -1,8 +1,9 @@
 import {months} from '../../../packages/shared/corporate-target';
-import {snapshotConclusion,snapshotOperationalCategory,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotConclusion,snapshotOperationalCategory,snapshotOwnerLabel,snapshotPillarValue,snapshotForecast,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotDateLabel} from '../../../packages/shared/snapshot-table';
 import {isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {SnapshotMoney} from './snapshot-money';
+import {rupiahJuta} from '../../../packages/shared/money-display';
 import {Button,type Column} from './ui';
 
 type SnapshotTableOptions={
@@ -10,6 +11,7 @@ type SnapshotTableOptions={
   openWorkbook:(row:SnapshotRow)=>void;
   linkedAvailable:(row:SnapshotRow)=>boolean;
   archiveProject?:(id:string)=>void;
+  cutoff:number;
 };
 const source=(row:SnapshotRow,index:number)=>String(row.source_values[index]??'').trim()||'—';
 const note=(row:SnapshotRow,previous:boolean)=>previous
@@ -18,7 +20,7 @@ const note=(row:SnapshotRow,previous:boolean)=>previous
 
 // Sorting is controlled by the caller so exports and drawer navigation use the
 // same complete ordered rows, independently of pagination or hidden columns.
-export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable,archiveProject}:SnapshotTableOptions):Column<SnapshotRow>[] {
+export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable,archiveProject,cutoff}:SnapshotTableOptions):Column<SnapshotRow>[] {
   return [
     {id:'number',label:'No',className:'col-number',render:(_,index)=><span className="muted row-number">{index+1}</span>},
     {id:'name',label:'Nama proyek',className:'col-project',sortable:true,render:row=><><button type="button" className="table-link" onClick={()=>openDetail(row)}>{source(row,2)}</button>{isNativeDashboardRow(row)&&<small className="block muted">Belum tercakup laporan</small>}</>},
@@ -32,13 +34,14 @@ export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable,ar
     {id:'end',label:'Periode akhir',className:'col-end',sortable:true,render:row=>snapshotDateLabel(row.source_values[9])},
     {id:'contract',label:'Kontrak porsi',className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney value={row.contract_amount}/>},
     {id:'actual',label:'Realisasi workbook',className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney value={row.actual_amount}/>},
+    {id:'revenue',label:'Realisasi & prognosa (Rp juta)',className:'col-revenue',sortable:true,render:row=>{const future=snapshotForecast([row],cutoff);return <div className="row-revenue"><div><strong><SnapshotMoney value={row.actual_amount}/></strong></div><small>Prognosa {rupiahJuta(future)}</small></div>;}},
     ...months.map((month,index)=>({id:'invoice-'+index,label:month,className:'col-portfolio-amount',sortable:true,render:(row:SnapshotRow)=><SnapshotMoney value={row.monthly_amounts[index]??null}/>})),
     {id:'status',label:'Status proyek',className:'col-status',sortable:true,render:row=>snapshotOperationalCategory('status',row.source_values[24])},
     {id:'billing',label:'Penagihan',sortable:true,render:row=>snapshotOperationalCategory('billing',row.source_values[25])},
     {id:'docs',label:'Dokumen',sortable:true,render:row=>snapshotOperationalCategory('docs',row.source_values[26])},
     {id:'sales',label:'Sales',sortable:true,render:row=>source(row,27)},
     {id:'pm',label:'PM',sortable:true,render:row=>source(row,28)},
-    {id:'owner',label:'Unit',sortable:true,render:row=>source(row,29)},
+    {id:'owner',label:'Unit',sortable:true,render:row=>snapshotOwnerLabel(row.source_values[29])||'—'},
     {id:'conclusion',label:'Conclusion',sortable:true,render:row=>isNativeDashboardRow(row)?'—':snapshotConclusion(row.source_values[30])},
     {id:'contract-note',label:'Catatan SPK / PKS',className:'col-portfolio-note',sortable:true,render:row=>source(row,33)},
     {id:'last-week',label:'Keterangan Minggu Lalu',className:'col-portfolio-note',sortable:true,render:row=>note(row,true)},

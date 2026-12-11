@@ -22,6 +22,11 @@ export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:st
 export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
+// Presentation only: preserve immutable workbook values.
+export function snapshotOwnerLabel(value:unknown):string{
+  const label=String(value??'').trim();
+  return /^(pmo|opr|sls)$/i.test(label)?label.toUpperCase():label;
+}
 // Normalize presentation and filter values, never the immutable source cells.
 export function snapshotOperationalCategory(field:'status'|'billing'|'docs',value:unknown):string {
   const raw=String(value??'').trim();
@@ -115,5 +120,5 @@ export function snapshotPmCandidates(rows:SnapshotRow[],divisions:string[]=[],ow
   return rows.filter(row=>row.pm_unit
     ?[row.pm_unit.name,row.pm_unit.code].some(value=>keys.has(unitKey(value)))
     :(!divisions.length||divisions.includes(String(row.source_values[5]??'')))&&
-      (!owners.length||owners.includes(String(row.source_values[29]??''))));
+      (!owners.length||owners.some(value=>unitKey(value)===unitKey(String(row.source_values[29]??'')))));
 }
