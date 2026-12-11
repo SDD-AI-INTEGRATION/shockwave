@@ -33,32 +33,35 @@ import { PortfolioSnapshot, type PortfolioDashboardScope } from './portfolio-sna
 import { SnapshotProjectDetail, type SnapshotDetailContext } from './snapshot-project-detail';
 import type { SnapshotHeader, SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({userId,projects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
-  userId:string; projects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
+export function Projects({userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
   const pickerEnabled=import.meta.env.MODE==='self-hosted';
+  const currentProjects=pickerEnabled?workflowProjects:projects;
   const searchAnchor=useRef<HTMLDivElement>(null);
   const searchId=useId();
   const [searchOpen,setSearchOpen]=useState(false);
   const selectedIds=new Set(projectIds);
-  const projectOptions=projects.map(project=>({value:project.id,label:project.detail.name,detail:project.id}));
+  const projectOptions=currentProjects.map(project=>({value:project.id,label:project.detail.name,detail:project.id}));
   const pickedProjects=projectOptions.filter(option=>selectedIds.has(option.value));
   const query=selectedIds.size?'':q.trim();
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
   const showPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
-  const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null});
+  const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null,importPeriod:null});
   const [drawerSource,setDrawerSource]=useState<'operational'|'snapshot'>('operational');
-  const [allOperational,setAllOperational]=useState(false);
-  const [operationalView,setOperationalView]=useState(false);
-  const showOperational=!showPortfolio||!portfolioScope.ready||operationalView;
+  const [creation,setCreation]=useState({version:0,previousIds:[] as string[]});
+  const focusedCreation=useRef(0);
+  const showOperational=!showPortfolio||!portfolioScope.ready;
   async function reloadOperationalProjects(){
+    const previousIds=projects.map(project=>project.id);
     await reload();
-    if(showPortfolio&&portfolioScope.ready){setAllOperational(true);setOperationalView(true)}
+    updateList({...list,status:'',pillars:[],query:'',projectIds:[],page:1});
+    setSearchOpen(false);
+    setCreation(value=>({version:value.version+1,previousIds}));
   }
-  const followPortfolio=showPortfolio&&portfolioScope.projectIds!==null&&!allOperational;
   function openOperationalDetail(project:ProjectRow){setDrawerSource('operational');openProject(project)}
   function openSnapshotDetail(id:string){
     const project=projects.find(row=>row.id===id);
@@ -67,11 +70,11 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   }
   function renderProjectDetails(ordered:ProjectRow[]){
     const context=showPortfolio?portfolioScope.detailContext:null;
-    if(drawerSource!=='snapshot'||!context)return renderDrawer(ordered,context);
+    if(drawerSource!=='snapshot'||!portfolioScope.ready)return renderDrawer(ordered,context);
     const byId=new Map(projects.map(project=>[project.id,project]));
     const seen=new Set<string>();
-    const snapshotOrder=context.rows.flatMap(row=>{
-      const project=row.project_id?byId.get(row.project_id):undefined;
+    const snapshotOrder=(portfolioScope.projectIds??[]).flatMap(id=>{
+      const project=byId.get(id);
       if(!project||seen.has(project.id))return [];
       seen.add(project.id);return [project];
     });
@@ -121,10 +124,10 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
       if (rollover && (e instanceof ApiError) && (e.status === 409)) setRolloverStale(true);
     }finally{rolloverWork.current=false;setRolloverBusy(false)}
   }
-  const active=projects.filter(p=>p.status==='Aktif').length;
-  const complete=projects.filter(p=>p.status==='Selesai').length;
-  const recorded=projects.filter(p=>p.actualAvailable);
-  const planned=projects.filter(p=>p.planAvailable);
+  const active=currentProjects.filter(p=>p.status==='Aktif').length;
+  const complete=currentProjects.filter(p=>p.status==='Selesai').length;
+  const recorded=currentProjects.filter(p=>p.actualAvailable);
+  const planned=currentProjects.filter(p=>p.planAvailable);
   const paired=recorded.filter(p=>p.planAvailable);
   const actual=recorded.reduce((sum,p)=>sum+p.actual,0);
   const plan=planned.reduce((sum,p)=>sum+p.plan,0);
@@ -132,15 +135,20 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
   const realization=pairedPlan>0?Math.round(100*paired.reduce((sum,p)=>sum+p.actual,0)/pairedPlan):null;
   const composition=pillars.map(pillar=>recorded.filter(p=>p.pillar===pillar));
   const params=new URLSearchParams();
-  if(!followPortfolio){
-    if(status)params.set('status',status);
-    for(const pillar of pillars)if(selected.includes(pillar))params.append('pillar',pillar);
-    if(query)params.set('q',query);
-  }
+  if(status)params.set('status',status);
+  for(const pillar of pillars)if(selected.includes(pillar))params.append('pillar',pillar);
+  if(query)params.set('q',query);
   if(sort.id){params.set('sort',sort.id);params.set('direction',sort.direction===-1?'desc':'asc')}
-  const portfolioIds=new Set(portfolioScope.projectIds??[]);
-  const operationalRows=followPortfolio?projects.filter(project=>portfolioIds.has(project.id)):projects;
-  const filtered=selectProjectRows(operationalRows,params,true).filter(project=>followPortfolio||!selectedIds.size||selectedIds.has(project.id));
+  const filtered=selectProjectRows(currentProjects,params,true).filter(project=>!selectedIds.size||selectedIds.has(project.id));
+  useEffect(()=>{
+    if(!creation.version||focusedCreation.current===creation.version)return;
+    if(!showOperational){if(portfolioScope.importPeriod)focusedCreation.current=creation.version;return}
+    const previousIds=new Set(creation.previousIds);
+    const index=filtered.findIndex(project=>!previousIds.has(project.id));
+    if(index<0)return;
+    focusedCreation.current=creation.version;
+    updateList({...list,page:Math.floor(index/list.size)+1});
+  },[creation,showOperational,portfolioScope.importPeriod,filtered,list,updateList]);
   const filters=params.toString();
   const hasFilters=Boolean(status||selected.length||q.trim()||projectIds.length);
   const activeChoices=[
@@ -207,22 +215,18 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
     pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}>Pindahkan semua ke minggu lalu</PendingButton>:null;
   return <>
     <Heading title="Proyek" description="Pantau portofolio proyek, realisasi pendapatan, dan status kontrak." actions={<>
-      {showPortfolio?(!operationalView&&<div className="heading-actions" ref={setPortfolioDownloadTarget}/>):operationalExport}
-      {showPortfolio&&portfolioScope.ready&&<Button type="button" className="button" onClick={()=>{setSearchOpen(false);setOperationalView(value=>!value)}}>
-        {operationalView?'Kembali ke portofolio':'Kelola proyek operasional'}
-      </Button>}
+      {showPortfolio?<div className="heading-actions" ref={setPortfolioDownloadTarget}/>:operationalExport}
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
       {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
     {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
-    {showPortfolio&&<div hidden={operationalView}>
+    {showPortfolio&&<div>
       {!portfolioScope.ready&&<CorporateTargetSummary/>}
-      <PortfolioSnapshot projects={projects} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} tableActions={rolloverAction}/>
+      <PortfolioSnapshot projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>
     </div>}
     {showOperational&&<>
-    {showPortfolio&&<div className="portfolio-operational-heading"><h2>Proyek operasional</h2><p>{followPortfolio?'Daftar pengelolaan proyek mengikuti hasil portofolio aktif.':'Kelola dokumen dan aktivitas proyek operasional, termasuk di luar workbook.'}</p></div>}
     {(!showPortfolio||!portfolioScope.ready)&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
@@ -236,23 +240,22 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           <i style={{background:palette[index]}}/><span>{pillars[index]}</span><strong><CountUp value={items.length?items.reduce((sum,p)=>sum+p.actual,0):null} format={rupiahJuta}/></strong></div>)}</div>
       </div>
       <div className="overview-stats">
-        <button className="overview-stat" onClick={()=>filter({status:status==='Aktif'?'':'Aktif'})} aria-pressed={status==='Aktif'}><span>Proyek aktif</span><strong><CountUp value={active}/></strong><small>Dari {projects.length} proyek</small></button>
-        <button className="overview-stat" onClick={()=>filter({status:status==='Selesai'?'':'Selesai'})} aria-pressed={status==='Selesai'}><span>Proyek selesai</span><strong><CountUp value={complete}/></strong><small>Dari {projects.length} proyek</small></button>
+        <button className="overview-stat" onClick={()=>filter({status:status==='Aktif'?'':'Aktif'})} aria-pressed={status==='Aktif'}><span>Proyek aktif</span><strong><CountUp value={active}/></strong><small>Dari {currentProjects.length} proyek</small></button>
+        <button className="overview-stat" onClick={()=>filter({status:status==='Selesai'?'':'Selesai'})} aria-pressed={status==='Selesai'}><span>Proyek selesai</span><strong><CountUp value={complete}/></strong><small>Dari {currentProjects.length} proyek</small></button>
         <div className="overview-stat static-stat"><span>Capaian prognosa</span><strong className="blue-text"><CountUp value={realization} format={value=>value+'%'}/></strong><small>Untuk proyek dengan realisasi dan prognosa</small></div>
       </div>
     </section>}
     <section className="panel projects-panel" aria-label="Daftar proyek">
-      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {followPortfolio?operationalRows.length:projects.length} proyek dalam hasil</p></div>
+      <div className="table-heading"><div><h2>Daftar proyek</h2><p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p></div>
         <div className="heading-actions">
-          {showPortfolio&&portfolioScope.projectIds!==null&&<Button className="button" onClick={()=>{setAllOperational(value=>!value);updateList({...list,page:1})}}>{followPortfolio?'Tampilkan semua proyek operasional':'Ikuti hasil portofolio'}</Button>}
           {showPortfolio&&operationalExport}
           {rolloverAction}
         </div>
       </div>
-      {!followPortfolio&&<div className="table-toolbar">
+      <div className="table-toolbar">
         <div className="project-filter-groups">
           <div className="project-filter-group"><span>Status</span><FilterChips label="Status" choices={[
-            {id:'',label:'Semua',count:projects.length},{id:'Aktif',label:'Aktif',count:active},{id:'Selesai',label:'Selesai',count:complete}
+            {id:'',label:'Semua',count:currentProjects.length},{id:'Aktif',label:'Aktif',count:active},{id:'Selesai',label:'Selesai',count:complete}
           ]} value={status} defaultButton={defaultStatus} onChange={value=>filter({status:value})}/></div>
           <div role="group" aria-label="Pilar" className="project-filter-group"><span>Pilar</span><div className="chips">
           {pillars.map((value,index)=><button type="button" className={'chip pillar-chip '+(selected.includes(value)?'filter-selected':'')} key={value} onClick={()=>togglePillar(value)} aria-pressed={selected.includes(value)}><i style={{background:palette[index]}}/>{value}</button>)}
@@ -279,16 +282,16 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
             <CheckOptions options={matchingChecks(projectOptions,q)} selected={projectIds} change={value=>filter({projectIds:value})} narrowed={Boolean(q.trim())}/>
           </FloatingPopover>}
         </div>
-      </div>}
-      {financeAccess&&!followPortfolio&&pickedProjects.length>0&&<div className="chips padded" role="group" aria-label="Proyek operasional terpilih">
+      </div>
+      {financeAccess&&pickedProjects.length>0&&<div className="chips padded" role="group" aria-label="Proyek operasional terpilih">
         {pickedProjects.map(option=><button key={option.value} type="button" className="chip filter-selected" aria-label={'Lepas Proyek: '+option.label} onClick={()=>filter({projectIds:projectIds.filter(id=>id!==option.value)})}>{option.label} <X size={12} aria-hidden="true"/></button>)}
       </div>}
       {columnSettings.control}
       <DataTable rows={filtered} columns={columnSettings.visible} rowKey={row=>row.id} onRowClick={openOperationalDetail} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})}
-        empty={<><FolderOpen size={26}/><strong>{projects.length?(!followPortfolio&&query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
-          <span>{projects.length?(followPortfolio?'Ubah filter portofolio atau tampilkan semua proyek operasional.':query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
-          {projects.length?(!followPortfolio&&(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>)):
+        empty={<><FolderOpen size={26}/><strong>{currentProjects.length?(query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
+          <span>{currentProjects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
+          {currentProjects.length?(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>):
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
             {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
@@ -319,7 +322,7 @@ export function Projects({userId,projects,catalog,catalogError,canImport,canMana
           try{await reload();notify('Proyek dipindahkan ke arsip.')}catch{notify('Proyek diarsipkan. Muat ulang untuk melihat perubahan.')}
         }catch(e){setRemoveError((e as Error).message)}finally{removalInFlight.current=false;setRemovePending(false)}
       }}/>}
-    {catalog&&overlay==='import'&&<ProjectImport openPortfolio={showPortfolio&&canImport?file=>{setOverlay(undefined);setOperationalView(false);setPortfolioImport(file)}:undefined} catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reloadOperationalProjects} notify={notify}/>}
+    {catalog&&overlay==='import'&&<ProjectImport openPortfolio={showPortfolio&&canImport?file=>{setOverlay(undefined);setPortfolioImport(file)}:undefined} portfolioYear={portfolioScope.importPeriod?.year} catalog={catalog} projects={projects} close={()=>setOverlay(undefined)} reload={reloadOperationalProjects} notify={notify}/>}
   </>;
 }
 

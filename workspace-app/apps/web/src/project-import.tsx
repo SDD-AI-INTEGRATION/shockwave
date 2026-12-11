@@ -1,13 +1,18 @@
 import { FormatIcon } from './download-menu';
+import { FormField, Select } from './form-controls';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { ProjectRow } from '../../../packages/shared/domain';
 import type { ProjectCatalog } from '../../../packages/shared/project-entry';
-import { downloadImportReport, projectImportTemplate, readProjectImport, type ImportReview } from './project-workbook';
+import { downloadImportReport, downloadMasterProjectTemplate, projectImportTemplate, readProjectImport, type ImportReview } from './project-workbook';
 import { Button, ConfirmDialog, api, Dialog, ErrorBox, PendingButton, PendingStatus, Pill } from './ui';
 
-export function ProjectImport({catalog,projects,close,reload,notify,openPortfolio}:{
-  openPortfolio?:(file:File)=>void;catalog:ProjectCatalog;projects:ProjectRow[];close:()=>void;reload:()=>Promise<void>;notify:(message:string)=>void;
+type ImportMode='portfolio'|'operational';
+
+export function ProjectImport({catalog,projects,close,reload,notify,openPortfolio,portfolioYear,initialMode='portfolio'}:{
+  openPortfolio?:(file:File)=>void;portfolioYear?:number;initialMode?:ImportMode;catalog:ProjectCatalog;projects:ProjectRow[];close:()=>void;reload:()=>Promise<void>;notify:(message:string)=>void;
 }){
+  const [mode,setMode]=useState<ImportMode>(()=>openPortfolio?initialMode:'operational');
+  const portfolio=Boolean(openPortfolio)&&mode==='portfolio';
   const [file,setFile]=useState<File>();
   const [review,setReview]=useState<ImportReview[]>([]);
   const [stage,setStage]=useState<'select'|'preview'|'result'>('select');
@@ -38,17 +43,22 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
     setOperation(phase);setError('');
     try{await action()}catch(error){setError((error as Error).message)}finally{pending.current=false;setOperation(undefined)}
   }
+  function changeMode(value:ImportMode){
+    if(pending.current)return;
+    setMode(value);setFile(undefined);setReview([]);setStage('select');setError('');setCommitError('');setSaved(0);setConfirm(false);
+  }
   function choose(event:ChangeEvent<HTMLInputElement>){
     const selected=event.target.files?.[0];
     event.target.value='';
     if(!selected||pending.current)return;
+    if(portfolio&&openPortfolio){openPortfolio(selected);return;}
     setFile(selected);setReview([]);setStage('select');setCommitError('');setSaved(0);
     void run('read',async()=>{
       setReview(await readProjectImport(selected,catalog,projects,async()=>{
         setOperation('validate');
         // Paint the validation label before scanning the workbook rows.
         await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-      },openPortfolio));
+      }));
       setStage('preview');
     });
   }
@@ -69,9 +79,18 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
   return <Dialog restoreFocus title="Impor Excel" close={askClose} className="project-modal project-import">
     <div className="dialog-content fields">
       {stage!=='result'&&<>
-        <p className="muted">Gunakan templat .xlsx (maks. 5 MB). Periksa hasil validasi sebelum menyimpan.</p>
+        {openPortfolio&&<FormField label="Jenis impor"><Select aria-label="Jenis impor" value={mode} disabled={busy} onChange={event=>changeMode(event.target.value as ImportMode)}>
+          <option value="portfolio">Master Project (Rp juta)</option>
+          <option value="operational">Proyek operasional (Rupiah)</option>
+        </Select></FormField>}
+        <p className="muted">{portfolio
+          ?'Gunakan lembar Data proyek untuk menerbitkan Master Project portofolio. Nominal dalam Rp juta. Pilih file .xlsx (maks. 5 MB), lalu periksa periode dan dampak publikasi.'
+          :'Gunakan lembar Proyek untuk menambahkan proyek operasional. Nominal dalam Rupiah. Pilih file .xlsx (maks. 5 MB), lalu periksa hasil validasi sebelum menyimpan.'}</p>
         <div className="heading-actions">
-          <PendingButton className="button" disabled={busy&&operation!=='template'} pending={operation==='template'?status:undefined} onClick={()=>void run('template',()=>projectImportTemplate(catalog))}><FormatIcon format="Excel"/> Unduh templat Excel</PendingButton>
+          <PendingButton className="button" disabled={busy&&operation!=='template'} pending={operation==='template'?status:undefined}
+            onClick={()=>void run('template',()=>portfolio?downloadMasterProjectTemplate(portfolioYear??new Date().getFullYear()):projectImportTemplate(catalog))}>
+            <FormatIcon format="Excel"/> {portfolio?'Unduh template Master Project':'Unduh template proyek operasional'}
+          </PendingButton>
           <label className="button file-action">{file?'Ganti file':'Pilih .xlsx (daftar-proyek.xlsx)'}<input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/></label>
         </div>
       </>}

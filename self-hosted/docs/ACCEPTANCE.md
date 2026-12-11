@@ -70,6 +70,16 @@ The sparse-data differential cases deliberately assert both outcomes. For exampl
 
 The BA chart labels, totals and drill-down membership use the same reporting-period windows: previous cumulative, current cumulative and current month. Only rows with at least one nonzero recorded invoice in the chosen window match the drill, including credits and offsetting monthly entries. Unknown amounts remain distinct from recorded zero; all amounts retain exact integer Rupiah arithmetic. This dashboard comparison does not change the full twelve-month invoice chart, annual target, future-month forecast or immutable workbook values. Active linked project status follows current operational data, while historical project status, billing and document categories retain their report provenance.
 
+## F1–F2 project list and import revision
+
+The active dashboard has one project table. It combines the authorized report rows with authorized projects in the current workflow that are not already linked by UUID. Manual additions and operational Excel imports return to this list, clear stale filters and open the page containing a newly created UUID while preserving sorting and page size. Projects outside the current workflow are not reintroduced from the broader authorized catalogue. That catalogue still supports access to saved documents and linked historical details. When no active report is visible, the current project list remains available; historical revisions can be selected separately and never receive new project rows.
+
+Projects without report coverage display **Belum tercakup laporan** and unknown report amounts. Their operational Rupiah values are not copied into annual contract portions, workbook revenue, invoices, BA or target achievement. Financial charts, original workbook detail and **Data laporan (.xlsx)** export use only actual report rows. The separate **Daftar proyek saat ini (Rupiah)** export contains authorized linked projects in the current visible result. Both exports preserve their own units and all filtered rows across pagination.
+
+Both Master Project template entry points call the same generator: the 34-column **Data proyek** sheet, report year and Rp juta units. The import dialog explicitly distinguishes **Master Project (Rp juta)** from **Proyek operasional (Rupiah)**. The latter retains its 14-column **Proyek** sheet and native validation. Selecting the wrong format produces a format error rather than silently switching parsers. Master import initializes the cutoff from the active report when the year matches; otherwise the user must choose the cutoff month before publication preview. Original-file screening, preview confirmation, optional UUID integration and version checks remain required.
+
+The Phase 5 browser harness records these self-hosted workflow regressions separately from the seven original differential comparisons. It checks manual/native additions, unchanged financial totals and source bytes, exact export membership, raw Rupiah preservation, matching Master templates, active cutoff and immutable historical membership. Shared tests also reject synthetic project rows at the financial workbook export boundary. Check the proposed commit's CI for the actual results of this revision.
+
 ## Reproduction and evidence
 
 With the repository's supported Node version and installed locked dependencies:
