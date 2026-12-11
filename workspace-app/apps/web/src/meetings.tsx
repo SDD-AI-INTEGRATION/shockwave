@@ -461,7 +461,7 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
   const reviewBody=(p:Meeting['projects'][number])=>p.review.status==='updated'?reviewText({...p.review,health:'Belum dinilai'},p.previousText):reviewText(p.review,p.previousText);
   const paper=useRef<HTMLElement>(null);
   async function finalize(){
-    if(working.current||!stats.ready||!validModerator||final)return;
+    if(working.current||!stats.ready||!validModerator||final||user.approvalAccess===false)return;
     working.current=true;setFinalizing(true);setFinalizeError('');
     try{
       put(await api<Meeting>('/meetings/'+meeting.id+'/finalize','POST',{version:meeting.version}));
@@ -501,7 +501,9 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
         {final&&<ExecutiveMemoControl state={executive.state} sending={executive.sending} canGenerate={canEdit(user)}
           refresh={executive.refresh} generate={async()=>{if(await executive.generate()){setKind('memo');notify('Memo eksekutif tersedia.')}}}/>}
         {!final&&['SUPER_ADMIN','MANAGER_PMO'].includes(user.role)&&<>
-          <Button className="button primary space-top" disabled={!stats.ready||!validModerator||finalizing} onClick={()=>setConfirm(true)}><LockKeyhole size={15}/> Finalkan rapat</Button>
+          <Button className="button primary space-top" disabled={!stats.ready||!validModerator||finalizing||user.approvalAccess===false}
+            aria-describedby={user.approvalAccess===false?'meeting-approval-permission':undefined} onClick={()=>setConfirm(true)}><LockKeyhole size={15}/> Finalkan rapat</Button>
+          {user.approvalAccess===false&&<p id="meeting-approval-permission" className="muted space-small">Finalisasi memerlukan hak persetujuan.</p>}
           {!stats.ready&&<p className="muted space-small">Selesaikan seluruh tinjauan proyek sebelum finalisasi.</p>}
           {moderators.loading?<PendingStatus message="Memeriksa moderator…"/>:!validModerator&&<div className="space-small">
             <p className="muted">Pilih moderator dari master pengguna sebelum finalisasi.</p>

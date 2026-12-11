@@ -223,7 +223,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     else update();
   }
   async function persist(publish=false,stagedRisks?:Risk[]){
-    if(!canEdit||active.current||kind==='risk'&&(riskConflict||rowDirty&&!stagedRisks))return false;
+    if(!canEdit||active.current||publish&&user.approvalAccess===false||kind==='risk'&&(riskConflict||rowDirty&&!stagedRisks))return false;
     if(kind==='risk'&&!draft.projectId){
       setError('Pilih proyek sebelum menerapkan perubahan risiko.');
       return false;
@@ -483,13 +483,15 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       {(step===7||step===8&&f.approval==='Tampilkan')&&<div className="span-full signature-grid">{(step===7?[['writer','Notulis'],['manager','Penyetuju internal']]:[['approver1','Penyetuju pelanggan 1'],['approver2','Penyetuju pelanggan 2']]).map(([key,label])=><Signature key={key} label={label} disabled={!canEdit} value={draft.signatures[key]||''} change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}</div>}
     </fieldset>;
   }
-  const documentActions=canEdit&&<DocumentEditorFooter status={<span role="status">{kind==='assignment'&&missing.length?'Lengkapi '+missing.join(', '):(state||'Dokumen baru')}</span>}>
+  const documentActions=canEdit&&<DocumentEditorFooter status={<><span role="status">{kind==='assignment'&&missing.length?'Lengkapi '+missing.join(', '):(state||'Dokumen baru')}</span>
+    {kind==='assignment'&&user.approvalAccess===false&&<p id="assignment-approval-permission" className="space-small">Penerbitan surat memerlukan hak persetujuan.</p>}</>}>
     <Button className={kind==='assignment'?'button':'button primary'}
       disabled={state==='Menyimpan…'||kind==='risk'&&(rowDirty||riskConflict||!draft.projectId||Boolean(missing.length))||(!dirty&&version>0&&!(kind==='mom'&&momInvalidDates.length))}
       onClick={()=>persist()}><Save size={16}/>
       {kind==='mom'&&state==='Menyimpan…'?state:kind!=='assignment'&&state==='Gagal menyimpan'?'Coba simpan lagi':version?'Simpan perubahan':'Simpan draf'}
     </Button>
-    {kind==='assignment'&&<Button className="button primary" disabled={state==='Menyimpan…'||Boolean(missing.length)}
+    {kind==='assignment'&&<Button className="button primary" disabled={state==='Menyimpan…'||Boolean(missing.length)||user.approvalAccess===false}
+      aria-describedby={user.approvalAccess===false?'assignment-approval-permission':undefined}
       onClick={()=>setPublish(true)}>Terbitkan surat</Button>}
   </DocumentEditorFooter>;
   const projectLabel=kind==='risk'?'Proyek terkait':'Proyek';

@@ -78,7 +78,14 @@ export function snapshotOutstanding(rows:Pick<SnapshotRow,'contract_amount'|'act
 // An ACL-limited report must not expose corporate-wide achievement.
 export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],fullScope:boolean,annual:bigint|null,period:bigint|null){
   const actual=fullScope&&rows.length&&rows.every(r=>r.actual_amount!==null)?sumKnown(rows.map(r=>r.actual_amount)):null;
-  const percentage=(denominator:bigint|null)=>actual!==null&&denominator!==null&&denominator>0n?Number(actual*1000n/denominator)/10:null;
+  const percentage=(denominator:bigint|null)=>{
+    if(actual===null||denominator===null||denominator<=0n)return null;
+    // Match v133's nearest-tenth display, including signed halfway values,
+    // without losing Rupiah precision before rounding the ratio.
+    const magnitude=(actual<0n?-actual:actual)*1000n;
+    const tenths=(magnitude*2n+denominator)/(denominator*2n);
+    return (actual<0n?-1:1)*Number(tenths)/10;
+  };
   return {annual:percentage(annual),period:percentage(period)};
 }
 

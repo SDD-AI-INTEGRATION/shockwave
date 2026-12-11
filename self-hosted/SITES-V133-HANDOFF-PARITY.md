@@ -1,6 +1,6 @@
 # Published Sites v133 handoff — parity inventory
 
-Status: draft candidate, not full-parity acceptance or deployment approval.
+Historical inventory and implementation log. Current comparison scope, original-source verification and remaining business acceptance dependencies are recorded in [Phase 5 acceptance](PHASE5-PARITY-ACCEPTANCE-V133.md). Candidate/CI statements below refer to their recorded commits and do not describe the current baseline.
 
 Source: supplied published handoff ZIP; Sites publish succeeded 2026-12-09 16:58:44 WIB at source commit `def87cdf2d2556a78178f790c91b386a264ec280`. ZIP SHA-256: `d3ee7dd13704b1783beab9f93f608be8830c3fd08209cf09adb918253786f28d`. ZIP CRC validation passed; 213 entries, including 68 dist files. The handoff reports passing three suites on its original build, not a new test of this branch. No runtime data, credentials, review seed, dist archive, or original ZIP is published by this change.
 

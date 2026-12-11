@@ -1,0 +1,744 @@
+{
+  "schema": 1,
+  "version": 133,
+  "commit": "def87cdf2d2556a78178f790c91b386a264ec280",
+  "publishedAt": "2026-12-09T09:58:44.243468+00:00",
+  "handoffZipSha256": "d3ee7dd13704b1783beab9f93f608be8830c3fd08209cf09adb918253786f28d",
+  "retainedBaseCommit": "b4323ef2558f6ea44bf6a16af1bfdca6af5ff259",
+  "description": "Reconstructed original published application source. Business seed and third-party browser distribution are explicitly replaced only for isolated acceptance tests. This is not the byte-identical published deployment.",
+  "files": [
+    {
+      "path": "apps/web/fase-1/operations.html",
+      "sha256": "c14973b5545f1729d46e4ce9971b30df1c15525624de711630c4217f77e29c89",
+      "baseSha256": "f43d6ee38061447b21646b31de2bfc32cae36e3c0d2969ba685d3ac31d89a816",
+      "patch": true
+    },
+    {
+      "path": "apps/web/index.html",
+      "sha256": "bb2dedc1d0bb260780f6fc051822882b5234b9d138eb8443d07ffacbaa518afe",
+      "baseSha256": "bb2dedc1d0bb260780f6fc051822882b5234b9d138eb8443d07ffacbaa518afe"
+    },
+    {
+      "path": "apps/web/public/brand/google-g.png",
+      "sha256": "d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a",
+      "baseSha256": "d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a"
+    },
+    {
+      "path": "apps/web/public/brand/sdd.png",
+      "sha256": "4ed48a415a988efebe42c979eb55d579d9a8b733f84fbd504902b1d3ac72d685",
+      "baseSha256": "4ed48a415a988efebe42c979eb55d579d9a8b733f84fbd504902b1d3ac72d685"
+    },
+    {
+      "path": "apps/web/public/brand/shockwave-dark.png",
+      "sha256": "dd5aae807a55160e43e3ad3c96b23fafd10b3004ea6da9bc41a3cd2b139289e4",
+      "baseSha256": "dd5aae807a55160e43e3ad3c96b23fafd10b3004ea6da9bc41a3cd2b139289e4"
+    },
+    {
+      "path": "apps/web/public/brand/shockwave-mark.png",
+      "sha256": "4f9f0c8f1418759f6788f905599c03ac6ac5230e8b3e6af118e529ff7e538342",
+      "baseSha256": "4f9f0c8f1418759f6788f905599c03ac6ac5230e8b3e6af118e529ff7e538342"
+    },
+    {
+      "path": "apps/web/public/brand/shockwave.png",
+      "sha256": "3dd1218d5b48fa581cf5156d3eb3c14641c635f9b3bd2150e418caac7d58e2a9",
+      "baseSha256": "3dd1218d5b48fa581cf5156d3eb3c14641c635f9b3bd2150e418caac7d58e2a9"
+    },
+    {
+      "path": "apps/web/public/fase-1/operations.css",
+      "sha256": "5665da88cd1038f084ed6286422dfcd5d923d76392916416bae0e491f413526c",
+      "baseSha256": "5665da88cd1038f084ed6286422dfcd5d923d76392916416bae0e491f413526c"
+    },
+    {
+      "path": "apps/web/public/fase-1/operations.js",
+      "sha256": "8f725810cf6e68cfc1184caba2df85f525f2e03b79a6e5344c26f6f1f82ad0d4",
+      "baseSha256": "7ee5147eda401fa84c4072e3e43a7a9d2756cca15c02d63a1b34fc3df55b7134",
+      "patch": true
+    },
+    {
+      "path": "apps/web/public/icons/eye-closed.svg",
+      "sha256": "5fe87f3bd90a63ac9f93540bb66b156669c54dafa8241c5653e8f785bbb81aec",
+      "baseSha256": "5fe87f3bd90a63ac9f93540bb66b156669c54dafa8241c5653e8f785bbb81aec"
+    },
+    {
+      "path": "apps/web/public/icons/eye.svg",
+      "sha256": "c4a47504a6d77aa555afd4fc6064c09cdb863c496a27e2d791e76e737f79ada5",
+      "baseSha256": "c4a47504a6d77aa555afd4fc6064c09cdb863c496a27e2d791e76e737f79ada5"
+    },
+    {
+      "path": "apps/web/public/icons/nav-admin.svg",
+      "sha256": "485f109a5e53aa4e0cba186d89ed771c14d83cd8fcd763f2fef959b81e7206c4",
+      "baseSha256": "485f109a5e53aa4e0cba186d89ed771c14d83cd8fcd763f2fef959b81e7206c4"
+    },
+    {
+      "path": "apps/web/public/icons/nav-appearance.svg",
+      "sha256": "15874876c272292b17c59b9159569a2fe72551322fa76f7a7de32e1b7daa7132",
+      "baseSha256": "15874876c272292b17c59b9159569a2fe72551322fa76f7a7de32e1b7daa7132"
+    },
+    {
+      "path": "apps/web/public/icons/nav-assignment.svg",
+      "sha256": "373268c00344c581c7059ea73fb593c0ed8311ed9a390f780105c2711b334cfe",
+      "baseSha256": "373268c00344c581c7059ea73fb593c0ed8311ed9a390f780105c2711b334cfe"
+    },
+    {
+      "path": "apps/web/public/icons/nav-assistant.svg",
+      "sha256": "bc6f9863bc116de7dceb9daae725f3441709b9033850d24c1066840c71e0a1cf",
+      "baseSha256": "bc6f9863bc116de7dceb9daae725f3441709b9033850d24c1066840c71e0a1cf"
+    },
+    {
+      "path": "apps/web/public/icons/nav-bast.svg",
+      "sha256": "9038417f70461a1f7cc680a05d532b3e1b36056857b5a346b399bd5f18f54018",
+      "baseSha256": "9038417f70461a1f7cc680a05d532b3e1b36056857b5a346b399bd5f18f54018"
+    },
+    {
+      "path": "apps/web/public/icons/nav-collapse.svg",
+      "sha256": "c189bd3e9ed6e47846c760df3775cf9b4a840d7079db80a6d31d6368e705e769",
+      "baseSha256": "c189bd3e9ed6e47846c760df3775cf9b4a840d7079db80a6d31d6368e705e769"
+    },
+    {
+      "path": "apps/web/public/icons/nav-edit.svg",
+      "sha256": "60a1cd2d3be1146845cd78993513202a45b2d8e25eb4a475b7c24eee47de37f3",
+      "baseSha256": "60a1cd2d3be1146845cd78993513202a45b2d8e25eb4a475b7c24eee47de37f3"
+    },
+    {
+      "path": "apps/web/public/icons/nav-expand.svg",
+      "sha256": "2be225ecf56d572fba71e468e22c028796ef69e1615b4d98d7071dac8c14d429",
+      "baseSha256": "2be225ecf56d572fba71e468e22c028796ef69e1615b4d98d7071dac8c14d429"
+    },
+    {
+      "path": "apps/web/public/icons/nav-groups.svg",
+      "sha256": "373268c00344c581c7059ea73fb593c0ed8311ed9a390f780105c2711b334cfe",
+      "baseSha256": "373268c00344c581c7059ea73fb593c0ed8311ed9a390f780105c2711b334cfe"
+    },
+    {
+      "path": "apps/web/public/icons/nav-identity.svg",
+      "sha256": "8084281419ba634270d294dfba09361169f9d1c16c89d7d4215bb5c456cb976b",
+      "baseSha256": "8084281419ba634270d294dfba09361169f9d1c16c89d7d4215bb5c456cb976b"
+    },
+    {
+      "path": "apps/web/public/icons/nav-lesson-learned.svg",
+      "sha256": "cd7c70ea54c5e3659676fcc9b64a5c24d4e11d56a0d51a530371b8aa8c8c5e02",
+      "baseSha256": "cd7c70ea54c5e3659676fcc9b64a5c24d4e11d56a0d51a530371b8aa8c8c5e02"
+    },
+    {
+      "path": "apps/web/public/icons/nav-meetings.svg",
+      "sha256": "0be3426ef0cf2b478a602e6c2e9a4832f237205ae146b4812d363b0ec9dcdc3e",
+      "baseSha256": "0be3426ef0cf2b478a602e6c2e9a4832f237205ae146b4812d363b0ec9dcdc3e"
+    },
+    {
+      "path": "apps/web/public/icons/nav-menu.svg",
+      "sha256": "08d7fe1d24700772e513d456f5a0a3d3377ba39cd72142715a457ad106d73cdc",
+      "baseSha256": "08d7fe1d24700772e513d456f5a0a3d3377ba39cd72142715a457ad106d73cdc"
+    },
+    {
+      "path": "apps/web/public/icons/nav-mom.svg",
+      "sha256": "14120cf8bf515ef67755ca3369c29b8af17d2ebfc2ace56f2423198b45584f63",
+      "baseSha256": "14120cf8bf515ef67755ca3369c29b8af17d2ebfc2ace56f2423198b45584f63"
+    },
+    {
+      "path": "apps/web/public/icons/nav-operations.svg",
+      "sha256": "c1023c69203d7e6256f8df1bd16795a389e85eabdc3788b3b303865caf008b59",
+      "baseSha256": "c1023c69203d7e6256f8df1bd16795a389e85eabdc3788b3b303865caf008b59"
+    },
+    {
+      "path": "apps/web/public/icons/nav-passkey.svg",
+      "sha256": "64c1fb3a442210e07b41b565d55ad120b2d60181b37918fda40ad8df9fc5fb6c",
+      "baseSha256": "64c1fb3a442210e07b41b565d55ad120b2d60181b37918fda40ad8df9fc5fb6c"
+    },
+    {
+      "path": "apps/web/public/icons/nav-print.svg",
+      "sha256": "2ada571d5db6f2aca934a64d62428833ac9933a73ac3d65a2c80c4509c7fe8e4",
+      "baseSha256": "2ada571d5db6f2aca934a64d62428833ac9933a73ac3d65a2c80c4509c7fe8e4"
+    },
+    {
+      "path": "apps/web/public/icons/nav-profile.svg",
+      "sha256": "42c098e6af962651f2e18633395637cd2801a444e7dafd5283ecf88e6e195e27",
+      "baseSha256": "42c098e6af962651f2e18633395637cd2801a444e7dafd5283ecf88e6e195e27"
+    },
+    {
+      "path": "apps/web/public/icons/nav-projects.svg",
+      "sha256": "71ebcb33a7054ae9a52d9ec2020c56be4b3a248fb57cffb6c05dad1eb96b736d",
+      "baseSha256": "71ebcb33a7054ae9a52d9ec2020c56be4b3a248fb57cffb6c05dad1eb96b736d"
+    },
+    {
+      "path": "apps/web/public/icons/nav-risk.svg",
+      "sha256": "e26ae4e599bfa65afe0162df24ff9d5396e462e706ee068d4423cd7c179fb3d2",
+      "baseSha256": "e26ae4e599bfa65afe0162df24ff9d5396e462e706ee068d4423cd7c179fb3d2"
+    },
+    {
+      "path": "apps/web/public/icons/nav-sample.svg",
+      "sha256": "69c02399a3ba8996b95ce8db20a38c0156bb6f22692cd2fe5e3058834d967731",
+      "baseSha256": "69c02399a3ba8996b95ce8db20a38c0156bb6f22692cd2fe5e3058834d967731"
+    },
+    {
+      "path": "apps/web/public/icons/nav-search.svg",
+      "sha256": "8443892c466dc5e3d2d62feb3ce16a47d3c6debffc4a3abd349df07a8c016bbc",
+      "baseSha256": "8443892c466dc5e3d2d62feb3ce16a47d3c6debffc4a3abd349df07a8c016bbc"
+    },
+    {
+      "path": "apps/web/public/icons/nav-security.svg",
+      "sha256": "ea29a276928fd5cbbe76936271662464edecb10715d51c28f4429fea108745d3",
+      "baseSha256": "ea29a276928fd5cbbe76936271662464edecb10715d51c28f4429fea108745d3"
+    },
+    {
+      "path": "apps/web/public/icons/nav-sessions.svg",
+      "sha256": "7d33436faea7389b3052dcd3992a31394958b4784a8bce8282589fa63e5edd52",
+      "baseSha256": "7d33436faea7389b3052dcd3992a31394958b4784a8bce8282589fa63e5edd52"
+    },
+    {
+      "path": "apps/web/public/icons/nav-settings.svg",
+      "sha256": "6ea2027d0f500ed9049f8bb986cc24e456a6fdd97e0f17d7b47cf9edaa172b49",
+      "baseSha256": "6ea2027d0f500ed9049f8bb986cc24e456a6fdd97e0f17d7b47cf9edaa172b49"
+    },
+    {
+      "path": "apps/web/public/icons/nav-signout.svg",
+      "sha256": "56547ec693469b4265812257a0730abdfcb90755be344012ca5ede63a28ebedd",
+      "baseSha256": "56547ec693469b4265812257a0730abdfcb90755be344012ca5ede63a28ebedd"
+    },
+    {
+      "path": "apps/web/public/icons/nav-trash.svg",
+      "sha256": "63efbb488a5f767d86a0c957318a819c4bf601fae57824fc4619bcf2fff9b231",
+      "baseSha256": "63efbb488a5f767d86a0c957318a819c4bf601fae57824fc4619bcf2fff9b231"
+    },
+    {
+      "path": "apps/web/public/icons/passkey.svg",
+      "sha256": "79ffd13604c6cd594b0e47f36202b2c99dd3f10d2f5ad3bb0af215f942507ed1",
+      "baseSha256": "79ffd13604c6cd594b0e47f36202b2c99dd3f10d2f5ad3bb0af215f942507ed1"
+    },
+    {
+      "path": "apps/web/public/icons/project-add.svg",
+      "sha256": "aa635989712eec546f57ee60d3f1f5e8fb0aa7b3eb1e0d52a8deb1b927ed3597",
+      "baseSha256": "aa635989712eec546f57ee60d3f1f5e8fb0aa7b3eb1e0d52a8deb1b927ed3597"
+    },
+    {
+      "path": "apps/web/public/icons/project-download.svg",
+      "sha256": "9ed1cb68e32149c501b784cdeb1a6ec2f9b9f72abc27dd4f344bd3f4b1f3fefe",
+      "baseSha256": "9ed1cb68e32149c501b784cdeb1a6ec2f9b9f72abc27dd4f344bd3f4b1f3fefe"
+    },
+    {
+      "path": "apps/web/public/icons/project-upload.svg",
+      "sha256": "2fe7e07879654a78a807600271d0e3df2ebd9f8bd02902b7cd252be627532e84",
+      "baseSha256": "2fe7e07879654a78a807600271d0e3df2ebd9f8bd02902b7cd252be627532e84"
+    },
+    {
+      "path": "apps/web/public/theme-start.js",
+      "sha256": "bc6fce869523b0c537d0957cf5ee98b033ea2306073e6ffe9113499a76a36225",
+      "baseSha256": "bc6fce869523b0c537d0957cf5ee98b033ea2306073e6ffe9113499a76a36225"
+    },
+    {
+      "path": "apps/web/review-api.ts",
+      "sha256": "1035d449950651ebb84d155834dfcec3c1469f93e4e3f7f252dcc3e222301354",
+      "baseSha256": "5caa2c5d99022790f19d8bea1709ddbdb71c2c89fffb9fb9f1b031c19777a6da",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/account.tsx",
+      "sha256": "1dbd399fa503cbaabfacc6c288f0e3bcb86ee6864a6f393f75fd236310c8e6fe",
+      "baseSha256": "e05759357e41148937c58e50e63bbb9b75fd9d234064bdcb4dea6da84ff098f4",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/action-menu.tsx",
+      "sha256": "40f63007d1f6615948aa56e1f12d8dd72f68c12daf194682eca16ee506cc280d",
+      "baseSha256": "40f63007d1f6615948aa56e1f12d8dd72f68c12daf194682eca16ee506cc280d"
+    },
+    {
+      "path": "apps/web/src/assistant-files.ts",
+      "sha256": "bfe8c8417d0dd956cadeb01e9680899a3eaa9d6ffe0c24c332b1d04b5ca11f96",
+      "baseSha256": "fe56daee504463c61e6ffad5de9dbc99e7643043a1bf6201a1b93c6eeece5d46",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/assistant-mom-word.ts",
+      "sha256": "6a60303d5273eb9cf41b59a1b6defbed0af255a47d97da2645cffc914b68f00a",
+      "baseSha256": "7209f2afae61b2d08b86dc0d93832d6cfc119d3ff32c6b9e665c712a45169dd0",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/assistant-prompts.tsx",
+      "sha256": "899bedbff189c23d71d803d268f809ec83e3097c419b63e2dbd4085ccb3c81e5",
+      "baseSha256": "899bedbff189c23d71d803d268f809ec83e3097c419b63e2dbd4085ccb3c81e5"
+    },
+    {
+      "path": "apps/web/src/assistant-reports.tsx",
+      "sha256": "513a81b63b6617a91004caaa54a158572e6f9d646455d07e08bad10d4b292944",
+      "baseSha256": "513a81b63b6617a91004caaa54a158572e6f9d646455d07e08bad10d4b292944"
+    },
+    {
+      "path": "apps/web/src/bast-templates.ts",
+      "sha256": "40922e9d7e0aa89bdf5503d72b2a41cb90512eedead7fe92458fdbc9f78ab996",
+      "baseSha256": "40922e9d7e0aa89bdf5503d72b2a41cb90512eedead7fe92458fdbc9f78ab996"
+    },
+    {
+      "path": "apps/web/src/bast.tsx",
+      "sha256": "ddd0e88026a2e5fe897fe4a09a792e40c17edca28d50072fcb2039836c8c8d0c",
+      "baseSha256": "355e899a48adb4c897411d1a76bd9715e83121077b5cf8727cdc70358c0b91b5",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/choice-bar.tsx",
+      "sha256": "aefa8f4c482610d82b59ffbb5f3129be74667f83bdd692c61db3bca642bb3bff",
+      "baseSha256": "aefa8f4c482610d82b59ffbb5f3129be74667f83bdd692c61db3bca642bb3bff"
+    },
+    {
+      "path": "apps/web/src/corporate-target-settings.tsx",
+      "sha256": "2d3ab5e2960257b032bc4c565ff1ba66c4256001cb37fb8a7823af8ad1138768",
+      "baseSha256": "2d3ab5e2960257b032bc4c565ff1ba66c4256001cb37fb8a7823af8ad1138768"
+    },
+    {
+      "path": "apps/web/src/count-up.tsx",
+      "sha256": "d8a12d35e6523203ac4407d5f11293cc029a7f89781f351048c293ec653cd2c1",
+      "baseSha256": "d8a12d35e6523203ac4407d5f11293cc029a7f89781f351048c293ec653cd2c1"
+    },
+    {
+      "path": "apps/web/src/date-input.tsx",
+      "sha256": "32a5933841c23399e3c3f296dbc37cd768ad5372a27433241a07963b4cf76678",
+      "baseSha256": "32a5933841c23399e3c3f296dbc37cd768ad5372a27433241a07963b4cf76678"
+    },
+    {
+      "path": "apps/web/src/design.css",
+      "sha256": "71ba7375cd4de0c4b54f87b9acd1ca04c905d80c9d941a2e2bb8de61480eeb64",
+      "baseSha256": "71ba7375cd4de0c4b54f87b9acd1ca04c905d80c9d941a2e2bb8de61480eeb64"
+    },
+    {
+      "path": "apps/web/src/document-branding.tsx",
+      "sha256": "db6ad7f819be5979e11d236ed3c0309bb4f8d85b2407bb82a40c438f6489d217",
+      "baseSha256": "db6ad7f819be5979e11d236ed3c0309bb4f8d85b2407bb82a40c438f6489d217"
+    },
+    {
+      "path": "apps/web/src/document-export.tsx",
+      "sha256": "6ab9337340b576d79e36f70734e127c29af08be4d8362c98f79c6115448dad8f",
+      "baseSha256": "7d1c66ea5990fff8615c5db2a769e0f638cef63f7c4eed1a92962dd1485aebca",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/document-logo.tsx",
+      "sha256": "ba750df667f3510e464c015d35355a0a35f157a5816cdc997a4775e9f6c3cb98",
+      "baseSha256": "6e776d92359cf4af0689e747fb3135d118b220bc2be4cdf422b15f328a99bc3b",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/document-workspace.tsx",
+      "sha256": "165eb61c0515be7c26ed54f32691b741b6a6421437eb39adc1cfc81aa250c7fb",
+      "baseSha256": "165eb61c0515be7c26ed54f32691b741b6a6421437eb39adc1cfc81aa250c7fb"
+    },
+    {
+      "path": "apps/web/src/download-menu.tsx",
+      "sha256": "82df8db7daa558edac5532821e29de812d1aa114ba5ef6cea9a4ad8ef70856b0",
+      "baseSha256": "82df8db7daa558edac5532821e29de812d1aa114ba5ef6cea9a4ad8ef70856b0"
+    },
+    {
+      "path": "apps/web/src/download.ts",
+      "sha256": "02a1786e0938fc34057aa633f83a9d582cd6920b5b5ac00c55c75b6b4ab2eb00",
+      "baseSha256": "02a1786e0938fc34057aa633f83a9d582cd6920b5b5ac00c55c75b6b4ab2eb00"
+    },
+    {
+      "path": "apps/web/src/executive-memo.tsx",
+      "sha256": "e7656c257ab66ebe23bea7d5d9b09a071a11e266039a334fc2471e5ca78cba7a",
+      "baseSha256": "e7656c257ab66ebe23bea7d5d9b09a071a11e266039a334fc2471e5ca78cba7a"
+    },
+    {
+      "path": "apps/web/src/floating-popover.tsx",
+      "sha256": "1e58bd7c6416583ed346dd4d591726b3f39f310f494b31332f07675ec8e05aa7",
+      "baseSha256": "d4d76b5a87e262dd39c80eb22defed24d1c8ceef65fcce54a97355eb4cadcc7f",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/form-controls.tsx",
+      "sha256": "13c5b6a615254d13439ece16843dc62a611102404bdb8b47d47a49cfe22cfead",
+      "baseSha256": "13c5b6a615254d13439ece16843dc62a611102404bdb8b47d47a49cfe22cfead"
+    },
+    {
+      "path": "apps/web/src/lesson-learned-document.tsx",
+      "sha256": "17f543838eaeab577c36d116e93ff76b7732edfebeeb3751b19af42063d5ce9f",
+      "baseSha256": "17f543838eaeab577c36d116e93ff76b7732edfebeeb3751b19af42063d5ce9f"
+    },
+    {
+      "path": "apps/web/src/lesson-learned.css",
+      "sha256": "b43de671eec3e54b92b778da3eb1f6df567065519190d96901944b51a26c5826",
+      "baseSha256": "b43de671eec3e54b92b778da3eb1f6df567065519190d96901944b51a26c5826"
+    },
+    {
+      "path": "apps/web/src/lesson-learned.tsx",
+      "sha256": "2d3a2ba4123457318e653e5ce07383857f9f913296cdfcf58874b01812962fdb",
+      "baseSha256": "506b875d0ddc7987abb16e039b1a31bcba6bd2f046a9f8e3fb99e5fbca541f59",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/loading-list.tsx",
+      "sha256": "2e151e87c4691630bf5bd75f76b1cafc578126a88362c20fe4fb39cf4460bf93",
+      "baseSha256": "2e151e87c4691630bf5bd75f76b1cafc578126a88362c20fe4fb39cf4460bf93"
+    },
+    {
+      "path": "apps/web/src/logbook-workbook.ts",
+      "sha256": "f661f7055ef927a968f45a3eacce2f713d47faf317ebe47522c8dfb092581a77",
+      "baseSha256": "f661f7055ef927a968f45a3eacce2f713d47faf317ebe47522c8dfb092581a77"
+    },
+    {
+      "path": "apps/web/src/main.tsx",
+      "sha256": "d16751a7574c6275c2498b3033fe102f25c8ba92bee94d66e5a2de2097edcd7e",
+      "baseSha256": "bd409369174c5040083deff51ce22073dae1afb0935b7ffca200152177d6c3a7",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/master-settings.tsx",
+      "sha256": "3a728c63246a7175fab2f5bfb70a91597274987a90f616291257e8bb1ee8d84a",
+      "baseSha256": "3a728c63246a7175fab2f5bfb70a91597274987a90f616291257e8bb1ee8d84a"
+    },
+    {
+      "path": "apps/web/src/meetings.tsx",
+      "sha256": "1920f64a97c0b80a6336dc60375fe850bee2e56497fd74a7e2ae37e824c9807b",
+      "baseSha256": "7d09d3c0915feed2771d03d30f6592000eb3a04da6f146a5aab441be378f0639",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/modules.tsx",
+      "sha256": "da29199c63dc281ae64af9bd2dc09a3c29ac06a448dba7e8fcfaba34a278aa7f",
+      "baseSha256": "f3b20bf53dee03d0142abf2b52750bbff6e754ad549715d7fe7ff14265acfa68",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/mom-document.tsx",
+      "sha256": "ba4cb629f5971d8b26670e3d247c1e559b74868190dd0216073f93d7f24ce2ce",
+      "baseSha256": "9a49462071309881132039349513e901501b778049ab960d323185a2d5110a47",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/mom-editors.tsx",
+      "sha256": "fcfa723467721793ded951681fcd5a35a67c4d004d5bc0fa9b4e70a2b9edf2d4",
+      "baseSha256": "4d4d887b9e456fa79ed80d24e95841617284cb6c35d6ea0bc72b470840ee3ff8",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/money-input.tsx",
+      "sha256": "e1b8959198804a7a1b90192b197ed7c5acf314be6174fce3298debcdbd243f6e",
+      "baseSha256": "e1b8959198804a7a1b90192b197ed7c5acf314be6174fce3298debcdbd243f6e"
+    },
+    {
+      "path": "apps/web/src/nav-icon.tsx",
+      "sha256": "59dcaa3c174c97e881501e01b9a93a624f9fa9627989de832cc6fb35ff6904ea",
+      "baseSha256": "59dcaa3c174c97e881501e01b9a93a624f9fa9627989de832cc6fb35ff6904ea"
+    },
+    {
+      "path": "apps/web/src/number-input.tsx",
+      "sha256": "02e2e0d5b4d16c3f66c19d404599d140a9ed70665c65bc73f05981ba5df0f8f5",
+      "baseSha256": "02e2e0d5b4d16c3f66c19d404599d140a9ed70665c65bc73f05981ba5df0f8f5"
+    },
+    {
+      "path": "apps/web/src/operations-theme.css",
+      "sha256": "c50e55b0d82837c902720515e9d573dce82830a2dbe4363045d4589a53eb6d02",
+      "baseSha256": "c50e55b0d82837c902720515e9d573dce82830a2dbe4363045d4589a53eb6d02"
+    },
+    {
+      "path": "apps/web/src/operations-theme.ts",
+      "sha256": "6e4943a8129dae3c285e2e33217665eba3ad766c77cf96b73872bd618cad6108",
+      "baseSha256": "6e4943a8129dae3c285e2e33217665eba3ad766c77cf96b73872bd618cad6108"
+    },
+    {
+      "path": "apps/web/src/passkeys.tsx",
+      "sha256": "c74099ad940c453c413c743009d947122233ac19d17784a3b2d5d1dcf1736ffa",
+      "baseSha256": "2c6d1fa075f93c35e2d5c3e941782b2bbc076afc2bdaa2fbe19d6e669af29e99",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/project-edit-guard.tsx",
+      "sha256": "f7b8bd20f2006e30e17d4d49ff7452458b4dfc234957dc92fe99c612e6d27df6",
+      "baseSha256": "f7b8bd20f2006e30e17d4d49ff7452458b4dfc234957dc92fe99c612e6d27df6"
+    },
+    {
+      "path": "apps/web/src/project-fields.tsx",
+      "sha256": "86a75dcd8cc5d35e6b76d7e465a20e0b2bc844d5f5a451e551ca5bf08dae73e1",
+      "baseSha256": "76296ddc07478e783ffe35b97366a5c3b4c75986a6448ca976d09f9d30ae7842",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/project-import-history.tsx",
+      "sha256": "7fab928d0170c947d2f3793f37938cb58cc1c6930e9723847dbccdeed95320de",
+      "baseSha256": "7fab928d0170c947d2f3793f37938cb58cc1c6930e9723847dbccdeed95320de"
+    },
+    {
+      "path": "apps/web/src/project-import.tsx",
+      "sha256": "72ec843d199bdd412b03076cf4d814e855f80329acf07eb87efca30aa32db4bc",
+      "baseSha256": "72ec843d199bdd412b03076cf4d814e855f80329acf07eb87efca30aa32db4bc"
+    },
+    {
+      "path": "apps/web/src/project-migration.tsx",
+      "sha256": "d540f2b080066bea913d6554ca159077313b6acd0edc0d24099eb92a41007126",
+      "baseSha256": "d540f2b080066bea913d6554ca159077313b6acd0edc0d24099eb92a41007126"
+    },
+    {
+      "path": "apps/web/src/project-portfolio.css",
+      "sha256": "e5e57f602dba07705d717be8d4f409bc2f75a754d0e68fcb71e756b971e0a85c",
+      "baseSha256": "e5e57f602dba07705d717be8d4f409bc2f75a754d0e68fcb71e756b971e0a85c"
+    },
+    {
+      "path": "apps/web/src/project-portfolio.tsx",
+      "sha256": "f00373a62bb1f3aa30b2e789fb9ff79ba36145b2eb88fe21d8eb4fe6eb321605",
+      "baseSha256": "f00373a62bb1f3aa30b2e789fb9ff79ba36145b2eb88fe21d8eb4fe6eb321605"
+    },
+    {
+      "path": "apps/web/src/project-workbook.ts",
+      "sha256": "20b92cd1ab7fd2dcd28b4f57b64a3203635c5ec7ec3f0ebb2c9814577accb682",
+      "baseSha256": "20b92cd1ab7fd2dcd28b4f57b64a3203635c5ec7ec3f0ebb2c9814577accb682"
+    },
+    {
+      "path": "apps/web/src/projects.tsx",
+      "sha256": "4999fcf7c9b6bc6710a73cb41240233e5aa359334a2ea5bbf05e2f69fac33b0c",
+      "baseSha256": "4999fcf7c9b6bc6710a73cb41240233e5aa359334a2ea5bbf05e2f69fac33b0c"
+    },
+    {
+      "path": "apps/web/src/review-ready.ts",
+      "sha256": "d5876256bbfab4a0fec7bcfe6573628eea56ba29a661abfdc482b7bddf1f5221",
+      "baseSha256": "d5876256bbfab4a0fec7bcfe6573628eea56ba29a661abfdc482b7bddf1f5221"
+    },
+    {
+      "path": "apps/web/src/risk-register.tsx",
+      "sha256": "a8acefa3db72d266ebf7a9ca377eac93447092fda4be5fdd210ef9f64c1bd3bf",
+      "baseSha256": "16b47ea0b78b26996a8ba8c2c09dcf2f1b00d15ed0e624f8baeb26f40d4ed6c4",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/search-select.tsx",
+      "sha256": "f576854541f46d2fa123b63aa6d1e602c4b57b1b0a27d7bca2a59cd1e1f4de74",
+      "baseSha256": "f576854541f46d2fa123b63aa6d1e602c4b57b1b0a27d7bca2a59cd1e1f4de74"
+    },
+    {
+      "path": "apps/web/src/searchable-checks.tsx",
+      "sha256": "97f023a5af33e83156b9f00e8624bf7ee9bb4740016ae1fa6c33c18eb589ebdd",
+      "baseSha256": "97f023a5af33e83156b9f00e8624bf7ee9bb4740016ae1fa6c33c18eb589ebdd"
+    },
+    {
+      "path": "apps/web/src/settings-section.tsx",
+      "sha256": "7b6144840f03bcbd3bc4ebac3ffa631bb774e9f4e81eb77b6445b81a5a2437bc",
+      "baseSha256": "7b6144840f03bcbd3bc4ebac3ffa631bb774e9f4e81eb77b6445b81a5a2437bc"
+    },
+    {
+      "path": "apps/web/src/shell-back.tsx",
+      "sha256": "e352b606ccaf85c717175525b5053509ead42905d1e7f9405362ff48160b5307",
+      "baseSha256": "e352b606ccaf85c717175525b5053509ead42905d1e7f9405362ff48160b5307"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "sha256": "19cd7d523cb785fc2919968e32f04d8ef6778152725b539ebd559e0426f33478",
+      "baseSha256": "19cd7d523cb785fc2919968e32f04d8ef6778152725b539ebd559e0426f33478"
+    },
+    {
+      "path": "apps/web/src/ui.tsx",
+      "sha256": "777cb851f1cfc2c5622592e3e76ce2d9bfda78a28d35eacb6735182c10eb53f1",
+      "baseSha256": "777cb851f1cfc2c5622592e3e76ce2d9bfda78a28d35eacb6735182c10eb53f1"
+    },
+    {
+      "path": "apps/web/src/user-select.tsx",
+      "sha256": "173adfec92078459b9c18015ea1f5d3edf8e4fdb5010c583215fda922beb76a0",
+      "baseSha256": "173adfec92078459b9c18015ea1f5d3edf8e4fdb5010c583215fda922beb76a0"
+    },
+    {
+      "path": "apps/web/src/weekly-logbook.tsx",
+      "sha256": "7d6dfa8acb1a5079038f4f566fbfec6c684791e3680162b1d5005f9dffa67da0",
+      "baseSha256": "c3d7f40116e52c08addf595d887af36e497020fac1bb63f95920e8c278ef9792",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/weekly-report.tsx",
+      "sha256": "154a6536b1f85752185bab8f136ad98188ea9f37fd497f5ab529e1654370c5d4",
+      "baseSha256": "154a6536b1f85752185bab8f136ad98188ea9f37fd497f5ab529e1654370c5d4"
+    },
+    {
+      "path": "apps/web/src/workspace-settings.tsx",
+      "sha256": "1b8491c5438c083c4389d75445a6583b321751e3ceb7ba8f4443b158eb0287c1",
+      "baseSha256": "7bbf31c79de69fac7e18cd77e82147714d0dc42a372852ba6288438d3724d290",
+      "patch": true
+    },
+    {
+      "path": "apps/web/src/workspace-workbooks.ts",
+      "sha256": "a04c68bb22acfcf0b4fc6ce4510961baf2d080dd7c7fb96acc9fe9c3061d64b6",
+      "baseSha256": "2c6dc0002be0b04dd82eb007ad866a34af868a6f59de26790d74337bf0bfaa83",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/assignment.ts",
+      "sha256": "66f38e9e25ba58fabcdd300f9df85ee68697409683742558c58f16b3e7c3e1bb",
+      "baseSha256": "b0b72d91caa340d7d26586a50d95d7dde42441c3517f70a946eb77b937da73c9",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/assistant-knowledge.ts",
+      "sha256": "137601cf38d91aec9bfc6e44c9d90b63b9691d30877914290e4170435446b65f",
+      "baseSha256": "a4c9e1adb156fabf6f2d1ad6f8245586edaa90e617adc4e7f8bccf5bcf9acf81",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/assistant-reports.ts",
+      "sha256": "e147396da50045f6a1bef891e867e35ab5d590047b24ddc94b534f0b5f7bdb5e",
+      "baseSha256": "e147396da50045f6a1bef891e867e35ab5d590047b24ddc94b534f0b5f7bdb5e"
+    },
+    {
+      "path": "packages/shared/corporate-target.ts",
+      "sha256": "f6d86c68108c558cb7d73506c4ac0ec93d6b88b64420746bd387b77d448535c2",
+      "baseSha256": "f7bb11a86234dd3fe7788676965685577e549e2ca71c3b46fe43c2a2a17f93d3",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/document-branding.ts",
+      "sha256": "31d58eba951ff53580af0ef49400160b7b4c70e6794046349a5ac4fa31f50ccd",
+      "baseSha256": "b9fba92f293e59d28c356e3aaa0ee98b1bdf0bb4447d65c40899c8360570f403",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/document-workflow.ts",
+      "sha256": "838c3d368522467ce585f3cce23092815bd9d14baf3adb6c64a70382185f43cc",
+      "baseSha256": "838c3d368522467ce585f3cce23092815bd9d14baf3adb6c64a70382185f43cc"
+    },
+    {
+      "path": "packages/shared/domain.ts",
+      "sha256": "af26916a1b037461b26c31c36b3de80fdb31b27d1e9e8d1c1d12faebc5c760c1",
+      "baseSha256": "e4cd1c931811d98780a952ac555fa47f23572658278f91506fbc6f16910d788f",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/executive-memo.ts",
+      "sha256": "6fc8adb7ab7129607639c05acd1b074d53a2a8fce5651925d34bbbabb3206454",
+      "baseSha256": "6fc8adb7ab7129607639c05acd1b074d53a2a8fce5651925d34bbbabb3206454"
+    },
+    {
+      "path": "packages/shared/form-number.ts",
+      "sha256": "c46276ad22ac03eb8d303d4d5e2e5774cab4d65f5be439e000552eda09a32a3c",
+      "baseSha256": "f75ab4b8d21bc0b2969b28a85ea56a0f4b57534a6b45d653dc4ab9500946be13",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/lesson-learned-seed.json",
+      "sha256": "1def452e0e915b64cf054dba95dde9af5bfc717973d57e8a5e10ef08b6704b78",
+      "baseSha256": "1def452e0e915b64cf054dba95dde9af5bfc717973d57e8a5e10ef08b6704b78"
+    },
+    {
+      "path": "packages/shared/lesson-learned.ts",
+      "sha256": "cc857c65b78108a120d3361287e8606f687b8f224d849acf6fa0015e4bd76863",
+      "baseSha256": "21b75cb8f05c2200a8c8bafa56979dc95b1c4d09a91e4edcbcfe91db9d2c1d99",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/logbook.ts",
+      "sha256": "7f6c3cf61fa3c51efc9d77646f6287a41df92bec11780c495072c4dbb865161d",
+      "baseSha256": "4fbb06be5f5d87541936c75c89167036bebc1d9072dd9c9cc35f3e213d769fc3",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/master-data.ts",
+      "sha256": "79b500c4e5e18148e8e681f643310ea9ac8e326c7ebac7a9b2b851d95ca8eeb0",
+      "baseSha256": "79b500c4e5e18148e8e681f643310ea9ac8e326c7ebac7a9b2b851d95ca8eeb0"
+    },
+    {
+      "path": "packages/shared/mom-sample.ts",
+      "sha256": "762e36a9cfbf56a276e50bdf4ea523f8bc85184787c84aa8bf8edca921f488a9",
+      "baseSha256": "762e36a9cfbf56a276e50bdf4ea523f8bc85184787c84aa8bf8edca921f488a9"
+    },
+    {
+      "path": "packages/shared/money.ts",
+      "sha256": "c22d7b4b4632b0b05faefea745ca0e9ac097ac6a6a680c92b08f5257b6652b30",
+      "baseSha256": "f91f4892ec9a5b879f8a52e9245e06090b7d1a244324a9d0865666423f524f10",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/passkeys.ts",
+      "sha256": "7ab1336110bc847bbe24b89e7fab228df03fe6107588f6c181ca765612583616",
+      "baseSha256": "7ab1336110bc847bbe24b89e7fab228df03fe6107588f6c181ca765612583616"
+    },
+    {
+      "path": "packages/shared/project-entry.ts",
+      "sha256": "92b731d7cbf046d2520377f097e829a315cf318f407de15c3dae8b3e2b24fbee",
+      "baseSha256": "92b731d7cbf046d2520377f097e829a315cf318f407de15c3dae8b3e2b24fbee"
+    },
+    {
+      "path": "packages/shared/project-import-history.ts",
+      "sha256": "3aefa75f267ee1e035d3b0caf2542a2341311b053128ed6e8df715feb3051296",
+      "baseSha256": "3aefa75f267ee1e035d3b0caf2542a2341311b053128ed6e8df715feb3051296"
+    },
+    {
+      "path": "packages/shared/project-list.ts",
+      "sha256": "050eaf377d8387c03a68fbae70b294884e7227db6831619771ca046f73332659",
+      "baseSha256": "050eaf377d8387c03a68fbae70b294884e7227db6831619771ca046f73332659"
+    },
+    {
+      "path": "packages/shared/project-portfolio-finance.ts",
+      "sha256": "4eefd2f894e573a54228d53612b547686927eb5c4a3b93daf5aab5520e993405",
+      "baseSha256": "183d4b499955dd234450402a23231b56b5d2d8c00f493dad014d924f37f319c3",
+      "patch": true
+    },
+    {
+      "path": "packages/shared/workbook-migration.ts",
+      "sha256": "2e1e7d3f5b4ec740850fbc7c8e608c4b009f681018d708ae01bf96f6b4b1cb98",
+      "baseSha256": "2e1e7d3f5b4ec740850fbc7c8e608c4b009f681018d708ae01bf96f6b4b1cb98"
+    },
+    {
+      "path": "packages/shared/workspace-admin.ts",
+      "sha256": "2982eb8bc4fb53097208282b2ebdf74c40b5cdb54a93ac4ed9b197288ca01aac",
+      "baseSha256": "d88e925f8268e11b154fbb9033f17b92b94e6d42d9d6cf45bf7dc053c592b2a3",
+      "patch": true
+    }
+  ],
+  "syntheticSeedReplacements": [
+    {
+      "path": "packages/shared/review.json",
+      "originalSha256": "ecf0de19dccd7f90e125ceafdde0f442f1c7cb76f52cdd721bc82e45b5fba406",
+      "reason": "Replace all original project, meeting, person and credential data with empty synthetic test seed."
+    },
+    {
+      "path": "packages/shared/preview-master.json",
+      "originalSha256": "ad0b536f7d9a210bf0a452aad1a2e66ec03ad41dee447296a84cdbbf5b78f3c3",
+      "reason": "Replace all original project, meeting, person and credential data with empty synthetic test seed."
+    },
+    {
+      "path": "packages/shared/seed.json",
+      "originalSha256": "06147fd512ca2d9678fabdca89553f680bdb434e0bcfa11eec8f9be8104816aa",
+      "reason": "Replace all original project, meeting, person and credential data with empty synthetic test seed."
+    }
+  ],
+  "dependencyReplacement": {
+    "path": "apps/web/public/fase-1/exceljs.js",
+    "originalSha256": "59135b9f0aa91f20482a5b0b389208dd95709f5e7f7ff99883a5e4184d7ca2e1",
+    "reason": "Rebuild browser ExcelJS from the installed audited source dependency graph; never restore the old vendored distribution."
+  },
+  "buildAdaptations": [
+    "Use installed audited dependency graph without the original package-lock.",
+    "Resolve original zod imports to installed zod/v3 compatibility entry point.",
+    "Bundle audited ExcelJS from .generated/exceljs.mjs for UI and service worker.",
+    "Replace the equivalent util generator-support Function probe with a generator literal."
+  ],
+  "deviations": [
+    {
+      "id": "lesson-active-scope",
+      "published": "Lesson Learned lists every current project, including projects outside the workbook.",
+      "selfHosted": "New drafts use the authorized active workflow scope; saved historical documents remain available."
+    },
+    {
+      "id": "mom-project-picker",
+      "published": "MOM has no rendered project picker.",
+      "selfHosted": "MOM includes the authorized active project picker."
+    },
+    {
+      "id": "role-security",
+      "published": "Menu/edit roles; no separate finance permission, project ACL, or approval permission.",
+      "selfHosted": "Finance, project ACL and approval capabilities are enforced by the server and reflected in UI."
+    },
+    {
+      "id": "partial-financial-data",
+      "published": "Partially missing money can enter aggregates as zero or exclude a contract row.",
+      "selfHosted": "Missing source values remain distinguishable from zero and suppress misleading coverage/target indicators."
+    },
+    {
+      "id": "cutoff-source",
+      "published": "Some source labels are hardcoded to the original 2026 preview period.",
+      "selfHosted": "The selected workbook cutoff supplies year/month labels and future-month calculations."
+    },
+    {
+      "id": "protected-preview-project",
+      "published": "Canonical worker always inserts the protected P009 Shockwave PMO preview project.",
+      "selfHosted": "No synthetic backend project or protected UUID is invented to mirror it."
+    },
+    {
+      "id": "immutable-publication",
+      "published": "Browser-local workbook imports update the active preview metadata.",
+      "selfHosted": "Screened original files, immutable snapshot revisions and explicit integration preserve operational identity and audit history."
+    }
+  ]
+}

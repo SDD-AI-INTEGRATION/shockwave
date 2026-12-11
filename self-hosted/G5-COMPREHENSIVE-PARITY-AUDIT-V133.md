@@ -1,5 +1,7 @@
 # G5 comprehensive regression & parity audit — Sites v133 / self-hosted
 
+Historical audit. For the current synthetic acceptance comparison, implemented follow-up fixes and remaining business dependencies, see [Phase 5 acceptance](PHASE5-PARITY-ACCEPTANCE-V133.md). The findings and pending-CI statements below refer to their recorded commits.
+
 Audit date: 2026-12-10 (Asia/Jakarta).
 Audited branch: `release/v122`, commit `53649c260cae7a4f9a87f5c49301497bcfbf98c6`, tree `52f98cb1cad9964a8c25eecfb54b0abefe7da899`.
 Pre-G5 baseline: `dec221a1e4427f1a953fce69e9471f9b3d7fb496`.

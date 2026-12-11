@@ -6,7 +6,7 @@ import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef,
 
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
-export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; locked:boolean; mustChangePassword?:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean;financeAccess?:boolean};
+export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; locked:boolean; mustChangePassword?:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean;financeAccess?:boolean;approvalAccess?:boolean};
 export type Appearance = {theme:'system'|'light'|'dark'; accent:string};
 export const defaultAppearance: Appearance = {theme:'light', accent:'shockwave'};
 

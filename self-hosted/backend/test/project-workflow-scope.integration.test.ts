@@ -78,8 +78,8 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
       RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[a,b,c,d]}=await pool.query<Project>(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,
       pillar,sub_pillar,status,contract_value,revenue_actual,revenue_forecast,contract_notes)
-      VALUES('WF-A','Workflow A','Operational customer',$1,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
-      ('WF-B','Workflow B','Operational customer',$2,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
+      VALUES('WF-A','Workflow Zulu','Operational customer',$1,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
+      ('WF-B','Workflow Alpha','Operational customer',$2,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
       ('WF-C','Workflow C','Operational customer',$1,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
       ('WF-D','Workflow D','Operational customer',$3,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note')
       RETURNING id,code,name`,[staff.id,admin.id,outsider.id]);
@@ -137,6 +137,12 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
     const integrated=await publish([a,b],6,true);
     const integratedRows=await sourceRows(integrated.snapshot.id);
     const activeVersion=(await scope()).version;
+    await t.test('Lesson choices preserve nonalphabetical workbook order within the current ACL',async()=>{
+      assert.ok(a.name.localeCompare(b.name)>0,'The workbook deliberately orders Zulu before Alpha.');
+      assert.deepEqual((await index()).projects.map((project:Project)=>project.id),[a.id,b.id]);
+      assert.deepEqual((await index(sc)).projects.map((project:Project)=>project.id),[a.id]);
+      assert.deepEqual((await index(oc)).projects,[]);
+    });
     await t.test('integrated A/B scope intersects UUID ACL even without finance access and preserves empty results',async()=>{
       assert.deepEqual(await scope(),{constrained:true,projectIds:[a.id,b.id],version:activeVersion});assert.ok(activeVersion>0);
       assert.deepEqual((await scope(sc)).projectIds,[a.id]);
@@ -228,6 +234,7 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
         pillar:'IT Infrastructure',status:'Aktif',start:null,end:null,value:null,resource:null,billing:'',notes:''},ac),201);
       manualId=saved.id;
       assert.deepEqual((await scope()).projectIds,[b.id,c.id,manualId]);assert.ok((await scope()).version>priorVersion);
+      assert.deepEqual((await index()).projects.map((project:Project)=>project.id),[b.id,c.id,manualId]);
       assert.deepEqual((await scope(sc)).projectIds,[c.id]);
       assert.equal((await json(await saveDocument('mom',randomUUID(),manualId))).version,1);
       assert.deepEqual(await sourceRows(replacement.snapshot.id),replacementRows);
