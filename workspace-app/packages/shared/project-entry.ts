@@ -28,6 +28,7 @@ export function projectCatalog(projects:Project[]):ProjectCatalog {
 
 const text=z.string().max(16000);
 const draftSchema=z.object({
+  lastWeek:text.optional(),currentWeek:text.optional(),
   name:z.string().max(500),pillarId:text,customerId:text,pmId:text,salesId:text,
   status:z.string().max(20),start:z.string().max(10),end:z.string().max(10),
   value:z.string().max(200),billing:text,notes:text,resourceCount:z.string().max(40),
@@ -42,14 +43,14 @@ export const projectImportRows=z.array(z.object({
 export type ProjectImportRow=z.infer<typeof projectImportRows>[number];
 
 export function projectDraft(project?:Project):ProjectDraft {
-  const blank={name:'',pillarId:'',customerId:'',pmId:'',salesId:'',status:'Aktif',start:'',end:'',value:'',billing:'',notes:'',resourceCount:''};
+  const blank={lastWeek:'',currentWeek:'',name:'',pillarId:'',customerId:'',pmId:'',salesId:'',status:'Aktif',start:'',end:'',value:'',billing:'',notes:'',resourceCount:''};
   if(!project)return blank;
   const d=project.detail;
   const metrics=projectMetrics(project);
   const dates=project.contractDates??parseContractDates(d.period);
   const quantity=String(d.resourceCount).trim();
   const amount=contractAmount(d.value);
-  return {...blank,name:d.name,pillarId:resolvePillar(metrics.pillar)?.id??'',
+  return {...blank,...project.weeklyNotes,name:d.name,pillarId:resolvePillar(metrics.pillar)?.id??'',
     customerId:project.references?.customerId||(project.id==='P004'&&project.verification?'':masterId(d.customer)),pmId:project.references?.pmId??masterId(d.pm),
     salesId:project.references?.salesId??masterId(d.sales),status:metrics.status,start:dates?.[0]??'',end:dates?.[1]??'',
     value:amount===null?'':formatMoneyNumber(amount),billing:d.billing,notes:d.notes,

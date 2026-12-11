@@ -38,6 +38,20 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     const snapshot=(await first.json()).snapshot;
     const list=async(cookie:string)=> (await (await call('/projects','GET',undefined,cookie)).json()).projects;
     const notes=async(cookie=oc,id=p.id)=>(await list(cookie)).find((row:{id:string})=>row.id===id)?.weekly_notes;
+    const blankNotes={lastWeek:'',currentWeek:''};
+    const combined={name:'Combined creation QA',customer:'',pm:null,sales:'',pillar:'IT Infrastructure',status:'Aktif',start:null,end:null,value:null,resource:null,billing:'',notes:'',
+      weeklyNotes:{currentWeek:'Created',weeklyBaseline:blankNotes}};
+    const created=await call('/v1/projects','POST',combined,ac);
+    assert.equal(created.status,201,await created.clone().text());
+    const {id:combinedId}=await created.json();
+    assert.deepEqual(await notes(ac,combinedId),{lastWeek:'',currentWeek:'Created'});
+    const editPath='/v1/projects/'+combinedId;
+    const stale=await call(editPath,'PATCH',{...combined,name:'Stale edit',weeklyNotes:{currentWeek:'New',weeklyBaseline:blankNotes}},ac);
+    assert.equal(stale.status,409);
+    assert.equal((await pool.query('SELECT name FROM projects WHERE id=$1',[combinedId])).rows[0].name,combined.name);
+    assert.equal((await call(editPath,'PATCH',{...combined,weeklyNotes:{currentWeek:'',weeklyBaseline:{lastWeek:'',currentWeek:'Created'}}},ac)).status,200);
+    assert.deepEqual(await notes(ac,combinedId),blankNotes);
+    assert.equal((await call('/v1/projects','POST',{...combined,name:'Forbidden weekly creation'},sc)).status,403);
     const path='/v1/projects/'+p.id+'/weekly-notes';
     const change=(data:unknown,cookie=oc,requestOrigin=origin)=>call(path,'PATCH',data,cookie,requestOrigin);
     const initial={lastWeek:'',currentWeek:'Source week'};

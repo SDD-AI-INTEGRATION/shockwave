@@ -49,12 +49,16 @@ function matchOption(label:string,options:readonly ProjectOption[]){
   return matches.length===1?matches[0].id:label;
 }
 
-export async function readProjectImport(file:File,catalog:ProjectCatalog,existing:Pick<Project,'detail'>[],beforeValidation?:()=>Promise<void>):Promise<ImportReview[]>{
+export async function readProjectImport(file:File,catalog:ProjectCatalog,existing:Pick<Project,'detail'>[],beforeValidation?:()=>Promise<void>,openPortfolio?:(file:File)=>void):Promise<ImportReview[]>{
   if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw new Error('Pilih file .xlsx dengan ukuran maksimal 5 MB.');
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
   try{await book.xlsx.load(await file.arrayBuffer());}
   catch{throw new Error('File Excel tidak dapat dibaca. Pastikan file .xlsx utuh dan gunakan templat terbaru.');}
+  if(openPortfolio&&book.getWorksheet('Data proyek')){
+    openPortfolio(file);
+    return [];
+  }
   const sheet=book.getWorksheet('Proyek');
   if(!sheet)throw new Error('Lembar Proyek tidak ditemukan. Gunakan templat terbaru.');
   await beforeValidation?.();

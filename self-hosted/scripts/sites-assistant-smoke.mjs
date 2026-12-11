@@ -195,7 +195,7 @@ try {
   assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Project Manager','Sales','Customer','Unit','Master Project','Target korporat']);
   await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
   const masterProjectRegion=page.getByRole('region',{name:'Master Project',exact:true});
-  await masterProjectRegion.getByText('Belum ada riwayat snapshot workbook.',{exact:true}).waitFor();
+  await page.getByRole('region',{name:'Riwayat unggahan',exact:true}).getByText('Belum ada riwayat unggahan.',{exact:true}).waitFor();
   assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await masterTabs.getByRole('tab',{name:'Unit',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Unit',exact:true});
@@ -286,12 +286,12 @@ try {
   for(const title of ['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Invoice bulanan workbook','Proyek per pilar dan subpilar','Status operasional'])
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
-  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
-  const importer=page.getByRole('dialog',{name:'Impor snapshot workbook'});
+  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+  const importer=page.getByRole('dialog',{name:'Impor Excel'});
   // C331: normalized duplicate numbers must fail before save, with no persisted snapshot.
   const duplicateArchive=unzipSync(xlsx);
   duplicateArchive['xl/worksheets/sheet1.xml']=strToU8(strFromU8(duplicateArchive['xl/worksheets/sheet1.xml']).replace('QA-W2',' qa-w1 '));
-  await importer.getByLabel('Workbook snapshot').setInputFiles({name:'duplicate.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(zipSync(duplicateArchive))});
+  await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:'duplicate.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(zipSync(duplicateArchive))});
   await importer.getByText(/nomor proyek duplikat/).waitFor();
   assert.equal(await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).isDisabled(),true);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshots')).rows[0].n,0);
@@ -335,7 +335,7 @@ try {
   await settingsTabs.getByRole('tab',{name:'Data master',exact:true}).click();
   await masterTabs.getByRole('tab',{name:'Master Project',exact:true}).click();
   await masterProjectRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
-  await masterProjectRegion.getByText('Versi aktif',{exact:true}).waitFor();
+  await page.getByRole('region',{name:'Riwayat unggahan',exact:true}).getByText('Aktif',{exact:true}).waitFor();
   const originalDownload=page.waitForEvent('download');
   await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
   const originalFile=await originalDownload;
@@ -903,9 +903,9 @@ try {
   const templateSheet=strFromU8(emptyTemplateXml['xl/worksheets/sheet1.xml']);
   const templateStrings=strFromU8(emptyTemplateXml['xl/sharedStrings.xml']);
   assert.equal((templateSheet.match(/<row\b/g)||[]).length,1);
-  assert.equal((templateSheet.match(/<c\b/g)||[]).length,32);
+  assert.equal((templateSheet.match(/<c\b/g)||[]).length,34);
   const headerValues=[...templateStrings.matchAll(/<si><t(?: [^>]*)?>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
-  assert.deepEqual(headerValues.slice(0,32),headers);
+  assert.deepEqual(headerValues.slice(0,34),[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS']);
   assert.doesNotMatch(templateStrings,/Workbook QA [AB]/);
   await page.reload();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
@@ -1499,7 +1499,7 @@ try {
   // A4: real v133 XLSX with split weekly notes and contract-note suffix,
   // publish through the browser, re-export, and import the actual export.
   await page.getByRole('button',{name:'Proyek',exact:true}).first().click();
-  await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).waitFor();
+  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).waitFor();
   const splitHeaders=[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS'];
   const splitValues=fixture('QA-V133','Workbook split QA','Client A',20);
   splitValues[31]='QA Previous week';splitValues.push('QA Current week','QA Contract note');
@@ -1507,8 +1507,8 @@ try {
   splitParts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,splitValues)+'</sheetData></worksheet>');
   const splitBytes=Buffer.from(zipSync(splitParts));
   async function publishSplit(bytes,name,revision){
-    await snapshot.getByRole('button',{name:'Impor snapshot workbook',exact:true}).click();
-    await importer.getByLabel('Workbook snapshot').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
+    await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+    await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
     await importer.getByText(/1 baris valid/).waitFor();
     await importer.getByLabel('Bulan cutoff').selectOption('9');
     await publicationImpact.getByRole('heading',{name:'Pratinjau publikasi · September 2027 · revisi '+revision,exact:true}).waitFor();

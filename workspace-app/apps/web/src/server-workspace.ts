@@ -93,7 +93,11 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
       if(!result.fields)return Response.json({message:Object.values(result.errors).join(' ')},{status:400});
       const {detail:d,references:r,manualStatus:status,contractDates:dates}=result.fields;
       const masterId=(value:string|undefined)=>value?.startsWith('master:')?value.slice(7):null;
-      payload.push({name:d.name,customer:d.customer,pm:masterId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+      const {lastWeek='',currentWeek=''}=record.draft;
+      const weeklyBaseline=(body as {weeklyBaseline?:WeeklyNotes})?.weeklyBaseline??{lastWeek:'',currentWeek:''};
+      const weekly=!importing&&(lastWeek!==weeklyBaseline.lastWeek||currentWeek!==weeklyBaseline.currentWeek)
+        ?{weeklyNotes:{lastWeek,currentWeek,weeklyBaseline}}:{};
+      payload.push({...weekly,name:d.name,customer:d.customer,pm:masterId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
         masterPmId:masterId(r?.pmId),masterCustomerId:masterId(r?.customerId),masterSalesId:masterId(r?.salesId),
         start:dates?.[0]??null,end:dates?.[1]??null,value:d.value===''?null:Number(d.value),resource:d.resourceCount===''?null:Number(d.resourceCount),
         billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual});

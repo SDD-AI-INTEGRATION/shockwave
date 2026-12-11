@@ -5,8 +5,8 @@ import type { ProjectCatalog } from '../../../packages/shared/project-entry';
 import { downloadImportReport, projectImportTemplate, readProjectImport, type ImportReview } from './project-workbook';
 import { Button, ConfirmDialog, api, Dialog, ErrorBox, PendingButton, PendingStatus, Pill } from './ui';
 
-export function ProjectImport({catalog,projects,close,reload,notify}:{
-  catalog:ProjectCatalog;projects:ProjectRow[];close:()=>void;reload:()=>Promise<void>;notify:(message:string)=>void;
+export function ProjectImport({catalog,projects,close,reload,notify,openPortfolio}:{
+  openPortfolio?:(file:File)=>void;catalog:ProjectCatalog;projects:ProjectRow[];close:()=>void;reload:()=>Promise<void>;notify:(message:string)=>void;
 }){
   const [file,setFile]=useState<File>();
   const [review,setReview]=useState<ImportReview[]>([]);
@@ -48,7 +48,7 @@ export function ProjectImport({catalog,projects,close,reload,notify}:{
         setOperation('validate');
         // Paint the validation label before scanning the workbook rows.
         await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-      }));
+      },openPortfolio));
       setStage('preview');
     });
   }
