@@ -34,7 +34,7 @@ const roles=[
   {key:'approver',name:'Phase 5 Manager',edit:true,approve:true,menus:allMenus},
 ];
 const report={schema:1,reference:null,fixture:{sha256:sha256(fixtureBytes),rows:phase5Fixture.rows.length,year:2027,month:9},
-  viewports:[{width:1440,height:1000},{width:390,height:844}],comparisons:[],protections:[],pointerObservations:[],screenshots:[],status:'running',
+  viewports:[{width:1440,height:1000},{width:390,height:844}],comparisons:[],protections:[],workflowRegressions:[],pointerObservations:[],screenshots:[],status:'running',
   limitations:['Screenshots are review evidence; no whole-screen pixel equality is claimed.',
     'The reference uses original application source with explicitly synthetic seed and audited dependencies, not immutable deployment bytes.',
     'The local INSTREAM fixture verifies the upload protocol; real antivirus validation remains a separate existing CI gate.']};
@@ -146,6 +146,7 @@ async function publish(surface,fixture=phase5Fixture){
   const {page,kind}=surface;await page.setViewportSize(report.viewports[0]);
   await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
+  if(kind==='self-hosted')assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio','The dashboard import opens in explicit Master Project mode');
   await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:fixture.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbookBytes(fixture)});
   if(kind==='published'){
     await importer.getByText(new RegExp(fixture.rows.length+' siap diimpor')).waitFor();
@@ -178,7 +179,10 @@ async function exportWorkbook(surface,filtered=false){
   const heading=surface.page.locator('.page-heading');
   await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
   const pending=surface.page.waitForEvent('download');
-  await heading.getByRole('menuitem',{name:filtered?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',exact:true}).click();
+  const label=surface.kind==='published'
+    ?filtered?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)'
+    :filtered?'Data laporan terfilter (.xlsx)':'Data laporan (.xlsx)';
+  await heading.getByRole('menuitem',{name:label,exact:true}).click();
   const download=await pending;const stream=await download.createReadStream();assert.ok(stream);
   const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));
   const sheet=book.getWorksheet('Data proyek');assert.ok(sheet);
@@ -231,10 +235,12 @@ async function editNotes(surface,dialog){
 }
 async function assertSingleProjectSurface(surface){
   if(surface.kind!=='self-hosted')return;
-  await surface.page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).waitFor();
+  await primaryRegion(surface).getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+  await surface.page.getByRole('region',{name:'Daftar proyek',exact:true}).waitFor({state:'detached'});
   assert.equal(await surface.page.getByRole('region',{name:'Daftar proyek',exact:true}).count(),0,'A ready portfolio does not render the operational list');
   assert.equal(await surface.page.locator('main table.data-table:visible').count(),1,'Exactly one project table is visible');
-  assert.equal(await primaryRegion(surface).getByRole('heading',{name:'Daftar proyek workbook',exact:true}).innerText(),'Daftar proyek');
+  assert.equal(await surface.page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0,'Current projects are directly accessible without a second project view');
+  assert.equal(await primaryRegion(surface).getByRole('heading',{name:'Daftar proyek',exact:true}).innerText(),'Daftar proyek');
 }
 async function coreFlow(surface){
   await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
@@ -447,6 +453,134 @@ async function paginationFlow(surface,fixture){
   return {pages:pageNumber,codes:collected,filtered};
 }
 
+async function downloadedBook(page,trigger){
+  const pending=page.waitForEvent('download');await trigger();
+  const download=await pending,stream=await download.createReadStream();assert.ok(stream);
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));return book;
+}
+function workbookGuide(book){
+  const text=[];
+  for(const sheet of book.worksheets)if(!['Data proyek','Proyek','Referensi'].includes(sheet.name))
+    sheet.eachRow(row=>row.eachCell(cell=>text.push(cell.text)));
+  return text.join('\n');
+}
+function masterTemplateContract(book,year){
+  const sheet=book.getWorksheet('Data proyek');assert.ok(sheet,'Master Project uses the Data proyek sheet');
+  const headers=sheet.getRow(1).values.slice(1);
+  assert.equal(sheet.actualColumnCount,34);assert.equal(sheet.actualRowCount,1,'Master templates contain headers without invented project data');
+  assert.deepEqual(headers,phase5Fixture.headers.map((label,index)=>index===10?'Kontrak porsi '+year:label));
+  assert.equal(sheet.getColumn(2).numFmt,'@');
+  for(const column of [9,10])assert.equal(sheet.getColumn(column).numFmt,'yyyy-mm-dd');
+  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.00');
+  const guide=workbookGuide(book);assert.match(guide,/Rp juta|juta Rupiah/i,'The Master template states its million-rupiah unit');
+  return {headers,formats:sheet.columns.map(column=>column.numFmt??null),guide};
+}
+const nativeImportHeaders=['Nama proyek','Pilar','Pelanggan','Project Manager','Sales','Status','Tanggal mulai','Tanggal akhir',
+  'Nilai kontrak (Rp)','Ketentuan penagihan','Jumlah sumber daya','Catatan SPK/PKS','Prognosa 2026 (Rp)','Realisasi 2026 (Rp)'];
+const invoiceMonthLabels=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+async function assertNativeWorkbookCells(surface,name){
+  const row=table(surface).getByRole('row').filter({has:surface.page.getByRole('button',{name,exact:true})});await row.waitFor();
+  for(const label of ['Kontrak porsi','Realisasi workbook',...invoiceMonthLabels,'Termin dibayar s.d. cutoff (data saat ini)'])
+    assert.equal(await row.locator('td[data-label="'+label+'"]').innerText(),'—',name+' has no invented workbook amount: '+label);
+  return row;
+}
+async function financialSummary(surface){
+  const values=await primaryRegion(surface).locator('.snapshot-portfolio-summary [data-portfolio-metric] p strong').allTextContents();
+  assert.equal(values.length,8,'The complete source financial summary is available');return values;
+}
+async function currentProjectImportFlow(surface,fixture,historicalPublication){
+  const {page}=surface,activePublication=surface.publication;
+  const expectedCodes=[...fixture.rows].sort((a,b)=>String(a.values[2]).localeCompare(String(b.values[2]),'id')).map(row=>row.values[1]);
+  await navigate(surface,'Proyek');await setQuery(surface,'');await sortByName(surface);
+  await primaryRegion(surface).getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('50');
+  assert.deepEqual(await codes(surface),expectedCodes);await assertSingleProjectSurface(surface);
+  const sourceBefore=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[activePublication.id])).rows;
+  const summaryBefore=await financialSummary(surface);
+  const manualName='AA F1 manual native',importedName='AA F1 imported native';
+
+  await page.locator('.page-heading').getByRole('button',{name:'Tambah proyek',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Tambah proyek',exact:true});
+  await form.locator('input[name=name]').fill(manualName);
+  await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
+  await form.locator('input[name=value]').fill('1234567');
+  await form.getByRole('button',{name:'Simpan proyek',exact:true}).click();await form.waitFor({state:'hidden'});
+  await primaryRegion(surface).locator('.pagination').getByText(new RegExp('dari '+(fixture.rows.length+1)+'$')).waitFor();
+  await assertSingleProjectSurface(surface);
+  const manualRow=await assertNativeWorkbookCells(surface,manualName);
+  assert.deepEqual(await financialSummary(surface),summaryBefore,'Adding a native project does not change report-only financial metrics');
+  await manualRow.getByRole('button',{name:manualName,exact:true}).click();
+  const nativeDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
+  await nativeDrawer.getByRole('heading',{name:manualName,exact:true}).waitFor();
+  assert.equal(await nativeDrawer.getByRole('button',{name:'Ubah detail',exact:true}).isEnabled(),true);
+  assert.equal(await nativeDrawer.getByRole('region',{name:'Keuangan '+fixture.year,exact:true}).count(),0,'A native drawer does not pretend to have workbook financial facts');
+  await closeDrawer(nativeDrawer);
+
+  const heading=page.locator('.page-heading');
+  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const headerTemplate=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click());
+  const headerContract=masterTemplateContract(headerTemplate,fixture.year);
+  await heading.getByRole('button',{name:'Impor Excel',exact:true}).click();
+  const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
+  const mode=importer.getByLabel('Jenis impor',{exact:true});assert.equal(await mode.inputValue(),'portfolio');
+  assert.deepEqual(await mode.locator('option').allTextContents(),['Master Project (Rp juta)','Proyek operasional (Rupiah)']);
+  const importTemplate=await downloadedBook(page,()=>importer.getByRole('button',{name:'Unduh template Master Project',exact:true}).click());
+  assert.deepEqual(masterTemplateContract(importTemplate,fixture.year),headerContract,'Both Master template entry points have the same schema, formats, units and active year');
+  await mode.selectOption('operational');
+  const nativeTemplate=await downloadedBook(page,()=>importer.getByRole('button',{name:'Unduh template proyek operasional',exact:true}).click());
+  const nativeSheet=nativeTemplate.getWorksheet('Proyek');assert.ok(nativeSheet);
+  assert.equal(nativeTemplate.getWorksheet('Data proyek'),undefined,'The native template is explicitly a different workbook format');
+  assert.deepEqual(nativeSheet.getRow(1).values.slice(1),nativeImportHeaders);
+  assert.match(workbookGuide(nativeTemplate),/angka Rupiah/,'The native template states raw Rupiah units');
+  nativeSheet.getRow(2).values=[importedName,'IT Infrastructure','','','','Aktif','','',123456789,'',0,'F1 native import',34567890,23456789];
+  const nativeBytes=Buffer.from(await nativeTemplate.xlsx.writeBuffer());
+  await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:'f1-native-project.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:nativeBytes});
+  await importer.getByText(/^1 baris dibaca · 1 data baru · 0 tidak valid · 0 referensi belum tersedia · 0 kemungkinan duplikat · 0 kosong$/).waitFor();
+  await importer.getByRole('button',{name:'Lanjutkan ke konfirmasi',exact:true}).click();
+  await page.getByRole('dialog',{name:'Konfirmasi impor proyek',exact:true}).getByRole('button',{name:'Simpan 1 proyek',exact:true}).click();
+  await importer.getByText(/^1 berhasil · 0 gagal · 0 dilewati$/).waitFor();
+  await importer.getByRole('button',{name:'Tutup',exact:true}).last().click();await importer.waitFor({state:'hidden'});
+  await primaryRegion(surface).locator('.pagination').getByText(new RegExp('dari '+(fixture.rows.length+2)+'$')).waitFor();
+  await assertSingleProjectSurface(surface);await assertNativeWorkbookCells(surface,manualName);await assertNativeWorkbookCells(surface,importedName);
+  assert.deepEqual(await financialSummary(surface),summaryBefore,'Native import amounts never enter or invalidate source financial metrics');
+  const nativeAmounts=(await pool.query('SELECT contract_value,revenue_forecast,revenue_actual FROM projects WHERE name=$1',[importedName])).rows;
+  assert.equal(nativeAmounts.length,1);
+  assert.deepEqual([nativeAmounts[0].contract_value,nativeAmounts[0].revenue_forecast,nativeAmounts[0].revenue_actual].map(Number),[123456789,34567890,23456789],'Native import keeps raw Rupiah without multiplying by one million');
+  verifyWorkbook(await exportWorkbook(surface),fixture,expectedCodes);
+
+  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  const currentBook=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Daftar proyek saat ini (Rupiah)',exact:true}).click());
+  const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet);
+  const currentHeaders=currentSheet.getRow(1).values.slice(1);
+  assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
+  const currentRows=Array.from({length:currentSheet.actualRowCount-1},(_,index)=>currentSheet.getRow(index+2).values.slice(1));
+  assert.deepEqual(currentRows.map(row=>row[2]).sort(),[...fixture.rows.map(row=>row.values[2]),manualName,importedName].sort(),'The current-project export includes native rows and the current linked report scope only');
+  const importedExport=currentRows.find(row=>row[2]===importedName);assert.ok(importedExport);
+  assert.deepEqual([importedExport[13],importedExport[7],importedExport[8]],[123456789,34567890,23456789],'The current-project export states and preserves full Rupiah values');
+  assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[activePublication.id])).rows,sourceBefore,'Native Add/import leaves immutable source rows unchanged');
+  assert.deepEqual(await originalBytes(page,'/api/v1/projects/master-project-history/'+activePublication.id+'/file'),workbookBytes(fixture));
+
+  await heading.getByRole('button',{name:'Impor Excel',exact:true}).click();
+  assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
+  await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:fixture.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbookBytes(fixture)});
+  await importer.getByText(new RegExp('^'+fixture.rows.length+' baris valid · tahun '+fixture.year+'\\.$')).waitFor();
+  assert.equal(await importer.getByLabel('Bulan cutoff',{exact:true}).inputValue(),String(activePublication.month),'Master import defaults to the active report cutoff before user edits');
+  await importer.getByRole('region',{name:'Dampak publikasi',exact:true}).getByRole('heading',{name:new RegExp('^Pratinjau publikasi · '+invoiceMonthLabels[activePublication.month-1]+' '+fixture.year+' · revisi ')}).waitFor();
+  await importer.getByRole('button',{name:'Batal',exact:true}).click();await importer.waitFor({state:'hidden'});
+
+  await primaryRegion(surface).getByLabel('Periode snapshot',{exact:true}).selectOption(historicalPublication.id);
+  await primaryRegion(surface).getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
+  await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes,'Historical membership never acquires native projects added later');
+  verifyWorkbook(await exportWorkbook(surface),phase5Fixture,parityExpectations.alphabeticalCodes);
+  assert.deepEqual(await originalBytes(page,'/api/v1/projects/master-project-history/'+historicalPublication.id+'/file'),fixtureBytes,'Historical original workbook bytes remain unchanged');
+  await primaryRegion(surface).getByLabel('Periode snapshot',{exact:true}).selectOption(activePublication.id);
+  await primaryRegion(surface).getByText('Versi workbook aktif',{exact:true}).waitFor();
+  await assertNativeWorkbookCells(surface,manualName);await assertNativeWorkbookCells(surface,importedName);
+  await assertSingleProjectSurface(surface);
+  report.workflowRegressions.push({name:'F1 native Add/import in one project table; report-only money/export; current-project export; immutable history',status:'passed'},
+    {name:'F2 equivalent Master templates, distinct raw-Rupiah native template/import and active cutoff default',status:'passed'});
+  console.log('F1/F2 browser regression passed: unified native project membership, source finance/history, templates, raw-Rupiah imports/exports and active cutoff.');
+}
+
 try{
   assert.ok(process.env.DATABASE_URL,'DATABASE_URL is required; this acceptance must not silently skip.');
   await mkdir(evidence,{recursive:true});
@@ -528,10 +662,12 @@ try{
   }
   const restricted=await newPage('self-hosted',productionOrigin,users.restricted.email,password);
   await selfHostedProtections(production,restricted,users,projects);
+  const historicalPublication=production.publication;
   const large=paginationFixture();
   const productionPagination=await paginationFlow(production,large),referencePagination=await paginationFlow(published,large);
   assert.deepEqual(productionPagination,referencePagination);
   report.comparisons.push({name:'24-row three-page sort/filter/full-result export',status:'passed',...productionPagination});
+  await currentProjectImportFlow(production,large,historicalPublication);
   assert.equal(scans,2,'Both self-hosted source uploads used the scanner protocol');
   assert.deepEqual(failures,[],'No uncaught browser error or unexpected external request');
   report.status='passed';console.log('Phase 5 actual canonical-v133 browser differential passed: '+report.comparisons.length+' comparisons, '+report.protections.length+' production protections.');

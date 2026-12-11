@@ -1,6 +1,7 @@
 import { contractAmount, parseContractDates, type ProjectRow, pillarOptions, projectStatuses, resolvePillar, type Project } from '../../../packages/shared/domain';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
 import { masterFields, masterLabels, projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectImportRow, type ProjectOption } from '../../../packages/shared/project-entry';
+import { projectDataHeaders, projectDataSheet } from '../../../packages/shared/portfolio-snapshot';
 import { normalizedProjectName } from '../../../packages/shared/workspace-admin';
 import { downloadFile, excel } from './download';
 import { addGuide, readColumns, spreadsheetType, workbookTable, workbookText } from './workspace-workbooks';
@@ -10,11 +11,29 @@ const columns=['Nama proyek','Pilar','Pelanggan','Project Manager','Sales','Stat
 const maxRows=200;
 export type ImportReview={row:number;name:string;status:'valid'|'invalid'|'missing-reference'|'duplicate'|'empty';message:string;project?:ProjectImportRow};
 
+// Both portfolio download entry points use this complete v133 workbook template.
+export async function downloadMasterProjectTemplate(year:number){
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();
+  const headers=projectDataHeaders(year,true,true);
+  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,index)=>index===0?8:index===2?50:index===4||index>=31?34:22));
+  sheet.getColumn(2).numFmt='@';
+  for(const column of [9,10])sheet.getColumn(column).numFmt='yyyy-mm-dd';
+  for(let column=11;column<=24;column++)sheet.getColumn(column).numFmt='#,##0.00';
+  addGuide(book,[
+    'Master Project portofolio · lembar Data proyek.',
+    'Ubah tahun pada judul Kontrak porsi YYYY.',
+    'Nominal dalam Rp juta. Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.',
+  ]);
+  const bytes=await book.xlsx.writeBuffer();
+  downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
+}
+
 export async function projectImportTemplate(catalog:ProjectCatalog){
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
   addGuide(book,[
-    'Templat impor proyek Shockwave PMO',
+    'Templat impor proyek operasional Shockwave PMO',
     'Nama proyek dan Pilar wajib. Status kosong menggunakan Aktif. ID proyek dibuat saat penyimpanan.',
     'Pilih Pilar, Pelanggan, Project Manager, dan Sales dari daftar. Lembar Referensi memuat nilai yang tersedia. Kolom selain Nama dan Pilar bersifat opsional.',
     'Isi kedua tanggal dengan YYYY-MM-DD (contoh 2026-11-24) atau tanggal Excel. Tanggal akhir tidak boleh mendahului tanggal mulai.',
@@ -49,18 +68,16 @@ function matchOption(label:string,options:readonly ProjectOption[]){
   return matches.length===1?matches[0].id:label;
 }
 
-export async function readProjectImport(file:File,catalog:ProjectCatalog,existing:Pick<Project,'detail'>[],beforeValidation?:()=>Promise<void>,openPortfolio?:(file:File)=>void):Promise<ImportReview[]>{
+export async function readProjectImport(file:File,catalog:ProjectCatalog,existing:Pick<Project,'detail'>[],beforeValidation?:()=>Promise<void>):Promise<ImportReview[]>{
   if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw new Error('Pilih file .xlsx dengan ukuran maksimal 5 MB.');
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
   try{await book.xlsx.load(await file.arrayBuffer());}
   catch{throw new Error('File Excel tidak dapat dibaca. Pastikan file .xlsx utuh dan gunakan templat terbaru.');}
-  if(openPortfolio&&book.getWorksheet('Data proyek')){
-    openPortfolio(file);
-    return [];
-  }
   const sheet=book.getWorksheet('Proyek');
-  if(!sheet)throw new Error('Lembar Proyek tidak ditemukan. Gunakan templat terbaru.');
+  if(!sheet)throw new Error(book.getWorksheet(projectDataSheet)
+    ?'File ini menggunakan format Master Project (Rp juta). Impor proyek operasional memerlukan lembar Proyek dengan nominal Rupiah.'
+    :'Lembar Proyek tidak ditemukan. Gunakan templat terbaru.');
   await beforeValidation?.();
   const index=readColumns(sheet,columns);
   if(new Set(index).size!==columns.length||columns.some(label=>(sheet.getRow(1).values as unknown[])

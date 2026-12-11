@@ -1,6 +1,7 @@
 import {months} from '../../../packages/shared/corporate-target';
 import {snapshotConclusion,snapshotOperationalCategory,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotDateLabel} from '../../../packages/shared/snapshot-table';
+import {isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {SnapshotMoney} from './snapshot-money';
 import {Button,type Column} from './ui';
 
@@ -8,6 +9,7 @@ type SnapshotTableOptions={
   openDetail:(row:SnapshotRow)=>void;
   openWorkbook:(row:SnapshotRow)=>void;
   linkedAvailable:(row:SnapshotRow)=>boolean;
+  archiveProject?:(id:string)=>void;
 };
 const source=(row:SnapshotRow,index:number)=>String(row.source_values[index]??'').trim()||'—';
 const note=(row:SnapshotRow,previous:boolean)=>previous
@@ -16,10 +18,10 @@ const note=(row:SnapshotRow,previous:boolean)=>previous
 
 // Sorting is controlled by the caller so exports and drawer navigation use the
 // same complete ordered rows, independently of pagination or hidden columns.
-export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable}:SnapshotTableOptions):Column<SnapshotRow>[] {
+export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable,archiveProject}:SnapshotTableOptions):Column<SnapshotRow>[] {
   return [
     {id:'number',label:'No',className:'col-number',render:(_,index)=><span className="muted row-number">{index+1}</span>},
-    {id:'name',label:'Nama proyek',className:'col-project',sortable:true,render:row=><button type="button" className="table-link" onClick={()=>openDetail(row)}>{source(row,2)}</button>},
+    {id:'name',label:'Nama proyek',className:'col-project',sortable:true,render:row=><><button type="button" className="table-link" onClick={()=>openDetail(row)}>{source(row,2)}</button>{isNativeDashboardRow(row)&&<small className="block muted">Belum tercakup laporan</small>}</>},
     {id:'code',label:'No project',sortable:true,render:row=>row.project_code},
     {id:'alias',label:'Alias',sortable:true,render:row=>source(row,3)},
     {id:'customer',label:'Pelanggan',className:'col-customer',sortable:true,render:row=>source(row,4)},
@@ -37,16 +39,17 @@ export function snapshotTableColumns({openDetail,openWorkbook,linkedAvailable}:S
     {id:'sales',label:'Sales',sortable:true,render:row=>source(row,27)},
     {id:'pm',label:'PM',sortable:true,render:row=>source(row,28)},
     {id:'owner',label:'Unit',sortable:true,render:row=>source(row,29)},
-    {id:'conclusion',label:'Conclusion',sortable:true,render:row=>snapshotConclusion(row.source_values[30])},
+    {id:'conclusion',label:'Conclusion',sortable:true,render:row=>isNativeDashboardRow(row)?'—':snapshotConclusion(row.source_values[30])},
     {id:'contract-note',label:'Catatan SPK / PKS',className:'col-portfolio-note',sortable:true,render:row=>source(row,33)},
     {id:'last-week',label:'Keterangan Minggu Lalu',className:'col-portfolio-note',sortable:true,render:row=>note(row,true)},
     {id:'note',label:'Keterangan Saat Ini',className:'col-portfolio-note',sortable:true,render:row=>note(row,false)},
     {id:'paid',label:'Termin dibayar s.d. cutoff (data saat ini)',className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney value={row.paid_through_cutoff}/>},
     {id:'pm-unit',label:'Unit PM (master saat ini)',sortable:true,render:row=>row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'},
-    {id:'link',label:'Relasi operasional',render:row=>row.project_id?(linkedAvailable(row)?'Terhubung':'Tidak tersedia'):row.link_state==='unavailable'?'Tidak tersedia':'Belum terhubung'},
+    {id:'link',label:'Relasi operasional',render:row=>isNativeDashboardRow(row)?'Belum tercakup laporan':row.project_id?(linkedAvailable(row)?'Terhubung':'Tidak tersedia'):row.link_state==='unavailable'?'Tidak tersedia':'Belum terhubung'},
     {id:'detail',label:'Tindakan',render:row=><div className="heading-actions">
       <Button type="button" className="button compact" onClick={()=>openDetail(row)} aria-label={'Detail proyek '+row.project_code}>Detail proyek</Button>
-      {linkedAvailable(row)&&<Button type="button" className="button compact" onClick={()=>openWorkbook(row)} aria-label={'Lihat workbook '+row.project_code}>Lihat workbook</Button>}
+      {!isNativeDashboardRow(row)&&linkedAvailable(row)&&<Button type="button" className="button compact" onClick={()=>openWorkbook(row)} aria-label={'Lihat workbook '+row.project_code}>Lihat workbook</Button>}
+      {archiveProject&&row.project_id&&linkedAvailable(row)&&<Button type="button" className="button compact" onClick={()=>archiveProject(row.project_id!)} aria-label={'Hapus '+source(row,2)}>Hapus</Button>}
     </div>},
   ];
 }

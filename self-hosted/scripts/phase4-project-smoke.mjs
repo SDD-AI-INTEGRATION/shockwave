@@ -163,22 +163,30 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.deepEqual(scope.projectIds.map((_,index)=>sheet.getCell(index+2,2).value),scope.projectIds);
   await assistant.getByRole('button',{name:'Tutup asisten',exact:true}).click();
 
-  // An explicit management view still includes authorized projects outside the
-  // workflow scope. Its selection never expands the scope used above.
+  // The unified current list follows workflow membership. Previously removed
+  // projects remain authorized through the existing API and saved-document
+  // paths above; opening/filtering this list must not resurrect them in scope.
   await navigate('Proyek');
   await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
-  const management=page.getByRole('region',{name:'Daftar proyek',exact:true});
-  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).waitFor();
-  assert.equal(await management.count(),0,'Portfolio view does not render a second project list');
-  await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).click();
-  await management.waitFor();
+  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(period.id);
+  await snapshot.getByText('Versi workbook aktif',{exact:true}).waitFor();
+  const reset=snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true});
+  if(await reset.isEnabled())await reset.click();
+  assert.equal(await page.getByRole('region',{name:'Daftar proyek',exact:true}).count(),0,'The report uses one unified project list');
+  assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).count(),0);
   assert.equal(await page.locator('main table.data-table:visible').count(),1);
-  await management.getByRole('button',{name:'Tampilkan semua proyek operasional',exact:true}).click();
-  await management.getByRole('button',{name:outside.name,exact:true}).waitFor();
+  for(const project of active)await snapshot.getByRole('button',{name:project.name,exact:true}).waitFor();
+  assert.equal(await snapshot.locator('table.data-table tbody tr').count(),active.length);
+  assert.equal(await snapshot.getByRole('button',{name:outside.name,exact:true}).count(),0,'An authorized project removed from the active workflow is not silently reintroduced');
+  assert.ok((await get('/api/projects')).projects.some(project=>project.id===outside.id),'Workflow exclusion does not revoke authorized project access');
+  await search.fill(outside.name);await search.press('Escape');
+  await snapshot.getByRole('button',{name:active[0].name,exact:true}).waitFor({state:'hidden'});
+  assert.equal(await snapshot.locator('table.data-table tbody tr').count(),0);
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
-  await management.getByRole('button',{name:'Ikuti hasil portofolio',exact:true}).click();
-  await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).click();
-  await snapshot.waitFor();
+  await reset.click();
+  for(const project of active)await snapshot.getByRole('button',{name:project.name,exact:true}).waitFor();
+  assert.deepEqual(await get('/api/project-workflow-scope'),scope);
 
   assert.ok(restrictedUser?.email&&restrictedUser?.password,'Pass the existing member with access only to the inactive project');
   const restricted=await page.context().browser().newPage();
@@ -191,7 +199,16 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     const scopedResponse=await restricted.request.get(origin+'/api/project-workflow-scope');
     assert.equal(scopedResponse.status(),200);
     assert.deepEqual(await scopedResponse.json(),{...scope,projectIds:[]});
-    await restricted.getByRole('button',{name:outside.name,exact:true}).waitFor();
+    const fallback=restricted.getByRole('region',{name:'Daftar proyek',exact:true});
+    await fallback.waitFor();
+    assert.equal(await fallback.locator('table.data-table tbody tr').count(),0,'The current fallback honors an empty workflow scope');
+    assert.equal(await fallback.getByRole('button',{name:outside.name,exact:true}).count(),0,'Lack of a finance report does not resurrect a removed workflow project');
+    const authorizedResponse=await restricted.request.get(origin+'/api/projects');
+    assert.equal(authorizedResponse.status(),200);
+    assert.ok((await authorizedResponse.json()).projects.some(project=>project.id===outside.id),'The broader authorized catalogue still retains the project');
+    const savedMomResponse=await restricted.request.get(origin+'/api/v1/documents/mom/'+oldMom.id);
+    assert.equal(savedMomResponse.status(),200);
+    assert.deepEqual((await savedMomResponse.json()).data,oldMom.data,'The existing read-only member can still access saved project content');
     assert.equal(await restricted.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0,'A user without finance access keeps the operational fallback');
     assert.equal(await restricted.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
     assert.equal(await restricted.locator('main table.data-table:visible').count(),1);

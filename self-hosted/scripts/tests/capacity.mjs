@@ -18,8 +18,11 @@ try {
   async function imports(prefix) {
     await page.getByRole('button',{name:'Impor Excel',exact:true}).first().click();
     const dialog=page.getByRole('dialog',{name:'Impor Excel'});
+    await dialog.waitFor();
+    const mode=dialog.getByLabel('Jenis impor',{exact:true});
+    if(await mode.count())await mode.selectOption('operational');
     const pending=page.waitForEvent('download');
-    await dialog.getByRole('button',{name:'Unduh templat Excel'}).click();
+    await dialog.getByRole('button',{name:'Unduh template proyek operasional',exact:true}).click();
     const book=new ExcelJS.Workbook();
     await book.xlsx.readFile(await (await pending).path());
     const sheet=book.getWorksheet('Proyek');
