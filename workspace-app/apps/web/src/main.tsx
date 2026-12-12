@@ -408,7 +408,11 @@ function App() {
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
+        {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} notify={notify}
+          allowLogoChange={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
+          canCreate={!user.demo&&(user.bastPermissions?.create??user.role!=='VIEWER')}
+          canUpdate={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
+          canDelete={!user.demo&&(user.bastPermissions?.delete??user.role==='SUPER_ADMIN')}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
         {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}

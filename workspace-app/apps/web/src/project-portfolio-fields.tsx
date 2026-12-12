@@ -5,7 +5,7 @@ import {FormField,TextInput} from './form-controls';
 export type ProjectPortfolioDetail={period:SnapshotHeader;row:SnapshotRow;version:number};
 const metadata=[
   ['alias','Alias',3],['division','Divisi',5],['billingStatus','Status penagihan',25],
-  ['documentStatus','Kelengkapan dokumen',26],['department','Unit pemegang proyek',29],['conclusion','Conclusion',30],
+  ['documentStatus','Kelengkapan dokumen',26],['conclusion','Conclusion',30],
 ] as const;
 
 export function ProjectPortfolioFields({record,disabled,onChange}:{record:ProjectPortfolioDetail;disabled:boolean;onChange:()=>void}){

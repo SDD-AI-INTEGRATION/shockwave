@@ -25,7 +25,7 @@ export type MasterPerson = {id:string; name:string; email:string; unitId:string}
 export type MasterDirectory = {entries:MasterEntry[]; people:MasterPerson[]};
 
 export function entriesFromProjects(catalog:ProjectCatalog):MasterEntry[] {
-  return Object.entries(projectMasterKinds).flatMap(([field,kind])=>catalog[field as keyof ProjectCatalog].map(({id,label})=>({
+  return Object.entries(projectMasterKinds).flatMap(([field,kind])=>catalog[field as keyof typeof projectMasterKinds].map(({id,label})=>({
     kind,id,name:label,active:true,code:'',shortName:'',userId:'',unitId:'',
   })));
 }

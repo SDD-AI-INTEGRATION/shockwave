@@ -14,7 +14,7 @@ import {audit,parse,transaction,visibleProjects} from './db.js';
 import type {User} from './security.js';
 import {replaceWorkflowScope} from './project-workflow.js';
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
-import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
+import {projectOwnerDepartmentJoin,projectOwnerDepartmentSelect,projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
 import {planWorkbookProjects,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
 import {applyPortfolioEdit} from './project-portfolio-edits.js';
 
@@ -135,8 +135,9 @@ export class PortfolioSnapshotController{
         r.source_row,r.source_values||r.source_extra_values AS source_values,
         r.contract_amount::text,r.actual_amount::text,
         ARRAY(SELECT value::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS m(value,ordinal) ORDER BY ordinal) AS monthly_amounts,
-        e.fields,coalesce(e.version,0) AS version
+        e.fields,coalesce(e.version,0) AS version,${projectOwnerDepartmentSelect} AS owner_department
       FROM portfolio_active_publication a JOIN portfolio_snapshots s ON s.id=a.snapshot_id
+      JOIN projects p ON p.id=$1 ${projectOwnerDepartmentJoin}
       LEFT JOIN LATERAL (
         SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=s.id AND project_id=$1 ORDER BY source_row LIMIT 1
       ) r ON true
@@ -157,11 +158,12 @@ export class PortfolioSnapshotController{
         CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN r.project_id ELSE NULL END AS project_id,
         CASE WHEN r.project_id IS NULL THEN 'unlinked' WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable' ELSE 'linked' END AS link_state,
         (r.source_values||r.source_extra_values) AS source_values,${projectPmUnitSelect} AS pm_unit,${projectPmLabel} AS pm_label,e.fields AS edit_fields,
+        ${projectOwnerDepartmentSelect} AS owner_department,
         r.contract_amount::text,r.actual_amount::text,ARRAY(SELECT v::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS a(v,n) ORDER BY n) AS monthly_amounts,
         CASE WHEN r.project_id IS NULL OR p.id IS NULL OR p.archived_at IS NOT NULL THEN NULL ELSE
           (SELECT coalesce(sum(m.paid_amount),0)::text FROM billing_milestones m WHERE m.project_id=r.project_id
             AND m.paid_date>=make_date(s.year,1,1) AND m.paid_date<(make_date(s.year,s.month,1)+interval '1 month')) END AS paid_through_cutoff
-      FROM selected s JOIN portfolio_snapshot_rows r ON r.snapshot_id=s.id LEFT JOIN projects p ON p.id=r.project_id ${projectPmUnitJoins}
+      FROM selected s JOIN portfolio_snapshot_rows r ON r.snapshot_id=s.id LEFT JOIN projects p ON p.id=r.project_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin}
       LEFT JOIN project_portfolio_edits e ON e.snapshot_id=s.id AND e.project_id=p.id AND p.archived_at IS NULL
         AND EXISTS (SELECT 1 FROM portfolio_active_publication a WHERE a.snapshot_id=s.id AND a.singleton)
       WHERE ${scope} ORDER BY r.source_row`,[u.role,u.id,p.year,p.month,p.revision??null]);
@@ -260,6 +262,7 @@ export class PortfolioSnapshotController{
       // revisions; only a screened original with a confirmed preview becomes
       // the globally active workbook. Both writes share the same transaction.
       if(original){
+        await c.query('SELECT fill_project_owner_departments($1)',[s.id]);
         await c.query('INSERT INTO portfolio_active_publication(singleton,snapshot_id) VALUES(true,$1) ON CONFLICT(singleton) DO UPDATE SET snapshot_id=EXCLUDED.snapshot_id',[s.id]);
         await audit(c,u,'portfolio.snapshot.published',s.id);
       }

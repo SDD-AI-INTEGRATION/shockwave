@@ -175,17 +175,26 @@ test('P0: suspect target detection never silently rescales the stored Rupiah val
   assert.equal(targetAmountRequiresReview(190000000n,190000n),false,'threshold is strictly above 1000 times');
 });
 
-test('F7: canonical operating-unit labels and PM candidates ignore casing without rewriting workbook cells',async()=>{
+test('F7: owner Department maps SLS to SLG and PM choices match each selected Department',async()=>{
   const {snapshotOwnerLabel,snapshotPmCandidates}=await productionModule('portfolio-snapshot');
   const a=reportRow(2,'pmo');a.source_values[29]=' pmo ';a.source_values[5]=' Engineering ';
   const b=reportRow(3,'opr');b.source_values[29]='OPR';b.source_values[5]='operations';
   const c=reportRow(4,'sls');c.source_values[29]='sls';c.source_values[5]=' SALES ';
+  const mismatch=reportRow(5,'mismatch');mismatch.source_values[29]='OPR';
+  const unmapped=reportRow(6,'unmapped');unmapped.source_values[29]='PMO';
+  a.pm_unit={code:'pmo',name:'Project Management Office'};
+  b.pm_unit={code:'OPR',name:'Operasional'};
+  c.pm_unit={code:'SLG',name:'Sales'};
+  mismatch.pm_unit=a.pm_unit;
   assert.equal(snapshotOwnerLabel(a.source_values[29]),'PMO');
   assert.equal(snapshotOwnerLabel('opr'),'OPR');
-  assert.equal(snapshotOwnerLabel(' SlS '),'SLS');
+  assert.equal(snapshotOwnerLabel(' SlS '),'SLG');
   assert.equal(snapshotOwnerLabel('Other Unit'),'Other Unit');
-  assert.deepEqual(snapshotPmCandidates([a,b,c],[],['PMO']).map(row=>row.project_id),['pmo']);
-  assert.deepEqual(snapshotPmCandidates([a,b,c],[' Engineering '],[]).map(row=>row.project_id),['pmo']);
+  const rows=[a,b,c,mismatch,unmapped];
+  assert.deepEqual(snapshotPmCandidates(rows,[],['PMO']).map(row=>row.project_id),['pmo']);
+  assert.deepEqual(snapshotPmCandidates(rows,[],['OPR','PMO']).map(row=>row.project_id),['pmo','opr']);
+  assert.deepEqual(snapshotPmCandidates(rows,[],['SLG']).map(row=>row.project_id),['sls']);
+  assert.deepEqual(snapshotPmCandidates(rows,['Operasional'],[]).map(row=>row.project_id),['opr']);
   assert.equal(a.source_values[29],' pmo ','source remains unchanged');
 });
 

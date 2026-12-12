@@ -1,6 +1,6 @@
 import {Eye, FileText, Archive} from 'lucide-react';
 
-import {snapshotConclusion,snapshotOperationalCategory,snapshotOwnerLabel,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotConclusion,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotDateLabel} from '../../../packages/shared/snapshot-table';
 import {isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {SnapshotMoney} from './snapshot-money';
@@ -46,7 +46,7 @@ export function snapshotTableColumns({openDetail,linkedAvailable,archiveProject,
     {id:'docs',label:'Dokumen',sortable:true,render:row=>snapshotOperationalCategory('docs',row.source_values[26])},
     {id:'sales',label:'Sales',sortable:true,render:row=>source(row,27)},
     {id:'pm',label:'Project Manager',sortable:true,render:row=>source(row,28)},
-    {id:'owner',label:'Department',sortable:true,render:row=>snapshotOwnerLabel(row.source_values[29])||'—'},
+    {id:'owner',label:'Department pemegang proyek',sortable:true,render:row=>snapshotOwnerDepartment(row)||'—'},
     {id:'conclusion',label:'Conclusion',sortable:true,render:row=>isNativeDashboardRow(row)?'—':snapshotConclusion(row.source_values[30])},
     {id:'contract-note',label:'Catatan SPK / PKS',className:'col-portfolio-note',sortable:true,render:row=>source(row,33)},
     {id:'last-week',label:'Keterangan Minggu Lalu',className:'col-portfolio-note',sortable:true,render:row=>note(row,true)},

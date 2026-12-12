@@ -71,3 +71,13 @@
   .lesson-answer-option input:checked+span{border-color:Highlight;color:Highlight;font-weight:700}
   .lesson-answer-option input:focus-visible+span{outline-color:Highlight}
 }
+
+.paper.lesson-paper { color: #14224b; line-height: 1.5; }
+.lesson-paper .lesson-paper-header { text-align: left; border-bottom: 2px solid #223b78; padding-bottom: .75rem; }
+.lesson-paper .lesson-paper-header small { display: block; color: #526079; margin-top: .25rem; }
+.lesson-paper h2 { color: #14224b; font-family: inherit; font-size: 1.35em; font-weight: 750; line-height: 1.25; }
+.lesson-paper h3 { padding: .5rem .65rem; margin-block: 1rem .5rem; background: #edf2fc; color: #172f67; border-radius: .25rem; }
+.lesson-paper th, .lesson-paper td { padding: .35rem .5rem; border-color: #dbe3f0; }
+.lesson-paper th { background: #f2f5fc; color: #233a69; }
+.lesson-paper .lesson-paper-category th { background: #e5edfb; }
+.lesson-paper .lesson-paper-description { border-color: #dbe3f0; border-radius: .35rem; padding: .75rem; }

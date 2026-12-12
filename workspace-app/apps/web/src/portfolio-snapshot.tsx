@@ -6,13 +6,12 @@ import {ChevronDown,ChevronLeft,ChevronRight,Search,X} from 'lucide-react';
 import {FilterChips} from './choice-bar';
 import {CheckOptions,matchingChecks,SearchableChecks} from './searchable-checks';
 import {FloatingPopover} from './floating-popover';
-import {ActionMenu} from './action-menu';
 import {FilterDock} from './filter-dock';
 import {SnapshotTargetChart} from './snapshot-target-chart';
 import {SnapshotRiskChart,matchesSnapshotRisk,type SnapshotRiskCategory} from './snapshot-risk-chart';
 import {SnapshotPillarChart,matchesSnapshotPillar,sameSnapshotPillar,snapshotPillarLabel,type SnapshotPillarDrill} from './snapshot-pillar-chart';
 import {SnapshotOperationalChart,matchesSnapshotStatus,sameSnapshotStatus,snapshotStatusLabel,type SnapshotStatusDrill} from './snapshot-operational-chart';
-import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
+import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotCalendarPeriod,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
 import {useColumnSettings} from './column-settings';
 import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable,initialTableState} from './ui';
@@ -25,31 +24,31 @@ export {MonthlyInvoice} from './snapshot-project-detail';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookText} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerLabel,snapshotPillarValue,snapshotMatchesQuery,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotMatchesQuery,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,targetAmountRequiresReview,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 
 
-const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'Project Manager',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Status penagihan',docs:'Kelengkapan dokumen',owner:'Unit pemegang proyek',conclusion:'Conclusion'};
+const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'Project Manager',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Status penagihan',docs:'Kelengkapan dokumen',owner:'Department pemegang proyek',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
 type SnapshotFilters=Partial<Record<Filter,string[]>>;
 type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice};
-function drillMatches(row:SnapshotRow,drill:SnapshotDrill,cutoff:number){
+function drillMatches(row:SnapshotRow,drill:SnapshotDrill,month:number){
   if(isNativeDashboardRow(row)&&['risk','period'].includes(drill.kind))return false;
   switch(drill.kind){
     case 'risk':return matchesSnapshotRisk(row,drill.value);
     case 'pillar':return matchesSnapshotPillar(row,drill.value);
     case 'status':return matchesSnapshotStatus(row,drill.value);
-    case 'period':return matchesSnapshotPeriod(row,drill.value,cutoff);
+    case 'period':return matchesSnapshotPeriod(row,drill.value,month);
   }
 }
-function drillLabel(drill:SnapshotDrill,cutoff:number){
+function drillLabel(drill:SnapshotDrill,year:number,month:number){
   switch(drill.kind){
     case 'risk':return 'Risiko · '+drill.value;
     case 'pillar':return snapshotPillarLabel(drill.value);
     case 'status':return snapshotStatusLabel(drill.value);
-    case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,cutoff);
+    case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,year,month);
   }
 }
 function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
@@ -61,7 +60,7 @@ function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
 const filterGroups:{label:string;fields:Filter[]}[]=[
   {label:'Informasi proyek',fields:['customer','division','subpillar']},
   {label:'Penagihan dan dokumen',fields:['billing','docs','conclusion']},
-  {label:'Unit dan penanggung jawab',fields:['owner','pm','sales']},
+  {label:'Department dan penanggung jawab',fields:['owner','pm','sales']},
 ];
 function eligiblePMRows(rows:SnapshotRow[],filters:SnapshotFilters){
   return snapshotPmCandidates(rows,filters.division,filters.owner);
@@ -188,6 +187,9 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     if(row.project_id)openOperational(row.project_id);
   }
   const cutoff=report?.snapshot?.month??12;
+  const {year:calendarYear,month:calendarMonth}=snapshotCalendarPeriod();
+  const hasCalendarYear=report?.snapshot?.year===calendarYear;
+  const activeDrill=drill?.kind==='period'&&!hasCalendarYear?undefined:drill;
   const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined});
   const columnSettings=useColumnSettings(columns,['name','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
@@ -198,8 +200,11 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const reportRows=useMemo(()=>dashboardReportRows(all),[all]);
   const cohort=useMemo(()=>dashboardCohortCounts(all),[all]);
   const query=filters.project?.length?'':search.trim();
-  const scope=useMemo(()=>all.filter(row=>snapshotMatchesQuery(row,query)&&(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,row)))),[all,query,filters]);
-  const matches=useMemo(()=>drill?scope.filter(row=>drillMatches(row,drill,cutoff)):scope,[scope,drill,cutoff]);
+  const scope=useMemo(()=>{
+    const candidates=filters.owner?.length&&filters.pm?.length?eligiblePMRows(all,filters):all;
+    return candidates.filter(row=>snapshotMatchesQuery(row,query)&&(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,row))));
+  },[all,query,filters]);
+  const matches=useMemo(()=>activeDrill?scope.filter(row=>drillMatches(row,activeDrill,calendarMonth)):scope,[scope,activeDrill,calendarMonth]);
   const rows=useMemo(()=>sortSnapshotRows(matches,table.sort),[matches,table.sort]);
   const financialRows=useMemo(()=>dashboardReportRows(rows),[rows]);
   const financialScope=useMemo(()=>dashboardReportRows(scope),[scope]);
@@ -223,7 +228,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     return {period:{...report.snapshot,is_active:active},rows:financialRows.filter(row=>row.project_id&&authorizedProjectIds.has(row.project_id)).map(row=>source.get(row.source_row)!)};
   },[ready,report?.snapshot,rawRows,financialRows,authorizedProjectIds,active]);
   useEffect(()=>{onDashboardScope({ready:hasReport,projectIds:activeProjectIds,detailContext,importPeriod})},[hasReport,activeProjectIds,detailContext,importPeriod,onDashboardScope]);
-  const activeDrillLabel=drill?drillLabel(drill,cutoff):undefined;
+  const activeDrillLabel=activeDrill?drillLabel(activeDrill,calendarYear,calendarMonth):undefined;
   function clearDrill(){setDrill(undefined);setDetailRow(undefined)}
   function chooseDrill(choice:SnapshotDrill){
     setDrill(previous=>sameDrill(previous,choice)?undefined:choice);
@@ -279,25 +284,19 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const projectOptions=all.map(row=>({value:dashboardRowKey(row),label:String(row.source_values[2]??'').trim()||row.project_code,detail:row.project_code}));
   const statusChoices=[{id:'',label:'Semua',count:all.length},...['Aktif','Selesai'].map(status=>({id:status,label:status,count:all.filter(row=>snapshotFilterValue('status',row)===status).length}))];
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
-  const currentProjectRows=useMemo(()=>{const byId=new Map(projects.map(project=>[project.id,project]));return [...new Set(rows.flatMap(row=>row.project_id?[row.project_id]:[]))].flatMap(id=>{const project=byId.get(id);return project?[project]:[]})},[rows,projects]);
-  async function exportRows(kind:'data'|'template'|'projects'){
-    if(exporting||(kind==='data'&&(!ready||!report?.snapshot||!financialRows.length)))return;
+  async function exportRows(){
+    if(exporting||!ready||!report?.snapshot||!financialRows.length)return;
     setExporting(true);setError('');
     try{
-      if(kind==='template'){await downloadTemplate(importPeriod?.year??new Date().getFullYear());return}
-      if(kind==='projects'){if(active)await (await import('./project-workbook')).downloadProjectRows(currentProjectRows);return}
-      if(report?.snapshot)await downloadWorkbook(report.snapshot.year,financialRows,report.snapshot.month,report.snapshot.revision,target,active);
+      await downloadWorkbook(report.snapshot.year,financialRows,report.snapshot.month,report.snapshot.revision,target,active);
     }catch(e){setError((e as Error).message)}finally{setExporting(false)}
   }
   const importDialog=canImport&&importFile?<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={(_id,integrated)=>{closeImport();setAttempt(v=>v+1);if(integrated)void reloadProjects().catch(()=>setError('Workbook tersimpan. Muat ulang untuk memperbarui daftar proyek.'))}}/>:null;
   if(!showDashboard)return importDialog;
   return <section className="snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
     {downloadTarget&&createPortal(
-<ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
-        {id:'data',label:activeChoices.length?'Data laporan terfilter (.xlsx)':'Data laporan (.xlsx)',icon:<FormatIcon format="Excel"/>,disabled:!ready||!financialRows.length,run:()=>void exportRows('data')},
-        ...(active?[{id:'projects',label:'Daftar proyek saat ini (Rupiah)',icon:<FormatIcon format="Excel"/>,disabled:!currentProjectRows.length,run:()=>void exportRows('projects')}]:[]),
-        {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('template')},
-      ]}/>,
+      <PendingButton className="button" pending={exporting?'Menyiapkan Excel…':undefined}
+        disabled={!ready||!financialRows.length} onClick={()=>void exportRows()}><FormatIcon format="Excel"/> Ekspor Excel</PendingButton>,
       downloadTarget
     )}
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
@@ -380,7 +379,8 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
         <div className="snapshot-dashboard-charts">
         {target?.target&&!targetNeedsReview&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period}/>}
         <SnapshotRiskChart scope={financialScope} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>
-        <SnapshotPeriodChart scope={financialScope} cutoff={cutoff} active={drill?.kind==='period'?drill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
+        <SnapshotPeriodChart scope={hasCalendarYear?financialScope:[]} year={calendarYear} month={calendarMonth}
+          hasYear={hasCalendarYear} active={activeDrill?.kind==='period'?activeDrill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
         <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
         <SnapshotOperationalChart scope={scope} isActiveReport={active} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
@@ -441,7 +441,7 @@ function snapshotFilterValue(field:Filter,row:SnapshotRow){
   const raw=row.source_values[snapshotFilters[field]];
   if(field==='billing'||field==='docs')return snapshotOperationalCategory(field,raw);
   if(field==='pillar')return snapshotPillarValue(raw)??String(raw??'').trim();
-  return field==='conclusion'?snapshotConclusion(raw):field==='owner'?snapshotOwnerLabel(raw):String(raw??'').trim();
+  return field==='conclusion'?snapshotConclusion(raw):field==='owner'?snapshotOwnerDepartment(row):String(raw??'').trim();
 }
 function snapshotDisplay(field:Filter,value:string){
   const code=value.trim().toUpperCase();

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Put, Req, UnprocessableEntityException, ConflictException, NotFoundException, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Put, Req, UnprocessableEntityException, ConflictException, NotFoundException, BadRequestException, ForbiddenException } from "@nestjs/common";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { checkOrigin, currentUser, projectAccess, validId, writeAccess } from "./access.js";
@@ -7,6 +7,7 @@ import { lessonWriteSchema, publicLesson, writeLesson, type LessonIndex } from "
 
 import {recordRevision} from './document-workflow.js';
 import {workflowScope,lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
+import {mayAct,mayUse} from './menu-access.js';
 
 type StoredLesson = Parameters<typeof publicLesson>[0];
 
@@ -18,11 +19,11 @@ export class LessonsController {
   async list(@Req() req: Request): Promise<LessonIndex> {
     const user = await currentUser(this.db, req);
     const scope=await workflowScope(this.db,user);
-    const projects = await this.db.query<LessonIndex["projects"][number]>(
+    const projects = mayUse(user.access_group,'projects')?await this.db.query<LessonIndex["projects"][number]>(
       `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY array_position($3::uuid[],p.id)`, [user.role, user.id,scope.projectIds],
-    );
+    ):{rows:[]};
     const documents = await this.db.query<{ record: StoredLesson }>(
-      `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],
+      `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} AND d.deleted_at IS NULL ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],
     );
     return { projects: projects.rows, records: documents.rows.map(({ record }) => {
       const { id, status, updatedAt, finalizedAt, data } = record;
@@ -36,7 +37,7 @@ export class LessonsController {
     const user = await currentUser(this.db, req);
     const { rows: [document] } = await this.db.query<{ project_id: string; record: StoredLesson }>(
       `SELECT d.project_id,d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id
-       WHERE ${visibleProjects} AND d.id=$3`, [user.role, user.id, validId(id)],
+       WHERE ${visibleProjects} AND d.deleted_at IS NULL AND d.id=$3`, [user.role, user.id, validId(id)],
     );
     if (!document) throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
     return publicLesson(document.record);
@@ -48,7 +49,7 @@ export class LessonsController {
     const result=await this.db.query(`SELECT r.version,r.recorded_at,r.event,r.content_hash,r.content
       FROM workspace_document_revisions r JOIN lesson_documents d ON d.id::text=r.document_id
       JOIN projects p ON p.id=d.project_id
-      WHERE ${visibleProjects} AND d.id=$3 AND r.kind='lesson-learned' AND r.project_id=d.project_id
+      WHERE ${visibleProjects} AND d.deleted_at IS NULL AND d.id=$3 AND r.kind='lesson-learned' AND r.project_id=d.project_id
       ORDER BY r.version DESC LIMIT 100`,[u.role,u.id,validId(id)]);
     if(!result.rowCount)throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
     return result.rows;
@@ -67,9 +68,12 @@ export class LessonsController {
     return transaction(this.db, async (client) => {
       await lockWorkflowScope(client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`lesson:${id}`]);
-      const { rows: [previous] } = await client.query<{ project_id: string; record: StoredLesson }>(
-        "SELECT project_id,record FROM lesson_documents WHERE id=$1", [id],
+      const { rows: [previous] } = await client.query<{ project_id: string; record: StoredLesson; deleted_at:Date|null }>(
+        "SELECT project_id,record,deleted_at FROM lesson_documents WHERE id=$1", [id],
       );
+      if(previous?.deleted_at)throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
+      if(!mayAct(user.access_group,'closure',previous?'update':'create')||(!previous&&!mayUse(user.access_group,'projects')))
+        throw new ForbiddenException("Anda tidak memiliki izin untuk menyimpan dokumen ini.");
       if (previous && previous.project_id !== project.id)
         throw new ConflictException("Proyek dokumen yang tersimpan tidak dapat diganti.");
       await projectAccess(client,user,project.id);
@@ -88,6 +92,27 @@ export class LessonsController {
         await audit(client, user, result.record.status === "FINAL" ? "lesson.finalized" : "lesson.saved", id);
       }
       return publicLesson(result.record);
+    });
+  }
+
+  @Delete(":id")
+  async remove(@Req() req:Request,@Param("id") id:string){
+    checkOrigin(req);
+    const user=await currentUser(this.db,req);
+    writeAccess(user);
+    if(user.role!=='admin'&&!user.access_group?.permissions?.closure?.includes('delete'))
+      throw new ForbiddenException("Anda tidak memiliki izin untuk menghapus dokumen ini.");
+    validId(id);
+    return transaction(this.db,async client=>{
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`lesson:${id}`]);
+      const {rows:[document]}=await client.query(`SELECT d.id,d.deleted_at FROM lesson_documents d
+        JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} AND d.id=$3`,[user.role,user.id,id]);
+      if(!document)throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
+      if(!document.deleted_at){
+        await client.query("UPDATE lesson_documents SET deleted_at=now(),deleted_by=$2 WHERE id=$1",[id,user.id]);
+        await audit(client,user,'lesson.deleted',id);
+      }
+      return {ok:true};
     });
   }
 }

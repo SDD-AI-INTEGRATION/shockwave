@@ -21,10 +21,16 @@ function numeric(raw:string,percentage:boolean){
   if((!grouped&&!decimal)||!Number.isFinite(n)||n<0||n>(percentage?100:999_999_999_999)||(!percentage&&!Number.isSafeInteger(n)))throw new BadRequestException('Nilai tagihan atau persentase tidak valid.');
   return n;
 }
-export function validateSitesBast(input:unknown){
+export function validateSitesBast(input:unknown,publish=false){
   const draft=parse(draftSchema,input);
   const f=draft.fields;
   parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
+  if(publish){
+    const required=['work','date','city','provider','providerSigner','providerRole',
+      ...(draft.kind==='pekerjaan'?['customer','customerSigner','customerRole','start','end'] as const:
+        draft.kind==='monitoring'?['commitment','progress','interim'] as const:['commitment','final'] as const)] as const;
+    if(required.some(key=>!f[key].trim()))throw new BadRequestException('Lengkapi isian wajib sebelum menerbitkan BAST.');
+  }
   return draft;
 }

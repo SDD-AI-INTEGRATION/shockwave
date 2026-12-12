@@ -5,7 +5,7 @@ import {SitesDirectoryController} from "./sites-directory.js";
 import {MasterDataController} from "./master-data.js";
 import {CorporateTargetController} from "./corporate-target.js";
 import {PortfolioSnapshotController} from "./portfolio-snapshot.js";
-import {projectPmUnitJoins,projectPmUnitSelect} from './project-pm-unit.js';
+import {projectOwnerDepartmentJoin,projectOwnerDepartmentSelect,projectPmUnitJoins,projectPmUnitSelect} from './project-pm-unit.js';
 import {mayReadWeeklyNotes,weeklyNotesJoins,weeklyNotesSelect} from './project-weekly-notes.js';
 import {DocumentDirectoryController} from "./document-directory.js";
 import { SitesDocumentsController } from "./sites-documents.js";
@@ -99,7 +99,7 @@ class ApiController {
   @Get('projects') async projects(@Req() req: Request) {
     const user = await this.user(req);
     const notes=mayReadWeeklyNotes(user);
-    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
+    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit,${projectOwnerDepartmentSelect} AS owner_department${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
     if (mayUse(user.access_group, "finance")) return { projects: result.rows };
     return { projects: result.rows.map(({ revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...project }) => project) };
   }
@@ -185,6 +185,7 @@ export async function createApp(pool: Pool) {
   app.use(cookieParser());
   app.use(rateLimiter(pool));
   app.use('/api/v1/documents', express.json({limit:'25mb'}));
+  app.use('/api/lessons', express.json({limit:'4mb'}));
   app.useBodyParser('json',{limit:'2mb'});
   app.use(helmet());
   app.use((req:Request,res:Response,next:()=>void)=>{const requestId=randomUUID(),started=performance.now();res.setHeader('X-Request-ID',requestId);if(process.env.LOG_REQUESTS==='true')res.on('finish',()=>console.log(JSON.stringify({time:new Date().toISOString(),request_id:requestId,method:req.method,path:req.path,status:res.statusCode,duration_ms:Math.round(performance.now()-started)})));next();});

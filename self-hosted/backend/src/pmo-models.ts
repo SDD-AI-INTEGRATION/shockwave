@@ -295,18 +295,18 @@ export const meetingInfoSchema = z.object({
   title: name,
   date: z.iso.date(),
   moderatorId: z.uuid().optional(),
-  moderator: z.string().trim().max(150),
+  moderator: z.string().trim().max(150).optional(),
   notulis: z.string().trim().max(150).optional(),
   participants: text.optional(),
   notes: text,
 });
+export const meetingProjectIds = z.array(id).min(1).max(5000)
+  .refine((ids)=>new Set(ids).size===ids.length, "Proyek tidak boleh duplikat.");
 export const meetingCreateSchema = meetingInfoSchema
   .extend({
-    project_ids: z.array(id).min(1).max(5000),
+    project_ids: meetingProjectIds,
+    explicit_scope: z.boolean().default(false),
     previous_id: id.nullable().default(null),
-  })
-  .refine((v) => new Set(v.project_ids).size === v.project_ids.length, {
-    message: "Proyek tidak boleh duplikat.",
   });
 export function reviewText(review: Review) {
   return [

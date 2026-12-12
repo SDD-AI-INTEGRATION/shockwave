@@ -3,11 +3,11 @@ import {dashboardRupiah} from '../../../packages/shared/money-display';
 import {snapshotConclusion,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 
 const categories=[
-  {label:'Merah',color:'#B74149',description:'Conclusion Merah yang tercatat pada workbook.'},
-  {label:'Kuning',color:'#B56512',description:'Conclusion Kuning yang tercatat pada workbook.'},
-  {label:'Hijau',color:'#16806A',description:'Conclusion Hijau yang tercatat pada workbook.'},
-  {label:'BAU',color:'#697C94',description:'Business as usual atau tanpa Conclusion yang tercatat.'},
-  {label:'Lainnya',color:'#7751a8',description:'Conclusion lain yang tercatat pada workbook.'},
+  {label:'Merah',color:'#B74149',description:'Invoice tertua berumur lebih dari 6 bulan atau status penagihan Tidak.'},
+  {label:'Kuning',color:'#B56512',description:'Invoice tertua berumur 4–6 bulan.'},
+  {label:'Hijau',color:'#16806A',description:'Invoice tertua berumur 0–3 bulan.'},
+  {label:'BAU',color:'#697C94',description:'Proyek selesai, atau belum ada invoice bernominal hingga bulan laporan dan status penagihan bukan Tidak.'},
+  {label:'Lainnya',color:'#7751a8',description:'Conclusion lain yang tercatat pada proyek.'},
 ] as const;
 export type SnapshotRiskCategory=typeof categories[number]['label'];
 function categoryFor(row:SnapshotRow):SnapshotRiskCategory{

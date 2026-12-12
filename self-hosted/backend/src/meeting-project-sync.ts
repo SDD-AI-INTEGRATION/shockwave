@@ -59,6 +59,50 @@ export async function initializeMeetingProject(
   };
 }
 
+export async function syncMeetingProjectQueue(client:PoolClient,meeting:{id:string;previous_id:string|null},ids:string[]) {
+  const { rows: projects } = await client.query<AccessibleProject>(
+    `SELECT p.*,u.name AS manager_name FROM projects p JOIN users u ON u.id=p.manager_id
+     WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL`, [ids],
+  );
+  const byId = new Map(projects.map(project => [project.id, project]));
+  if (byId.size !== ids.length)
+    throw new ConflictException("Cakupan proyek berubah. Muat ulang sebelum menyimpan.");
+  const { rows: existingRows } = await client.query<{
+    project_id: string; snapshot: MeetingSnapshot;
+  }>("SELECT project_id,snapshot FROM corporate_meeting_projects WHERE meeting_id=$1", [meeting.id]);
+  const existing = new Map(existingRows.map(row => [row.project_id, row]));
+  let queueChanged = Boolean((await client.query(
+    `UPDATE corporate_meeting_projects SET inactive=true
+     WHERE meeting_id=$1 AND NOT inactive AND NOT(project_id=ANY($2::uuid[]))`,
+    [meeting.id, ids],
+  )).rowCount);
+  for (const [index, id] of ids.entries()) {
+    const project = byId.get(id)!;
+    const prior = existing.get(id);
+    if (prior) {
+      const snapshot: MeetingSnapshot = { ...project };
+      if (Object.hasOwn(prior.snapshot, "previous_review_health"))
+        snapshot.previous_review_health = prior.snapshot.previous_review_health;
+      const updated = await client.query(
+        `UPDATE corporate_meeting_projects SET snapshot=$3,inactive=false,scope_order=$4
+         WHERE meeting_id=$1 AND project_id=$2
+           AND (inactive OR scope_order<>$4 OR snapshot IS DISTINCT FROM $3::jsonb)`,
+        [meeting.id, id, JSON.stringify(snapshot), index + 1],
+      );
+      queueChanged ||= Boolean(updated.rowCount);
+    } else {
+      const entry = await initializeMeetingProject(client, project, meeting.previous_id);
+      await client.query(
+        `INSERT INTO corporate_meeting_projects(meeting_id,project_id,snapshot,previous_notes,review,scope_order)
+         VALUES($1,$2,$3,$4,$5,$6)`,
+        [meeting.id, id, JSON.stringify(entry.snapshot), entry.previous_notes, JSON.stringify(entry.review), index + 1],
+      );
+      queueChanged = true;
+    }
+  }
+  return queueChanged;
+}
+
 /** Call within the same transaction as the scope/project mutation. Callers take
  * the workflow lock before their project/module locks; reacquiring it is harmless.
  * Inactive rows retain confidential review history and still participate in ACL. */
@@ -67,9 +111,9 @@ export async function syncWorkflowMeetings(client: PoolClient, actor: User | nul
   if (!(await client.query("SELECT 1 FROM project_workflow_scope WHERE singleton")).rowCount) return { changed: 0 };
   await client.query("SELECT pg_advisory_xact_lock(hashtext('corporate-meeting-calendar'))");
   const { rows: meetings } = await client.query<{
-    id: string; previous_id: string | null; created_by: string;
+    id: string; previous_id: string | null; created_by: string; review_project_ids:string[]|null;
     name: string; email: string; role: User["role"];
-  }>(`SELECT m.id,m.previous_id,m.created_by,u.name,u.email,u.role
+  }>(`SELECT m.id,m.previous_id,m.created_by,m.review_project_ids,u.name,u.email,u.role
       FROM corporate_meetings m JOIN users u ON u.id=m.created_by
       WHERE m.status='draft' ORDER BY m.id FOR UPDATE OF m`);
   const scopes = new Map<string, Awaited<ReturnType<typeof workflowScope>>>();
@@ -82,47 +126,9 @@ export async function syncWorkflowMeetings(client: PoolClient, actor: User | nul
       });
       scopes.set(meeting.created_by, scope);
     }
-    const ids = scope.projectIds;
-    const { rows: projects } = await client.query<AccessibleProject>(
-      `SELECT p.*,u.name AS manager_name FROM projects p JOIN users u ON u.id=p.manager_id
-       WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL`, [ids],
-    );
-    const byId = new Map(projects.map(project => [project.id, project]));
-    if (byId.size !== ids.length)
-      throw new ConflictException("Cakupan proyek berubah. Muat ulang sebelum menyimpan.");
-    const { rows: existingRows } = await client.query<{
-      project_id: string; snapshot: MeetingSnapshot;
-    }>("SELECT project_id,snapshot FROM corporate_meeting_projects WHERE meeting_id=$1", [meeting.id]);
-    const existing = new Map(existingRows.map(row => [row.project_id, row]));
-    let queueChanged = Boolean((await client.query(
-      `UPDATE corporate_meeting_projects SET inactive=true
-       WHERE meeting_id=$1 AND NOT inactive AND NOT(project_id=ANY($2::uuid[]))`,
-      [meeting.id, ids],
-    )).rowCount);
-    for (const [index, id] of ids.entries()) {
-      const project = byId.get(id)!;
-      const prior = existing.get(id);
-      if (prior) {
-        const snapshot: MeetingSnapshot = { ...project };
-        if (Object.hasOwn(prior.snapshot, "previous_review_health"))
-          snapshot.previous_review_health = prior.snapshot.previous_review_health;
-        const updated = await client.query(
-          `UPDATE corporate_meeting_projects SET snapshot=$3,inactive=false,scope_order=$4
-           WHERE meeting_id=$1 AND project_id=$2
-             AND (inactive OR scope_order<>$4 OR snapshot IS DISTINCT FROM $3::jsonb)`,
-          [meeting.id, id, JSON.stringify(snapshot), index + 1],
-        );
-        queueChanged ||= Boolean(updated.rowCount);
-      } else {
-        const entry = await initializeMeetingProject(client, project, meeting.previous_id);
-        await client.query(
-          `INSERT INTO corporate_meeting_projects(meeting_id,project_id,snapshot,previous_notes,review,scope_order)
-           VALUES($1,$2,$3,$4,$5,$6)`,
-          [meeting.id, id, JSON.stringify(entry.snapshot), entry.previous_notes, JSON.stringify(entry.review), index + 1],
-        );
-        queueChanged = true;
-      }
-    }
+    const eligible=new Set(scope.projectIds);
+    const ids=meeting.review_project_ids?.filter(id=>eligible.has(id))??scope.projectIds;
+    const queueChanged=await syncMeetingProjectQueue(client,meeting,ids);
     if (!queueChanged) continue;
     await client.query("UPDATE corporate_meetings SET version=version+1 WHERE id=$1", [meeting.id]);
     if(actor)await audit(client, actor, "meeting.scope_synced", meeting.id);

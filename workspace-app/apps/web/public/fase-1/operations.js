@@ -362,6 +362,17 @@ function reportMetrics(context) {
     dates: wDates.map(date => fmtDate(date)), week: k, weekDate: dateToIso(wDates[k]),
     plan: totals(wDates.length, planAt), actual: totals(k + 1, actAt),
     notes: notes.content.textContent.trim(), noteImages,
+    gantt: d.phases.map((phase, phaseIndex) => ({
+      id:phase.uid, code:String(phaseIndex+1), name:phase.name,
+      rows:phase.items.map((item,itemIndex)=>{
+        const first=Number(item.s);
+        const last=first+item.v.length;
+        return {id:item.uid,code:(phaseIndex+1)+'.'+(itemIndex+1),name:item.name,weight:parseNum(item.w)||0,
+          plan:wDates.map((_,week)=>!item.unset&&week>=first&&week<=last?WBS.planOf(item,week):null),
+          actual:wDates.map((_,week)=>week<=k&&WBS.hasActual(item,week)?WBS.actualAt(item,week):null)};
+      }),
+    })),
+    reportedWeeks:wDates.map((_,week)=>week<=k&&list.some(({it})=>WBS.hasActual(it,week))),
     activities: list.map(item => ({name:item.name,weight:item.w,plan:planAt(item,k),actual:actAt(item,k)})),
     issues: d.report.kendala.filter(issue => Number(issue.wk || 0) <= k).map(issue => ({id:issue.id,description:issue.uraian,status:issue.status,owner:issue.pic})),
   };
@@ -2439,6 +2450,10 @@ addEventListener('message', event => {
       parent.postMessage({type:'shockwave-operations-load-error',project:projectKey},location.origin);
       throw error;
     }
+  }
+  if (message.type === 'shockwave-operations-access' && typeof message.readonly === 'boolean' && readonly !== message.readonly) {
+    readonly = message.readonly;
+    render();
   }
   if (message.type === 'shockwave-operations-template' && !readonly && pillarTemplates.includes(message.template)) {
     activeTemplate = message.template;

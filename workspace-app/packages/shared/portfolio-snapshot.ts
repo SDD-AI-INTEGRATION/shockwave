@@ -1,4 +1,4 @@
-import {resolvePillar,type Pillar,type PmUnit} from './domain';
+import {resolvePillar,type Department,type Pillar,type PmUnit} from './domain';
 
 export const sourceColumns=[
   'No.','No project','Nama project','Alias','Customer','Divisi','Pilar','Sub pilar',
@@ -19,14 +19,16 @@ export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
 export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string;is_active?:boolean};
 export type ProjectReconciliation={rows:{row:number;code:string;name:string;action:'link'|'review'|'create'|'conflict';projectId?:string;projectCode?:string;projectName?:string;messages:string[]}[];linked:number;review:number;created:number;conflicts:number};
 export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:string|null;expectedActiveSnapshotId:string|null;nextRevision:number;added:number;updated:number;removed:number;unchanged:number;count:number;token:string;reconciliation?:ProjectReconciliation};
-export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
+export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;owner_department?:Department|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
 // Presentation only: preserve immutable workbook values.
 export function snapshotOwnerLabel(value:unknown):string{
   const label=String(value??'').trim();
-  return /^(pmo|opr|sls)$/i.test(label)?label.toUpperCase():label;
+  if(/^sls$/i.test(label))return 'SLG';
+  return /^(pmo|opr|slg)$/i.test(label)?label.toUpperCase():label;
 }
+export const snapshotOwnerDepartment=(row:SnapshotRow)=>snapshotOwnerLabel(row.owner_department?.code??row.source_values[snapshotFilters.owner]);
 // Normalize presentation and filter values, never the immutable source cells.
 export function snapshotOperationalCategory(field:'status'|'billing'|'docs',value:unknown):string {
   const raw=String(value??'').trim();
@@ -111,14 +113,19 @@ export function snapshotConclusionClass(value:SnapshotSource['values'][number]|u
   }
 }
 
-// G5.7: v133 PM options follow configured master units, not workbook owner text.
- // Unmapped historical rows retain the existing C372 co-occurrence behavior.
 const unitKey=(value:string)=>value.trim().normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase('id');
 export function snapshotPmCandidates(rows:SnapshotRow[],divisions:string[]=[],owners:string[]=[]){
-  if(!divisions.length&&!owners.length)return rows;
-  const keys=new Set((owners.length?['PMO']:divisions).map(unitKey));
+  if(owners.length){
+    const keys=new Set(owners.map(owner=>unitKey(snapshotOwnerLabel(owner))));
+    return rows.filter(row=>{
+      const owner=unitKey(snapshotOwnerDepartment(row));
+      return row.pm_unit&&keys.has(owner)&&
+        [row.pm_unit.code,row.pm_unit.name].some(unit=>unitKey(snapshotOwnerLabel(unit))===owner);
+    });
+  }
+  if(!divisions.length)return rows;
+  const keys=new Set(divisions.map(unitKey));
   return rows.filter(row=>row.pm_unit
     ?[row.pm_unit.name,row.pm_unit.code].some(value=>keys.has(unitKey(value)))
-    :(!divisions.length||divisions.includes(String(row.source_values[5]??'')))&&
-      (!owners.length||owners.some(value=>unitKey(value)===unitKey(String(row.source_values[29]??'')))));
+    :keys.has(unitKey(String(row.source_values[5]??''))));
 }

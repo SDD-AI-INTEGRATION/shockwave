@@ -6,7 +6,7 @@ const signedAmount=z.string().regex(/^-?\d{1,15}$/).nullable();
 const label=z.string().trim().max(500);
 export const portfolioEdit=z.object({
   snapshotId:z.uuid(),version:z.number().int().min(0).max(2_147_483_646),
-  alias:label,division:label,billingStatus:label,documentStatus:label,department:label,conclusion:label,
+  alias:label,division:label,billingStatus:label,documentStatus:label,conclusion:label,
   contract:z.string().regex(/^\d{1,15}$/).nullable(),actual:signedAmount,
   months:z.array(signedAmount).length(12),
 }).strict();
@@ -25,7 +25,6 @@ export function applyPortfolioEdit<T extends {source_values:Cell[];contract_amou
   fields.months.forEach((amount,index)=>{values[12+index]=cell(amount)});
   values[25]=fields.billingStatus||null;
   values[26]=fields.documentStatus||null;
-  values[29]=fields.department||null;
   values[30]=fields.conclusion||null;
   return {...row,source_values:values,contract_amount:fields.contract,actual_amount:fields.actual,monthly_amounts:fields.months};
 }

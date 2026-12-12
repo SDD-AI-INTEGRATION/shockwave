@@ -21,6 +21,7 @@ const input=z.object({
   masterPmId:z.uuid().nullable().optional(),masterCustomerId:z.uuid().nullable().optional(),masterSalesId:z.uuid().nullable().optional(),
   pmUserId:z.uuid().optional(),salesUserId:z.uuid().optional(),
   projectCode:z.string().trim().min(1).max(200).optional(),subpillar:z.string().trim().max(100).optional(),
+  departmentId:z.uuid().nullable().optional(),
   portfolio:portfolioEdit.optional(),
 }).refine(p=>!!p.start===!!p.end&&(!p.start||p.end!>=p.start),'Tanggal kontrak tidak valid.');
 type Input=z.infer<typeof input>;
@@ -31,14 +32,18 @@ export class SitesProjectsController {
   @Get('catalog') async catalog(@Req() req:Request){
     const u=await currentUser(this.db,req);
     if(!mayUse(u.access_group,'projects'))throw new ForbiddenException();
-    const {rows}=await this.db.query(`SELECT id,name AS label,'customer' AS kind,'master:' || id AS choice FROM master_entries WHERE kind='customer' AND active
-      UNION ALL
-      SELECT u.id,u.name,k.kind,CASE WHEN m.active THEN 'master:' || m.id ELSE 'user:' || u.id END
-      FROM users u CROSS JOIN (VALUES ('pm'),('sales')) k(kind)
-      LEFT JOIN master_entries m ON m.kind=k.kind AND m.user_id=u.id WHERE u.active
-      ORDER BY label,id`);
-    const options=(kind:string)=>rows.filter(row=>row.kind===kind).map(row=>({id:row.choice,label:row.label}));
-    return {pmId:options('pm'),customerId:options('customer'),salesId:options('sales')};
+    const [{rows},{rows:departments}]=await Promise.all([
+      this.db.query(`SELECT id,name AS label,'customer' AS kind,'master:' || id AS choice,NULL::uuid AS department_id
+        FROM master_entries WHERE kind='customer' AND active
+        UNION ALL
+        SELECT u.id,u.name,k.kind,CASE WHEN m.active THEN 'master:' || m.id ELSE 'user:' || u.id END,u.master_unit_id
+        FROM users u CROSS JOIN (VALUES ('pm'),('sales')) k(kind)
+        LEFT JOIN master_entries m ON m.kind=k.kind AND m.user_id=u.id WHERE u.active
+        ORDER BY label,id`),
+      this.db.query('SELECT id,code,name FROM master_units WHERE active ORDER BY code,name'),
+    ]);
+    const options=(kind:string)=>rows.filter(row=>row.kind===kind).map(row=>({id:row.choice,label:row.label,departmentId:row.department_id}));
+    return {pmId:options('pm'),customerId:options('customer'),salesId:options('sales'),departments};
   }
   private async write(c:PoolClient,user:User,project:Input,id:string|null,source:string){
     const p={...project};
@@ -69,6 +74,19 @@ export class SitesProjectsController {
     const pm=await resolve('pm',await accountMaster('pm',p.pmUserId,p.masterPmId),existing?.master_pm_id,existing?.master_pm_name??'');
     const customer=await resolve('customer',p.masterCustomerId,existing?.master_customer_id,existing?.master_customer_id?existing.customer:p.customer);
     const sales=await resolve('sales',await accountMaster('sales',p.salesUserId,p.masterSalesId),existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
+    const department=p.departmentId===undefined?existing?.owner_department_id??null:p.departmentId;
+    const departmentChanged=department!==(existing?.owner_department_id??null);
+    if(departmentChanged&&department&&!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[department])).rowCount)
+      throw new BadRequestException('Pilih Department pemegang proyek yang aktif.');
+    const previousPm=existing?.master_pm_id??(existing?.pm_unassigned?null:existing?.manager_id)??null;
+    const selectedPm=pm.id??p.pm;
+    if(department&&selectedPm&&(departmentChanged||selectedPm!==previousPm)){
+      const match=pm.id
+        ?await c.query(`SELECT 1 FROM master_entries m LEFT JOIN users u ON u.id=m.user_id
+          WHERE m.id=$1 AND CASE WHEN m.user_id IS NOT NULL THEN u.active AND u.master_unit_id=$2 ELSE m.unit_id=$2 END`,[pm.id,department])
+        :await c.query('SELECT 1 FROM users WHERE id=$1 AND active AND master_unit_id=$2',[p.pm,department]);
+      if(!match.rowCount)throw new BadRequestException('Project Manager harus berasal dari Department pemegang proyek.');
+    }
     if(customer.id)p.customer=customer.label;
     if(sales.id)p.sales=sales.label;
     // Master identity is business metadata only. Keep the current ACL owner (or the creator).
@@ -106,6 +124,7 @@ export class SitesProjectsController {
     }
     await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
     if(p.subpillar!==undefined)await c.query('UPDATE projects SET sub_pillar=$2 WHERE id=$1',[id,p.subpillar]);
+    if(departmentChanged)await c.query('UPDATE projects SET owner_department_id=$2 WHERE id=$1',[id,department]);
     if(p.portfolio)await savePortfolioEdit(c,id!,p.portfolio);
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
     if(!existing&&p.weeklyNotes)await updateWeeklyNotes(c,user,id!,{...p.weeklyNotes,weeklyBaseline:{lastWeek:'',currentWeek:''}});

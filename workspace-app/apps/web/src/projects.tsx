@@ -231,6 +231,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
   const masterColumns:Column<ProjectRow>[]=[
     {id:'name',label:'Nama proyek',className:'col-project',sortable:true,render:p=><button className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button>},
     {id:'code',label:'Nomor proyek',render:p=>p.code??p.id},
+    {id:'owner-department',label:'Department pemegang proyek',render:p=>p.ownerDepartment?.code??'—'},
     ...['customer','pillar','status','sales','pm'].map(id=>columns.find(column=>column.id===id)!).map(column=>column.id==='pm'?{...column,label:'Project Manager'}:column),
     {id:'project-action',label:'Aksi',render:p=><div className="row-actions">
       <Button type="button" className="icon-button" aria-label={'Buka detail '+p.detail.name} onClick={event=>{event.stopPropagation();openOperationalDetail(p)}}>
@@ -239,11 +240,12 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
       {archiveAllowed&&<Button type="button" className="icon-button" aria-label={'Arsipkan '+p.detail.name} onClick={event=>{event.stopPropagation();setRemoveError('');setRemove(p)}}><Archive size={16} aria-hidden="true"/></Button>}
     </div>},
   ];
-  const operationalExport=<>
+  const operationalExport=dashboard?<PendingButton className="button" pending={exporting?'Menyiapkan Excel…':undefined}
+    onClick={()=>void exportProjects()}><FormatIcon format="Excel"/> Ekspor Excel</PendingButton>:<>
       <PendingStatus hidden message={exporting?'Menyiapkan Excel…':undefined}/>
       <ActionMenu label="Unduh Excel" triggerLabel={exporting?'Menyiapkan Excel…':undefined} busy={exporting} icon={<FormatIcon format="Excel"/>} items={[
         {id:'data',label:hasFilters?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportProjects()},
-        ...(!dashboard?[{id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportProjects('template')}]:[]),
+        {id:'template',label:'Template kosong (.xlsx)',icon:<FormatIcon format="Excel"/>,run:()=>void exportProjects('template')},
       ]}/>
   </>;
   const rolloverAction=rolloverAllowed?<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
@@ -281,7 +283,6 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
     <section className={dashboard?'panel projects-panel':'panel master-projects-panel'} aria-label="Daftar proyek">
       <div className="table-heading spaced split"><div><h2>Daftar proyek</h2>{dashboard?<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>:<SettingsSearch label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM…" value={q} change={query=>filter({query})} count={filtered.length} total={currentProjects.length}/>}</div>
         <div className="heading-actions">
-          {showPortfolio&&operationalExport}
           {rolloverAction}
         </div>
       </div>
@@ -574,6 +575,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
         <ProjectFacts title="Informasi utama" facts={[
           ['Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
           ['Subpilar',project.sub||'—'],
+          ...(!financial&&import.meta.env.MODE==='self-hosted'?[['Department pemegang proyek',project.ownerDepartment?.code??'—'] as [string,ReactNode]]:[]),
           ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
           ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):formatAmount(contractAmount(detail.value))],
         ]}/>

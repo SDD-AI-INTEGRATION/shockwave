@@ -40,6 +40,8 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
   const action:AccessAction=reading?'read':method==='DELETE'?'delete':method==='POST'&&!modifying?'create':'update';
   const allow=(menu:AccessMenu)=>mayAct(group,menu,action);
   if (!reading && !group.edit) return false;
+  if (/^\/api\/lessons\/[^/]+$/.test(path) && method==='PUT')
+    return mayAct(group,'closure','create') || mayAct(group,'closure','update');
   if (!reading && !group.approve && (
     /^\/api\/meetings\/[^/]+\/finalize$/.test(path) ||
     /^\/api\/documents\/[^/]+\/verify$/.test(path) ||

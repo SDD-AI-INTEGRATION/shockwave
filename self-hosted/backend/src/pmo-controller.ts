@@ -27,6 +27,7 @@ import {
   emptyModule,
   meetingCreateSchema,
   meetingInfoSchema,
+  meetingProjectIds,
   metrics,
   moduleSchemas,
   reviewSchema,
@@ -45,7 +46,7 @@ import { updateAssignmentArchive } from "./assignment-archive.js";
 import { mayAct, mayUse } from "./menu-access.js";
 import { visibleProjects } from "./db.js";
 import { assertWorkflowProject, lockWorkflowScope, workflowScope } from "./project-workflow.js";
-import { initializeMeetingProject, syncWorkflowMeetings } from "./meeting-project-sync.js";
+import { initializeMeetingProject, syncMeetingProjectQueue, syncWorkflowMeetings } from "./meeting-project-sync.js";
 function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success)
@@ -345,6 +346,22 @@ export class PmoController {
     await currentUser(this.db,req);
     return (await this.db.query("SELECT u.id,u.name AS label,coalesce(g.name,u.role) AS \"group\" FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id WHERE active ORDER BY u.name")).rows;
   }
+  @Get("meetings/project-options")
+  async meetingProjectOptions(@Req() req:Request) {
+    const user=await currentUser(this.db,req);
+    const {projectIds}=await workflowScope(this.db,user);
+    return (await this.db.query(`SELECT p.id,p.code,p.name,p.customer,p.pillar,p.status,
+        CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS manager_name,
+        CASE WHEN $4::boolean THEN CASE WHEN e.fields ? 'conclusion' THEN e.fields->>'conclusion'
+          ELSE r.source_values->>30 END END AS conclusion
+      FROM projects p JOIN users u ON u.id=p.manager_id
+      LEFT JOIN portfolio_active_publication a ON a.singleton
+      LEFT JOIN project_portfolio_edits e ON e.snapshot_id=a.snapshot_id AND e.project_id=p.id
+      LEFT JOIN LATERAL (SELECT source_values FROM portfolio_snapshot_rows
+        WHERE snapshot_id=a.snapshot_id AND project_id=p.id ORDER BY source_row LIMIT 1) r ON $4::boolean
+      WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY array_position($3::uuid[],p.id)`,
+      [user.role,user.id,projectIds,mayUse(user.access_group,'finance')])).rows;
+  }
   @Get("meetings/:id")
   async meeting(@Req() req: Request, @Param("id") id: string) {
     const user = await currentUser(this.db, req);
@@ -400,7 +417,7 @@ export class PmoController {
       await lockWorkflowScope(client);
       // Check the existing visible scope without widening meeting permissions.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('corporate-meeting-calendar'))");
-      const moderator = await this.moderator(client, input.moderatorId);
+      const moderator=input.moderatorId?await this.moderator(client,input.moderatorId):undefined;
       if (input.previous_id) {
         const previous = await this.meetingAccess(user, input.previous_id, client);
         if (previous.status !== "final" || new Date(previous.date).toISOString().slice(0, 10) >= input.date)
@@ -416,23 +433,26 @@ export class PmoController {
       if (accessibleProjects.length !== input.project_ids.length)
         throw new ForbiddenException("Proyek tidak dapat diakses.");
       const submitted = new Set(input.project_ids);
-      if (scope.constrained && (submitted.size !== scope.projectIds.length || scope.projectIds.some(id => !submitted.has(id))))
+      const eligible=new Set(scope.projectIds);
+      if (input.explicit_scope ? input.project_ids.some(id=>!eligible.has(id)) :
+        scope.constrained && (submitted.size !== eligible.size || scope.projectIds.some(id => !submitted.has(id))))
         throw new ConflictException("Cakupan proyek aktif berubah. Muat ulang daftar proyek sebelum membuat rapat.");
       const byId = new Map(accessibleProjects.map(project => [project.id, project]));
-      const projectIds = scope.constrained ? scope.projectIds : input.project_ids;
+      const projectIds = scope.constrained&&!input.explicit_scope ? scope.projectIds : input.project_ids;
       const m = (
         await client.query(
-          "INSERT INTO corporate_meetings(title,date,moderator,notulis,participants,notes,previous_id,created_by,moderator_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
+          "INSERT INTO corporate_meetings(title,date,moderator,notulis,participants,notes,previous_id,created_by,moderator_id,review_project_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
           [
             input.title,
             input.date,
-            moderator.name,
+            moderator?.name??"",
             input.notulis ?? "",
             input.participants ?? "",
             input.notes,
             input.previous_id,
             user.id,
-            moderator.id,
+            moderator?.id??null,
+            input.explicit_scope?projectIds:null,
           ],
         )
       ).rows[0];
@@ -446,7 +466,7 @@ export class PmoController {
             JSON.stringify(entry.snapshot),
             entry.previous_notes,
             JSON.stringify(entry.review),
-            scope.constrained ? index + 1 : 0,
+            scope.constrained||input.explicit_scope ? index + 1 : 0,
           ],
         );
       }
@@ -463,7 +483,7 @@ export class PmoController {
     const user = await this.mutation(req);
     await this.meetingAccess(user, id);
     const input = parse(
-      z.object({ version: versionSchema, info: meetingInfoSchema }),
+      z.object({ version: versionSchema, info: meetingInfoSchema, project_ids:meetingProjectIds.optional() }),
       body,
     );
     return this.transaction(async (client) => {
@@ -471,8 +491,8 @@ export class PmoController {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('corporate-meeting-calendar'))");
       const old = await this.draft(client, user, id, input.version),
         p = input.info;
-      const moderator=await this.moderator(client,p.moderatorId ?? (p.moderator===old.moderator?old.moderator_id:null));
-      if (String(old.date).slice(0,10)!==p.date) {
+      const moderator=p.moderatorId?await this.moderator(client,p.moderatorId):undefined;
+      if (new Date(old.date).toISOString().slice(0,10)!==p.date) {
         if ((await client.query("SELECT 1 FROM corporate_meetings WHERE previous_id=$1 LIMIT 1",[id])).rowCount)
           throw new ConflictException("Tanggal tidak dapat diubah karena rapat ini menjadi referensi.");
         if ((await client.query(`SELECT 1 FROM corporate_meetings m WHERE m.date=$1 AND ${accessSql} AND m.id<>$4 LIMIT 1`,[p.date,user.role,user.id,id])).rowCount)
@@ -490,9 +510,17 @@ export class PmoController {
             "Tanggal harus setelah rapat referensi.",
           );
       }
+      if(input.project_ids){
+        const {projectIds}=await workflowScope(client,user);
+        const eligible=new Set(projectIds);
+        if(input.project_ids.some(projectId=>!eligible.has(projectId)))
+          throw new ConflictException("Sebagian proyek pilihan tidak lagi tersedia. Muat ulang daftar proyek.");
+        await syncMeetingProjectQueue(client,old,input.project_ids);
+      }
       await client.query(
-        "UPDATE corporate_meetings SET title=$1,date=$2,moderator=$3,notulis=$4,participants=$5,notes=$6,moderator_id=$8,version=version+1 WHERE id=$7",
-        [p.title, p.date, moderator.name, p.notulis ?? old.notulis, p.participants ?? old.participants, p.notes, id, moderator.id],
+        "UPDATE corporate_meetings SET title=$1,date=$2,moderator=$3,notulis=$4,participants=$5,notes=$6,moderator_id=$8,review_project_ids=coalesce($9::uuid[],review_project_ids),version=version+1 WHERE id=$7",
+        [p.title, p.date, moderator?.name??old.moderator, p.notulis ?? old.notulis, p.participants ?? old.participants,
+          p.notes, id, moderator?.id??old.moderator_id,input.project_ids??null],
       );
       await this.audit(client, user, "meeting.updated", id);
       return { version: input.version + 1 };
@@ -541,7 +569,6 @@ export class PmoController {
     return this.transaction(async (client) => {
       await lockWorkflowScope(client);
       const m = await this.draft(client, user, id, input.version);
-      const moderator=await this.moderator(client,m.moderator_id);
       const projects = await client.query(
         "SELECT project_id,review FROM corporate_meeting_projects WHERE meeting_id=$1 AND NOT inactive ORDER BY scope_order,project_id",
         [id],
@@ -558,8 +585,8 @@ export class PmoController {
           "Semua proyek harus direview, termasuk proyek tanpa perubahan.",
         );
       await client.query(
-        "UPDATE corporate_meetings SET status='final',finalized_at=now(),version=version+1,moderator=$2 WHERE id=$1",
-        [id,moderator.name],
+        "UPDATE corporate_meetings SET status='final',finalized_at=now(),version=version+1 WHERE id=$1",
+        [id],
       );
       // Every decision becomes a tracked action item with PIC and deadline.
       for (const p of projects.rows)

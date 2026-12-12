@@ -37,10 +37,12 @@ export type Project = z.infer<typeof projectSchema> & {
   manualStatus?: typeof projectStatuses[number];
   entrySource?: 'manual'|'excel';
   weeklyNotes?: WeeklyNotes;
+  ownerDepartment?: Department|null;
   createdAt?: string;
   updatedAt?: string;
 };
 export type PmUnit = {name:string;code:string};
+export type Department = PmUnit & {id:string};
 export type ProjectRow = Project & ReturnType<typeof projectMetrics> & {pmUnit?:PmUnit};
 export const seedProjects: Project[] = seed.projects.map(p => ({
   id: p.id, number: p.number, detail: p.detail, verification: p.requiresVerification,
@@ -186,7 +188,7 @@ export type Meeting = {
   finalizedWithoutSourceVerification?:boolean;
   id: string; date: string; title: string; moderator: string; notulis: string; participants: string; notes: string;
   status: 'draft' | 'final'; previousId: string | null; previousDate: string | null; version: number;
-  projects: Array<{id: string; number: number; detail: ProjectDetail; verification: boolean; previousText: string; previousHealth?: Review['health']; review: Review}>;
+  projects: Array<{id: string; code?:string; number: number; detail: ProjectDetail; verification: boolean; previousText: string; previousHealth?: Review['health']; review: Review}>;
 };
 export const blankReview: Review = { status: 'pending', health: 'Belum dinilai', summary: '', items: [], actions: [] };
 

@@ -25,10 +25,11 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
   }
   const text=(key:'name'|'billing')=><TextInput {...props(key)} required={key==='name'} placeholder={key==='name'?'Pengembangan Portal Layanan':'Bulanan atau per milestone'} maxLength={key==='name'?500:16000}
     ref={key==='name'?nameField:undefined} value={draft[key]} onChange={event=>update(key,event.target.value)}/>;
-  function master(key:keyof ProjectCatalog){
-    return field(key,masterLabels[key],<SearchableSelect id={prefix+key} name={key} label={masterLabels[key]} options={catalog[key]}
-      emptyLabel={catalog[key].length?'Pilih '+masterLabels[key].toLowerCase():'Referensi belum tersedia'}
-      example={{customerId:'PT Contoh Dokumen 01',pmId:'PM Dokumen Contoh 01',salesId:'Sales Dokumen Contoh 01'}[key]}
+  function master(key:keyof typeof masterLabels){
+    const options=key==='pmId'&&draft.departmentId?catalog.pmId.filter(pm=>pm.departmentId===draft.departmentId):catalog[key];
+    return field(key,masterLabels[key],<SearchableSelect id={prefix+key} name={key} label={masterLabels[key]} options={options}
+      emptyLabel={options.length?'Pilih '+masterLabels[key].toLowerCase():key==='pmId'&&draft.departmentId?'Belum ada PM di Department ini':'Referensi belum tersedia'}
+      example={options.length?{customerId:'PT Contoh Dokumen 01',pmId:'PM Dokumen Contoh 01',salesId:'Sales Dokumen Contoh 01'}[key]:undefined}
       legacyLabel={previous?.detail[{customerId:'customer',pmId:'pm',salesId:'sales'}[key] as 'customer'|'pm'|'sales']}
       value={draft[key]} invalid={Boolean(errors[key])} describedBy={props(key)['aria-describedby']} onChange={value=>update(key,value)}/>);
   }
@@ -45,6 +46,16 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
       </Select>,false,true)}
       {field('status','Status proyek',<Select {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>
         {projectStatuses.map(status=><option key={status}>{status}</option>)}
+      </Select>)}
+      {catalog.departments&&field('departmentId','Department pemegang proyek',<Select {...props('departmentId')} value={draft.departmentId??''} onChange={event=>{
+        const departmentId=event.target.value;
+        update('departmentId',departmentId);
+        if(departmentId&&!catalog.pmId.some(pm=>pm.id===draft.pmId&&pm.departmentId===departmentId))update('pmId','');
+      }}>
+        <option value="">Pilih Department</option>
+        {previous?.ownerDepartment&&!catalog.departments.some(department=>department.id===previous.ownerDepartment?.id)&&
+          <option value={previous.ownerDepartment.id}>{previous.ownerDepartment.code} · {previous.ownerDepartment.name}</option>}
+        {catalog.departments.map(department=><option key={department.id} value={department.id}>{department.code} · {department.name}</option>)}
       </Select>)}
       {master('customerId')}{master('pmId')}{master('salesId')}
     </section>

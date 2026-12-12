@@ -60,10 +60,12 @@ export type AccessibleProject = {
   customer: string;
   manager_name: string;
   manager_id: string;
+  pm_unassigned: boolean;
   master_pm_id: string|null;
   master_customer_id: string|null;
   master_sales_id: string|null;
   master_pm_name: string;
+  owner_department_id: string|null;
   sales_contact: string;
   progress: number;
   start_date: Date;

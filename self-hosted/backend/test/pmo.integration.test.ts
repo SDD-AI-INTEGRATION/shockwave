@@ -195,7 +195,11 @@ test(
         participants: "PMO",
         notes: "",
       };
-      assert.equal((await call("/meetings","POST",{...meetingInfo,moderatorId:undefined,project_ids:[p.id]},admin)).status,400);
+      const noModerator=await call("/meetings","POST",{title:"Rapat tanpa moderator",date:"2026-11-22",notes:"",project_ids:[p.id]},admin);
+      assert.equal(noModerator.status,201);
+      const optionalMeeting=await noModerator.json();
+      assert.equal(optionalMeeting.moderator_id,null);
+      assert.equal(optionalMeeting.participants,"");
       assert.equal((await call("/meetings","POST",{...meetingInfo,moderatorId:randomUUID(),project_ids:[p.id]},admin)).status,400);
       const meeting = (await (
         await call(
