@@ -1,17 +1,19 @@
-import { SessionDocumentLogo } from './document-branding';
+import { SettingsSearch, matchesSettingsSearch } from './settings-search';
+import { MasterList } from './master-settings';
 import { MasterUnitSelect } from './master-settings';
+import type { MasterEntry } from '../../../packages/shared/master-data';
+import { SessionDocumentLogo } from './document-branding';
 import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
 import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { superAdminId, workspaceMenus, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
+import { superAdminId, groupPermissions, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
-import type { MasterDirectory } from '../../../packages/shared/master-data';
 
-type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[]};
-const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false};
+type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[];units:MasterEntry[]};
+const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false,permissions:{} as WorkspacePermissions};
 
 export function DocumentSettings(){
   return <section className="panel padded settings-document">
@@ -20,12 +22,10 @@ export function DocumentSettings(){
   </section>;
 }
 
-export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{currentUserId:string;notify:(message:string)=>void;masterChanged:()=>void}){
+export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{masterChanged:()=>void;currentUserId:string;notify:(message:string)=>void}){
   const [directory,setDirectory]=useState<Directory>();
-  const [unitDirectory,setUnitDirectory]=useState<MasterDirectory>();
-  const [unitError,setUnitError]=useState(false);
-  const [unitOwnerId,setUnitOwnerId]=useState<string>();
   const [openUser,setOpenUser]=useState(false);
+  const [unitOwner,setUnitOwner]=useState<WorkspacePerson>();
   const [activation,setActivation]=useState<WorkspacePerson>();
   const [editGroup,setEditGroup]=useState<WorkspaceGroup|null>();
   const [group,setGroup]=useState(blankGroup);
@@ -36,24 +36,9 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
   const [pending,setPending]=useState<{title:string;object:string;consequence:string;confirmLabel:string;deleteAction?:boolean;run:()=>Promise<void>}>();
   const userField=useId();
   const target=directory?.people.find(person=>person.id===assignment?.id);
-  const unitOwner=unitDirectory?.people.find(person=>person.id===unitOwnerId);
   const groups=directory?.groups??[];
 
-  async function refresh(){
-    setDirectory(await api<Directory>('/workspace'));
-    if(import.meta.env.MODE==='self-hosted'){
-      setUnitError(false);
-      try{setUnitDirectory(await api<MasterDirectory>('/workspace/master'))}
-      catch{setUnitDirectory(undefined);setUnitError(true)}
-    }
-  }
-  function unitName(personId:string){
-    if(import.meta.env.MODE!=='self-hosted')return '—';
-    if(unitError)return 'Tidak tersedia';
-    if(!unitDirectory)return 'Memuat…';
-    const id=unitDirectory.people.find(person=>person.id===personId)?.unitId;
-    return unitDirectory.entries.find(entry=>entry.kind==='unit'&&entry.id===id)?.name??'—';
-  }
+  async function refresh(){const result=await api<Directory>('/workspace');setDirectory({...result,units:result.units??[]})}
   useEffect(()=>{refresh().catch(e=>setError(e.message))},[]);
   async function run(action:()=>Promise<void>){
     if(working.current)return;
@@ -63,17 +48,20 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
     finally{working.current=false;setBusy(false)}
   }
   function startGroup(value:WorkspaceGroup|null){
-    setError('');setEditGroup(value);setGroup(value?{name:value.name,menus:value.menus,edit:value.edit}:blankGroup);
+    setError('');setEditGroup(value);setGroup(value?{name:value.name,menus:value.menus,edit:value.edit,permissions:groupPermissions(value)}:blankGroup);
   }
   function saveGroup(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     setError('');
+    const menus=workspaceMenus.map(([id])=>id).filter(id=>group.permissions[id]?.includes('read'));
+    const permissions=Object.fromEntries(menus.map(id=>[id,group.permissions[id]]));
+    const edit=menus.some(id=>permissions[id]?.some(action=>action!=='read'));
     setPending({
       title:editGroup?'Ubah hak akses grup':'Buat grup',
       object:group.name.trim(),confirmLabel:editGroup?'Simpan hak akses':'Buat grup',
       consequence:editGroup?'Hak akses baru akan berlaku untuk seluruh anggota grup ini.':'Grup baru akan tersedia saat mengatur akses pengguna.',
       run:async()=>{
-        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',group);
+        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',{name:group.name,menus,edit,permissions});
         setPending(undefined);setEditGroup(undefined);notify('Hak akses grup disimpan.');await refresh();
       },
     });
@@ -107,16 +95,18 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
     });
   }
   function confirmDelete(kind:'groups'|'users',item:WorkspaceGroup|WorkspacePerson){
-    if (item.builtin || ('pendingActivation' in item && item.pendingActivation) || (kind === 'users' && item.id === currentUserId)) return;
-    const isGroup=kind==='groups',label=isGroup?'grup':'pengguna';
+    const isGroup=kind==='groups';
+    const label=isGroup?'grup':'pengguna';
     setError('');
     setPending({
       title:'Hapus '+label,object:item.name,confirmLabel:'Hapus '+label,deleteAction:true,
-      consequence:isGroup?'Grup dihapus permanen hanya jika tidak memiliki anggota, termasuk akun nonaktif.':
-        'Akun dinonaktifkan dan sesi dicabut. Data proyek, dokumen, referensi master dan histori tetap tersimpan.',
+      consequence:isGroup?'Grup akan dihapus permanen. Pindahkan anggota ke grup lain terlebih dahulu.':
+        'Akun akan dinonaktifkan dan sesi masuknya dicabut. Relasi proyek dan dokumen tetap tersimpan.',
       run:async()=>{
         await api('/workspace/'+kind+'/'+encodeURIComponent(item.id),'DELETE');
-        setPending(undefined);notify(isGroup?'Grup dihapus.':'Pengguna dinonaktifkan.');await refresh();
+        setPending(undefined);
+        notify(isGroup?'Grup dihapus.':'Pengguna dihapus.');
+        await refresh();
       },
     });
   }
@@ -126,10 +116,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
     const unitId=String(new FormData(event.currentTarget).get('unitId')??'');
     void run(async()=>{
       await api('/workspace/user-unit','PATCH',{userId:unitOwner.id,unitId});
-      setUnitOwnerId(undefined);
-      masterChanged();
-      notify('Unit pengguna diperbarui.');
-      await refresh();
+      setUnitOwner(undefined);notify('Department pengguna diperbarui.');masterChanged();await refresh();
     });
   }
   function activate(event:FormEvent<HTMLFormElement>){
@@ -139,66 +126,81 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
     const account=activation;
     setError('');
     setPending({
-      title:'Aktifkan Super Admin',object:account.email,confirmLabel:'Aktifkan akun',
-      consequence:'Akun ini akan dapat masuk dan mendapat akses penuh, termasuk finalisasi dokumen dan administrasi workspace.',
+      title:'Aktifkan akun',object:account.email,confirmLabel:'Aktifkan akun',
+      consequence:account.groupId===superAdminId?'Akun ini akan dapat masuk dengan akses Super Admin.':'Akun ini akan dapat masuk dengan izin dari grup yang tercantum.',
       run:async()=>{
         await api('/workspace/users/'+encodeURIComponent(account.id)+'/activate','POST',{password});
-        setPending(undefined);setActivation(undefined);notify('Akun Super Admin aktif.');await refresh();
+        setPending(undefined);setActivation(undefined);notify('Akun aktif.');await refresh();
       },
     });
   }
+  const [userQuery,setUserQuery]=useState('');
+  const [groupQuery,setGroupQuery]=useState('');
+  const people=(directory?.people??[]).filter(person=>matchesSettingsSearch(userQuery,person.name,person.email,
+    groups.find(group=>group.id===person.groupId)?.name,directory?.units.find(unit=>unit.id===person.unitId)?.name));
+  const matchedGroups=groups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...workspaceMenus
+    .filter(([id])=>group.menus.includes(id)).map(([,label])=>label)));
+  const allMenus=workspaceMenus.every(([id])=>group.permissions[id]?.includes('read'));
   return <div className="settings-sections settings-admin">
     {error&&!openUser&&!activation&&!unitOwner&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
+    {directory&&<MasterList kind="unit" directory={{entries:directory.units,people:directory.people.map(person=>({...person,unitId:person.unitId??''}))}}
+      onUpdate={master=>setDirectory(current=>current&&{...current,units:master.entries.filter(entry=>entry.kind==='unit')})}
+      notify={notify} changed={masterChanged}/>}
+    <section className="panel padded">
+      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
+      {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
+        <SettingsSearch label="Cari grup" placeholder="Cari nama grup atau menu…" value={groupQuery} change={setGroupQuery} count={matchedGroups.length} total={groups.length}/>
+        {!matchedGroups.length&&<Empty>Tidak ada grup yang cocok.</Empty>}
+        {matchedGroups.map(item=><div className="history-row" key={item.id}>
+          <div className="workspace-group-info"><strong>{item.name}</strong>
+            <span>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.menus.length?'Izin diatur per menu':'Tanpa akses menu'}</span>
+            <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
+          </div>
+          {!item.builtin&&<div className="row-actions">
+            <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
+            <Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus grup '+item.name}
+              title="Hapus grup" onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></Button>
+          </div>}
+        </div>)}
+      </div>}
+    </section>
     <section className="panel padded">
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="users" description="Lihat akun dan grup pengguna di workspace."/><Button type="button" className="button primary" disabled={busy||!directory} onClick={()=>{
         setError('');setOpenUser(true);
       }}><UserPlus size={15}/> Tambah pengguna</Button></div>
       {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
-      {unitError&&<p role="status" className="muted">Data unit tidak dapat dimuat. <Button type="button" className="button compact" onClick={()=>refresh().catch(e=>setError(e.message))}>Coba lagi</Button></p>}
+      {directory&&<SettingsSearch label="Cari pengguna" placeholder="Cari nama, email, grup, atau Department…" value={userQuery} change={setUserQuery} count={people.length} total={directory.people.length}/>}
+      {directory&&!people.length&&<Empty>Tidak ada pengguna yang cocok.</Empty>}
       <div className="table-scroll"><table className="data-table workspace-users" role="table">
         <thead role="rowgroup"><tr role="row">
-          {['Nama dan email','Grup','Unit','Status','Tindakan'].map(label=><th key={label} role="columnheader" scope="col">{label}</th>)}
+          {['Nama dan email','Grup','Department','Status','Tindakan'].map(label=><th key={label} role="columnheader" scope="col">{label}</th>)}
         </tr></thead>
-        <tbody role="rowgroup">{(directory?.people??[]).map(person=><tr key={person.id} role="row">
+        <tbody role="rowgroup">{people.map(person=><tr key={person.id} role="row">
           <td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td>
           <td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup</span>
             <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
           </td>
-          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span><span className="workspace-unit-value">{unitName(person.id)}</span></td>
+          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span>
+            {directory?.units.find(unit=>unit.id===person.unitId)?.name??'—'}
+          </td>
           <td role="cell"><span className="workspace-user-label" aria-hidden="true">Status</span>
             <Pill tone={person.pendingActivation?'amber':'green'}>{person.pendingActivation?'Belum aktif':'Aktif'}</Pill>
           </td>
           <td role="cell"><div className="row-actions">
-          {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
-            onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
-          {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
-            disabled={busy} aria-label={'Ubah grup '+person.name} title="Ubah grup" onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId})}}>
-            <Pencil size={16}/>
-          </Button>}
-          {import.meta.env.MODE==='self-hosted'&&!person.pendingActivation&&unitDirectory?.people.some(item=>item.id===person.id)&&<Button type="button" className="icon-button" disabled={busy||unitError}
-            aria-label={'Ubah unit '+person.name} title="Ubah unit" onClick={()=>{setError('');setUnitOwnerId(person.id)}}><Building2 size={16} aria-hidden="true"/></Button>}
-          {import.meta.env.MODE==='self-hosted'&&!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger" disabled={busy}
-            aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
-          </div>
-        </td></tr>)}
-      </tbody></table></div>
-    </section>
-    <section className="panel padded">
-      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
-      {!directory?<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>:<div className="workspace-groups">
-        {directory.groups.map(item=><div className="history-row" key={item.id}>
-          <div className="workspace-group-info"><strong>{item.name}</strong>
-            <span>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.edit?'Lihat dan ubah':'Lihat'}</span>
-            <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
-          </div>
-          {!item.builtin&&<div className="row-actions">
-            <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
-            {import.meta.env.MODE==='self-hosted'&&<Button type="button" className="icon-button danger" disabled={busy}
-              aria-label={'Hapus grup '+item.name} title="Hapus grup" onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></Button>}
-          </div>}
-        </div>)}
-      </div>}
+            {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
+              onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
+            {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
+              disabled={busy} aria-label={'Ubah grup '+person.name} title="Ubah grup" onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId})}}>
+              <Pencil size={16}/>
+            </Button>}
+            {!person.pendingActivation&&<Button type="button" className="icon-button" disabled={busy}
+              aria-label={'Ubah Department '+person.name} title="Ubah Department" onClick={()=>{setError('');setUnitOwner(person)}}><Building2 size={16}/></Button>}
+            {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger"
+              disabled={busy} aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
+          </div></td>
+        </tr>)}</tbody>
+      </table></div>
     </section>
     {assignment&&directory&&<Dialog title="Ubah grup pengguna" restoreFocus close={()=>{if(!busy)setAssignment(undefined)}}>
       <form onSubmit={changeGroup}>
@@ -218,17 +220,17 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
         <div className="dialog-actions"><Button type="submit" className="button primary" disabled={!target||target.groupId===assignment.groupId||busy}>Simpan grup</Button></div>
       </form>
     </Dialog>}
-    {unitOwner&&unitDirectory&&<Dialog title="Ubah unit pengguna" restoreFocus close={()=>{if(!busy){setUnitOwnerId(undefined);setError('')}}}>
+    {unitOwner&&directory&&<Dialog title="Ubah Department pengguna" restoreFocus close={()=>{if(!busy)setUnitOwner(undefined)}}>
       <form onSubmit={saveUnit}>
         <div className="dialog-content fields">
           <p><strong>{unitOwner.name}</strong></p>
-          <FormField label="Unit"><MasterUnitSelect key={unitOwner.id+':'+unitOwner.unitId} entries={unitDirectory.entries} current={unitOwner.unitId} disabled={busy}/></FormField>
+          <FormField label="Department"><MasterUnitSelect entries={directory.units} current={unitOwner.unitId}/></FormField>
           {error&&<ErrorBox message={error}/>}
         </div>
-        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan unit</Button></div>
+        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan Department</Button></div>
       </form>
     </Dialog>}
-    {activation&&<Dialog title="Aktifkan Super Admin" restoreFocus close={()=>{if(!busy)setActivation(undefined)}}><form onSubmit={activate}>
+    {activation&&<Dialog title="Aktifkan akun" restoreFocus close={()=>{if(!busy)setActivation(undefined)}}><form onSubmit={activate}>
       <div className="dialog-content fields">
         <p><strong>{activation.name}</strong><br/>{activation.email}</p>
         <p className="muted">Akun Preview tersedia di profil browser ini.</p>
@@ -240,18 +242,34 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{cu
     {openUser&&<Dialog title="Tambah pengguna" restoreFocus close={()=>{if(!busy)setOpenUser(false)}}><form onSubmit={addUser}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput required name="name" placeholder="Rani Pratama" maxLength={100}/></label><label><FieldLabel label="Email" required/><TextInput required name="email" type="email" placeholder="rani@example.com"/></label>
         <label><FieldLabel label="Grup" required/><Select name="groupId" required placeholder="Pilih grup">{groups.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
+        <FormField label="Department"><MasterUnitSelect entries={directory?.units??[]}/></FormField>
         <PasswordField label="Kata sandi awal" required minLength={12} maxLength={128} name="password" placeholder="Minimal 12 karakter" autoComplete="new-password"/>
         {error&&<ErrorBox message={error}/>}</div>
       <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan pengguna</Button></div>
     </form></Dialog>}
     {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':'Tambah grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama grup" required/><TextInput required maxLength={80} placeholder="Tim Infrastruktur" value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
-        <fieldset className="workspace-permissions"><legend>Menu yang dapat dibuka</legend>{workspaceMenus.map(([id,label])=>
-          <Checkbox key={id} checked={group.menus.includes(id)} onChange={event=>setGroup({...group,menus:event.target.checked?[...group.menus,id]:group.menus.filter(key=>key!==id)})}>{label}</Checkbox>
-        )}</fieldset>
-        <Checkbox checked={group.edit} onChange={event=>setGroup({...group,edit:event.target.checked})}>Boleh mengubah data pada menu yang dipilih</Checkbox>
+        <fieldset><legend>Izin per menu</legend>
+          <p className="muted">Persetujuan dan tindakan khusus administrator tetap mengikuti aturan modul.</p>
+          <Checkbox checked={allMenus} onChange={event=>setGroup(current=>({...current,permissions:event.target.checked
+            ?Object.fromEntries(workspaceMenus.map(([id])=>[id,[...new Set<WorkspaceAction>(['read',...(current.permissions[id]??[])])]]))
+            :{}}))}>Pilih semua menu</Checkbox>
+          <div className="table-scroll"><table className="data-table">
+            <thead><tr><th scope="col">Menu</th>{['Lihat','Tambah','Ubah','Hapus'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{workspaceMenus.map(([id,label])=>{
+              const actions=group.permissions[id]??[];
+              const supported=workspaceMenuActions(id).map(([action])=>action);
+              return <tr key={id}><th scope="row">{label}</th>{(['read','create','update','delete'] as WorkspaceAction[]).map(action=><td key={action}>
+                {supported.includes(action)?<Checkbox checked={actions.includes(action)} disabled={action!=='read'&&!actions.includes('read')} onChange={event=>{
+                  const next=event.target.checked?[...actions,action]:action==='read'?[]:actions.filter(key=>key!==action);
+                  setGroup({...group,permissions:{...group.permissions,[id]:next}});
+                }}><span className="visually-hidden">{label} · {action}</span></Checkbox>:'—'}
+              </td>)}</tr>;
+            })}</tbody>
+          </table></div>
+        </fieldset>
         {error&&<ErrorBox message={error}/>}</div>
-      <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy||!group.menus.length}>Simpan grup</Button></div>
+      <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan grup</Button></div>
     </form></Dialog>}
     {pending&&<ConfirmDialog title={pending.title} object={pending.object} consequence={pending.consequence}
       confirmLabel={pending.confirmLabel} deleteAction={pending.deleteAction} pending={busy?(pending.deleteAction?'Menghapus…':'Menyimpan…'):undefined} error={error}

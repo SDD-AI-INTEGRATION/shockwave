@@ -22,6 +22,7 @@ export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active
     if(!project)return view;
 
     source_values[2]=project.detail.name;
+    if(project.code){view.project_code=project.code;source_values[1]=project.code;}
     source_values[4]=project.detail.customer||null;
     const pillar=project.references&&(resolvePillar(project.references.pillarId)??resolvePillar(project.references.pillar));
     if(pillar)source_values[6]=pillar.label;

@@ -9,6 +9,7 @@ import {appendWorkflowProjects,lockWorkflowScope,touchWorkflowScope} from './pro
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {mayUse} from './menu-access.js';
 import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
+import {portfolioEdit,savePortfolioEdit} from './project-portfolio-edits.js';
 
 const text=z.string().trim().max(16000);
 const amount=z.number().finite().nonnegative().max(1e15);
@@ -18,6 +19,9 @@ const input=z.object({
   resource:z.number().int().nonnegative().nullable(),billing:text,notes:text,plan:amount.optional(),actual:amount.optional(),
   weeklyNotes:weeklyNotesInput.optional(),
   masterPmId:z.uuid().nullable().optional(),masterCustomerId:z.uuid().nullable().optional(),masterSalesId:z.uuid().nullable().optional(),
+  pmUserId:z.uuid().optional(),salesUserId:z.uuid().optional(),
+  projectCode:z.string().trim().min(1).max(200).optional(),subpillar:z.string().trim().max(100).optional(),
+  portfolio:portfolioEdit.optional(),
 }).refine(p=>!!p.start===!!p.end&&(!p.start||p.end!>=p.start),'Tanggal kontrak tidak valid.');
 type Input=z.infer<typeof input>;
 
@@ -27,8 +31,13 @@ export class SitesProjectsController {
   @Get('catalog') async catalog(@Req() req:Request){
     const u=await currentUser(this.db,req);
     if(!mayUse(u.access_group,'projects'))throw new ForbiddenException();
-    const {rows}=await this.db.query("SELECT m.id,m.kind,coalesce(u.name,m.name) AS label FROM master_entries m LEFT JOIN users u ON u.id=m.user_id WHERE m.active ORDER BY label,m.id");
-    const options=(kind:string)=>rows.filter(r=>r.kind===kind).map(r=>({id:'master:'+r.id,label:r.label}));
+    const {rows}=await this.db.query(`SELECT id,name AS label,'customer' AS kind,'master:' || id AS choice FROM master_entries WHERE kind='customer' AND active
+      UNION ALL
+      SELECT u.id,u.name,k.kind,CASE WHEN m.active THEN 'master:' || m.id ELSE 'user:' || u.id END
+      FROM users u CROSS JOIN (VALUES ('pm'),('sales')) k(kind)
+      LEFT JOIN master_entries m ON m.kind=k.kind AND m.user_id=u.id WHERE u.active
+      ORDER BY label,id`);
+    const options=(kind:string)=>rows.filter(row=>row.kind===kind).map(row=>({id:row.choice,label:row.label}));
     return {pmId:options('pm'),customerId:options('customer'),salesId:options('sales')};
   }
   private async write(c:PoolClient,user:User,project:Input,id:string|null,source:string){
@@ -49,18 +58,36 @@ export class SitesProjectsController {
       if(!row)throw new BadRequestException('Pilih data master aktif yang sesuai.');
       return {id:requested,label:row.label as string};
     };
-    const pm=await resolve('pm',p.masterPmId,existing?.master_pm_id,existing?.master_pm_name??'');
+    async function accountMaster(kind:'pm'|'sales',userId:string|undefined,masterId:string|null|undefined){
+      if(!userId)return masterId;
+      const {rows:[entry]}=await c.query(`INSERT INTO master_entries(kind,name,user_id)
+        SELECT $1,u.name,u.id FROM users u WHERE u.id=$2 AND u.active
+        ON CONFLICT (kind,user_id) WHERE user_id IS NOT NULL DO UPDATE SET active=true RETURNING id`,[kind,userId]);
+      if(!entry)throw new BadRequestException('Pilih pengguna aktif yang tersedia.');
+      return entry.id as string;
+    }
+    const pm=await resolve('pm',await accountMaster('pm',p.pmUserId,p.masterPmId),existing?.master_pm_id,existing?.master_pm_name??'');
     const customer=await resolve('customer',p.masterCustomerId,existing?.master_customer_id,existing?.master_customer_id?existing.customer:p.customer);
-    const sales=await resolve('sales',p.masterSalesId,existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
+    const sales=await resolve('sales',await accountMaster('sales',p.salesUserId,p.masterSalesId),existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
     if(customer.id)p.customer=customer.label;
     if(sales.id)p.sales=sales.label;
     // Master identity is business metadata only. Keep the current ACL owner (or the creator).
     if(pm.id)p.pm=null;
-    if(!mayUse(user.access_group,'finance')&&(p.value||p.billing||p.notes||p.actual!==undefined||p.plan!==undefined))
+    if(!mayUse(user.access_group,'finance')&&(p.value||p.billing||p.notes||p.actual!==undefined||p.plan!==undefined||p.portfolio))
       throw new ForbiddenException('Akses keuangan diperlukan.');
-    await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),1))',[p.name]);
-    if((await c.query('SELECT 1 FROM projects WHERE lower(trim(name))=lower($1) AND archived_at IS NULL AND id IS DISTINCT FROM $2',[p.name,id])).rowCount)
-      throw new ConflictException('Nama proyek sudah digunakan.');
+    if(existing&&p.projectCode&&p.projectCode!==existing.code){
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),2))',[p.projectCode]);
+      if((await c.query('SELECT 1 FROM projects WHERE lower(code)=lower($1) AND id<>$2',[p.projectCode,id])).rowCount)
+        throw new ConflictException('Nomor proyek sudah digunakan.');
+      await c.query('UPDATE projects SET code=$2 WHERE id=$1',[id,p.projectCode]);
+    }
+    // Imported rows may already share a display name. Preserve their UUID
+    // identity and validate uniqueness only when creating or changing a name.
+    if(!existing||p.name!==existing.name.trim()){
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),1))',[p.name]);
+      if((await c.query('SELECT 1 FROM projects WHERE lower(trim(name))=lower($1) AND archived_at IS NULL AND id IS DISTINCT FROM $2',[p.name,id])).rowCount)
+        throw new ConflictException('Nama proyek sudah digunakan.');
+    }
     const manager=p.pm||existing?.manager_id||user.id;
     if(!(await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[manager])).rowCount)throw new BadRequestException('PM tidak tersedia.');
     const vals=[p.name,p.customer,manager,p.sales,p.pillar,p.status==='Selesai'?'completed':'active',p.start,p.end,p.value,p.resource,p.billing,p.notes,!p.start,!p.pm];
@@ -78,6 +105,8 @@ export class SitesProjectsController {
         contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,mayUse(user.access_group,'finance')]);
     }
     await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
+    if(p.subpillar!==undefined)await c.query('UPDATE projects SET sub_pillar=$2 WHERE id=$1',[id,p.subpillar]);
+    if(p.portfolio)await savePortfolioEdit(c,id!,p.portfolio);
     if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
     if(!existing&&p.weeklyNotes)await updateWeeklyNotes(c,user,id!,{...p.weeklyNotes,weeklyBaseline:{lastWeek:'',currentWeek:''}});
     if(!existing)await appendWorkflowProjects(c,user,[id!]);

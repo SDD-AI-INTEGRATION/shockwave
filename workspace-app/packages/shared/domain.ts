@@ -31,7 +31,7 @@ export type ProjectDetail = z.infer<typeof detailSchema>;
 export type WeeklyNotes = {lastWeek:string;currentWeek:string};
 export const projectSchema = z.object({detail: detailSchema, verification: z.boolean()});
 export type Project = z.infer<typeof projectSchema> & {
-  id: string; number: number; latestText: string; priorText: string; importedRevenue?: {plan?:number;actual?:number};
+  id: string; code?:string; number: number; latestText: string; priorText: string; importedRevenue?: {plan?:number;actual?:number};
   references?: {pillarId:string;pillar:Pillar|typeof pillarOptions[number]['legacyLabel'];customerId:string;pmId:string;salesId:string};
   contractDates?: [string,string];
   manualStatus?: typeof projectStatuses[number];

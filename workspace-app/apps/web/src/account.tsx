@@ -6,18 +6,16 @@ import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings'
 import { MasterSettings } from './master-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Moon, Plus, Sun } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
-import { canUsePasskeys, loginWithPasskey, PasskeySettings } from './passkeys';
 import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, type Appearance, type User } from './ui';
 
 type MfaChallenge={mfa:true;token:string;setupKey:string|null};
 type Security={mfa:boolean;sessions:{id:string;created:number;seen:number;current:boolean}[]};
 
-function MfaForm({challenge,done,cancel,remember=false}: {challenge:MfaChallenge;done:(user:User)=>void;cancel:()=>void;remember?:boolean}){
+function MfaForm({challenge,done,cancel}: {challenge:MfaChallenge;done:(user:User)=>void;cancel:()=>void}){
   const [code,setCode]=useState('');
   const [asBackup,setAsBackup]=useState(false);
-  const [trust,setTrust]=useState(remember);
   const [busy,setBusy]=useState(false);
   const working=useRef(false);
   const [error,setError]=useState('');
@@ -27,7 +25,7 @@ function MfaForm({challenge,done,cancel,remember=false}: {challenge:MfaChallenge
     if(working.current)return;
     working.current=true;setBusy(true);setError('');
     try{
-      const result=await api<{user:User;backupCodes:string[]}>('/auth/mfa','POST',{token:challenge.token,code,trust});
+      const result=await api<{user:User;backupCodes:string[]}>('/auth/mfa','POST',{token:challenge.token,code,trust:false});
       if(result.backupCodes.length)setBackup(result);else done(result.user);
     }catch(e){setError((e as Error).message)}finally{working.current=false;setBusy(false)}
   }
@@ -42,7 +40,6 @@ function MfaForm({challenge,done,cancel,remember=false}: {challenge:MfaChallenge
       {!asBackup&&<span className="otp-slots" aria-hidden="true">{Array.from({length:6},(_,index)=><span className={index===Math.min(code.length,5)?'current':''} key={index}>{code[index]}</span>)}</span>}
       <TextInput id="mfa-code" name="code" placeholder={asBackup?'12 karakter kode cadangan':'123456'} autoFocus autoComplete="one-time-code" minLength={asBackup?12:6} maxLength={asBackup?12:6} inputMode={asBackup?'text':'numeric'} value={code} onChange={e=>setCode(asBackup?e.target.value.replace(/[^0-9a-f]/gi,''):e.target.value.replace(/[^0-9]/g,''))} required />
     </label>
-    <label className="check"><input type="checkbox" checked={trust} onChange={e=>setTrust(e.target.checked)}/> Percayai perangkat ini selama 30 hari</label>
     {error&&<ErrorBox message={error}/>}
     <PendingStatus hidden message={busy?'Memverifikasi kode…':undefined}/><PendingButton className="button primary" pending={busy?'Memverifikasi kode…':undefined}>Verifikasi</PendingButton>
     {!challenge.setupKey&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>{setAsBackup(!asBackup);setCode('')}}>{asBackup?'Pakai kode autentikator':'Pakai kode cadangan'}</button>}
@@ -50,33 +47,16 @@ function MfaForm({challenge,done,cancel,remember=false}: {challenge:MfaChallenge
   </form>;
 }
 
-export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable,passkeyAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean;googleAvailable:boolean;passkeyAvailable:boolean}) {
+export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
-  const [remember,setRemember]=useState(false);
-  const [pending,setPending]=useState<'login'|'reset'|'passkey'|'google'|'demo'|null>(null);
+  const [pending,setPending]=useState<'login'|'reset'|'demo'|null>(null);
   const working=useRef(false);
-  const [passkeyPhase,setPasskeyPhase]=useState<'device'|'verify'>();
   const [error,setError]=useState(startupError);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
   const [mode,setMode]=useState(location.hash.startsWith('#reset/')?'reset':'login');
   const [notice,setNotice]=useState('');
-  const [feedback,setFeedback]=useState<{action:'recovery'|'google'|'passkey';message:string}|null>(null);
+  const [feedback,setFeedback]=useState<{action:'recovery';message:string}|null>(null);
   const busy=pending!==null;
-
-  useEffect(()=>{
-    const url=new URL(location.href);
-    const result=url.searchParams.get('google');
-    if(!result)return;
-    url.searchParams.delete('google');
-    history.replaceState(null,'',url);
-    if(result==='verify'&&googleAvailable){
-      working.current=true;setPending('google');
-      api<MfaChallenge>('/auth/google/finish','POST').then(setChallenge)
-        .catch(e=>setFeedback({action:'google',message:e.message})).finally(()=>{working.current=false;setPending(null)});
-    }else if(result==='error'){
-      setFeedback({action:'google',message:'Gagal masuk dengan Google. Gunakan email Google yang terdaftar di Shockwave PMO.'});
-    }
-  },[googleAvailable]);
 
   function clearFeedback() {
     setError('');
@@ -88,7 +68,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable
     setMode(next);
     if(next==='login') location.hash='login';
   }
-  function showFeedback(action:'recovery'|'google'|'passkey',message:string) {
+  function showFeedback(action:'recovery',message:string) {
     clearFeedback();
     setFeedback({action,message});
   }
@@ -123,23 +103,6 @@ export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable
       if('mfa' in result)setChallenge(result);else loggedIn(result.user);
     } catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
-  async function usePasskey() {
-    if(working.current)return;
-    if(!passkeyAvailable){
-      showFeedback('passkey','Passkey tidak tersedia untuk sesi ini.');
-      return;
-    }
-    if(!canUsePasskeys()){
-      showFeedback('passkey','Passkey memerlukan browser yang mendukung WebAuthn dan koneksi aman.');
-      return;
-    }
-    working.current=true;setPasskeyPhase(undefined);setPending('passkey');
-    clearFeedback();
-    try{
-      const result=await loginWithPasskey<{user:User}|MfaChallenge>(setPasskeyPhase);
-      if('mfa' in result)setChallenge(result);else loggedIn(result.user);
-    }catch(e){setFeedback({action:'passkey',message:(e as Error).message})}finally{working.current=false;setPending(null)}
-  }
   async function openDemo() {
     if(working.current)return;
     working.current=true;setPending('demo');
@@ -149,23 +112,15 @@ export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable
   }
 
   const status = pending==='login'?'Sedang masuk…':pending==='reset'
-    ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='passkey'
-    ?(passkeyPhase==='device'?'Menunggu konfirmasi perangkat…':passkeyPhase==='verify'?'Memverifikasi passkey…':'Menyiapkan passkey…')
-    :pending==='google'?'Memverifikasi Google…':pending==='demo'?'Memuat ruang kerja demo…':undefined;
-
-  const googleLabel = <>
-    <img className="login-google-icon" src="/brand/google-g.png" width={200} height={204} alt=""/>
-    {pending==='google'?'Memverifikasi Google…':'Masuk dengan Google'}
-  </>;
+    ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
   return <main className="login-screen">
     <section className="login-brand">
       <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
-      <p>Project Management Office</p>
     </section>
     <section className="login-form-pane" aria-label="Autentikasi">
       <PendingStatus hidden message={status}/>
-      {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)} remember={remember}/></div>:
+      {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)}/></div>:
       mode!=='login'?<form className="login-form fields" onSubmit={reset}>
         <h1>{mode==='reset'?'Buat kata sandi baru':'Lupa kata sandi'}</h1>
         {mode==='reset'?<>
@@ -188,30 +143,8 @@ export function Login({demo,loggedIn,startupError,resetAvailable,googleAvailable
         {caps&&<small className="amber-text" role="status">Caps Lock menyala.</small>}
         <button type="button" className="login-link" disabled={busy} onClick={()=>resetAvailable?switchMode('forgot'):showFeedback('recovery','Reset kata sandi belum tersedia di Preview karena layanan email belum dikonfigurasi.')}>Lupa kata sandi?</button>
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
-        <label className="check login-remember">
-          <input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
-          Ingat perangkat ini selama 30 hari untuk MFA
-        </label>
         {error&&<ErrorBox message={error}/>}
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
-        <div className="login-divider" aria-hidden="true"><span>atau</span></div>
-        <div className="login-alternatives">
-          {googleAvailable
-            ?import.meta.env.MODE==='self-hosted'
-              ?<Button className="button" type="button" disabled={busy} onClick={async()=>{
-                setPending('google');
-                try{const {url}=await api<{url:string}>('/auth/google/start','POST');location.assign(url)}
-                catch(error){setPending(null);showFeedback('google',(error as Error).message)}
-              }}>{googleLabel}</Button>
-              :<a className="button" href="/api/v1/auth/google/start"  aria-disabled={busy||undefined} tabIndex={busy?-1:undefined} onClick={e=>{if(busy)e.preventDefault()}}>{googleLabel}</a>
-            :<Button type="button" className="button" disabled={busy} onClick={()=>showFeedback('google','Google Sign-In belum dikonfigurasi di Preview.')}>{googleLabel}</Button>}
-          {feedback?.action==='google'&&<ErrorBox message={feedback.message}/>}
-          <PendingButton type="button" className="button" disabled={busy&&pending!=='passkey'} pending={pending==='passkey'?status:undefined} onClick={usePasskey}>
-            <span className="login-passkey-icon" aria-hidden="true"/>
-            Masuk dengan Passkey
-          </PendingButton>
-          {feedback?.action==='passkey'&&<ErrorBox message={feedback.message}/>}
-        </div>
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
     </section>
@@ -263,25 +196,24 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,passkeyAvailable,masterChanged}: {masterChanged:()=>void;user:User;passkeyAvailable:boolean;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void}) {
+export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
   type Category='personal'|'access'|'master'|'documents'|'target';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
   const selfHosted=import.meta.env.MODE==='self-hosted';
   if(user.workspaceAdmin){
-    settingsTabs.push({id:'access',label:'Akun & akses'});
-    if(selfHosted)settingsTabs.push({id:'master',label:'Data master'});
+    settingsTabs.push({id:'access',label:'Pengguna'});
     settingsTabs.push({id:'documents',label:'Dokumen'});
   }
+  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin);
+  if(canManageMaster||projectContent)settingsTabs.push({id:'master',label:'Master'});
   // Keep the existing read-only target access for finance users without admin access.
   const canReadTarget=selfHosted&&Boolean(user.financeAccess);
   if(!user.workspaceAdmin&&canReadTarget)settingsTabs.push({id:'target',label:'Target korporat'});
   const [password,setPassword]=useState(false);
   const [security,setSecurity]=useState<Security|null>(null);
-  const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
   const loadSecurity=()=>api<Security>('/auth/security').then(setSecurity);
   useEffect(()=>{if(!user.demo)loadSecurity().catch(e=>notify(e.message))},[user.id,notify]);
-  async function startSetup(){try{setChallenge(await api<MfaChallenge>('/auth/mfa/setup','POST'))}catch(e){notify((e as Error).message)}}
   async function revoke(id:string){try{await api('/auth/sessions/'+id,'DELETE');await loadSecurity();notify('Sesi dicabut.')}catch(e){notify((e as Error).message)}}
 
   const [error,setError]=useState('');
@@ -291,21 +223,19 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
     try{await api('/auth/password','PATCH',Object.fromEntries(new FormData(e.currentTarget)));setPassword(false);notify('Kata sandi diperbarui.')}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  const showPasskey=passkeyAvailable&&!user.demo;
+  const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
-    <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={settingsTabs.some(t=>t.id===category)?category:'personal'} onChange={setCategory}>
-    {category==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
-      :category==='master'&&user.workspaceAdmin&&selfHosted?<MasterSettings notify={notify} changed={masterChanged}/>
+    <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
+    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
+      :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
       <section className="panel padded">
-        <SettingsSectionHeading topic="security" description="Kelola kata sandi dan verifikasi akun."/>
-        {security&&<p>Verifikasi dua langkah <Pill tone={security.mfa?'green':'amber'}>{security.mfa?'Aktif':'Belum aktif'}</Pill></p>}
+        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun."/>
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
-          {security&&!security.mfa&&<Button type="button" className="button" onClick={startSetup}><NavIcon name="passkey"/> Aktifkan MFA</Button>}
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
       </section>
@@ -316,8 +246,7 @@ export function Account({user,appearance,changeAppearance,notify,passkeyAvailabl
           {session.current?<Pill tone="green">Sesi ini</Pill>:<Button className="button compact" onClick={()=>revoke(session.id)}>Cabut sesi</Button>}
         </div>):<p className="muted" role="status">Informasi sesi belum tersedia.</p>}
       </section>
-      {showPasskey&&<PasskeySettings notify={notify}/>}
-    </div>}</TabWorkspace>{challenge&&<Dialog title="Atur MFA" close={()=>setChallenge(null)}><div className="dialog-content"><MfaForm challenge={challenge} done={()=>{setChallenge(null);void loadSecurity();notify('MFA diaktifkan.')}} cancel={()=>setChallenge(null)}/></div></Dialog>}{password&&<Dialog title="Ganti kata sandi" restoreFocus close={()=>setPassword(false)}><form onSubmit={updatePassword}><div className="dialog-content fields"><PasswordField label="Kata sandi saat ini" required name="old" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password"/><PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Simpan kata sandi</Button></div></form></Dialog>}</>;
+    </div>}</TabWorkspace>{password&&<Dialog title="Ganti kata sandi" restoreFocus close={()=>setPassword(false)}><form onSubmit={updatePassword}><div className="dialog-content fields"><PasswordField label="Kata sandi saat ini" required name="old" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password"/><PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Simpan kata sandi</Button></div></form></Dialog>}</>;
 }
 
 type Log = {id:number;actor:string;action:string;subject:string;time:string};

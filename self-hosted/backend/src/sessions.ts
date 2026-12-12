@@ -32,7 +32,7 @@ export async function startSession(db: Pool, req: Request, res: Response, userId
     const { rows: [account] } = await client.query<User & { password_hash: string; google_subject: string | null }>(
       `SELECT u.id,u.name,u.email,u.role,u.must_change_password,u.password_hash,u.google_subject,
         CASE WHEN g.id IS NOT NULL AND u.role<>'admin' THEN
-          jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve)
+          jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve,'permissions',g.permissions)
         END AS access_group
        FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id WHERE u.id=$1 AND u.active FOR UPDATE OF u`, [userId],
     );

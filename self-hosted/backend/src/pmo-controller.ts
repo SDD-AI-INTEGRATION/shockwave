@@ -42,7 +42,7 @@ import { recordBaseline } from "./changes.js";
 import { sessionLogo } from "./document-branding.js";
 import { createExecutiveMemo } from "./executive-memo.js";
 import { updateAssignmentArchive } from "./assignment-archive.js";
-import { mayUse } from "./menu-access.js";
+import { mayAct, mayUse } from "./menu-access.js";
 import { visibleProjects } from "./db.js";
 import { assertWorkflowProject, lockWorkflowScope, workflowScope } from "./project-workflow.js";
 import { initializeMeetingProject, syncWorkflowMeetings } from "./meeting-project-sync.js";
@@ -197,6 +197,7 @@ export class PmoController {
           [id, key],
         )
       ).rows[0];
+      if (!mayAct(user.access_group,key,old?'update':'create')) throw new ForbiddenException('Grup Anda tidak memiliki izin menyimpan modul ini.');
       if ((old?.version || 0) !== input.version)
         throw new ConflictException(
           "Data telah berubah. Muat ulang; perubahan Anda belum ditimpa.",

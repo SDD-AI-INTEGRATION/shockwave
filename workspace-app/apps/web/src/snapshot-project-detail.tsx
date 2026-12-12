@@ -9,7 +9,7 @@ import {SnapshotMoney} from './snapshot-money';
 // UUID lookup, rather than workbook code/name, connects it to operational details.
 export type SnapshotDetailContext={period:SnapshotHeader;rows:SnapshotRow[]};
 
-export function SnapshotProjectDetail({row,period,linked,embedded=false,identityRef}:{row:SnapshotRow;period:SnapshotHeader;linked:boolean;embedded?:boolean;identityRef?:RefObject<HTMLHeadingElement>}){
+export function SnapshotProjectDetail({row,period,linked,embedded=false,dashboard=false,identityRef}:{row:SnapshotRow;period:SnapshotHeader;linked:boolean;embedded?:boolean;dashboard?:boolean;identityRef?:RefObject<HTMLHeadingElement>}){
   const source=(index:number)=>String(row.source_values[index]??'').trim()||'—';
   const identity=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(!embedded&&!identityRef)identity.current?.focus({preventScroll:true})},[embedded,identityRef,period.id,row.source_row]);
@@ -22,7 +22,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
   return <>
     {embedded?<p className="project-facts muted"><span className="project-id">{contextLabel}</span></p>:
       <div className="project-identity"><div className="detail-tags"><span className="project-id">{contextLabel}</span></div><h2 ref={identityRef??identity} tabIndex={-1}>{source(2)}</h2></div>}
-    <p className="muted project-facts" role="status">{linked?'Data workbook bersifat historis dan hanya baca. Keterangan operasional disimpan terpisah sesuai hak akses.':'Baris workbook ini belum terhubung ke proyek operasional yang dapat dibuka. Metadata dan keuangan workbook ditampilkan hanya-baca sesuai akses laporan; tidak ada relasi UUID yang ditebak.'}</p>
+    {!linked&&<p className="muted project-facts" role="status">Baris laporan ini belum terhubung ke proyek operasional yang dapat dibuka.</p>}
     <section className="project-facts" aria-label={embedded?'Informasi workbook':'Informasi utama'}>
       <h3>{embedded?'Informasi workbook':'Informasi utama'}</h3>
       <dl className="detail-grid">{[
@@ -33,14 +33,14 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
     <section className="project-facts portfolio-drawer" aria-label={'Keuangan '+period.year}>
-      <h3>Keuangan {period.year}</h3>
+      <h3>Keuangan {period.year}</h3>{dashboard&&<p className="muted">Skala 10⁶</p>}
       <dl className="detail-grid">
-        <div><dt>Kontrak porsi {period.year}</dt><dd><SnapshotMoney value={contract}/></dd></div>
-        <div><dt>Realisasi periode</dt><dd><strong><SnapshotMoney value={actual} inline/></strong></dd></div>
-        <div><dt>BA yang dikejar</dt><dd><SnapshotMoney value={balance}/></dd></div>
-        <div><dt>Prognosa bulan setelah cutoff</dt><dd><SnapshotMoney value={forecast}/></dd></div>
+        <div><dt>Kontrak porsi {period.year}</dt><dd><SnapshotMoney value={contract} dashboard={dashboard}/></dd></div>
+        <div><dt>Realisasi periode</dt><dd><strong><SnapshotMoney value={actual} inline dashboard={dashboard}/></strong></dd></div>
+        <div><dt>BA yang dikejar</dt><dd><SnapshotMoney value={balance} dashboard={dashboard}/></dd></div>
+        <div><dt>Prognosa bulan setelah cutoff</dt><dd><SnapshotMoney value={forecast} dashboard={dashboard}/></dd></div>
       </dl>
-      <MonthlyInvoice key={period.id+':'+row.source_row} year={period.year} values={row.monthly_amounts}/>
+      <MonthlyInvoice key={period.id+':'+row.source_row} year={period.year} values={row.monthly_amounts} dashboard={dashboard}/>
     </section>
     <>
       <section className="project-facts" aria-label="Penagihan dan dokumen">
@@ -65,7 +65,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,identity
   </>;
 }
 
-export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]}){
+export function MonthlyInvoice({year,values,dashboard=false}:{year:number;values:(string|null)[];dashboard?:boolean}){
   const entries=months.map((label,index)=>({label,value:values[index]??null}));
   const withAmount=entries.filter(({value})=>value!==null&&BigInt(value)!==0n).length;
   const total=sumKnown(entries.map(({value})=>value));
@@ -75,7 +75,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
         <strong>Invoice bulanan {year}</strong>
         <small>{total!==null?withAmount+' bulan dengan nominal':'Data invoice belum tersedia'}</small>
       </span>
-      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong><SnapshotMoney value={total} inline/></strong></span>}
+      {total!==null&&<span className="monthly-invoice-total"><small>Total tercatat</small><strong><SnapshotMoney value={total} inline dashboard={dashboard}/></strong></span>}
       <ChevronDown className="monthly-invoice-chevron" size={16} aria-hidden="true"/>
     </summary>
     <div className="monthly-invoice-content">
@@ -83,7 +83,7 @@ export function MonthlyInvoice({year,values}:{year:number;values:(string|null)[]
         <thead><tr><th scope="col">Bulan</th><th scope="col">Nominal invoice</th></tr></thead>
         <tbody>{entries.map(({label,value})=><tr key={label}>
           <th scope="row">{label}</th>
-          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:<SnapshotMoney value={value}/>}</td>
+          <td className={value===null||BigInt(value)===0n?'muted':''}>{value===null?<><span aria-hidden="true">—</span><span className="visually-hidden">Belum tersedia</span></>:<SnapshotMoney value={value} dashboard={dashboard}/>}</td>
         </tr>)}</tbody>
       </table>
     </div>

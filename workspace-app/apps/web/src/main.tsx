@@ -34,7 +34,7 @@ import type { ProjectWorkflowScope } from './server-workspace';
 
 const navigation = [
   {group:'Korporat', items:[
-    {id:'projects',label:'Proyek'},
+    {id:'dashboard',label:'Dashboard'},
     {id:'meetings',label:'Rapat korporat'},
   ]},
   {group:'PMO', items:[
@@ -47,10 +47,10 @@ const navigation = [
   ]},
   {group:'Admin',items:[{id:'admin',label:'Pengguna & audit'}]},
 ];
-const labels: Record<string,string> = {...Object.fromEntries(navigation.flatMap(g=>g.items.map(i=>[i.id,i.label]))), account:'Pengaturan'};
+const labels: Record<string,string> = {...Object.fromEntries(navigation.flatMap(g=>g.items.map(i=>[i.id,i.label]))), account:'Pengaturan',projects:'Proyek'};
 const readPage = (hash:string) => {
-  const path = hash.slice(1).split('/')[0] || 'projects';
-  return Object.hasOwn(labels,path)?path:'projects';
+  const path = hash.slice(1).split('/')[0] || 'dashboard';
+  return Object.hasOwn(labels,path)?path:'dashboard';
 };
 
 const browserNavigation=(window as Window&{navigation?:{
@@ -69,15 +69,17 @@ function App() {
   const [user,setUser]=useState<User|null>(null);
   const [demo,setDemo]=useState(false);
   const [resetAvailable,setResetAvailable]=useState(false);
-  const [googleAvailable,setGoogleAvailable]=useState(false);
-  const [passkeyAvailable,setPasskeyAvailable]=useState(false);
+
+
   const [booting,setBooting]=useState(true);
   const [error,setError]=useState('');
   const [appearance,setAppearance]=useState(defaultAppearance);
   const [collapsed,setCollapsed]=useState(false);
   const [animateRail,setAnimateRail]=useState(false);
   const [projectList,setProjectList]=useState(initialProjectListState);
+  const [dashboardList,setDashboardList]=useState(initialProjectListState);
   const projectScroll=useRef(0);
+  const dashboardScroll=useRef(0);
   const [projectWorkspace,setProjectWorkspace]=useState<{projects:ProjectRow[];scope:ProjectWorkflowScope}>({
     projects:[],scope:{constrained:false,projectIds:[],version:0},
   });
@@ -200,9 +202,9 @@ function App() {
     let live=true;
     (async()=>{
       try {
-        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean;googleAvailable?:boolean;passkeyAvailable?:boolean}>('/auth/me');
+        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean}>('/auth/me');
         const current=session.user || (session.demoEnabled && location.hash!=='#login' && !location.hash.startsWith('#reset/') ? (await api<{user:User}>('/auth/demo','POST')).user : null);
-        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);setGoogleAvailable(Boolean(session.googleAvailable));setPasskeyAvailable(Boolean(session.passkeyAvailable));}
+        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);}
       } catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBooting(false)}
     })();
@@ -328,24 +330,28 @@ function App() {
     projectScroll.current=0;
   }
   if(booting) return <div className="boot"><img src="/brand/shockwave-mark.png" alt=""/><PendingStatus message="Memeriksa sesi…"/></div>;
-  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable} googleAvailable={googleAvailable} passkeyAvailable={passkeyAvailable}/>;
+  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable}/>;
   if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
   const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
-    !user.menus||user.menus.some(menu=>menu===id));
+    !user.menus||user.menus.some(menu=>menu===id||(id==='dashboard'&&import.meta.env.MODE!=='self-hosted'&&menu==='projects')));
   const visibleNavigation=navigation.map(group=>({...group,items:group.items.filter(item=>available(item.id))})).filter(group=>group.items.length);
   const page=readPage(hash);
   const currentPage=available(page)&&!(page==='assignment'&&user.role==='NOTULIS')?page:visibleNavigation[0]?.items[0].id??'account';
+  const [,reportProjectId,reportTab]=hash.split('/');
+  const weeklyProjectId=reportTab==='report'&&activeProjects.some(project=>project.id===reportProjectId)?reportProjectId:undefined;
   function renderProjectDrawer(ordered:ProjectRow[]=[],context?:SnapshotDetailContext|null) {
-    if(!detail||!available('projects'))return null;
+    if(!detail||(!available('projects')&&!(currentPage==='dashboard'&&available('dashboard'))))return null;
     const current=projects.find(project=>project.id===detail.id);
     const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
-    return <ProjectDrawer project={current??detail}
+    return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'}
+      financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={canManage}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canManage}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
+  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
   return <DocumentBrandingContext.Provider value={{branding:documentBranding,update:updateDocumentBranding}}><ProjectExitGuard.Provider value={projectExitGuard}><div className={'app-shell '+(animateRail?'motion-shell ':'')+(collapsed?'rail-collapsed ':'')+(showAssistant?'with-assistant':'')}
@@ -358,11 +364,11 @@ function App() {
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
       if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
     }}>
-      <button className="brand" onClick={()=>navigate('projects')} title="Shockwave PMO"><img src="/brand/shockwave-mark.png" alt=""/><span><strong>Shockwave</strong><small>SDD Project Management Office</small></span></button>
+      <button className="brand" onClick={()=>navigate('dashboard')} title="Shockwave PMO"><img src="/brand/shockwave-mark.png" alt=""/><span><strong>Shockwave</strong><small>SDD Project Management Office</small></span></button>
       <button className="icon-button mobile-close" ref={menuClose} onClick={closeMobile} aria-label="Tutup navigasi"><X size={19}/></button>
       <nav>{visibleNavigation.map(group=><div className="nav-group" key={group.group}><div className="nav-group-title">{group.group}</div>{group.items.filter(item=>item.id!=='assignment'||user.role!=='NOTULIS').map(item=><button aria-label={item.label} key={item.id} onPointerEnter={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onBlur={()=>setRailHint(undefined)} onClick={()=>{setRailHint(undefined);navigate(item.id)}} className="nav-item" aria-current={currentPage===item.id?'page':undefined}><NavIcon name={item.id}/><span className="nav-label">{item.label}</span>{item.id==='meetings'&&draftBadge&&draftBadge.count>0&&<b className="nav-count" title={draftBadge.count+' proyek belum ditinjau pada draf '+dateLabel(draftBadge.date)}>{draftBadge.count}</b>}</button>)}</div>)}</nav>
       <div className="rail-bottom">
-        <button className="nav-item" onClick={()=>navigate('account')} aria-current={currentPage==='account'?'page':undefined} aria-label="Pengaturan" onPointerEnter={e=>showRailHint(e.currentTarget,'Pengaturan')} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,'Pengaturan')} onBlur={()=>setRailHint(undefined)}><NavIcon name="settings"/><span className="nav-label">Pengaturan</span></button>
+        <button className="nav-item" onClick={()=>navigate('account')} aria-current={['account','projects'].includes(currentPage)?'page':undefined} aria-label="Pengaturan" onPointerEnter={e=>showRailHint(e.currentTarget,'Pengaturan')} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,'Pengaturan')} onBlur={()=>setRailHint(undefined)}><NavIcon name="settings"/><span className="nav-label">Pengaturan</span></button>
         <button className="nav-item rail-toggle" onClick={toggleRail} title={railToggleLabel} aria-label={railToggleLabel}
           aria-expanded={!collapsed} aria-controls="primary-navigation">
           <svg className="rail-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -394,17 +400,17 @@ function App() {
         </div>
         <div className="topbar-actions"><button className="global-search" aria-label="Cari proyek atau halaman" onClick={()=>setSearch(true)}><NavIcon name="search"/><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd></button>{available('assistant')&&<Button className="button assistant-button" data-sweep-paused={!ready||showAssistant?'true':undefined} aria-label="Tanya asisten" aria-expanded={showAssistant} aria-controls={showAssistant?'assistant-workspace':undefined} ref={assistantTrigger} onClick={()=>setAssistant(value=>!value)}><AssistantSpark/><span>Tanya asisten</span></Button>}</div>
       </header>
-      <ShellBackTarget.Provider value={backTarget}><main key={currentPage} className={'content content-'+currentPage+(ready?' motion-page':'')}>
+      <ShellBackTarget.Provider value={backTarget}><main key={currentPage==='projects'?'account':currentPage} className={'content content-'+currentPage+(ready?' motion-page':'')}>
         {error&&<ErrorBox message={error}/>}
         {!ready&&!error&&<div className="fields"><PendingStatus message="Menyiapkan ruang kerja…"/><div className="skeleton" aria-hidden="true"/></div>}
         {!ready&&error&&<div><Button type="button" className="button" onClick={()=>setWorkspaceAttempt(attempt=>attempt+1)}>Coba muat ruang kerja lagi</Button></div>}
-        {ready&&currentPage==='projects'&&<Projects userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={Boolean(user.workspaceAdmin)} canManage={canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={projectList} updateList={setProjectList} scroll={projectScroll}/>}
+        {ready&&currentPage==='dashboard'&&projectView(true)}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='operations'&&<Operations projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
+        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
         {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} allowLogoChange={!user.demo&&user.role!=='VIEWER'} canEdit={!user.demo&&user.role!=='VIEWER'}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&currentPage==='account'&&<Account masterChanged={()=>setMasterRevision(revision=>revision+1)} passkeyAvailable={passkeyAvailable&&(import.meta.env.MODE==='self-hosted'||user.workspaceAdmin!==false)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
+        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
       </main></ShellBackTarget.Provider>
     </div>
@@ -412,7 +418,7 @@ function App() {
     {showAssistant&&<Assistant menus={user.menus} width={assistantWidth} resize={setAssistantWidth}
       close={()=>{setAssistant(false);assistantTrigger.current?.focus()}} projects={activeProjects} open={setDetail} navigate={navigate}
       reload={reload} notify={notify} updateCount={updateCount}/>}
-    {(!ready||currentPage!=='projects')&&renderProjectDrawer()}
+    {(!ready||!['projects','dashboard'].includes(currentPage))&&renderProjectDrawer()}
     {toast&&<Toast message={toast} onClose={()=>setToast('')}/>}
   </div></ProjectExitGuard.Provider></DocumentBrandingContext.Provider>;
 }
@@ -420,7 +426,7 @@ function App() {
 function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow[];close:()=>void;choose:(value:ProjectRow|string)=>void;available:(id:string)=>boolean}) {
   const [query,setQuery]=useState('');
   const q=query.trim().toLowerCase();
-  const pages=navigation.flatMap(group=>group.items).filter(p=>available(p.id)&&p.id!=='admin'&&(p.label.toLowerCase().includes(q)||p.id==='lesson-learned'&&'lessons learned'.includes(q)));
+  const pages=[...navigation.flatMap(group=>group.items),{id:'projects',label:'Proyek'}].filter(p=>available(p.id)&&p.id!=='admin'&&(p.label.toLowerCase().includes(q)||p.id==='lesson-learned'&&'lessons learned'.includes(q)));
   const matching=q?projects.filter(p=>[p.id,p.detail.name,p.detail.customer,p.detail.pm].join(' ').toLowerCase().includes(q)).slice(0,7):[];
   const field=useRef<HTMLInputElement>(null);
   function move(event:ReactKeyboardEvent<HTMLDivElement>){

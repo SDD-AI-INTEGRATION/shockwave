@@ -3,7 +3,7 @@ import type { ProjectCatalog } from './project-entry';
 
 export const masterKinds = ['pm', 'sales', 'customer', 'unit'] as const;
 export type MasterKind = typeof masterKinds[number];
-export const masterNames: Record<MasterKind, string> = {pm:'Project Manager', sales:'Sales', customer:'Customer', unit:'Unit'};
+export const masterNames: Record<MasterKind, string> = {pm:'Project Manager', sales:'Sales', customer:'Customer', unit:'Department'};
 export const projectMasterKinds = {pmId:'pm', salesId:'sales', customerId:'customer'} as const;
 export const unitIdSchema = z.string().max(120);
 export const masterWriteSchema = z.object({

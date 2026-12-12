@@ -16,7 +16,7 @@ function projectRow(row:Row,index:number) {
   const start=row.contract_dates_unset?undefined:row.start_date?.slice(0,10),end=row.contract_dates_unset?undefined:row.end_date?.slice(0,10);
   const pillar=resolvePillar(row.pillar??'');
   const project:Project={
-    id:row.id,number:index+1,verification:false,latestText:'',priorText:'',
+    id:row.id,code:row.code,number:index+1,verification:false,latestText:'',priorText:'',
     weeklyNotes:row.weekly_notes,
     contractDates:start&&end?[start,end]:undefined,manualStatus:row.status==='completed'?'Selesai':'Aktif',
     detail:{name:row.name,customer:row.customer??'',pm:row.master_pm_id?row.master_pm_name??'':row.pm_unassigned?'':row.manager_name??'',sales:row.sales_contact??'',
@@ -56,6 +56,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
   if(path==='/projects/portfolio-publication-preview'&&method==='POST')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(/^\/projects\/[^/]+\/portfolio-detail$/.test(path)&&method==='GET')return fetch('/api/v1'+path,{cache:'no-store'});
   if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
   if(path==='/projects/workflow-scope'&&method==='GET')return fetch('/api/project-workflow-scope',{cache:'no-store'});
@@ -91,19 +92,23 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
     const importing=path==='/projects/import';
     const records=importing?(body as {projects:ProjectImportRow[]}).projects:[{draft:body as ProjectDraft}];
     const payload=[];
+    const changes=method==='PATCH'?body as {projectCode?:string;subpillar?:string;portfolio?:unknown}:undefined;
     for(const record of records){
       const result=validateProjectDraft(record.draft,catalog,previous);
       if(!result.fields)return Response.json({message:Object.values(result.errors).join(' ')},{status:400});
       const {detail:d,references:r,manualStatus:status,contractDates:dates}=result.fields;
       const masterId=(value:string|undefined)=>value?.startsWith('master:')?value.slice(7):null;
+      const userId=(value:string|undefined)=>value?.startsWith('user:')?value.slice(5):undefined;
       const {lastWeek='',currentWeek=''}=record.draft;
       const weeklyBaseline=(body as {weeklyBaseline?:WeeklyNotes})?.weeklyBaseline??{lastWeek:'',currentWeek:''};
       const weekly=!importing&&(lastWeek!==weeklyBaseline.lastWeek||currentWeek!==weeklyBaseline.currentWeek)
         ?{weeklyNotes:{lastWeek,currentWeek,weeklyBaseline}}:{};
-      payload.push({...weekly,name:d.name,customer:d.customer,pm:masterId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+      payload.push({...weekly,name:d.name,customer:d.customer,pm:masterId(r?.pmId)||userId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
+        pmUserId:userId(r?.pmId),salesUserId:userId(r?.salesId),
         masterPmId:masterId(r?.pmId),masterCustomerId:masterId(r?.customerId),masterSalesId:masterId(r?.salesId),
         start:dates?.[0]??null,end:dates?.[1]??null,value:d.value===''?null:Number(d.value),resource:d.resourceCount===''?null:Number(d.resourceCount),
-        billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual});
+        billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual,
+        projectCode:changes?.projectCode,subpillar:changes?.subpillar,portfolio:changes?.portfolio});
     }
     const saved=await fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(importing?payload:payload[0])});
     if(!saved.ok||importing)return saved;

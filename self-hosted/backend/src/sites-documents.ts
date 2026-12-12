@@ -16,6 +16,7 @@ import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-wor
 import {lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 import {validateSitesBast} from './sites-bast.js';
+import { mayAct, workspaceDocumentMenus } from './menu-access.js';
 const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
@@ -68,6 +69,8 @@ export class SitesDocumentsController {
       await lockWorkflowScope(c);
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
       const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id,attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
+      if(!mayAct(u.access_group,workspaceDocumentMenus[kind],old?'update':'create'))
+        throw new ForbiddenException('Grup Anda tidak memiliki izin menyimpan dokumen ini.');
       if(old){
         if(old.project_id)await projectAccess(c,u,old.project_id);
         else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();

@@ -3,7 +3,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {checkOrigin,currentUser,validId} from './access.js';
+import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -16,6 +16,7 @@ import {replaceWorkflowScope} from './project-workflow.js';
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
 import {planWorkbookProjects,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
+import {applyPortfolioEdit} from './project-portfolio-edits.js';
 
 const cell=z.union([z.string().max(4000),z.number().finite(),z.boolean(),z.null()]);
 const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).min(32).max(34)}).strict();
@@ -126,24 +127,50 @@ export class PortfolioSnapshotController{
       ORDER BY s.year DESC,s.month DESC,s.revision DESC`,[u.role,u.id]);
     return result.rows;
   }
+  @Get(':id/portfolio-detail') async detail(@Req() req:Request,@Param('id') id:string){
+    const user=await currentUser(this.db,req);allowed(user);
+    const project=await projectAccess(this.db,user,validId(id));
+    const {rows:[entry]}=await this.db.query(`
+      SELECT s.id,s.year,s.month,s.revision,s.created_at,
+        r.source_row,r.source_values||r.source_extra_values AS source_values,
+        r.contract_amount::text,r.actual_amount::text,
+        ARRAY(SELECT value::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS m(value,ordinal) ORDER BY ordinal) AS monthly_amounts,
+        e.fields,coalesce(e.version,0) AS version
+      FROM portfolio_active_publication a JOIN portfolio_snapshots s ON s.id=a.snapshot_id
+      LEFT JOIN LATERAL (
+        SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=s.id AND project_id=$1 ORDER BY source_row LIMIT 1
+      ) r ON true
+      LEFT JOIN project_portfolio_edits e ON e.snapshot_id=s.id AND e.project_id=$1
+      WHERE a.singleton`,[project.id]);
+    if(!entry)return null;
+    const {id:periodId,year,month,revision,created_at,source_row,fields,version,...row}=entry;
+    const sourceValues=row.source_values??Array.from({length:34},()=>null);
+    const detailRow=applyPortfolioEdit({...row,source_row:source_row??0,source_values:sourceValues,project_code:project.code,
+      project_id:project.id,link_state:'linked',paid_through_cutoff:null,
+      monthly_amounts:source_row?row.monthly_amounts:Array.from({length:12},()=>null)},fields);
+    return {period:{id:periodId,year,month,revision,created_at,is_active:true},row:detailRow,version};
+  }
   @Get('portfolio-snapshot') async read(@Req() req:Request,@Query() query:unknown){
     const u=await currentUser(this.db,req);allowed(u);const p=parse(querySchema,query);
     const result=await this.db.query(`WITH selected AS (SELECT * FROM portfolio_snapshots WHERE year=$3 AND month=$4 AND ($5::integer IS NULL OR revision=$5) ORDER BY revision DESC LIMIT 1)
       SELECT s.id,s.year,s.month,s.revision,s.created_at,r.source_row,r.project_code,
         CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN r.project_id ELSE NULL END AS project_id,
         CASE WHEN r.project_id IS NULL THEN 'unlinked' WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable' ELSE 'linked' END AS link_state,
-        (r.source_values||r.source_extra_values) AS source_values,${projectPmUnitSelect} AS pm_unit,${projectPmLabel} AS pm_label,
+        (r.source_values||r.source_extra_values) AS source_values,${projectPmUnitSelect} AS pm_unit,${projectPmLabel} AS pm_label,e.fields AS edit_fields,
         r.contract_amount::text,r.actual_amount::text,ARRAY(SELECT v::text FROM unnest(r.monthly_amounts) WITH ORDINALITY AS a(v,n) ORDER BY n) AS monthly_amounts,
         CASE WHEN r.project_id IS NULL OR p.id IS NULL OR p.archived_at IS NOT NULL THEN NULL ELSE
           (SELECT coalesce(sum(m.paid_amount),0)::text FROM billing_milestones m WHERE m.project_id=r.project_id
             AND m.paid_date>=make_date(s.year,1,1) AND m.paid_date<(make_date(s.year,s.month,1)+interval '1 month')) END AS paid_through_cutoff
       FROM selected s JOIN portfolio_snapshot_rows r ON r.snapshot_id=s.id LEFT JOIN projects p ON p.id=r.project_id ${projectPmUnitJoins}
+      LEFT JOIN project_portfolio_edits e ON e.snapshot_id=s.id AND e.project_id=p.id AND p.archived_at IS NULL
+        AND EXISTS (SELECT 1 FROM portfolio_active_publication a WHERE a.snapshot_id=s.id AND a.singleton)
       WHERE ${scope} ORDER BY r.source_row`,[u.role,u.id,p.year,p.month,p.revision??null]);
     const first=result.rows[0];
     if(!first)return {snapshot:null,rows:[],scope:u.role==='admin'?'all':'visible'};
     const {id,year,month,revision,created_at}=first;
     const candidates=u.role==='admin'&&result.rows.some(row=>row.link_state==='unlinked')?await masterPmCandidates(this.db):new Map();
-    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,pm_label,pm_unit,...row})=>({...row,pm_unit:snapshotPmUnit({...row,pm_label,pm_unit},candidates)}))};
+    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,pm_label,pm_unit,edit_fields,...row})=>
+      applyPortfolioEdit({...row,pm_unit:snapshotPmUnit({...row,pm_label,pm_unit},candidates)},edit_fields))};
   }
   @Post('portfolio-snapshot') async save(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);

@@ -271,6 +271,9 @@ button.overview-stat[aria-pressed=true]{background:var(--active)}
 .table-sticky{max-height:min(62dvh,640px);scrollbar-width:thin}
 .table-sticky thead th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:inset 0 -1px var(--line)}
 .projects-panel .data-table td{height:56px}
+.master-projects-panel .data-table{min-width:50rem}
+.master-projects-panel .data-table td{height:56px}
+.master-projects-panel .settings-search .search-box{max-width:34rem}
 .project-ellipsis{display:block;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:650px){.table-sticky{max-height:none}.projects-panel .data-table td{height:auto}}
 .data-table{width:100%;border-collapse:collapse;text-align:left;font-size:var(--type-ui);color:var(--text)}
@@ -1043,6 +1046,13 @@ summary{cursor:pointer}
 .workspace-groups small{margin:3px 0 4px}
 .workspace-permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:7px;padding:8px 10px 10px}
 .workspace-permissions legend{padding:0 4px;font-weight:700}
+.dialog.workspace-group-dialog{width:min(66rem,calc(100vw - 2rem))}
+.workspace-group-dialog th:not(:first-child),.workspace-group-dialog td{text-align:center}
+.workspace-group-dialog fieldset>.check{margin-block:.6rem}
+.settings-search{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin-block:.35rem}
+.settings-search .search-box{flex:1 1 16rem;max-width:34rem;min-width:min(100%,16rem)}
+.settings-search input::-webkit-search-cancel-button{display:none}
+.settings-admin>section.workspace-master{display:block}
 label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var(--space-2);min-block-size:2rem;padding-block:var(--space-1)}
 .design-checkbox:has(input:enabled){cursor:pointer}
 .design-checkbox:has(input:disabled){color:var(--muted)}
@@ -1622,8 +1632,13 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .portfolio-result-scope button { height:auto; white-space:normal; }
 .portfolio-result-scope .filter-selected{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:100%}
 .portfolio-period h3{margin:0}
-.portfolio-period .portfolio-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(26px,1fr) auto}
-@media(max-width:480px){.portfolio-period .portfolio-choice{grid-template-columns:minmax(0,1fr) auto}.portfolio-period .portfolio-track{grid-column:1/-1;grid-row:2}}
+.portfolio-period-rows{display:grid;grid-template-columns:minmax(0,1fr) minmax(26px,1fr) minmax(0,max-content);column-gap:8px}
+.portfolio-period-rows .portfolio-choice{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+.portfolio-period-rows strong{max-inline-size:14ch}
+@media(max-width:480px){
+  .portfolio-period-rows{grid-template-columns:minmax(0,1fr) minmax(0,max-content)}
+  .portfolio-period .portfolio-track{grid-column:1/-1;grid-row:2}
+}
 
 
 /* G2.6: v133 dashboard composition, scoped to the workbook snapshot. */

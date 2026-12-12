@@ -2,13 +2,13 @@ import { workspaceMenus } from '../../../packages/shared/workspace-admin';
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
 const menuKeys: Record<WorkspaceMenu,string> = {
-  projects:'projects', meetings:'meetings', operations:'operations', assignment:'assignments',
+  dashboard:'dashboard', projects:'projects', meetings:'meetings', operations:'operations', assignment:'assignments',
   risk:'risks', mom:'mom', bast:'bast', 'lesson-learned':'closure', assistant:'assistant',
 };
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {menus:string[];edit:boolean;approve?:boolean}|null;
+  access_group?: {menus:string[];edit:boolean;approve?:boolean;permissions?:object|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
@@ -19,7 +19,7 @@ function sessionUser(user:ServerUser) {
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
     role:admin?'SUPER_ADMIN':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
     approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
-    workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])),
+    workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
   };
 }
 

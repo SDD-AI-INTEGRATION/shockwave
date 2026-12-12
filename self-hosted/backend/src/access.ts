@@ -25,7 +25,7 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   const result = await db.query(
     `SELECT u.id,u.name,u.email,u.role,u.must_change_password,
       CASE WHEN g.id IS NOT NULL AND u.role<>'admin' THEN
-        jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve)
+        jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve,'permissions',g.permissions)
       END AS access_group
       FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN access_groups g ON g.id=u.access_group_id
       WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active`,

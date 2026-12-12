@@ -1,9 +1,9 @@
 import { MasterProjectSettings } from './master-project-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Pencil, Plus, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { masterKinds, masterNames, type MasterDirectory, type MasterEntry, type MasterKind } from '../../../packages/shared/master-data';
-import { normalizedProjectName } from '../../../packages/shared/workspace-admin';
+import { Pencil, Plus } from 'lucide-react';
+import { SettingsSearch, matchesSettingsSearch } from './settings-search';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { masterNames, type MasterDirectory, type MasterEntry, type MasterKind } from '../../../packages/shared/master-data';
 import { TabWorkspace } from './choice-bar';
 import { NavIcon } from './nav-icon';
 import { FormField, Select, TextInput } from './form-controls';
@@ -11,12 +11,11 @@ import { api, Button, ConfirmDialog, DataTable, Dialog, ErrorBox, PendingButton,
 
 const filters=[{id:'all',label:'Semua'},{id:'active',label:'Aktif'},{id:'inactive',label:'Nonaktif'}] as const;
 type Status=(typeof filters)[number]['id'];
-type MasterTab=MasterKind|'corporate-target'|'project';
-const masterTabs:Array<{id:MasterTab;label:string}>=[...masterKinds.map(id=>({id,label:masterNames[id]})),{id:'project',label:'Master Project'},{id:'corporate-target',label:'Target korporat'}];
+type MasterTab='customer'|'corporate-target'|'project'|'imports';
 
 export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterEntry[];current?:string;disabled?:boolean}){
   return <Select name="unitId" defaultValue={current} disabled={disabled}>
-    <option value="">Belum ada unit</option>
+    <option value="">Belum ada Department</option>
     {entries.filter(row=>row.kind==='unit'&&(row.active||row.id===current)).map(row=>
       <option key={row.id} value={row.id}>{row.name}{row.active?'':' (Nonaktif)'}</option>)}
   </Select>;
@@ -24,28 +23,33 @@ export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterE
 
 type MasterSettingsProps={notify:(message:string)=>void;changed:()=>void};
 
-export function MasterSettings({notify,changed}:MasterSettingsProps){
+export function MasterSettings({notify,changed,canManageMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
+  canManageMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
+}){
+  const tabs:Array<{id:MasterTab;label:string}>=[];
+  if(canManageMaster)tabs.push({id:'corporate-target',label:'Target Korporat'},{id:'customer',label:'Customer'});
+  if(projectContent)tabs.push({id:'project',label:'Proyek'});
+  if(canManageMaster)tabs.push({id:'imports',label:'Riwayat Impor'});
   const [directory,setDirectory]=useState<MasterDirectory>();
-  const [kind,setKind]=useState<MasterTab>('pm');
+  const [kind,setKind]=useState<MasterTab>('corporate-target');
   const [error,setError]=useState('');
   function load(){
     setError('');
     return api<MasterDirectory>('/workspace/master').then(setDirectory).catch(e=>setError(e.message));
   }
-  useEffect(()=>{void load()},[]);
-  return <TabWorkspace label="Jenis data master" tabs={masterTabs} value={kind} onChange={setKind} secondary>
-    {kind==='project'?<MasterProjectSettings/>:kind==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
+  useEffect(()=>{if(canManageMaster)void load()},[canManageMaster]);
+  const current=showProjects||!canManageMaster?'project':kind;
+  return <TabWorkspace label="Jenis data master" tabs={tabs} value={current} onChange={next=>{
+    if(next==='project')openProjects();else {setKind(next);if(showProjects)closeProjects()}
+  }} secondary>
+    {current==='project'?projectContent:current==='imports'?<MasterProjectSettings/>:current==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
       {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
         :<p className="muted" role="status">Memuat data master…</p>}
-    </section>:<>
-      {masterKinds.map(item=><div key={item} hidden={item!==kind}>
-        <MasterList kind={item} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>
-      </div>)}
-    </>}
+    </section>:<MasterList key={current} kind={current} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>}
   </TabWorkspace>;
 }
 
-function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps&{
+export function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps&{
   kind:MasterKind;directory:MasterDirectory;onUpdate:(directory:MasterDirectory)=>void;
 }){
   const [filter,setFilter]=useState<Status>('all');
@@ -61,11 +65,9 @@ function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps
   const isPerson=kind==='pm'||kind==='sales';
   const person=directory.people.find(row=>row.id===userId);
   const unitName=(id:string)=>directory.entries.find(row=>row.kind==='unit'&&row.id===id)?.name??'';
-  const search=normalizedProjectName(query);
-  const rows=directory.entries.filter(row=>row.kind===kind&&
-    (filter==='all'||row.active===(filter==='active'))&&
-    normalizedProjectName([row.name,row.code,row.shortName,unitName(row.unitId),
-      directory.people.find(person=>person.id===row.userId)?.email].join(' ')).includes(search));
+  const matchingStatus=directory.entries.filter(row=>row.kind===kind&&(filter==='all'||row.active===(filter==='active')));
+  const rows=matchingStatus.filter(row=>matchesSettingsSearch(query,row.name,row.code,row.shortName,unitName(row.unitId),
+    directory.people.find(person=>person.id===row.userId)?.email));
 
   function edit(row:MasterEntry|null){
     setError('');
@@ -97,16 +99,14 @@ function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps
         <Button type="button" className="button primary" disabled={busy} onClick={()=>edit(null)}><Plus size={16}/> Tambah {label}</Button>
       </div>
       <div className="table-toolbar">
-        <div className="search-box"><Search size={16} aria-hidden="true"/>
-          <TextInput type="search" aria-label={'Cari '+label} placeholder={'Cari '+label} value={query} onChange={event=>setQuery(event.target.value)}/>
-        </div>
+        <SettingsSearch label={'Cari '+label} placeholder={'Cari '+label} value={query} change={setQuery} count={rows.length} total={matchingStatus.length}/>
         <Select aria-label="Filter status master" value={filter} onChange={event=>setFilter(event.target.value as Status)}>
           {filters.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
         </Select>
       </div>
       {error&&editing===undefined&&!confirmation&&<div className="padded"><ErrorBox message={error}/></div>}
       <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} paginate={false}
-        empty={search||filter!=='all'?'Tidak ada data yang cocok.':'Belum ada data '+label+'.'} columns={[
+        empty={query.trim()||filter!=='all'?'Tidak ada data yang cocok.':'Belum ada data '+label+'.'} columns={[
           {id:'name',label:'Nama',sort:row=>row.name,render:row=><><strong>{row.name}</strong>
             {row.userId&&<small className="block muted">{directory.people.find(person=>person.id===row.userId)?.email}</small>}</>},
           ...(isPerson?[{id:'unit',label:'Unit',render:(row:MasterEntry)=>unitName(directory.people.find(person=>person.id===row.userId)?.unitId??row.unitId)||'—'}]:

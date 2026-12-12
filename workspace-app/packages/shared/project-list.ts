@@ -29,7 +29,7 @@ export function selectProjectRows(rows:ProjectRow[],params:URLSearchParams, defa
     (!status||project.status===status)&&
     (!requestedPillars.length||selectedPillars.has(project.pillar))&&
     (params.get('hasRevenue')!=='true'||project.reported)&&
-    [project.id,project.detail.name,project.detail.customer,project.detail.pm,project.pillar,project.sub].join(' ').toLowerCase().includes(query),
+    [project.code??project.id,project.detail.name,project.detail.customer,project.detail.pm,project.detail.sales,project.pillar,project.sub].join(' ').toLowerCase().includes(query),
   );
   if(!value)return results;
   return results.sort((a,b)=>{

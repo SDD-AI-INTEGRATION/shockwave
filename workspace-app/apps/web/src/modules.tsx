@@ -615,14 +615,14 @@ const tabs=[{id:'main',label:'WBS'},{id:'scheduling',label:'Linimasa'},{id:'repo
 function templateFor(project?:ProjectRow){
   return resolvePillar(project?.pillar??'')?.operationsTemplate??'application';
 }
-export function Operations({projects,allProjects=projects,user,notify}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void}) {
+export function Operations({projects,allProjects=projects,user,notify,reportProjectId}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void;reportProjectId?:string}) {
   const writable=['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','PM'].includes(user.role);
   const own=(pid:string)=>allProjects.some(p=>pid===p.id&&(user.role!=='PM'||p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()));
-  const [project,setProject]=useState(()=>projects.find(p=>own(p.id))?.id||projects[0]?.id||'');
+  const [project,setProject]=useState(()=>reportProjectId||projects.find(p=>own(p.id))?.id||projects[0]?.id||'');
   const selected=allProjects.find(p=>p.id===project);
   const activeIds=new Set(projects.map(project=>project.id));
   const [savedPlansOpen,setSavedPlansOpen]=useState(false);
-  const [tab,setTab]=useState(()=>{const saved=sessionStorage.getItem('ops-tab');return tabs.some(({id})=>id===saved)?saved!:'main'});
+  const [tab,setTab]=useState(()=>{if(reportProjectId)return 'report';const saved=sessionStorage.getItem('ops-tab');return tabs.some(({id})=>id===saved)?saved!:'main'});
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
     =useLoadingList<Saved<Record<string,unknown>>>('/documents/operations');
