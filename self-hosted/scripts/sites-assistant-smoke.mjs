@@ -1200,7 +1200,7 @@ try {
   assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
   assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
-  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['projects','mom'],edit:false}));
+  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['dashboard','projects','mom'],edit:false}));
   await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
   // Link only the QA fixture, leaving QA-W2 unlinked. Do not alter production data.
   await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
@@ -1272,9 +1272,10 @@ try {
   await form.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await currentList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
-  const pickedProject=(await pool.query("SELECT id,code FROM projects WHERE name='Proyek Pilihan QA'")).rows[0];
+  const pickedProject=(await pool.query("SELECT id FROM projects WHERE name='Proyek Pilihan QA'")).rows[0];
   assert.ok(pickedProject?.id);
-  await currentList.getByRole('button',{name:'Detail proyek '+pickedProject.code,exact:true}).waitFor();
+  const pickedRow=currentList.getByRole('row').filter({has:page.getByRole('button',{name:'Proyek Pilihan QA',exact:true})});
+  await pickedRow.getByRole('button',{name:/^Detail proyek /}).waitFor();
   await projectSearch.fill('QA');
   const currentProjectOptions=snapshot.locator('.portfolio-multi-options');
   await currentProjectOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).check();
@@ -1321,7 +1322,7 @@ try {
   await masterSearch.fill('');
   assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan baru',current_week:''});
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
-  await page.reload();
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).click();
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
   assert.equal(await weekly.locator('dd').last().innerText(),'—');
@@ -1388,11 +1389,12 @@ try {
     await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[financeGroup.id,member.id]);
     const memberPage=await browser.newPage();
     try{
+      await memberPage.clock.setFixedTime(new Date('2027-02-12T05:00:00Z'));
       await memberPage.goto(origin);
       await memberPage.locator('#login-id').fill(member.email);
       await memberPage.locator('#login-password').fill(password);
       await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
-      await memberPage.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+      await memberPage.getByRole('button',{name:'Dashboard',exact:true}).click();
       const financeResponse=await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6&revision=1');
       assert.equal(financeResponse.status(),200);
       const financeReport=await financeResponse.json();
@@ -1430,18 +1432,19 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
-      const memberAchievement=memberSnapshot.locator('[data-portfolio-metric]').filter({has:memberPage.getByText('Capaian target tahunan (cakupan lengkap)',{exact:true})}).locator('p strong');
+      const memberAchievement=memberSnapshot.locator('[data-portfolio-metric]').filter({has:memberPage.getByText('Capaian target periode',{exact:true})}).locator('strong');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
       const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
       assert.equal(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),'1 · 100%');
       assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
       assert.equal(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),'0 · 0%');
       const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
-      for(const name of ['BA · Bulan ini (Februari)','BA · Sampai dengan Desember 2027']){
-        const choice=memberPeriod.getByRole('button',{name,exact:true});
-        assert.equal(await choice.locator('strong').innerText(),'0');
-        assert.equal(await choice.isDisabled(),true);
-      }
+      const memberMonth=memberPeriod.getByRole('button',{name:'BA · Bulan ini (Februari)',exact:true});
+      const memberYear=memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember 2027',exact:true});
+      assert.equal(await memberMonth.locator('strong').innerText(),'—');
+      assert.equal(await memberMonth.isDisabled(),true);
+      assert.equal(await memberYear.locator('strong').innerText(),'10');
+      assert.equal(await memberYear.isEnabled(),true);
       assert.equal(await memberSnapshot.getByRole('region',{name:'Invoice bulanan workbook',exact:true}).count(),0);
       const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
       await linked.getByRole('cell',{name:project.code,exact:true}).click();
@@ -1632,7 +1635,7 @@ try {
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast'")).rows[0].n,4);
   // A4: real v133 XLSX with split weekly notes and contract-note suffix,
   // publish through the browser, re-export, and import the actual export.
-  await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer','Client A','QA-CLIENT-A'),('sales','QA Sales',''),('pm','QA PM','')");
+  await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer','Client A','QA-CLIENT-A'),('customer','Client B','QA-CLIENT-B'),('sales','QA Sales',''),('pm','QA PM',''),('pm','QA PM B','')");
   const splitHeaders=[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS'];
   const splitValues=fixture('QA-V133','Workbook split QA','Client A',20);
   splitValues[8]='2027-01-01';splitValues[9]='2027-12-31';
