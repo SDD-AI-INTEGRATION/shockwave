@@ -325,7 +325,10 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     }catch(e){
       setRemoveError((e as Error).message);
       if (e instanceof ApiError && [404, 409].includes(e.status)) retryList();
-    }finally{active.current=false;setRemoving(false)}
+    } finally {
+      active.current = false;
+      setRemoving(false);
+    }
   }
   useEffect(()=>()=>{photoRequest.current.token++},[]);
 

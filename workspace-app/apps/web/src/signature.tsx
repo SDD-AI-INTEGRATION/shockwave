@@ -22,12 +22,15 @@ export function Signature({label,value,change,disabled}: {label:string;value:str
     finally{if(token===request.current)setPending(false)}
   }
   function draw(e:PointerEvent<HTMLCanvasElement>,start=false) {
-    if(disabled||pending)return;
+    if (disabled || pending) return;
     const element=e.currentTarget, bounds=element.getBoundingClientRect(),ctx=element.getContext('2d')!;
     const x=(e.clientX-bounds.left)*element.width/bounds.width,y=(e.clientY-bounds.top)*element.height/bounds.height;
     if(start){
       element.setPointerCapture(e.pointerId);drawing.current=true;ctx.strokeStyle='#102052';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.1,y);ctx.stroke();
-    }else if(drawing.current){ctx.lineTo(x,y);ctx.stroke()}
+    } else if (drawing.current) {
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
   }
   return <div className="signature-field" aria-busy={pending}><strong>{label}</strong>{value?<img src={value} alt={'Tanda tangan '+label}/>:<canvas width={440} height={130} ref={canvas} onPointerDown={e=>draw(e,true)} onPointerMove={e=>draw(e)} onPointerCancel={()=>{drawing.current=false}} onPointerUp={()=>{if(drawing.current){drawing.current=false;request.current++;change(canvas.current!.toDataURL('image/png'))}}}/>}<div className="heading-actions"><input ref={input} hidden aria-label={'File tanda tangan '+label} type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled||pending} onChange={event=>{
     const file=event.currentTarget.files?.[0];event.currentTarget.value='';
