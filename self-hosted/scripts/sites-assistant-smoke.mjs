@@ -1088,7 +1088,7 @@ try {
   await page.reload();
   await assertUnifiedProjects();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
-  const {rows:[project]}=await pool.query("SELECT id FROM projects WHERE name='Proyek Bersama QA'");
+  const {rows:[project]}=await pool.query("SELECT id,code FROM projects WHERE name='Proyek Bersama QA'");
   const contractEquals=async amount=>(await pool.query('SELECT contract_value=$2::numeric AS correct FROM projects WHERE id=$1',[project.id,amount])).rows[0].correct;
   assert.equal(await contractEquals(1234567),true);
   await page.goto(origin+'/#projects');
@@ -1206,10 +1206,10 @@ try {
   await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
 
-  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
-  const linkedRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
+  await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
+  const linkedRow=snapshot.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
   await assertUnifiedProjects();
-  await linkedRow.getByRole('cell',{name:'QA-W1',exact:true}).click();
+  await linkedRow.getByRole('cell',{name:project.code,exact:true}).click();
   await projectDetail.getByText('7,65',{exact:true}).first().waitFor();
   await projectDetail.getByRole('region',{name:'Keuangan 2027',exact:true}).waitFor();
   assert.equal(await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
@@ -1246,7 +1246,7 @@ try {
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
-  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
+  await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).click();
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await assertUnifiedProjects();
@@ -1272,9 +1272,9 @@ try {
   await form.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await currentList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
-  const pickedProject=(await pool.query("SELECT id FROM projects WHERE name='Proyek Pilihan QA'")).rows[0];
+  const pickedProject=(await pool.query("SELECT id,code FROM projects WHERE name='Proyek Pilihan QA'")).rows[0];
   assert.ok(pickedProject?.id);
-  await currentList.getByRole('button',{name:'Detail proyek '+pickedProject.id,exact:true}).waitFor();
+  await currentList.getByRole('button',{name:'Detail proyek '+pickedProject.code,exact:true}).waitFor();
   await projectSearch.fill('QA');
   const currentProjectOptions=snapshot.locator('.portfolio-multi-options');
   await currentProjectOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).check();
@@ -1322,7 +1322,7 @@ try {
   assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan baru',current_week:''});
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await page.reload();
-  await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
+  await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).click();
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
   assert.equal(await weekly.locator('dd').last().innerText(),'—');
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
@@ -1406,7 +1406,7 @@ try {
     const memberSnapshot=memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'});
     const memberOperational=memberPage.getByRole('region',{name:'Daftar proyek',exact:true});
     if(index===0){
-      await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+      await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
       assert.equal(await memberOperational.count(),0,'Finance-enabled manager has one unified project list');
       await memberSnapshot.getByRole('button',{name:'Proyek Bersama QA',exact:true}).click();
@@ -1415,7 +1415,7 @@ try {
       await managerDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
       await managerDetail.waitFor({state:'hidden'});
       assert.equal(await memberPage.locator('main table.data-table:visible').count(),1);
-      await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+      await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberOperational.count(),0);
     }else{
       await memberOperational.waitFor();
@@ -1428,7 +1428,7 @@ try {
     assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
     assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
     if(index===0){
-      await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).waitFor();
+      await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
       const memberAchievement=memberSnapshot.locator('[data-portfolio-metric]').filter({has:memberPage.getByText('Capaian target tahunan (cakupan lengkap)',{exact:true})}).locator('p strong');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
@@ -1443,8 +1443,8 @@ try {
         assert.equal(await choice.isDisabled(),true);
       }
       assert.equal(await memberSnapshot.getByRole('region',{name:'Invoice bulanan workbook',exact:true}).count(),0);
-      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
-      await linked.getByRole('cell',{name:'QA-W1',exact:true}).click();
+      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
+      await linked.getByRole('cell',{name:project.code,exact:true}).click();
       const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
       await memberDrawer.waitFor();
       const july=memberDrawer.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).getByRole('row',{name:/^Juli /});
@@ -1452,7 +1452,7 @@ try {
       assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
       await memberDrawer.getByRole('button',{name:'Tutup',exact:true}).last().click();
     }else{
-      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).count(),0);
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).count(),0);
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
       assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
     }

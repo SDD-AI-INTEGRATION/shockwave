@@ -387,7 +387,7 @@ async function selfHostedProtections(surface,restricted,users,projects){
   const master=(await pool.query("SELECT id FROM master_entries WHERE kind='pm' AND name='Synthetic manager Z'")).rows[0].id;
   const assignmentId=randomUUID(),lessonId=randomUUID();
   const fields={projectName:'Zulu acceptance',projectNo:'QA-P5-Z',customer:'Synthetic customer Z',classification:'Sedang',
-    pmId:master,pm:'Synthetic manager Z',pmTitle:'Project Manager',pmUnit:'',signer:'Synthetic signer',signerTitle:'Manager',signerUnit:'PMO',
+    pmId:master,pm:'Synthetic manager Z',pmTitle:'Project Manager',pmUnit:'',signerId:users.approver.id,
     numberMode:'Otomatis',number:'',place:'Jakarta',date:'2027-09-30'};
   await json(surface.page,'/api/v1/documents/assignment/'+assignmentId,'PUT',{version:0,data:{projectId,fields}},200);
   const lessonData={projectId,projectName:'Zulu acceptance',preparedByName:'Synthetic author',projectManagerName:'Synthetic manager Z',documentDate:'2027-09-30',
@@ -549,7 +549,7 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:manualName,exact:true}).click();
   const nativeDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await nativeDrawer.getByRole('heading',{name:manualName,exact:true}).waitFor();
-  assert.equal(await nativeDrawer.getByRole('button',{name:'Ubah detail',exact:true}).isEnabled(),true);
+  await nativeDrawer.getByRole('button',{name:'Ubah detail',exact:true}).click({trial:true});
   assert.equal(await nativeDrawer.getByRole('region',{name:'Keuangan '+fixture.year,exact:true}).count(),0,'A native drawer does not pretend to have workbook financial facts');
   await closeDrawer(nativeDrawer);
   await navigate(surface,'Dashboard');
