@@ -4,9 +4,14 @@ import { downloadFile } from './download';
 import { NavIcon } from './nav-icon';
 import { PendingButton } from './ui';
 
-const documentPage={width:210,height:297,margin:10};
-const contentWidth=documentPage.width-2*documentPage.margin;
-const contentHeight=documentPage.height-2*documentPage.margin;
+function documentSettings(paper:HTMLElement){
+  const landscape=paper.dataset.pageOrientation==='landscape';
+  const styled=paper.dataset.pageMargin!==undefined;
+  const margin=styled?Number(paper.dataset.pageMargin):10;
+  return {width:landscape?297:210,height:landscape?210:297,margin,landscape,styled,
+    font:paper.style.fontFamily||'Figtree',size:parseFloat(paper.style.fontSize)||10};
+}
+
 
 type Format = DownloadFormat;
 type Cell = { text:string; tone?:string };
@@ -84,7 +89,7 @@ async function picture(element:HTMLImageElement|SVGSVGElement) {
   }finally{if(!isPhoto)URL.revokeObjectURL(source)}
 }
 
-async function wordDocument(source:Block[], name:string){
+async function wordDocument(source:Block[], name:string, pageSettings:ReturnType<typeof documentSettings>){
   const { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, ImageRun, HeadingLevel, HeightRule, WidthType, convertMillimetersToTwip }=await import('docx');
   const para=(text:string, options:{heading?:number;tone?:string;header?:boolean;table?:boolean}={})=>{
     const {heading,tone,header}=options;
@@ -92,7 +97,7 @@ async function wordDocument(source:Block[], name:string){
     return new Paragraph({
       heading:heading===2?HeadingLevel.TITLE:heading===3?HeadingLevel.HEADING_1:heading===4?HeadingLevel.HEADING_2:heading?HeadingLevel.HEADING_3:undefined,
       spacing:{after:heading?100:options.table?40:75,line:heading||options.table?280:360}, keepNext:!!heading,
-      children:text.split('\n').map((line,index)=>new TextRun({text:line,break:index?1:undefined,bold:!!heading||header||!!tone,color,font:heading?'Bricolage Grotesque':'Figtree',size:heading===2?34:heading?23:20})),
+      children:text.split('\n').map((line,index)=>new TextRun({text:line,break:index?1:undefined,bold:!!heading||header||!!tone,color,font:pageSettings.styled?pageSettings.font:heading?'Bricolage Grotesque':'Figtree',size:heading===2?pageSettings.size*2+14:heading?pageSettings.size*2+3:pageSettings.size*2})),
     });
   };
   const children:Array<InstanceType<typeof Paragraph>|InstanceType<typeof Table>>=[];
@@ -116,19 +121,19 @@ async function wordDocument(source:Block[], name:string){
       children.push(new Paragraph({children:[new ImageRun({type:'png',data:image,transformation:{width,height}})]}));
     }
   }
-  const margin=convertMillimetersToTwip(documentPage.margin);
+  const margin=convertMillimetersToTwip(pageSettings.margin);
   const page={
-    size:{width:convertMillimetersToTwip(documentPage.width),height:convertMillimetersToTwip(documentPage.height)},
+    size:{width:convertMillimetersToTwip(pageSettings.landscape?pageSettings.height:pageSettings.width),height:convertMillimetersToTwip(pageSettings.landscape?pageSettings.width:pageSettings.height),orientation:pageSettings.landscape?'landscape' as const:'portrait' as const},
     margin:{top:margin,bottom:margin,left:margin,right:margin},
   };
   const doc=new Document({styles:{default:{document:{run:{font:'Figtree',size:20}}}},sections:[{properties:{page},children}]});
   downloadFile(await Packer.toBlob(doc),name+'.docx');
 }
 
-async function excelDocument(source:Block[], name:string){
+async function excelDocument(source:Block[], name:string, pageSettings:ReturnType<typeof documentSettings>){
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
-  const sheet=book.addWorksheet('Dokumen',{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const sheet=book.addWorksheet('Dokumen',{pageSetup:{paperSize:9,orientation:pageSettings.landscape?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:pageSettings.margin/25.4,right:pageSettings.margin/25.4,top:pageSettings.margin/25.4,bottom:pageSettings.margin/25.4,header:0,footer:0}}});
   const columns=Math.max(3,...source.map(block=>block.kind==='table'?block.rows[0]?.length??0:0));
   sheet.columns=Array.from({length:columns},()=>({width:columns>4?21:27}));
   for(const block of source){
@@ -137,7 +142,7 @@ async function excelDocument(source:Block[], name:string){
       sheet.mergeCells(row.number,1,row.number,columns);
       const cell=row.getCell(1);
       cell.alignment={wrapText:true,vertical:'middle',indent:1};
-      cell.font={bold:!!block.heading||!!block.tone,size:block.heading===2?17:block.heading?12:10,color:{argb:'FF'+(block.tone?palette[block.tone].ink:'14224B')}};
+      cell.font={bold:!!block.heading||!!block.tone,name:pageSettings.font,size:block.heading===2?pageSettings.size+7:block.heading?pageSettings.size+2:pageSettings.size,color:{argb:'FF'+(block.tone?palette[block.tone].ink:'14224B')}};
       if(block.heading||block.tone)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+(block.tone?palette[block.tone].fill:'EAF0FC')}};
       row.height=Math.min(405,Math.max(block.heading===2?32:19,block.text.split('\n').reduce((count,line)=>count+Math.max(1,Math.ceil(line.length/(columns*20))),0)*15+5));
     }
@@ -148,7 +153,7 @@ async function excelDocument(source:Block[], name:string){
         row.eachCell({includeEmpty:true},(cell,i)=>{
           const header=block.header&&index===0;
           const tone=cells[i-1]?.tone;
-          cell.font={size:10,bold:header||!!tone,color:{argb:'FF'+(header?'FFFFFF':tone?palette[tone].ink:'14224B')}};
+          cell.font={name:pageSettings.font,size:pageSettings.size,bold:header||!!tone,color:{argb:'FF'+(header?'FFFFFF':tone?palette[tone].ink:'14224B')}};
           cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+(header?'213969':tone?palette[tone].fill:index%2?'F5F7FB':'FFFFFF')}};
           cell.alignment={wrapText:true,vertical:'top',indent:1};
           cell.border={bottom:{style:'thin',color:{argb:'FFDCE0EA'}}};
@@ -187,12 +192,17 @@ function captureStyles(){
 
 export async function buildDocumentPdf(element:HTMLElement,name:string){
   const [{default:html2canvas},{jsPDF}]=await Promise.all([import('html2canvas'),import('jspdf')]);
+  const documentPage=documentSettings(element);
+  const contentWidth=documentPage.width-2*documentPage.margin;
+  const contentHeight=documentPage.height-2*documentPage.margin;
+  const orientation=documentPage.landscape?'landscape':'portrait';
   const host=document.createElement('div');
   host.className='document-export-surface';
   host.style.width=contentWidth+'mm';
   host.setAttribute('aria-hidden','true');
   const copy=element.cloneNode(true) as HTMLElement;
   copy.style.removeProperty('zoom');
+  copy.style.removeProperty('padding');
   copy.querySelectorAll('[data-no-export]').forEach(node=>node.remove());
   host.append(copy);
   document.body.append(host);
@@ -205,7 +215,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
     const font=getComputedStyle(copy).fontFamily;
     const width=Math.ceil(bounds.width);
     const height=Math.ceil(bounds.height);
-    const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});
+    const pdf=new jsPDF({unit:'mm',format:'a4',orientation,compress:true});
     pdf.setProperties({title:copy.querySelector('h2')?.textContent??name,creator:'Shockwave PMO'});
     const {margin}=documentPage;
     const pageWidth=contentWidth;
@@ -299,7 +309,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
       const max=Math.min(height,top+capacity);
       const forced=forcedBreaks.find(position=>position>top&&position<=max);
       const end=forced??(max===height?height:safeBreaks.find(position=>position<=max&&position>top+24)??max);
-      if(top)pdf.addPage();
+      if(top)pdf.addPage('a4',orientation);
       if(header)await renderSlice(header.headTop,header.headHeight,margin,true);
       await renderSlice(top,end-top,margin+(header?.headHeight??0)*mmPerPixel);
       top=end;
@@ -310,7 +320,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
       pdf.setTextColor('#596987');
       for(let page=1;page<=pages;page++){
         pdf.setPage(page);
-        pdf.text('Halaman '+page+' / '+pages,200,292,{align:'right'});
+        pdf.text('Halaman '+page+' / '+pages,documentPage.width-documentPage.margin,documentPage.height-5,{align:'right'});
       }
     }
     return pdf.output('blob');
@@ -318,6 +328,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
 }
 
 export async function printDocument(paper:HTMLElement,name:string){
+  const documentPage=documentSettings(paper);
   const tab=window.open('about:blank','_blank');
   if(!tab)throw new Error('Izinkan jendela baru untuk mencetak dokumen.');
   tab.opener=null;
@@ -337,7 +348,7 @@ export async function printDocument(paper:HTMLElement,name:string){
       body{margin:0;background:#edf0f5;color:#222;font:14px Arial,sans-serif}
       button{margin:12px;padding:8px 16px}
       canvas{display:block;width:${documentPage.width}mm;height:${documentPage.height}mm;margin:0 auto 8px;background:white}
-      @page{size:A4 portrait;margin:0}
+      @page{size:A4 ${documentPage.landscape?'landscape':'portrait'};margin:0}
       @media print{body{background:white}button{display:none}canvas{margin:0;break-after:page}canvas:last-child{break-after:auto}}
     `;
     target.head.append(css);
@@ -392,8 +403,8 @@ export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onErro
     working.current=true;setBusy(true);onError('');
     try{
       if(format==='PDF')downloadFile(await buildDocumentPdf(document,name),name+'.pdf');
-      else if(format==='Word')await wordDocument(blocks(document),name);
-      else await excelDocument(blocks(document),name);
+      else if(format==='Word')await wordDocument(blocks(document),name,documentSettings(document));
+      else await excelDocument(blocks(document),name,documentSettings(document));
     }catch(error){onError('Unduhan gagal. '+(error as Error).message)}finally{working.current=false;setBusy(false)}
   }
   return <DownloadMenu label={label} available={formats} busy={busy} disabled={disabled} describedBy={describedBy} download={format=>void download(format)}/>;

@@ -1,12 +1,18 @@
+import { paperLayout } from './document-layout';
+import { LayoutControls } from './layout-controls';
+import { defaultLayout, type DocumentLayout } from '../../../packages/shared/document-layout';
 import { logbookImage, rasterData } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
-import { useRef, useState, type RefObject } from 'react';
+import { Fragment, useRef, useState, type RefObject } from 'react';
 import { sortedLogbook, type LogbookEntry } from '../../../packages/shared/logbook';
 import { Button, dateLabel, Dialog, ErrorBox } from './ui';
 import { DocumentPreview } from './document-workspace';
 import { DocumentExport } from './document-export';
 
+type GanttRow={id:string;code:string;name:string;weight:number;plan:(number|null)[];actual:(number|null)[]};
+type GanttPhase={id:string;code:string;name:string;rows:GanttRow[]};
 export type Metrics = {
+  gantt?:GanttPhase[];reportedWeeks?:boolean[];
   dates:string[];plan:number[];actual:number[];week:number;weekDate?:string;notes?:string;noteImages?:string[];
   issues?:{id:string;description:string;status:string;owner:string}[];
   activities?:{name:string;weight:number;plan:number;actual:number}[];
@@ -75,13 +81,112 @@ function WeeklyPreviewCurve({metrics}: {metrics:Metrics}){
   </figure>;
 }
 
-export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookEntry[];source?:string;logo?:string}){
+function activityProgress(rows:GanttRow[],type:'plan'|'actual',weeks:number,weight:number){
+  const last=rows.map(()=>0);
+  return Array.from({length:weeks},(_,week)=>{
+    let reported=false;
+    let total=0;
+    rows.forEach((row,index)=>{
+      const value=row[type][week];
+      if(value!=null){reported=true;last[index]=value}
+      total+=row.weight*last[index];
+    });
+    return reported&&weight>0?total/weight:null;
+  });
+}
+
+export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:boolean}){
+  const {gantt,dates,week,plan,actual,reportedWeeks}=metrics;
+  const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
+  if(!gantt?.length)return null;
+  const blockSize=compact?9:Math.max(1,dates.length);
+  const blocks=Array.from({length:Math.ceil(dates.length/blockSize)},(_,block)=>
+    dates.slice(block*blockSize,(block+1)*blockSize).map((date,index)=>({date,index:block*blockSize+index})));
+  const format=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
+  const label=(value:number)=>format.format(value);
+  const latest=reportedWeeks?.[week]?actual[week]:undefined;
+  const gap=latest===undefined?null:latest-(plan[week]??0);
+
+  const activities=gantt.map(phase=>{
+    const weight=phase.rows.reduce((sum,row)=>sum+row.weight,0);
+    const plan=activityProgress(phase.rows,'plan',dates.length,weight);
+    const actual=activityProgress(phase.rows,'actual',dates.length,weight);
+    return {...phase,weight,plan,actual,firstComplete:actual.indexOf(100)};
+  });
+  return <section className={'weekly-gantt '+(compact?'paper-section gantt-compact':'panel padded')}>
+    <h3>Gantt Chart Proyek</h3>
+    <p>Progres kumulatif per aktivitas. Angka menunjukkan persentase. Sel aktual kosong berarti belum ada laporan untuk minggu tersebut.</p>
+    <div className="gantt-legend"><span className="gantt-plan">Plan</span><span className="gantt-actual">Aktual</span></div>
+    {blocks.map(columns=><div className="gantt-block" key={columns[0].index}>
+      <div className="gantt-scroll" tabIndex={compact?undefined:0} role="region" aria-label="Linimasa Plan dan Aktual">
+        <table className="gantt-table">
+          <thead><tr><th scope="col">WBS</th><th scope="col">Aktivitas</th><th scope="col">Bobot</th><th scope="col">Progres</th>
+            {columns.map(({date,index})=><th scope="col" key={index} className={index===week?'gantt-current':undefined}>
+              <span className="gantt-week-label">W{index}</span><small>{date}</small>
+            </th>)}
+          </tr></thead>
+          <tbody>{activities.map(phase=>{
+            const open=expanded.has(phase.id);
+            return <Fragment key={phase.id}>
+            {(['plan','actual'] as const).map((type,line)=><tr className="gantt-phase" key={type}>
+              {line===0?<><th scope="row">{phase.code}</th><td>{phase.name}
+                {!compact&&phase.rows.length>0&&<button type="button" className="table-link gantt-detail" aria-expanded={open}
+                  aria-label={(open?'Tutup detail ':'Buka detail ')+phase.name} onClick={()=>setExpanded(previous=>{
+                    const next=new Set(previous);
+                    if(next.has(phase.id))next.delete(phase.id);else next.add(phase.id);
+                    return next;
+                  })}>{open?'Tutup detail':'Detail'}</button>}</td><td>{label(phase.weight)}</td></>:<><td/><td/><td/></>}
+              <td>{type==='plan'?'Plan':'Aktual'}</td>
+              {columns.map(({index})=>{
+                const value=phase[type][index];
+                const carry=type==='actual'&&value===100&&phase.firstComplete>=0&&index>phase.firstComplete;
+                return <td key={index} className={index===week?'gantt-current':undefined}>
+                  {value!==null&&<span className={carry?'gantt-completed':value===0?'gantt-zero':type==='plan'?'gantt-plan':'gantt-actual'}>{label(value)}</span>}
+                </td>;
+              })}
+            </tr>)}
+            {open&&phase.rows.map(row=>{
+              const firstComplete=row.actual.indexOf(100);
+              return <Fragment key={row.id}>
+              {(['plan','actual'] as const).map((type,line)=><tr key={type}>
+                {line===0?<><th scope="row">{row.code}</th><td className="gantt-activity">{row.name}</td><td>{label(row.weight)}</td></>:<><td/><td/><td/></>}
+                <td>{type==='plan'?'Plan':'Aktual'}</td>
+                {columns.map(({index})=>{
+                  const progress=row[type][index];
+                  const carry=type==='actual'&&progress===100&&firstComplete>=0&&index>firstComplete;
+                  return <td key={index} className={index===week?'gantt-current':undefined}>
+                    {progress!=null&&<span className={carry?'gantt-completed':progress===0?'gantt-zero':type==='plan'?'gantt-plan':'gantt-actual'} data-progress={progress>=100?'complete':progress>66?'high':progress>33?'medium':'low'}>{label(progress)}</span>}
+                  </td>;
+                })}
+              </tr>)}
+            </Fragment>})}
+          </Fragment>})}</tbody>
+        </table>
+      </div>
+      <div className="gantt-scroll" tabIndex={compact?undefined:0} role="region" aria-label="Progres kumulatif berbobot">
+        <div className="gantt-progress" style={{gridTemplateColumns:'repeat('+columns.length+', minmax('+(compact?'0':'4.5rem')+', 1fr))'}}>
+          {columns.map(({index})=><div key={index} className={index===week?'gantt-current':undefined}>
+            <div className="gantt-bars">
+              <span className="gantt-plan" title={'Plan '+label(plan[index]??0)} style={{height:(plan[index]??0)+'%'}}/>
+              {reportedWeeks?.[index]&&<span className="gantt-actual" title={'Aktual '+label(actual[index]??0)} style={{height:(actual[index]??0)+'%'}}/>}
+            </div>
+            <strong>W{index}</strong><small>{label(plan[index]??0)} / {reportedWeeks?.[index]?label(actual[index]??0):'—'}</small>
+          </div>)}
+        </div>
+      </div>
+    </div>)}
+    <p><strong>Progres kumulatif berbobot W{week}</strong> · Plan {label(plan[week]??0)} · Aktual {latest===undefined?'—':label(latest)}
+      {gap!==null&&' · Selisih '+format.format(gap)+' poin persentase'}</p>
+  </section>;
+}
+
+export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo,layout}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookEntry[];source?:string;logo?:string;layout?:DocumentLayout}){
   const operationsLogo=useDocumentLogo('operations');
   const {week,dates,plan,actual}=metrics;
   const noteImages=(metrics.noteImages??[]).filter(rasterData);
-  return <article ref={paper} className="paper weekly-paper">
+  return <article ref={paper} className="paper weekly-paper weekly-landscape" {...paperLayout(layout??defaultLayout,true)}>
     <header className="document-letterhead">
-      <img src={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>
+      {layout?.showLogo!==false&&<img src={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
       <h2>Laporan mingguan</h2>
       <p><strong>{project}</strong></p>
       <p>Minggu {week} · {dates[week]||'—'}</p>
@@ -93,6 +198,7 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
       <div><dt>{scheduleIndexLabel}</dt><dd>{index(plan[week],actual[week])}</dd></div>
     </dl>
     <section className="paper-section"><h3>Kurva S</h3><WeeklyPreviewCurve metrics={metrics}/></section>
+    <WeeklyGantt metrics={metrics} compact/>
     <section className="paper-section"><h3>Riwayat kemajuan</h3><table><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section>
     {metrics.activities?.length?<section className="paper-section"><h3>Aktivitas minggu ini</h3><table><thead><tr>{['Aktivitas','Bobot','Rencana','Aktual'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{metrics.activities.map((activity,i)=><tr key={i}><td>{activity.name}</td><td>{percent(activity.weight)}</td><td>{percent(activity.plan)}</td><td>{percent(activity.actual)}</td></tr>)}</tbody></table></section>:null}
     {entries.length>0&&<section className="paper-section">
@@ -116,13 +222,13 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
   </article>;
 }
 
-export function WeeklyReportPreview({project,metrics,name,entries,close}: {project:string;metrics:Metrics;name:string;entries:LogbookEntry[];close:()=>void}){
+export function WeeklyReportPreview({project,metrics,name,entries,close,layout,changeLayout}: {project:string;metrics:Metrics;name:string;entries:LogbookEntry[];close:()=>void;layout?:DocumentLayout;changeLayout:(layout:DocumentLayout)=>void}){
   const [error,setError]=useState('');
   const paper=useRef<HTMLElement>(null);
-  return <Dialog title="Pratinjau laporan mingguan" close={close}>
+  return <Dialog title="Pratinjau laporan mingguan" className="landscape-preview-dialog" close={close}>
     <div className="dialog-content">
       {error&&<ErrorBox message={error}/>}
-      <DocumentPreview paper={paper} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
+      <DocumentPreview landscape paper={paper} toolbar={<LayoutControls layout={layout} change={changeLayout}/>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
     </div>
     <div className="dialog-actions"><Button className="button" onClick={close}>Tutup</Button></div>
   </Dialog>;

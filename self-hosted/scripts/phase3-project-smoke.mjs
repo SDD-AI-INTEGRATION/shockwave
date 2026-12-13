@@ -16,13 +16,14 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.equal(period.year,2027);assert.equal(period.month,9);assert.equal(period.revision,4);
 
   const periodSelector=snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true});
-  assert.equal(await periodSelector.inputValue(),period.id);
+  assert.equal(await periodSelector.count(),0);
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   const reset=snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true});
   if(await reset.isEnabled())await reset.click();
   const table=snapshot.locator('table.data-table');
   const rowFor=code=>table.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek '+code,exact:true})});
   await rowFor('QA-V133-B').waitFor();
-  const codes=async()=>table.locator('tbody tr td[data-label="No project"]').allTextContents();
+  const codes=async()=>table.locator('tbody tr td[data-label="Nomor proyek"]').allTextContents();
   async function expectOrder(expected){
     await table.locator('tbody tr').first().getByRole('cell',{name:expected[0],exact:true}).waitFor();
     assert.deepEqual((await codes()).map(value=>value.trim()),expected,'Table rows follow the selected full-result sort');
@@ -33,11 +34,11 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
     if(await button.locator('..').getAttribute('aria-sort')!=='ascending')await button.click();
     assert.equal(await button.locator('..').getAttribute('aria-sort'),'ascending');
   }
-  async function exportWorkbook(filtered=false){
-    await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-    const event=page.waitForEvent('download');
-    await projectHeader.getByRole('menuitem',{name:filtered?'Data laporan terfilter (.xlsx)':'Data laporan (.xlsx)',exact:true}).click();
-    const download=await event;
+  async function exportWorkbook(){
+    const [download]=await Promise.all([
+      page.waitForEvent('download'),
+      projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).click(),
+    ]);
     assert.match(download.suggestedFilename(),/\.xlsx$/);
     const stream=await download.createReadStream();assert.ok(stream);
     const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));
@@ -74,8 +75,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   }
   await verifyOriginal();
 
-  // The one project surface opens editable linked details directly and keeps
-  // the selected report and filter when the drawer closes.
+  // Opening and closing a linked project on Dashboard preserves the report and filter.
   const fallback=page.getByRole('region',{name:'Daftar proyek',exact:true});
   assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).count(),0);
@@ -88,7 +88,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await rowFor('QA-V133-B').getByRole('button',{name:'Workbook split QA B',exact:true}).click();
   const scopedDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await scopedDrawer.getByRole('heading',{name:'Workbook split QA B',exact:true}).waitFor();
-  assert.equal(await scopedDrawer.getByRole('button',{name:'Ubah detail',exact:true}).isEnabled(),true,'Linked projects remain editable from the unified list');
+  assert.equal(await scopedDrawer.getByRole('button',{name:'Ubah detail',exact:true}).count(),0,'The Dashboard provides a read-only view');
   const scopedNavigation=scopedDrawer.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
   await scopedNavigation.getByText('1 dari 1',{exact:true}).waitFor();
   assert.equal(await scopedNavigation.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
@@ -100,14 +100,15 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.equal(await page.locator('main table.data-table:visible').count(),1);
   await rowFor('QA-V133-B').waitFor();
   assert.equal(await query.inputValue(),'Workbook split QA B');
-  assert.equal(await periodSelector.inputValue(),period.id);
+  assert.equal(await periodSelector.count(),0);
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   assert.deepEqual((await codes()).map(value=>value.trim()),['QA-V133-B']);
   assert.equal(await fallback.count(),0);
   await reset.click();await rowFor('QA-V133').waitFor();
 
   await sortAscending('Nama proyek');
   await expectOrder(['QA-V133','QA-V133-B']);
-  await sortAscending('Realisasi workbook');
+  await sortAscending('Kontrak porsi 2027');
   const ordered=['QA-V133-B','QA-V133'];
   await expectOrder(ordered);
 
@@ -141,7 +142,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.equal(await finance.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).locator('tbody tr').count(),12);
   await projectDialog.locator('.project-id').filter({hasText:'QA-V133-B · Snapshot September 2027 · revisi 4'}).waitFor();
   const firstActual=finance.locator('dl > div').filter({has:page.getByText('Realisasi periode',{exact:true})}).locator('dd');
-  assert.match(await firstActual.innerText(),/^Rp 2(?:,00)? juta$/);
+  assert.match(await firstActual.innerText(),/^2(?:,00)?$/);
   const nav=projectDialog.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
   assert.equal(await nav.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
   await nav.getByText('1 dari 2',{exact:true}).waitFor();
@@ -149,38 +150,30 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await projectDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
   await nav.getByText('2 dari 2',{exact:true}).waitFor();
   assert.equal(await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
-  assert.match(await firstActual.innerText(),/^Rp 20(?:,00)? juta$/);
+  assert.match(await firstActual.innerText(),/^20(?:,00)?$/);
   await projectDialog.getByRole('region',{name:'Informasi workbook',exact:true}).getByText('1 Jan 2027',{exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await projectDialog.waitFor({state:'hidden'});
 
-  await rowFor('QA-V133-B').getByRole('button',{name:'Lihat workbook QA-V133-B',exact:true}).click();
-  const workbookDialog=page.getByRole('dialog',{name:'Detail proyek workbook',exact:true});
-  await workbookDialog.getByRole('heading',{name:'Workbook split QA B',exact:true}).waitFor();
-  const workbookNav=workbookDialog.getByRole('navigation',{name:'Navigasi detail workbook',exact:true});
-  assert.equal(await workbookNav.getByRole('button',{name:'Proyek workbook sebelumnya',exact:true}).isDisabled(),true);
-  await workbookNav.getByText('1 dari 2',{exact:true}).waitFor();
-  await workbookNav.getByRole('button',{name:'Proyek workbook berikutnya',exact:true}).click();
-  await workbookDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
-  await workbookNav.getByText('2 dari 2',{exact:true}).waitFor();
-  assert.equal(await workbookNav.getByRole('button',{name:'Proyek workbook berikutnya',exact:true}).isDisabled(),true);
-  assert.equal(await workbookDialog.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
-  await workbookDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
-  await workbookDialog.waitFor({state:'hidden'});
+  assert.equal(await snapshot.getByRole('button',{name:/^Lihat workbook/}).count(),0);
 
   // Disclosure is itself interactive and must not activate the enclosing row.
-  const residual=rowFor('QA-V133').locator('td[data-label="Februari"] details.portfolio-money-note');
-  await residual.getByText('≈ Rp 0',{exact:false}).waitFor();
+  const residual=rowFor('QA-V133').locator('td[data-label="Feb"] details.portfolio-money-note');
+  await residual.getByText('≈ 0',{exact:false}).waitFor();
   const residualSummary=residual.locator('summary');
-  assert.equal(await residualSummary.getAttribute('aria-label'),'Nilai asli -Rp 1.000');
+  assert.equal(await residualSummary.getAttribute('aria-label'),'Nilai asli -1.000 sebelum pembulatan.');
   await residualSummary.click();
-  await residual.getByText('Nilai asli -Rp 1.000 sebelum pembulatan ke juta rupiah.',{exact:true}).waitFor();
-  assert.equal(await projectDialog.count(),0);assert.equal(await workbookDialog.count(),0);
+  await residual.getByText('Nilai asli -1.000 sebelum pembulatan.',{exact:true}).waitFor();
+  assert.equal(await projectDialog.count(),0);
   await residualSummary.click();
 
-  // A keyboard row activation opens the same linked drawer and edits only live notes.
+  // Verify keyboard activation on Dashboard before editing live notes in Master Project.
   await rowFor('QA-V133').focus();await rowFor('QA-V133').press('Enter');
   await projectDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
+  await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await page.goto(origin+'/#projects');
+  await page.getByRole('heading',{level:1,name:'Proyek',exact:true}).waitFor();
+  await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Workbook split QA',exact:true}).click();
   const weekly=projectDialog.getByRole('region',{name:'Keterangan mingguan',exact:true});
   await weekly.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).click();
   const editor=page.getByRole('dialog',{name:'Ubah keterangan mingguan',exact:true});
@@ -191,9 +184,9 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await editor.getByRole('button',{name:'Simpan keterangan',exact:true}).click();
   const response=await responseEvent;assert.equal(response.status(),200,await response.text());
   await editor.waitFor({state:'hidden'});await weekly.getByText(edited.currentWeek,{exact:true}).waitFor();
-  const originalCurrent=String(sourceByCode.get('QA-V133')[32]);
-  await projectDialog.getByRole('region',{name:'Keterangan workbook',exact:true}).getByText(originalCurrent,{exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await sortAscending('Kontrak porsi 2027');
   await rowFor('QA-V133').getByRole('cell',{name:edited.currentWeek,exact:true}).waitFor();
   const activeExport=await exportWorkbook();verifySchema(activeExport.sheet,ordered);
   const editedRow=exportedRow(activeExport.sheet,'QA-V133');
@@ -202,25 +195,15 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[period.id])).rows,storedBefore,'Editing live notes never rewrites immutable source rows');
   await verifyOriginal();
 
-  const historicalOption=periodSelector.getByRole('option',{name:'September 2027 · revisi 2',exact:true});
-  const historicalId=await historicalOption.getAttribute('value');assert.ok(historicalId);
-  const history=(await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[historicalId])).rows;
-  assert.equal(history.length,1);assert.equal(history[0].values[1],'QA-V133');
-  await periodSelector.selectOption(historicalId);
-  await snapshot.getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
-  await rowFor('QA-V133-B').waitFor({state:'hidden'});await rowFor('QA-V133').waitFor();
-  const historicalExport=await exportWorkbook();verifySchema(historicalExport.sheet,['QA-V133']);
-  const historicalRow=exportedRow(historicalExport.sheet,'QA-V133');
-  assert.equal(historicalRow.getCell(32).value,history[0].values[31]);
-  assert.equal(historicalRow.getCell(33).value,history[0].values[32]);
-  assert.notEqual(historicalRow.getCell(33).value,edited.currentWeek,'Historical exports never inherit current operational notes');
-  assert.deepEqual((await pool.query('SELECT source_values||source_extra_values AS values FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[historicalId])).rows,history);
-
-  await periodSelector.selectOption(period.id);
-  await snapshot.getByText('Versi workbook aktif',{exact:true}).waitFor();
+  const history=await page.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=9&revision=2');
+  assert.equal(history.status(),200,await history.text());
+  const historical=await history.json();
+  assert.deepEqual(historical.rows.map(row=>row.project_code),['QA-V133']);
+  assert.notEqual(historical.rows[0].source_values[32],edited.currentWeek,'Historical revisions never inherit current operational notes');
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   await rowFor('QA-V133-B').waitFor();
   await sortAscending('Nama proyek');await expectOrder(['QA-V133','QA-V133-B']);
-  assert.equal(await projectDialog.count(),0);assert.equal(await workbookDialog.count(),0);
+  assert.equal(await projectDialog.count(),0);
   assert.equal(await reset.isEnabled(),false);
   console.log('Phase 3 table/drawer/Excel parity: sort, UUID navigation, disclosure, precision, live-note export and immutable historical sources passed.');
 }

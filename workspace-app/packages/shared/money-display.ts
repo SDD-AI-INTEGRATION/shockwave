@@ -1,5 +1,8 @@
 // Presentation only. Inputs, exports and persisted values remain full Rupiah.
 const formatter=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2,useGrouping:true});
+export function dashboardRupiah(amount:number|bigint|string|null):string {
+  return rupiahJuta(amount).replace(/Rp | juta$/g,'');
+}
 export function rupiahJuta(amount:number|bigint|string|null):string {
   if(amount===null)return '—';
   if(typeof amount==='number'&&!Number.isFinite(amount))return '—';

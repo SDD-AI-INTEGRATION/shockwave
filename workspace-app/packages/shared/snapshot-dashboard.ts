@@ -49,13 +49,14 @@ function nativeRow(project:ProjectRow,ordinal:number):NativeDashboardRow{
   values[24]=status==='Aktif'?'Open':status==='Selesai'?'Close':null;
   values[27]=project.detail.sales||null;
   values[28]=project.detail.pm||null;
+  values[29]=project.ownerDepartment?.code??null;
   values[31]=project.weeklyNotes?.lastWeek||null;
   values[32]=project.weeklyNotes?.currentWeek||null;
   values[33]=project.detail.notes||null;
   return {
     view_origin:'project',row_key:'project:'+project.id,source_row:-ordinal,
     project_code:project.id,project_id:project.id,link_state:'linked',
-    pm_unit:project.pmUnit?{...project.pmUnit}:null,source_values:values,
+    pm_unit:project.pmUnit?{...project.pmUnit}:null,owner_department:project.ownerDepartment,source_values:values,
     contract_amount:null,actual_amount:null,monthly_amounts:Array.from({length:12},()=>null),paid_through_cutoff:null,
   };
 }

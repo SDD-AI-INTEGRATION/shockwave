@@ -22,10 +22,10 @@ export function SnapshotInvoiceChart({scope,year,active,choose}:{scope:SnapshotR
   const zero=position(0),ticks=Array.from({length:last-first+1},(_,i)=>(first+i)*step);
   const share=(value:bigint|null)=>value===null||balance===null||balance<=0n?'—':number.format(Number(value*10000n/balance)/100)+'%';
   const axisValue=(value:number)=>Math.abs(value)>=1_000_000_000?number.format(value/1_000_000_000)+' rb':number.format(value/1_000_000);
-  return <section className="panel padded portfolio-invoice" aria-label="Invoice bulanan workbook">
-    <h3>Invoice bulanan workbook</h3>
+  return <section className="panel padded portfolio-invoice" aria-label="Invoice bulanan">
+    <h3>Invoice bulanan</h3>
     <div className="portfolio-invoice-meta">
-      <p>Persentase terhadap selisih kontrak porsi {year} dan realisasi. Nilai mengikuti workbook; bukan verifikasi status penagihan.</p><span>{year} · Rp juta</span>
+      <p>Persentase terhadap selisih kontrak porsi {year} dan realisasi. Nominal mengikuti workbook.</p><span>{year} · Rp juta</span>
     </div>
     <div className="portfolio-months">
       {[0,3,6,9].map(start=><div className="portfolio-month-group" key={start}>

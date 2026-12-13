@@ -95,8 +95,8 @@ export function DocumentEditorFooter({children,status}:{children:ReactNode;statu
   </div>;
 }
 
-export function DocumentPreview({children,toolbar,actions,className='',paper,showRefreshStatus=false}:{
-  children:ReactNode;toolbar?:ReactNode;actions?:ReactNode;className?:string;paper:RefObject<HTMLElement>;showRefreshStatus?:boolean;
+export function DocumentPreview({children,toolbar,actions,className='',paper,showRefreshStatus=false,landscape=false}:{
+  children:ReactNode;toolbar?:ReactNode;actions?:ReactNode;className?:string;paper:RefObject<HTMLElement>;showRefreshStatus?:boolean;landscape?:boolean;
 }){
   const [pdf,setPdf]=useState<PDFDocumentProxy>();
   const [page,setPage]=useState(1);
@@ -199,7 +199,7 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
           <button type="button" className="icon-button" title="Halaman berikutnya" aria-label="Halaman berikutnya" disabled={page===pdf.numPages} onClick={()=>goTo(page+1)}><ChevronRight size={17}/></button>
         </div>}
         <div className="document-sheet-scroll">
-          <div className="document-sheet" ref={sheet} style={{width:'min('+zoom+'%, '+210*zoom/100+'mm)'}}>
+          <div className="document-sheet" ref={sheet} style={{width:'min('+zoom+'%, '+(landscape?297:210)*zoom/100+'mm)',aspectRatio:landscape?'297 / 210':undefined}}>
             <PdfPage pdf={pdf} page={page} showStatus={showRefreshStatus&&!rendering}/>
           </div>
         </div>

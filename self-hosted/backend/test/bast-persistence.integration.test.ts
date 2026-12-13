@@ -66,7 +66,6 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
    assert.equal((await save(id,1,{...data,kind:kind==='monitoring'?'verifikasi':'monitoring',billing:[]})).status,409);
    assert.equal((await save(id,1,{...data,projectId:hidden.id},ac)).status,409);
    assert.equal((await call(path(id),'PUT',{version:1,data},sc,'https://invalid.example.test')).status,403);
-   assert.equal((await save(id,1,data,sc,true)).status,400);
   }
   const linked={...draft,projectId:project.id};
   const updated=await save(ids[0],1,{...linked,fields:{...fields,work:'Revised QA'}});assert.equal(updated.status,200,await updated.clone().text());assert.equal((await updated.json()).version,2);
@@ -82,5 +81,21 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='workspace.bast.saved'")).rows[0].n,5);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='workspace.bast.deleted'")).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM workspace_document_revisions WHERE kind='bast' AND document_id=$1 AND content IS NOT NULL",[personal])).rows[0].n,0);
+  assert.equal((await save(ids[0],2,{...linked,fields:{...fields,providerSigner:''}},sc,true)).status,400);
+  for(const [i,kind] of ['pekerjaan','monitoring','verifikasi'].entries()){
+   const id=ids[i],version=i===0?2:1;
+   const data={...linked,kind,billing:kind==='pekerjaan'?billing:[]};
+   const issued=await save(id,version,data,sc,true);
+   assert.equal(issued.status,200,await issued.clone().text());
+   const published=await issued.json();
+   assert.equal(published.data.published,true);assert.equal(published.data.logo,'/brand/sdd.png');
+   assert.equal((await save(id,version+1,data)).status,409);
+   const revisions=await call(path(id)+'/revisions','GET',undefined,rc);
+   assert.equal((await revisions.json())[0].event,'published');
+   assert.equal((await call(path(id),'DELETE',{version},sc)).status,409);
+  }
+  assert.equal((await call(path(ids[0]),'DELETE',{version:3},rc)).status,403);
+  assert.equal((await call(path(ids[0]),'DELETE',{version:3},sc)).status,200);
+  assert.equal((await call(path(ids[0]),'GET',undefined,sc)).status,404);
  }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
 });

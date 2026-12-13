@@ -7,9 +7,16 @@ import {currentUser,checkOrigin,validId} from './access.js';
 import {audit,parse,transaction} from './db.js';
 import {passwordSchema} from './security.js';
 
-const menus={projects:'projects',meetings:'meetings',assignment:'assignments',risk:'risks',operations:'operations',mom:'mom',bast:'bast','lesson-learned':'closure',assistant:'assistant'};
+const menus={dashboard:'dashboard',projects:'projects',meetings:'meetings',assignment:'assignments',risk:'risks',operations:'operations',mom:'mom',bast:'bast','lesson-learned':'closure',assistant:'assistant'} as const;
 const keys=Object.keys(menus) as [keyof typeof menus,...(keyof typeof menus)[]];
-const group=z.object({name:z.string().trim().min(1).max(80),edit:z.boolean(),menus:z.array(z.enum(keys)).min(1).max(keys.length)});
+const menu=z.enum(keys),action=z.enum(['read','create','update','delete']);
+const group=z.object({name:z.string().trim().min(1).max(80),edit:z.boolean(),menus:z.array(menu).max(keys.length).refine(ids=>new Set(ids).size===ids.length),permissions:z.partialRecord(menu,z.array(action)).optional()}).refine(({menus,permissions,edit})=>!permissions||(
+  Object.keys(permissions).length===menus.length&&edit===Object.values(permissions).some(actions=>actions?.some(a=>a!=='read'))&&menus.every(id=>{
+    const actions=permissions[id];
+    return actions?.includes('read')&&new Set(actions).size===actions.length&&actions.every(a=>a==='read'||(id!=='dashboard'&&id!=='assistant'&&(id!=='operations'||a!=='delete')));
+  })
+));
+const storedPermissions=(permissions:z.infer<typeof group>['permissions'])=>permissions?JSON.stringify(Object.fromEntries(keys.filter(key=>permissions[key]).map(key=>[menus[key],permissions[key]]))):null;
 const superId='workspace-super-admin',standardId='workspace-admin';
 const groupId=z.union([z.uuid(),z.literal(standardId),z.literal(superId)]);
 @Controller('api/v1/workspace')
@@ -28,14 +35,17 @@ export class SitesDirectoryController {
  }
  @Get() async list(@Req() req:Request){
    await this.admin(req);
-   const groups=await this.db.query('SELECT id,name,menus,can_edit AS edit FROM access_groups ORDER BY name');
-   const people=await this.db.query("SELECT id,name,email,coalesce(access_group_id::text,CASE WHEN role='admin' THEN $1 ELSE $2 END) AS \"groupId\" FROM users WHERE active ORDER BY name",[superId,standardId]);
-   return {groups:[{id:superId,name:'Super Admin',menus:keys,edit:true,builtin:true},{id:standardId,name:'Administrator PMO',menus:keys,edit:true,builtin:true},...groups.rows.map(g=>({...g,menus:keys.filter(k=>g.menus.includes(menus[k]))}))],people:people.rows};
+   const [groups,people,units]=await Promise.all([
+     this.db.query('SELECT id,name,menus,can_edit AS edit,permissions FROM access_groups ORDER BY name'),
+     this.db.query("SELECT id,name,email,coalesce(master_unit_id::text,'') AS \"unitId\",coalesce(access_group_id::text,CASE WHEN role='admin' THEN $1 ELSE $2 END) AS \"groupId\" FROM users WHERE active ORDER BY name",[superId,standardId]),
+     this.db.query(`SELECT id,'unit' AS kind,name,code,'' AS "shortName",'' AS "userId",'' AS "unitId",active FROM master_units ORDER BY name,id`),
+   ]);
+   return {groups:[{id:superId,name:'Super Admin',menus:keys,edit:true,builtin:true},{id:standardId,name:'Administrator PMO',menus:keys,edit:true,builtin:true},...groups.rows.map(g=>({...g,menus:keys.filter(k=>g.menus.includes(menus[k])||(!g.permissions&&k==='dashboard'&&g.menus.includes('projects'))),permissions:g.permissions?Object.fromEntries(keys.filter(k=>g.permissions[menus[k]]).map(k=>[k,g.permissions[menus[k]]])):undefined}))],people:people.rows,units:units.rows};
  }
  @Post('groups') async createGroup(@Req() req:Request,@Body() body:unknown){
    const u=await this.admin(req),g=parse(group,body);
    return transaction(this.db,async c=>{
-     const saved=await c.query('INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,false) ON CONFLICT DO NOTHING RETURNING id',[g.name,g.menus.map(k=>menus[k]),g.edit]);
+     const saved=await c.query('INSERT INTO access_groups(name,menus,can_edit,can_approve,permissions) VALUES($1,$2,$3,false,$4::jsonb) ON CONFLICT DO NOTHING RETURNING id',[g.name,g.menus.map(k=>menus[k]),g.edit,storedPermissions(g.permissions)]);
      if(!saved.rowCount)throw new ConflictException('Nama grup sudah digunakan.');
      await audit(c,u,'group.created',saved.rows[0].id);return saved.rows[0];
    });
@@ -43,7 +53,7 @@ export class SitesDirectoryController {
  @Put('groups/:id') async editGroup(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
    const u=await this.admin(req),g=parse(group,body);validId(id);
    return transaction(this.db,async c=>{
-     const saved=await c.query('UPDATE access_groups SET name=$2,menus=ARRAY(SELECT unnest(menus) EXCEPT SELECT unnest($5::text[])) || $3::text[],can_edit=$4,can_approve=can_approve AND $4,version=version+1 WHERE id=$1 RETURNING id',[id,g.name,g.menus.map(k=>menus[k]),g.edit,Object.values(menus)]);
+     const saved=await c.query('UPDATE access_groups SET name=$2,menus=ARRAY(SELECT unnest(menus) EXCEPT SELECT unnest($5::text[])) || $3::text[],can_edit=$4,can_approve=can_approve AND $4,permissions=$6::jsonb,version=version+1 WHERE id=$1 RETURNING id',[id,g.name,g.menus.map(k=>menus[k]),g.edit,Object.values(menus),storedPermissions(g.permissions)]);
      if(!saved.rowCount)throw new BadRequestException('Grup tidak ditemukan.');
      await audit(c,u,'group.updated',id);return saved.rows[0];
    });
@@ -85,10 +95,13 @@ export class SitesDirectoryController {
    });
  }
  @Post('users') async createPerson(@Req() req:Request,@Body() body:unknown){
-   const u=await this.admin(req),p=parse(z.object({name:z.string().trim().min(1).max(100),email:z.email(),password:passwordSchema,groupId}),body);
+   const u=await this.admin(req),p=parse(z.object({name:z.string().trim().min(1).max(100),email:z.email(),password:passwordSchema,groupId,unitId:z.union([z.uuid(),z.literal('')]).optional()}),body);
    const hash=await argon2.hash(p.password);
    return transaction(this.db,async c=>{
-     const saved=await c.query("INSERT INTO users(name,email,password_hash,role,access_group_id) VALUES($1,lower($2),$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id",[p.name,p.email,hash,p.groupId===superId?'admin':'pm',z.uuid().safeParse(p.groupId).success?p.groupId:null]);
+     await c.query('SELECT pg_advisory_xact_lock(736492031)');
+     if(p.unitId&&!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[p.unitId])).rowCount)
+       throw new BadRequestException('Pilih Department yang aktif.');
+     const saved=await c.query("INSERT INTO users(name,email,password_hash,role,access_group_id,master_unit_id) VALUES($1,lower($2),$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id",[p.name,p.email,hash,p.groupId===superId?'admin':'pm',z.uuid().safeParse(p.groupId).success?p.groupId:null,p.unitId||null]);
      if(!saved.rowCount)throw new ConflictException('Email sudah digunakan.');
      await audit(c,u,'user.created',saved.rows[0].id);return saved.rows[0];
    });

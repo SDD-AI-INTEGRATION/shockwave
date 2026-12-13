@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { contractAmount, formatContractDates, parseContractDates, projectMetrics, projectStatuses, resolvePillar, type Project } from './domain';
+import { contractAmount, formatContractDates, parseContractDates, projectMetrics, projectStatuses, resolvePillar, type Department, type Project } from './domain';
 import { formatMoneyNumber, parseRupiahInput } from './money';
 import { normalizedProjectName } from './workspace-admin';
 
 export const masterFields = ['customerId','pmId','salesId'] as const;
 const detailKeys = {customerId:'customer',pmId:'pm',salesId:'sales'} as const;
 export const masterLabels = {customerId:'Pelanggan',pmId:'Project Manager',salesId:'Sales'} as const;
-export type ProjectOption = {id:string;label:string};
-export type ProjectCatalog = Record<typeof masterFields[number],ProjectOption[]>;
+export type ProjectOption = {id:string;label:string;departmentId?:string|null};
+export type ProjectCatalog = Record<typeof masterFields[number],ProjectOption[]> & {departments?:Department[]};
 const masterId = (label:string) => encodeURIComponent(normalizedProjectName(label));
 
 export function projectCatalog(projects:Project[]):ProjectCatalog {
@@ -28,6 +28,7 @@ export function projectCatalog(projects:Project[]):ProjectCatalog {
 
 const text=z.string().max(16000);
 const draftSchema=z.object({
+  departmentId:z.string().max(40).optional(),
   lastWeek:text.optional(),currentWeek:text.optional(),
   name:z.string().max(500),pillarId:text,customerId:text,pmId:text,salesId:text,
   status:z.string().max(20),start:z.string().max(10),end:z.string().max(10),
@@ -43,14 +44,14 @@ export const projectImportRows=z.array(z.object({
 export type ProjectImportRow=z.infer<typeof projectImportRows>[number];
 
 export function projectDraft(project?:Project):ProjectDraft {
-  const blank={lastWeek:'',currentWeek:'',name:'',pillarId:'',customerId:'',pmId:'',salesId:'',status:'Aktif',start:'',end:'',value:'',billing:'',notes:'',resourceCount:''};
+  const blank={lastWeek:'',currentWeek:'',name:'',pillarId:'',departmentId:'',customerId:'',pmId:'',salesId:'',status:'Aktif',start:'',end:'',value:'',billing:'',notes:'',resourceCount:''};
   if(!project)return blank;
   const d=project.detail;
   const metrics=projectMetrics(project);
   const dates=project.contractDates??parseContractDates(d.period);
   const quantity=String(d.resourceCount).trim();
   const amount=contractAmount(d.value);
-  return {...blank,...project.weeklyNotes,name:d.name,pillarId:resolvePillar(metrics.pillar)?.id??'',
+  return {...blank,...project.weeklyNotes,departmentId:project.ownerDepartment?.id??'',name:d.name,pillarId:resolvePillar(metrics.pillar)?.id??'',
     customerId:project.references?.customerId||(project.id==='P004'&&project.verification?'':masterId(d.customer)),pmId:project.references?.pmId??masterId(d.pm),
     salesId:project.references?.salesId??masterId(d.sales),status:metrics.status,start:dates?.[0]??'',end:dates?.[1]??'',
     value:amount===null?'':formatMoneyNumber(amount),billing:d.billing,notes:d.notes,
@@ -75,6 +76,11 @@ export function validateProjectDraft(raw:unknown,catalog:ProjectCatalog,previous
   if(!name)errors.name='Masukkan nama proyek.';
   if(!pillar)errors.pillarId='Pilih Pilar dari master.';
   if(!status)errors.status='Pilih status proyek yang tersedia.';
+  if(draft.departmentId&&draft.departmentId!==initial?.departmentId&&!catalog.departments?.some(department=>department.id===draft.departmentId))
+    errors.departmentId='Pilih Department pemegang proyek dari master.';
+  if(draft.departmentId&&draft.pmId&&(draft.departmentId!==initial?.departmentId||draft.pmId!==initial?.pmId)&&
+    !catalog.pmId.some(pm=>pm.id===draft.pmId&&pm.departmentId===draft.departmentId))
+    errors.pmId='Pilih Project Manager dari Department pemegang proyek.';
   const labels={customer:'',pm:'',sales:''};
   for(const field of masterFields){
     const key=detailKeys[field];

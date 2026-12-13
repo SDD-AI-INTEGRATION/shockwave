@@ -2,24 +2,41 @@ import { workspaceMenus } from '../../../packages/shared/workspace-admin';
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
 const menuKeys: Record<WorkspaceMenu,string> = {
-  projects:'projects', meetings:'meetings', operations:'operations', assignment:'assignments',
+  dashboard:'dashboard', projects:'projects', meetings:'meetings', operations:'operations', assignment:'assignments',
   risk:'risks', mom:'mom', bast:'bast', 'lesson-learned':'closure', assistant:'assistant',
 };
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {menus:string[];edit:boolean;approve?:boolean}|null;
+  access_group?: {menus:string[];edit:boolean;approve?:boolean;permissions?:{closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
   const group=user.access_group;
   const admin=user.role==='admin';
+  const lessonWrite=admin||user.role!=='viewer'&&(!group||group.edit&&group.menus.includes('closure'));
+  const lessonAction=(action:'create'|'update')=>lessonWrite&&(admin||!group?.permissions||group.permissions.closure?.includes(action)===true);
+  const bastAction=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
+    group.edit&&group.menus.includes('bast')&&(!group.permissions||group.permissions.bast?.includes(action)===true));
+  const documentPermissions=(menu:'mom'|'risks'|'assignments'|'operations'|'meetings')=>{
+    const allowed=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
+      group.edit&&group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes(action)===true));
+    return {create:allowed('create'),update:allowed('update'),delete:allowed('delete')};
+  };
   return {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
     role:admin?'SUPER_ADMIN':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
+    lessonPermissions:{create:lessonAction('create')&&(!group||group.menus.includes('projects')),update:lessonAction('update'),
+      delete:admin||lessonWrite&&group?.permissions?.closure?.includes('delete')===true},
+    bastPermissions:{create:bastAction('create'),update:bastAction('update'),delete:bastAction('delete')},
+    momPermissions:documentPermissions('mom'),
+    riskPermissions:documentPermissions('risks'),
+    assignmentPermissions:documentPermissions('assignments'),
+    operationsPermissions:documentPermissions('operations'),
+    meetingPermissions:documentPermissions('meetings'),
     approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
-    workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])),
+    workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
   };
 }
 

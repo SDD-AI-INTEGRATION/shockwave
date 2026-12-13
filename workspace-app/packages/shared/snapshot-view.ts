@@ -22,6 +22,7 @@ export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active
     if(!project)return view;
 
     source_values[2]=project.detail.name;
+    if(project.code){view.project_code=project.code;source_values[1]=project.code;}
     source_values[4]=project.detail.customer||null;
     const pillar=project.references&&(resolvePillar(project.references.pillarId)??resolvePillar(project.references.pillar));
     if(pillar)source_values[6]=pillar.label;
@@ -32,6 +33,10 @@ export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active
     else if(project.manualStatus==='Selesai')source_values[24]='Close';
     source_values[27]=project.detail.sales||null;
     source_values[28]=project.detail.pm||null;
+    if(project.ownerDepartment!==undefined){
+      view.owner_department=project.ownerDepartment;
+      source_values[29]=project.ownerDepartment?.code??null;
+    }
     if(project.weeklyNotes){
       source_values[31]=project.weeklyNotes.lastWeek||null;
       source_values[32]=project.weeklyNotes.currentWeek||null;

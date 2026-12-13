@@ -56,8 +56,8 @@ export class MasterDataController{
           await audit(c,user,'master.status',row.id);
         }else{
           if(row.kind==='unit'){
-            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 LIMIT 1',[row.id])).rowCount)
-              throw new ConflictException('Unit masih digunakan.');
+            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 UNION ALL SELECT 1 FROM projects WHERE owner_department_id=$1 LIMIT 1',[row.id])).rowCount)
+              throw new ConflictException('Department masih digunakan.');
           }else{
             // Preserve existing project snapshots; archived projects also count.
             // Explicit references (including archived projects) are protected by foreign keys.

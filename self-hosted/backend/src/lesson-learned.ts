@@ -5,6 +5,7 @@ export const lessonCode='SDD-FM-PMO-01-03';
 export const lessonTemplate='1.1';
 export const lessonAnswers=[['YES','Yes'],['NO','No'],['NA','N/A']] as const;
 const identifier=z.string().uuid();
+const signatureImage=z.string().max(500000).regex(/^(?:data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2})?$/i);
 const itemSchema=z.object({
   id:identifier,
   prompt:z.string().min(1,'Isi redaksi pertanyaan.').max(1500).refine(value=>Boolean(value.trim()),'Isi redaksi pertanyaan.'),
@@ -28,6 +29,9 @@ export const lessonDataSchema=z.object({
   documentDate:z.string().refine(value=>value===''||lessonDateValid(value),'Tanggal dokumen tidak valid.'),
   categories:z.array(categorySchema).max(100),
   description:z.string().max(24000),
+  layout:z.object({font:z.enum(['Arial','Georgia','Times New Roman']),size:z.number().int().min(9).max(16),
+    margin:z.number().int().min(10).max(25),showLogo:z.boolean()}).optional(),
+  signatures:z.object({prepared:signatureImage.optional(),manager:signatureImage.optional()}).optional(),
 }).strict().superRefine(({categories},context)=>{
   const ids=new Set<string>();
   function checkId(id:string,path:(number|string)[]){

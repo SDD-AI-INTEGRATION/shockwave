@@ -1,16 +1,15 @@
+import { rupiahJuta } from '../../../packages/shared/money-display';
+import { matchesSettingsSearch } from './settings-search';
 import { NavIcon } from './nav-icon';
-import {rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { defaultDocumentLogo } from './document-logo';
-import { SearchableSelect } from './search-select';
-import type { MeetingModerator } from '../../../packages/shared/workspace-admin';
 import { useProjectEditGuard } from './project-edit-guard';
 import { ShellBack } from './shell-back';
 import { FormField, TextInput, Textarea, Select } from './form-controls';
-import { ArrowLeft, ArrowRight, Check, FileText, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ArrowRight, Check, FileText, FolderOpen, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { actionStatuses, categoryOptions, contractAmount, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
-import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, Empty, ErrorBox, Heading, Meter, Pill, PendingButton, PendingStatus, type User } from './ui';
+import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, ErrorBox, Heading, Meter, Pill, PendingButton, type User } from './ui';
 import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
 import { ActionMenu } from './action-menu';
@@ -24,8 +23,13 @@ function addDays(date:string,days:number){
   return day.toISOString().slice(0,10);
 }
 
+function jakartaDate(){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  return ['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value).join('-');
+}
+
 function currentWeek(){
-  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date());
+  const date=jakartaDate();
   const day=new Date(date+'T12:00:00Z').getUTCDay();
   return addDays(date,-((day+6)%7));
 }
@@ -52,7 +56,7 @@ function meetingSearchDate(query:string){
 function timelineStart(){return addDays(currentWeek(),-14)}
 function MeetingTimeline({rows,open,create}:{rows:Meeting[];open:(row:Meeting)=>void;create?:()=>void}){
   const [start,setStart]=useState(timelineStart);
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date());
+  const today=jakartaDate();
   const weeks=Array.from({length:4},(_,index)=>addDays(start,index*7));
   return <section className="panel padded timeline-card" aria-label="Linimasa rapat">
     <div className="split"><h2>Linimasa rapat</h2><div className="heading-actions">
@@ -85,35 +89,22 @@ function MeetingTimeline({rows,open,create}:{rows:Meeting[];open:(row:Meeting)=>
 const reviewLabels:Record<Review['status'],string>={pending:'Belum ditinjau',updated:'Ada perubahan',none:'Tidak ada perubahan',source:'Arsip sumber'};
 const reviewTones:Record<Review['status'],string>={pending:'amber',updated:'green',none:'violet',source:'neutral'};
 const healthTones:Record<Review['health'],string>={'Belum dinilai':'neutral','On Track':'green','Needs Attention':'amber',Critical:'red'};
-const canEdit = (user:User)=>['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','NOTULIS'].includes(user.role);
+const legacyEdit=(user:User)=>['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','NOTULIS'].includes(user.role);
+const canEdit=(user:User)=>user.meetingPermissions?.update??legacyEdit(user);
+type MeetingProjectOption=ProjectRow & {conclusion?:string};
 
-type ModeratorDirectory=Pick<ReturnType<typeof useLoadingList<MeetingModerator>>,'items'|'loading'|'error'|'retry'>;
-
-function ModeratorField({directory,value,onChange,legacy,disabled=false}:{directory:ModeratorDirectory;value:string;onChange:(id:string)=>void;legacy?:string;disabled?:boolean}){
-  const id=useId();
-  return <div className="field">
-    <label htmlFor={id}><FieldLabel label="Moderator" required/></label>
-    {directory.error?<><ErrorBox message={directory.error}/><div><Button type="button" className="button" onClick={directory.retry}>Coba muat moderator lagi</Button></div></>:
-      directory.loading?<PendingStatus message="Memuat master pengguna…"/>:
-      <SearchableSelect id={id} label="Moderator" emptyLabel="Pilih moderator" options={directory.items} value={value} onChange={onChange}
-        disabled={disabled} required describedBy={!value&&legacy?id+'-legacy':undefined}/>}
-    {!value&&legacy&&<small id={id+'-legacy'} className="muted">Moderator sebelumnya: {legacy}. Pilih dari master pengguna.</small>}
-  </div>;
-}
-
-function MeetingInformation({meeting,directory,editable,put,notify,close}:{meeting:Meeting;directory:ModeratorDirectory;editable:boolean;put:(meeting:Meeting)=>void;notify:(message:string)=>void;close:()=>void}){
+function MeetingInformation({meeting,editable,put,notify,close}:{meeting:Meeting;editable:boolean;put:(meeting:Meeting)=>void;notify:(message:string)=>void;close:()=>void}){
   const [editing,setEditing]=useState(false);
   const [title,setTitle]=useState(meeting.title);
   const [notes,setNotes]=useState(meeting.notes);
-  const [moderatorId,setModeratorId]=useState(meeting.moderatorId??'');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
   const working=useRef(false);
   const openedVersion=useRef(meeting.version);
-  const valid=title.trim()&&directory.items.some(person=>person.id===moderatorId);
-  const dirty=title.trim()!==meeting.title||notes.trim()!==meeting.notes||moderatorId!==(meeting.moderatorId??'');
+  const valid=Boolean(title.trim());
+  const dirty=title.trim()!==meeting.title||notes.trim()!==meeting.notes;
   function edit(){
-    setTitle(meeting.title);setNotes(meeting.notes);setModeratorId(meeting.moderatorId??'');setError('');
+    setTitle(meeting.title);setNotes(meeting.notes);setError('');
     openedVersion.current=meeting.version;setEditing(true);
   }
   async function save(event:FormEvent<HTMLFormElement>){
@@ -121,7 +112,7 @@ function MeetingInformation({meeting,directory,editable,put,notify,close}:{meeti
     if(working.current||!valid||!dirty)return;
     working.current=true;setSaving(true);setError('');
     try{
-      const updated=await api<Meeting>('/meetings/'+meeting.id,'PATCH',{title,notes,moderatorId,version:openedVersion.current});
+      const updated=await api<Meeting>('/meetings/'+meeting.id,'PATCH',{title,notes,version:openedVersion.current});
       put(updated);setEditing(false);notify('Informasi rapat diperbarui.');
     }catch(failure){setError((failure as Error).message)}
     finally{working.current=false;setSaving(false)}
@@ -129,14 +120,12 @@ function MeetingInformation({meeting,directory,editable,put,notify,close}:{meeti
   const info=<dl className="meeting-info-data">
     <div><dt>Tanggal</dt><dd>{dateLabel(meeting.date)}</dd></div>
     <div><dt>Judul</dt><dd>{meeting.title}</dd></div>
-    <div><dt>Moderator</dt><dd>{meeting.moderator||'Belum dipilih'}</dd></div>
     <div><dt>Catatan</dt><dd className="pre-wrap">{meeting.notes||'—'}</dd></div>
   </dl>;
   return <Dialog title="Informasi rapat" className="meeting-form-dialog" restoreFocus close={()=>{if(!working.current)close()}}>
     {editing?<form onSubmit={save}>
       <div className="dialog-content fields">
         <FormField label="Judul" required><TextInput autoFocus value={title} onChange={event=>setTitle(event.target.value)} maxLength={300} required readOnly={saving}/></FormField>
-        <ModeratorField directory={directory} value={moderatorId} onChange={setModeratorId} legacy={!meeting.moderatorId?meeting.moderator:undefined} disabled={saving}/>
         <FormField label="Catatan"><Textarea grow="note" value={notes} onChange={event=>setNotes(event.target.value)} readOnly={saving}/></FormField>
         {error&&<ErrorBox message={error}/>}
       </div>
@@ -158,7 +147,12 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
   const [mode,setMode]=useState<'list'|'work'|'preview'>('list');
   const [creating,setCreating]=useState(false);
   const [meetingDate,setMeetingDate]=useState('');
-  const [moderatorId,setModeratorId]=useState('');
+  const [projectSelection,setProjectSelection]=useState<string[]>([]);
+  const [projectQuery,setProjectQuery]=useState('');
+  const [projectPillar,setProjectPillar]=useState('');
+  const [projectStatus,setProjectStatus]=useState('');
+  const [projectConclusion,setProjectConclusion]=useState('');
+  const archiveSearch=useRef<HTMLInputElement>(null);
   const [editing,setEditing]=useState<Meeting|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -167,14 +161,25 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
   const [invalidMeetingDate,setInvalidMeetingDate]=useState(false);
   const [deleteRow,setDeleteRow]=useState<Meeting|null>(null);
   const editable=canEdit(user);
-  const moderators=useLoadingList<MeetingModerator>(editable?'/meetings/moderators':undefined);
-  const validModerator=moderators.items.some(person=>person.id===moderatorId);
+  const canCreate=user.meetingPermissions?.create??legacyEdit(user);
+  const canDelete=user.meetingPermissions?.delete??legacyEdit(user);
+  const options=useLoadingList<MeetingProjectOption>('/meetings/project-options');
+  const candidates=options.items.filter(project=>(!projectPillar||project.pillar===projectPillar)&&
+    (!projectStatus||project.status===projectStatus)&&(!projectConclusion||project.conclusion===projectConclusion)&&
+    matchesSettingsSearch(projectQuery,project.code,project.id,project.detail.name,project.detail.customer,project.detail.pm));
+  const selectedProjects=new Set(projectSelection);
+  const unavailable=projectSelection.filter(id=>!options.items.some(project=>project.id===id));
+  function toggleProjects(ids:string[],selected:boolean){
+    setProjectSelection(old=>selected?[...new Set([...old,...ids])]:old.filter(id=>!ids.includes(id)));
+  }
   const saving=useRef(false);
   function openForm(row:Meeting|null){
     setEditing(row);
+    setProjectSelection(row?.projects.map(project=>project.id)??[]);
+    setProjectQuery('');setProjectPillar('');setProjectStatus('');setProjectConclusion('');
     setMeetingDate(row?.date??'');
-    setModeratorId(row?.moderatorId??'');
     setInvalidMeetingDate(false);
+    options.retry();
     setCreating(true);
     setError('');
   }
@@ -190,8 +195,8 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
   function back(){setMode('list');setError('');window.scrollTo(0,0)}
   async function create(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
-    if(saving.current||!validModerator||invalidMeetingDate)return;
-    const data={...Object.fromEntries(new FormData(e.currentTarget)),moderatorId};
+    if(saving.current||invalidMeetingDate||!projectSelection.length||unavailable.length>0||options.loading||options.error)return;
+    const data={...Object.fromEntries(new FormData(e.currentTarget)),reviewProjectIds:projectSelection};
     saving.current=true;setBusy(true);setError('');
     try{
       const row=editing?await api<Meeting>('/meetings/'+editing.id,'PATCH',{...data,version:editing.version}):await api<Meeting>('/meetings','POST',data);
@@ -211,31 +216,31 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
     <LoadingArea message="Memuat daftar rapat…" error={loadError} retry={retry}/>
   </>;
   const selected=rows.find(row=>row.id===current);
-  if(mode==='work'&&selected?.projects.length) return <Workspace key={selected.id} initialProject={focusProject} meeting={selected} previous={rows.find(row=>row.id===selected.previousId)} moderators={moderators} user={user} put={put} back={back} preview={id=>open(selected,'preview',id)} notify={notify}/>;
-  if(mode!=='list'&&selected) return <MeetingPreview meeting={selected} moderators={moderators} user={user} back={()=>selected.status==='final'||!selected.projects.length?back():open(selected,'work',focusProject)} reviewProject={id=>open(selected,'work',id)} put={put} notify={notify}/>;
+  if(mode==='work'&&selected?.projects.length) return <Workspace key={selected.id} initialProject={focusProject} meeting={selected} history={rows} projects={options.items} user={user} put={put} back={back} preview={id=>open(selected,'preview',id)} notify={notify}/>;
+  if(mode!=='list'&&selected) return <MeetingPreview meeting={selected} user={user} back={()=>selected.status==='final'||!selected.projects.length?back():open(selected,'work',focusProject)} reviewProject={id=>open(selected,'work',id)} put={put} notify={notify}/>;
   const dateReady=Boolean(meetingDate)&&!invalidMeetingDate;
   const queryDate=meetingSearchDate(query);
-  const queryText=query.trim().toLowerCase();
+  const projectCodes=new Map(projects.map(project=>[project.id,project.code]));
   const matching=rows.filter(row=>(!statusFilter||row.status===statusFilter)&&(
     row.date===queryDate||
-    [row.title,row.moderator,row.date,row.notulis].some(value=>value?.toLowerCase().includes(queryText))||
-    row.projects.some(project=>[project.id,project.detail.name].some(value=>value.toLowerCase().includes(queryText)))
+    matchesSettingsSearch(query,row.title,row.date,dateLabel(row.date),row.notulis,
+      ...row.projects.flatMap(project=>[project.id,project.code??projectCodes.get(project.id),project.detail.name]))
   ));
   return <><Heading title="Rapat korporat" description="Tinjauan proyek mingguan dan arsip rapat korporat." actions={<>
-    {editable&&<Button className="button primary" onClick={()=>openForm(null)}><Plus size={17}/> Buat rapat</Button>}
+    <Button className="button" onClick={()=>{setStatusFilter('final');archiveSearch.current?.focus()}}><FolderOpen size={16}/> Arsip rapat</Button>
+    {canCreate&&<Button className="button primary" onClick={()=>openForm(null)}><Plus size={17}/> Buat rapat</Button>}
   </>}/>
     {error&&!creating&&<ErrorBox message={error}/>}
-    <MeetingTimeline rows={rows} open={row=>open(row,row.status==='final'?'preview':'work')} create={editable?()=>openForm(null):undefined}/>
+    <MeetingTimeline rows={rows} open={row=>open(row,row.status==='final'?'preview':'work')} create={canCreate?()=>openForm(null):undefined}/>
     <section className="panel"><div className="table-heading spaced meeting-list-filters"><div><h2>Daftar rapat</h2><p>{matching.length} dari {rows.length} rapat</p>
         <FilterChips label="Status rapat" choices={[{id:'',label:'Semua'},{id:'draft',label:'Draf'},{id:'final',label:'Final'}]}
           value={statusFilter} onChange={setStatusFilter}/>
       </div>
-        <label className="search-box"><Search size={15} aria-hidden="true"/><TextInput aria-label="Cari rapat" placeholder="Cari judul, moderator, tanggal, notulis, atau proyek" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <label className="search-box"><Search size={15} aria-hidden="true"/><TextInput ref={archiveSearch} type="search" aria-label="Cari rapat" placeholder="Cari judul, tanggal, notulis, atau proyek" value={query} onChange={e=>setQuery(e.target.value)}/></label>
     </div>
     <DataTable rows={matching} rowKey={row=>row.id} searchKey={query+'|'+statusFilter} columns={[
       {id:'date',label:'Tanggal',sort:r=>r.date,render:r=><strong>{dateLabel(r.date,'short')}</strong>},
       {id:'title',label:'Judul',sort:r=>r.title,render:r=><><button className="table-link" onClick={()=>open(r,r.status==='final'?'preview':'work')}>{r.title}</button><small className="block muted">{r.projects.length} proyek</small></>},
-      {id:'moderator',label:'Moderator',sort:r=>r.moderator,render:r=>r.moderator||'—'},
       {id:'status',label:'Status',sort:r=>r.status,render:r=><Pill tone={r.status==='final'?'green':'neutral'} dot>{r.status==='final'?'Final':'Draf'}</Pill>},
       {id:'review',label:'Tinjauan',sort:r=>r.projects.filter(p=>p.review.status!=='pending').length,render:r=>{const done=r.projects.filter(p=>p.review.status!=='pending').length;return <div className="meeting-meter"><small>{done} / {r.projects.length}</small>{r.status==='draft'&&r.projects.length>done&&<small>{r.projects.length-done} proyek belum ditinjau</small>}<Meter value={r.projects.length?100*done/r.projects.length:0}/></div>}},
       {id:'ref',label:'Referensi',render:r=>dateLabel(r.previousDate,'short')},
@@ -243,7 +248,7 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
         const final=r.status==='final';
         const stats=meetingReadiness(r);
         const preview=final||stats.ready;
-        const reason=final?'Rapat final terkunci.':!editable?'Grup Anda hanya memiliki akses lihat.':rows.some(row=>row.previousId===r.id)?'Rapat dipakai sebagai referensi.':rows.length<=1?'Rapat terakhir tidak dapat dihapus.':'';
+        const reason=final?'Rapat final terkunci.':!canDelete?'Grup Anda tidak dapat menghapus rapat.':rows.some(row=>row.previousId===r.id)?'Rapat dipakai sebagai referensi.':rows.length<=1?'Rapat terakhir tidak dapat dihapus.':'';
         return <div className="row-actions">
           <Button type="button" className="button compact" onClick={()=>open(r,preview?'preview':'work')}>
             {final?'Lihat dokumen':stats.ready?'Tinjau dokumen':stats.reviewed?'Lanjutkan tinjauan':'Mulai tinjauan'}
@@ -263,30 +268,76 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
         <div className="dialog-content fields">
           <FormField label="Tanggal rapat" required><DateInput label="Tanggal rapat" name="date" value={meetingDate} onValue={setMeetingDate} onInvalidDraft={setInvalidMeetingDate} readOnly={Boolean(editing&&rows.some(row=>row.previousId===editing.id))} required/></FormField>
           <FormField label="Judul" required><TextInput name="title" placeholder="Tinjauan Portofolio November" defaultValue={editing?.title??'Rapat Korporat'} required maxLength={300}/></FormField>
-          <ModeratorField directory={moderators} value={moderatorId} onChange={setModeratorId} legacy={!editing?.moderatorId?editing?.moderator:undefined} disabled={busy}/>
+          <FormField label="Notulis"><TextInput name="notulis" defaultValue={editing?.notulis} maxLength={150}/></FormField>
           <FormField label="Catatan"><Textarea name="notes" grow="note" placeholder="Bahas persiapan UAT dan risiko jadwal." defaultValue={editing?.notes}/></FormField>
-          {!editing&&dateReady&&<div className="document-card" aria-live="polite"><h3>Cakupan tinjauan</h3><p>{projects.length?projects.length+' proyek akan dimuat untuk ditinjau.':'Belum ada proyek yang dapat dipilih untuk rapat baru.'}</p></div>}
+          <fieldset className="meeting-project-picker">
+            <legend><FieldLabel label="Proyek yang ditinjau" required/></legend>
+            <TextInput type="search" aria-label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM…" value={projectQuery} onChange={e=>setProjectQuery(e.target.value)}/>
+            <div className="field-grid">
+              {([
+                ['Pilar','pillar',projectPillar,setProjectPillar],['Status','status',projectStatus,setProjectStatus],
+                ['Conclusion','conclusion',projectConclusion,setProjectConclusion],
+              ] as const).map(([label,key,value,change])=><FormField label={label} key={key}><Select value={value} onChange={e=>change(e.target.value)}>
+                <option value="">Semua</option>{[...new Set(options.items.map(item=>item[key]).filter(Boolean))].sort().map(item=><option key={item}>{item}</option>)}
+              </Select></FormField>)}
+            </div>
+            <div className="split"><span role="status">{projectSelection.length} proyek dipilih · {candidates.length} cocok</span>
+              <div className="heading-actions">
+                <Button type="button" className="button compact" disabled={busy||!candidates.some(project=>!selectedProjects.has(project.id))}
+                  onClick={()=>toggleProjects(candidates.map(project=>project.id),true)}>Tambah semua hasil</Button>
+                <Button type="button" className="button compact" disabled={busy||!candidates.some(project=>selectedProjects.has(project.id))}
+                  onClick={()=>toggleProjects(candidates.map(project=>project.id),false)}>Keluarkan semua hasil</Button>
+              </div>
+            </div>
+            {!options.loading&&!options.error&&unavailable.length>0&&<div className="split">
+              <span>Proyek sudah tidak tersedia · {unavailable.join(', ')}</span>
+              <Button type="button" className="button compact" disabled={busy} onClick={()=>toggleProjects(unavailable,false)}>Keluarkan dari pilihan</Button>
+            </div>}
+            {options.loading||options.error?<LoadingArea message="Memuat daftar proyek…" error={options.error} retry={options.retry}/>:
+              <div className="meeting-project-results">{candidates.length?candidates.map(project=><label key={project.id} className="check">
+                <input type="checkbox" disabled={busy} checked={selectedProjects.has(project.id)} onChange={e=>toggleProjects([project.id],e.target.checked)}/>
+                <span><strong>{project.detail.name}</strong><small className="block muted">{project.code||project.id} · {project.pillar} · {project.status}{project.conclusion&&' · '+project.conclusion}</small></span>
+              </label>):<p className="muted">Tidak ada proyek yang cocok.</p>}</div>}
+          </fieldset>
           {error&&<ErrorBox message={error}/>}
         </div>
-        <div className="dialog-actions"><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!validModerator||!dateReady||!editing&&!projects.length} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></div>
+        <div className="dialog-actions"><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!dateReady||!projectSelection.length||unavailable.length>0||options.loading||Boolean(options.error)} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></div>
       </form>
     </Dialog>}
     {deleteRow&&<ConfirmDialog title="Hapus draf rapat" object={deleteRow.title} consequence="Draf dan seluruh tinjauan proyek dalam rapat ini akan dihapus." confirmLabel="Hapus draf" deleteAction onCancel={()=>setDeleteRow(null)} onConfirm={()=>remove(deleteRow)}/>}
   </>;
 }
 
-function Workspace({meeting,previous,moderators,initialProject,user,put,back,preview,notify}: {meeting:Meeting;previous?:Meeting;moderators:ModeratorDirectory;initialProject:string;user:User;put:(m:Meeting)=>void;back:()=>void;preview:(id:string)=>void;notify:(text:string)=>void}) {
-  const [index,setIndex]=useState(()=>Math.max(0,meeting.projects.findIndex(p=>p.id===initialProject)));
-  const [filter,setFilter]=useState('all');
+function Workspace({meeting,history,projects,initialProject,user,put,back,preview,notify}: {meeting:Meeting;history:Meeting[];projects:MeetingProjectOption[];initialProject:string;user:User;put:(m:Meeting)=>void;back:()=>void;preview:(id:string)=>void;notify:(text:string)=>void}) {
+  const portfolio=new Map(projects.map(project=>[project.id,project]));
+  const isRed=(id:string)=>{
+    const project=portfolio.get(id);
+    return /^merah$/i.test(project?.conclusion?.trim()??'');
+  };
+  const firstRed=meeting.projects.findIndex(project=>isRed(project.id));
+  const [index,setIndex]=useState(()=>{
+    const selected=meeting.projects.findIndex(project=>project.id===initialProject);
+    return selected>=0?selected:Math.max(0,firstRed);
+  });
+  const [filter,setFilter]=useState(()=>!initialProject&&firstRed>=0?'red':'all');
   const [query,setQuery]=useState('');
   const [error,setError]=useState('');
   const [info,setInfo]=useState(false);
   const [confirm,setConfirm]=useState(false);
   const [saveState,setSaveState]=useState('');
   const [conflict,setConflict]=useState(false);
-  const project=meeting.projects[index];
+  const project=meeting.projects[index]??meeting.projects[0];
   const [current,setCurrent]=useState<Review>(project.review);
   const projectHeading=useRef<HTMLHeadingElement>(null);
+  const historyEntries=history.filter(row=>row.date<meeting.date)
+    .sort((a,b)=>b.date.localeCompare(a.date))
+    .flatMap(row=>{
+      const item=row.projects.find(entry=>entry.id===project.id&&entry.review.status!=='pending');
+      if(!item)return [];
+      const text=reviewText(item.review,item.previousText).trim();
+      const health=item.review.status==='none'?previousCondition(item):item.review.health;
+      return [{id:row.id,title:row.title,date:row.date,text,health,unchanged:item.review.status==='none'}];
+    }).slice(0,4);
   const previousHealth=previousCondition(project);
   const conditionChanged=current.status==='updated'&&current.health!==previousHealth;
   const conditionTone=healthTones[current.health];
@@ -295,7 +346,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
   useEffect(()=>{latest.current=meeting},[meeting]);
   const readiness=meetingReadiness(meeting);
   const own=user.role==='PM'&&project.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase();
-  const editable=meeting.status==='draft'&&(canEdit(user)||own);
+  const editable=meeting.status==='draft'&&(canEdit(user)||!user.meetingPermissions&&own);
   const dirty=current!==project.review && saveState!=='Tersimpan';
   const working=useRef(false);
   const revision=useRef(0);
@@ -318,7 +369,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
         setSaveState('Perubahan belum disimpan');
         return false;
       }
-      setCurrent(result.projects[index].review);
+      setCurrent(result.projects.find(row=>row.id===project.id)?.review??review);
       setSaveState('Tersimpan');
       return true;
     } catch(e){setSaveState('Gagal menyimpan');setError((e as Error).message);setConflict((e as Error).message.includes('diubah pengguna lain'));return false}
@@ -372,7 +423,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
   }
   return <>
     <ShellBack label="Daftar rapat" onClick={()=>leave(back)}/><div className="back-line"><span role="status" className="muted">{saveState}</span></div>
-    <Heading title={meeting.title} description={<>{dateLabel(meeting.date)} · Moderator {meeting.moderator||'belum diisi'} <Pill>Draf</Pill></>} actions={<><Button type="button" className="button" onClick={()=>leave(()=>setInfo(true))}><Info size={16} aria-hidden="true"/> Informasi rapat</Button><Button className="button primary" disabled={saveState==='Menyimpan…'} onClick={()=>leave(()=>preview(project.id))}><FileText size={16}/> Pratinjau dokumen</Button></>}/>
+    <Heading title={meeting.title} description={<>{dateLabel(meeting.date)} <Pill>Draf</Pill></>} actions={<><Button type="button" className="button" onClick={()=>leave(()=>setInfo(true))}><Info size={16} aria-hidden="true"/> Informasi rapat</Button><Button className="button primary" disabled={saveState==='Menyimpan…'} onClick={()=>leave(()=>preview(project.id))}><FileText size={16}/> Pratinjau dokumen</Button></>}/>
     <section className="panel padded review-progress"><div><h2>{readiness.reviewed} dari {readiness.total} proyek ditinjau</h2><div className="heading-actions">{readiness.ready?<Pill dot tone="green">Siap difinalkan</Pill>:readiness.incomplete.length>0&&
       <Pill dot tone="amber">{readiness.incomplete.length} perlu dilengkapi</Pill>}<strong>{readiness.total?Math.round(100*readiness.reviewed/readiness.total):0}%</strong></div></div>
     <Meter value={readiness.total?100*readiness.reviewed/readiness.total:0}/></section>
@@ -382,22 +433,24 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
     <aside className="panel review-queue">
       <div className="split"><h3 tabIndex={-1}>Antrean proyek</h3><span className="muted review-count">{readiness.reviewed}/{readiness.total}</span></div>
       <label className="search-box"><Search size={15}/><TextInput placeholder="Cari proyek…" aria-label="Cari proyek dalam antrean" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <div className="chips">{[['all','Semua',readiness.total],['pending','Belum',readiness.pending.length],['updated','Ada perubahan',readiness.updated],['none','Tidak ada perubahan',readiness.unchanged]].map(([key,label,count])=><button key={key} onClick={()=>setFilter(String(key))} aria-pressed={filter===key} className={'chip '+(filter===key?'selected':'')}>{label}<span>{count}</span></button>)}</div>
-      <div className="queue-list">{meeting.projects.map((p,i)=>({p,i})).filter(({p})=>(filter==='all'||filter===p.review.status)&&p.detail.name.toLowerCase().includes(query.toLowerCase())).map(({p,i})=>
+      <div className="chips">{[['red','Merah',meeting.projects.filter(p=>isRed(p.id)).length],['all','Semua',readiness.total],['pending','Belum',readiness.pending.length],['updated','Ada perubahan',readiness.updated],['none','Tidak ada perubahan',readiness.unchanged]].map(([key,label,count])=><button key={key} onClick={()=>setFilter(String(key))} aria-pressed={filter===key} className={'chip '+(filter===key?'selected':'')}>{label}<span>{count}</span></button>)}</div>
+      <div className="queue-list">{meeting.projects.map((p,i)=>({p,i})).filter(({p})=>(filter==='all'||filter===p.review.status||filter==='red'&&isRed(p.id))&&p.detail.name.toLowerCase().includes(query.toLowerCase())).map(({p,i})=>
         <button key={p.id} aria-current={i===index?'true':undefined} className={i===index?'current':undefined} data-reviewed={p.review.status!=='pending'} onClick={()=>move(i)}>
-          {p.review.status==='pending'?<i className="review-dot" aria-hidden="true"/>:<Check className="review-check" size={15} aria-hidden="true"/>}<span><strong>{p.detail.name}</strong><small>{reviewLabels[p.review.status]}</small></span>
+          {p.review.status==='pending'?<i className="review-dot" aria-hidden="true"/>:<Check className="review-check" size={15} aria-hidden="true"/>}<span><strong>{p.detail.name}</strong><small>{reviewLabels[p.review.status]}{isRed(p.id)&&' · Merah'}</small></span>
         </button>)}</div>
     </aside>
     <aside className="panel padded reference-panel" aria-label="Rapat sebelumnya">
-      <h3>Rapat sebelumnya</h3>
-      {!meeting.previousId&&!meeting.previousDate&&<p className="muted">Belum ada rapat referensi.</p>}
-      {previous&&<p>{previous.title} <Pill tone={previous.status==='final'?'green':'neutral'}>{previous.status==='final'?'Final':'Draf'}</Pill></p>}
-      <dl className="review-reference-data"><div><dt>Tanggal</dt><dd>{dateLabel(meeting.previousDate,'short')}</dd></div>
-        <div><dt>Kondisi</dt><dd><Pill tone={healthTones[previousHealth]}>{previousHealth}</Pill></dd></div>
-        {Array.from(project.previousText.matchAll(/^(Prognosa|Realisasi) (?:Revenue|pendapatan) 2026:\s*(.+)$/gim)).map(([line,label,value],i)=><div key={i+line}><dt>{label} 2026</dt><dd>{value}</dd></div>)}
-      </dl>
-      <h4>Ringkasan sebelumnya</h4>
-      <p className="pre-wrap">{project.previousText.replace(/^(?:Prognosa|Realisasi) (?:Revenue|pendapatan) 2026:.*$/gim,'').trim()||'Belum ada catatan dari rapat referensi.'}</p>
+      <h3>Riwayat peninjauan</h3>
+      {historyEntries.length?historyEntries.slice(0,3).map((entry,index)=>{
+        const older=historyEntries[index+1];
+        const same=entry.unchanged||Boolean(entry.text&&older&&entry.text.replace(/\s+/g,' ')===older.text.replace(/\s+/g,' ')&&entry.health===older.health);
+        return <section key={entry.id} className="review-history-entry">
+          <h4>{entry.title}</h4>
+          <p>{dateLabel(entry.date,'short')} · <Pill tone={healthTones[entry.health]}>{entry.health}</Pill></p>
+          {same&&<Pill tone="violet">Sama dengan sebelumnya</Pill>}
+          <p className="pre-wrap">{entry.text||'Belum ada catatan.'}</p>
+        </section>;
+      }):<p className="pre-wrap">{project.previousText||'Belum ada riwayat untuk proyek ini.'}</p>}
       <h3>Perubahan minggu ini</h3>
       {conditionChanged&&<div className="review-condition" role="status"><small>Kondisi berubah</small><span>{previousHealth} <ArrowRight size={14}/> <Pill tone={conditionTone} dot>{current.health}</Pill></span></div>}
       {current.status==='updated'?<p className="pre-wrap">{reviewText({...current,health:'Belum dinilai'},project.previousText)||'Belum ada uraian.'}</p>:<p><Pill tone={reviewTones[current.status]}>{reviewLabels[current.status]}</Pill></p>}
@@ -408,7 +461,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
     <div className="padded form-section fields" ref={updatesPanel}><div className="split"><h3>Pembaruan proyek</h3>{editable&&<Button type="button" className="button compact" onMouseDown={event=>{if(event.detail>1)event.preventDefault()}} onClick={event=>addCard('update',event.detail)}><Plus size={15} aria-hidden="true"/> Tambah pembaruan</Button>}</div>{current.items.length===0&&<p className="muted">Belum ada pembaruan.</p>}{current.items.map((item,i)=><div className="row-editor fields" key={i}><label>Kategori<Select value={item.category} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,category:e.target.value as typeof item.category}:v)})} disabled={!editable}>{categoryOptions.map(v=><option key={v}>{v}</option>)}</Select></label><label>Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,text:e.target.value}:v)})}/></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({items:current.items.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>)}</div>
     <div className="padded form-section fields" ref={actionsPanel}><div className="split"><h3>Tindak lanjut</h3>{editable&&<Button type="button" className="button compact" onMouseDown={event=>{if(event.detail>1)event.preventDefault()}} onClick={event=>addCard('action',event.detail)}><Plus size={15} aria-hidden="true"/> Tambah tindak lanjut</Button>}</div>{current.actions.length===0&&<p className="muted">Belum ada tindak lanjut.</p>}{current.actions.map((item,i)=>{
       function edit(values:Partial<typeof item>){update({actions:current.actions.map((v,n)=>n===i?{...v,...values,carried:false}:v)})}
-      return <div className="row-editor field-grid" key={i}><label className="span-full">Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>edit({text:e.target.value})}/></label><label>PIC<TextInput placeholder="Sales Dokumen Contoh 01" value={item.pic} readOnly={!editable} onChange={e=>edit({pic:e.target.value})}/></label><label>Target<DateInput label="Target" value={item.due} readOnly={!editable} onValue={due=>edit({due})}/></label><label>Status<Select value={item.status} disabled={!editable} onChange={e=>edit({status:e.target.value as typeof item.status})}>{actionStatuses.map(v=><option key={v}>{v}</option>)}</Select></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({actions:current.actions.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>
+      return <div className="row-editor field-grid" key={i}><label className="span-full">Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>edit({text:e.target.value})}/></label><label>PIC<TextInput placeholder="Dimas Saputra" value={item.pic} readOnly={!editable} onChange={e=>edit({pic:e.target.value})}/></label><label>Target<DateInput label="Target" value={item.due} readOnly={!editable} onValue={due=>edit({due})}/></label><label>Status<Select value={item.status} disabled={!editable} onChange={e=>edit({status:e.target.value as typeof item.status})}>{actionStatuses.map(v=><option key={v}>{v}</option>)}</Select></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({actions:current.actions.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>
     })}</div>
     </div><div className="padded editor-footer"><div className="heading-actions review-navigation"><Button className="button" disabled={index===0||saveState==='Menyimpan…'} onClick={()=>move(index-1)}><ArrowLeft size={15}/> Sebelumnya</Button><Button className="button" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Berikutnya <ArrowRight size={15}/></Button></div><div className="heading-actions review-save-actions">{editable&&<PendingButton className="button" disabled={!dirty} pending={saveState==='Menyimpan…'?saveState:undefined} onClick={()=>save()}>{saveState==='Gagal menyimpan'?'Coba simpan lagi':'Simpan'}</PendingButton>}{editable&&<Button className="button primary" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Simpan &amp; lanjut <ArrowRight size={15}/></Button>}</div></div></section>
     </div>
@@ -416,7 +469,7 @@ function Workspace({meeting,previous,moderators,initialProject,user,put,back,pre
       consequence="Isian terbaru yang belum tersimpan akan dibuang." cancelLabel="Lanjutkan edit" confirmLabel="Buang perubahan" danger
       onCancel={guard.continueEditing} onConfirm={guard.discardChanges}/>}
     {confirm&&<ConfirmDialog title="Tandai tanpa perubahan" object={project.detail.name} consequence="Isian pembaruan akan dihapus. Tindak lanjut bawaan tetap tersimpan." confirmLabel="Tandai tanpa perubahan" onConfirm={unchanged} onCancel={()=>setConfirm(false)}/>}
-    {info&&<MeetingInformation meeting={meeting} directory={moderators} editable={canEdit(user)} put={next=>{
+    {info&&<MeetingInformation meeting={meeting} editable={canEdit(user)} put={next=>{
       latest.current=next;put(next);setCurrent(next.projects[index].review);
     }} notify={notify} close={()=>setInfo(false)}/>}
   </>;
@@ -431,8 +484,8 @@ function ReviewBadges({project,legacy}: {project:Meeting['projects'][number];leg
   </div>;
 }
 
-function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:{
-  meeting:Meeting;moderators:ModeratorDirectory;user:User;back:()=>void;reviewProject:(id:string)=>void;put:(m:Meeting)=>void;notify:(text:string)=>void;
+function MeetingPreview({meeting,user,back,reviewProject,put,notify}:{
+  meeting:Meeting;user:User;back:()=>void;reviewProject:(id:string)=>void;put:(m:Meeting)=>void;notify:(text:string)=>void;
 }) {
   const [kind,setKind]=useState('summary');
   const [confirm,setConfirm]=useState(false);
@@ -445,23 +498,24 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
   }
   const stats=meetingReadiness(meeting);
   const [info,setInfo]=useState(false);
-  const validModerator=moderators.items.some(person=>person.id===meeting.moderatorId);
   const final=meeting.status==='final';
   const legacy=final&&!meeting.finalizedWithoutSourceVerification;
   const executive=useExecutiveMemo(meeting);
   const memo=final&&executive.state.status==='ready'&&executive.state.memo.sourceVersion===meeting.version?executive.state.memo:null;
   const showMemo=Boolean(memo&&kind==='memo');
   const title=showMemo?'Memo Eksekutif':'Ringkasan Rapat Korporat';
-  const metadata=[meeting.title,dateLabel(meeting.date),...(meeting.moderator?['Moderator: '+meeting.moderator]:[]),...(meeting.notes?[meeting.notes]:[])];
+  const metadata=[meeting.title,dateLabel(meeting.date),
+    ...(meeting.notulis?['Notulis: '+meeting.notulis]:[]),
+    ...(meeting.notes?[meeting.notes]:[])];
   const tableHead=['No','Proyek','Tindak lanjut rapat lalu','Status & tindak lanjut s.d. '+dateLabel(meeting.date,'short')];
   const projectNotes=(p:Meeting['projects'][number])=>[
-    p.detail.name,'Pelanggan: '+(p.detail.customer||'—'),'Periode: '+(p.detail.period||'—'),'PM: '+(p.detail.pm||'—'),
+    [p.code,p.detail.name].filter(Boolean).join(' · '),'Pelanggan: '+(p.detail.customer||'—'),'Periode: '+(p.detail.period||'—'),'PM: '+(p.detail.pm||'—'),
     'Nilai: '+formatContractValue(p.detail.value),'Penagihan: '+(p.detail.billing||'—'),...(legacy&&p.verification?['Perlu verifikasi']:[]),
   ].join('\n');
   const reviewBody=(p:Meeting['projects'][number])=>p.review.status==='updated'?reviewText({...p.review,health:'Belum dinilai'},p.previousText):reviewText(p.review,p.previousText);
   const paper=useRef<HTMLElement>(null);
   async function finalize(){
-    if(working.current||!stats.ready||!validModerator||final||user.approvalAccess===false)return;
+    if(working.current||!stats.ready||final||!canEdit(user)||user.approvalAccess===false)return;
     working.current=true;setFinalizing(true);setFinalizeError('');
     try{
       put(await api<Meeting>('/meetings/'+meeting.id+'/finalize','POST',{version:meeting.version}));
@@ -500,19 +554,14 @@ function MeetingPreview({meeting,moderators,user,back,reviewProject,put,notify}:
         </div>}
         {final&&<ExecutiveMemoControl state={executive.state} sending={executive.sending} canGenerate={canEdit(user)}
           refresh={executive.refresh} generate={async()=>{if(await executive.generate()){setKind('memo');notify('Memo eksekutif tersedia.')}}}/>}
-        {!final&&['SUPER_ADMIN','MANAGER_PMO'].includes(user.role)&&<>
-          <Button className="button primary space-top" disabled={!stats.ready||!validModerator||finalizing||user.approvalAccess===false}
-            aria-describedby={user.approvalAccess===false?'meeting-approval-permission':undefined} onClick={()=>setConfirm(true)}><LockKeyhole size={15}/> Finalkan rapat</Button>
-          {user.approvalAccess===false&&<p id="meeting-approval-permission" className="muted space-small">Finalisasi memerlukan hak persetujuan.</p>}
+        {!final&&canEdit(user)&&<>
+          <Button className="button primary space-top" disabled={!stats.ready||finalizing||user.approvalAccess===false} onClick={()=>setConfirm(true)}><LockKeyhole size={15}/> Finalkan rapat</Button>
+          {user.approvalAccess===false&&<p className="muted space-small">Finalisasi memerlukan hak persetujuan.</p>}
           {!stats.ready&&<p className="muted space-small">Selesaikan seluruh tinjauan proyek sebelum finalisasi.</p>}
-          {moderators.loading?<PendingStatus message="Memeriksa moderator…"/>:!validModerator&&<div className="space-small">
-            <p className="muted">Pilih moderator dari master pengguna sebelum finalisasi.</p>
-            <Button type="button" className="button" onClick={()=>setInfo(true)}>Buka informasi rapat</Button>
-          </div>}
         </>}
       </aside>
     </div>
-    {info&&<MeetingInformation meeting={meeting} directory={moderators} editable={!final&&canEdit(user)} put={put} notify={notify} close={()=>setInfo(false)}/>}
+    {info&&<MeetingInformation meeting={meeting} editable={!final&&canEdit(user)} put={put} notify={notify} close={()=>setInfo(false)}/>}
     {confirm&&<ConfirmDialog title="Finalkan rapat" object={meeting.title}
       consequence="Seluruh tinjauan proyek akan dikunci. Dokumen rapat menjadi arsip final."
       confirmLabel="Finalkan rapat" pending={finalizing?'Memfinalkan rapat…':undefined} error={finalizeError}

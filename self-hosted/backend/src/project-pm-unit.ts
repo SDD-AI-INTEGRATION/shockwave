@@ -14,6 +14,8 @@ export const projectPmUnitJoins=`
     WHEN NOT p.pm_unassigned THEN pm_owner.master_unit_id
     ELSE NULL END`;
 export const projectPmUnitSelect="CASE WHEN pm_unit.id IS NOT NULL THEN jsonb_build_object('name',pm_unit.name,'code',pm_unit.code) END";
+export const projectOwnerDepartmentJoin='LEFT JOIN master_units owner_department ON owner_department.id=p.owner_department_id';
+export const projectOwnerDepartmentSelect="CASE WHEN owner_department.id IS NOT NULL THEN jsonb_build_object('id',owner_department.id,'name',owner_department.name,'code',owner_department.code) END";
 export const projectPmLabel="CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN NOT p.pm_unassigned THEN pm_owner.name END";
 
 type Candidate={label:string;unit:PmUnit|null};

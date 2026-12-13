@@ -8,7 +8,7 @@ const entryPoint=fileURLToPath(new URL('../apps/web/src/snapshot-period-chart.ts
 const productionModule=build({entryPoints:[entryPoint],bundle:true,write:false,
   platform:'browser',format:'esm',target:'es2022',jsx:'automatic'}).then(result=>
   import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64')));
-const choices=['previous','cutoff','month'];
+const choices=['month','year'];
 function row(code,entries={}){
   return {source_row:2,project_code:code,project_id:null,source_values:[],
     contract_amount:null,actual_amount:null,paid_through_cutoff:null,
@@ -22,73 +22,40 @@ function buttons(node){
   return [...(node.type==='button'?[node]:[]),...buttons(node.props?.children)];
 }
 
-test('Dashboard BA: December separates November cumulative, December cumulative and December only',async()=>{
+test('Dashboard BA uses Jakarta calendar and two ranges',async()=>{
   const module=await productionModule;
-  const rows=[
-    row('RECORDED',{1:'100000000',11:'200000000',12:'300000000'}),
-    row('CREDIT',{11:'-50000000',12:'-25000000'}),
-    row('DECEMBER-ONLY',{12:'700000000'}),
-    row('OFFSETTING',{1:'5000000',2:'-5000000'}),
-    row('ZERO',Object.fromEntries(Array.from({length:12},(_,index)=>[index+1,'0']))),
-    row('UNKNOWN'),
-  ];
+  assert.deepEqual(module.snapshotCalendarPeriod(new Date('2026-12-31T16:59:59Z')),{year:2026,month:12});
+  assert.deepEqual(module.snapshotCalendarPeriod(new Date('2026-12-31T17:00:00Z')),{year:2027,month:1});
+  assert.deepEqual(choices.map(choice=>module.snapshotPeriodLabel(choice,2026,12)),
+    ['Bulan ini (Desember)','Sampai dengan Desember 2026']);
+  const rows=[row('JANUARY',{1:'100',12:'15'}),row('DECEMBER',{12:'700'}),row('CREDIT',{9:'-50',12:'-25'}),row('UNKNOWN')];
   const original=JSON.stringify(rows);
-  assert.deepEqual(choices.map(choice=>module.snapshotPeriodLabel(choice,12)),
-    ['Sampai dengan November','Sampai dengan Desember','Desember']);
-  assert.deepEqual(values(module,rows,12),[250000000n,1225000000n,975000000n]);
-  assert.deepEqual(members(module,rows,'previous',12),['RECORDED','CREDIT','OFFSETTING']);
-  assert.deepEqual(members(module,rows,'cutoff',12),['RECORDED','CREDIT','DECEMBER-ONLY','OFFSETTING']);
-  assert.deepEqual(members(module,rows,'month',12),['RECORDED','CREDIT','DECEMBER-ONLY']);
-  assert.equal(JSON.stringify(rows),original,'Period calculation and drilling must not rewrite source data');
-});
-
-test('Dashboard BA: September comparison excludes later invoices from every period',async()=>{
-  const module=await productionModule;
-  const rows=[
-    row('THROUGH-SEPTEMBER',{8:'100000000',9:'200000000',10:'900000000',12:'1000000000'}),
-    row('FUTURE-ONLY',{10:'300000000',12:'400000000'}),
-  ];
-  assert.deepEqual(choices.map(choice=>module.snapshotPeriodLabel(choice,9)),
-    ['Sampai dengan Agustus','Sampai dengan September','September']);
-  assert.deepEqual(values(module,rows,9),[100000000n,300000000n,200000000n]);
-  for(const choice of choices)assert.deepEqual(members(module,rows,choice,9),['THROUGH-SEPTEMBER']);
-});
-
-test('Dashboard BA: January has no prior period and never wraps to December',async()=>{
-  const module=await productionModule;
-  const rows=[row('JANUARY',{1:'500000000',12:'900000000'}),row('DECEMBER',{12:'700000000'})];
-  assert.deepEqual(choices.map(choice=>module.snapshotPeriodLabel(choice,1)),
-    ['Belum ada periode sebelumnya','Sampai dengan Januari','Januari']);
-  assert.deepEqual(values(module,rows,1),[null,500000000n,500000000n]);
-  assert.deepEqual(members(module,rows,'previous',1),[]);
-  assert.deepEqual(members(module,rows,'cutoff',1),['JANUARY']);
+  assert.deepEqual(values(module,rows,1),[100n,740n]);
+  assert.deepEqual(values(module,rows,9),[-50n,740n]);
+  assert.deepEqual(values(module,rows,12),[690n,740n]);
   assert.deepEqual(members(module,rows,'month',1),['JANUARY']);
-
-  const selected=[];
-  // Even a stale previous selection cannot make an unavailable period clickable.
-  const controls=buttons(module.SnapshotPeriodChart({scope:rows,cutoff:1,active:'previous',choose:choice=>selected.push(choice)}));
-  assert.deepEqual(controls.map(button=>button.props['aria-label']),
-    ['BA · Belum ada periode sebelumnya','BA · Sampai dengan Januari','BA · Januari']);
-  assert.equal(controls[0].props.disabled,true);
-  assert.equal(controls[0].props['aria-pressed'],false);
-  controls[0].props.onClick();
-  assert.deepEqual(selected,[]);
-  assert.equal(controls[1].props.disabled,false);
-  assert.equal(controls[2].props.disabled,false);
+  assert.deepEqual(members(module,rows,'year',1),['JANUARY','DECEMBER','CREDIT']);
+  assert.equal(JSON.stringify(rows),original);
 });
 
-test('Dashboard BA: unknown, recorded zero, credits and exact large Rupiah values stay distinct',async()=>{
+test('Dashboard BA does not offer an unrelated snapshot year as the current year',async()=>{
+  const module=await productionModule;
+  const controls=buttons(module.SnapshotPeriodChart({scope:[],year:2027,month:1,hasYear:false,active:'year',choose:()=>{}}));
+  assert.deepEqual(controls.map(button=>button.props['aria-label']),
+    ['BA · Bulan ini (Januari)','BA · Sampai dengan Desember 2027']);
+  assert(controls.every(button=>button.props.disabled&&!button.props['aria-pressed']));
+});
+
+test('Dashboard BA preserves unknown, zero and large amounts',async()=>{
   const module=await productionModule;
   const unknown=row('UNKNOWN'),zero=row('ZERO',{1:'0',12:'0'}),credit=row('CREDIT',{1:'-5',12:'-7'});
-  assert.deepEqual(values(module,[unknown],12),[null,null,null]);
-  assert.deepEqual(values(module,[zero],12),[0n,0n,0n]);
-  assert.deepEqual(values(module,[credit],12),[-5n,-12n,-7n]);
+  assert.deepEqual(values(module,[unknown],12),[null,null]);
+  assert.deepEqual(values(module,[zero],12),[0n,0n]);
+  assert.deepEqual(values(module,[credit],12),[-7n,-12n]);
   for(const choice of choices){
     assert.equal(module.matchesSnapshotPeriod(unknown,choice,12),false);
     assert.equal(module.matchesSnapshotPeriod(zero,choice,12),false);
     assert.equal(module.matchesSnapshotPeriod(credit,choice,12),true);
   }
-  assert.deepEqual(values(module,[row('LARGE',{1:'9007199254740993',12:'1'})],12),
-    [9007199254740993n,9007199254740994n,1n]);
-  assert.deepEqual(values(module,[],12),[null,null,null]);
+  assert.deepEqual(values(module,[row('LARGE',{1:'9007199254740993',12:'1'})],12),[1n,9007199254740994n]);
 });

@@ -75,7 +75,7 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
 
     const rows=async(table:string,order:string)=>(await pool.query('SELECT * FROM '+table+' ORDER BY '+order)).rows;
     const finalState=async()=>({
-      meeting:(await pool.query('SELECT * FROM corporate_meetings WHERE id=$1',[final.id])).rows,
+      meeting:(await pool.query("SELECT to_jsonb(m)-'review_project_ids' AS metadata FROM corporate_meetings m WHERE id=$1",[final.id])).rows,
       // Compare all pre-upgrade columns; additive membership columns are checked separately.
       projects:(await pool.query('SELECT meeting_id,project_id,snapshot,previous_notes,review FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY project_id',[final.id])).rows,
       memo:await rows('meeting_executive_memos','meeting_id'),
@@ -87,7 +87,11 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
       draftProjects:(await pool.query('SELECT * FROM corporate_meeting_projects WHERE meeting_id=$1 ORDER BY project_id',[draft.id])).rows,
       migrations:await rows('schema_migrations','name'),audit:await rows('audit_logs','id')};
     async function assertPreserved(){
-      assert.deepEqual(await rows('projects','id'),preserved.projects);
+      const departmentColumn=(await pool.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='projects' AND column_name='owner_department_id'",
+      )).rowCount;
+      assert.deepEqual(await rows('projects','id'),departmentColumn?
+        preserved.projects.map(project=>({...project,owner_department_id:null})):preserved.projects);
       assert.deepEqual(await rows('project_members','project_id,user_id'),preserved.members);
       assert.deepEqual(await rows('portfolio_snapshots','id'),preserved.snapshots);
       assert.deepEqual(await rows('portfolio_snapshot_rows','snapshot_id,source_row'),preserved.sources);
@@ -138,7 +142,7 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
       assert.equal(addedC.review.review,'pending');assert.equal(addedC.review.health,'critical');
       assert.equal(addedC.snapshot.previous_review_health,'critical');assert.match(addedC.previous_notes,/Final decision UP-C/);
       const updatedDraft=(await pool.query('SELECT * FROM corporate_meetings WHERE id=$1',[draft.id])).rows[0];
-      assert.deepEqual(updatedDraft,{...preserved.draft,version:preserved.draft.version+1});
+      assert.deepEqual(updatedDraft,{...preserved.draft,version:preserved.draft.version+1,review_project_ids:null});
       assert.ok((await pool.query('SELECT inactive,scope_order FROM corporate_meeting_projects WHERE meeting_id=$1',[final.id])).rows.every(row=>row.inactive===false&&row.scope_order===0));
       const systemAudit=(await pool.query("SELECT user_id,action,resource_id FROM audit_logs WHERE action IN ('meeting.scope_synced','project.workflow.initialized') ORDER BY id")).rows;
       assert.deepEqual(systemAudit,[{user_id:null,action:'meeting.scope_synced',resource_id:draft.id},
@@ -152,7 +156,8 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
       const before=Object.fromEntries(await Promise.all(Object.entries(tables).map(async([table,order])=>[table,await rows(table,order)])));
       await migrate(pool);
       for(const [table,order] of Object.entries(tables))assert.deepEqual(await rows(table,order),before[table],table);
-      assert.deepEqual((await rows('schema_migrations','name')).map(row=>row.name),[...oldFiles,'018-project-workflow-scope.sql']);
+      const currentFiles=(await readdir(directory)).filter(name=>/^\d+.*\.sql$/.test(name)).sort();
+      assert.deepEqual((await rows('schema_migrations','name')).map(row=>row.name),currentFiles);
       await assertPreserved();
     });
   }finally{await pool.end();await database.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await database.end();}

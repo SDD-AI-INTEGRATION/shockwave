@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Signature } from './signature';
 import { DocumentRevisions } from './document-revisions';
 import { lessonAnswers, lessonCounts, lessonDataSchema, lessonDateValid, lessonDateLabel, lessonFinalErrors, lessonSeed, lessonToday,
   moveLessonEntry, moveLessonQuestion, type LessonCategory, type LessonData, type LessonIndex, type LessonItem,
   type LessonProject, type LessonRecord, type LessonStatus, type LessonWrite } from '../../../packages/shared/lesson-learned';
 import { Button, ConfirmDialog, Dialog, DataTable, Empty, ErrorBox, Heading, Meter, PendingStatus, Pill, api, ApiError, type User } from './ui';
-import { TextInput, Textarea, FieldLabel, Select } from './form-controls';
+import { TextInput, Textarea, FieldLabel, FormField, Select } from './form-controls';
 import { DateInput } from './date-input';
 import { SearchableSelect } from './search-select';
 import { DocumentWorkspace, DocumentEditorFooter, DocumentPreview } from './document-workspace';
@@ -21,20 +22,21 @@ import './lesson-learned.css';
 
 const endpoint='/documents/lesson-learned';
 const answerLabels={YES:'Ya',NO:'Tidak',NA:'N/A'};
-const statusLabel=(status:LessonStatus)=>status==='FINAL'?'Final':'Draf';
+const statusLabel=(status:LessonStatus)=>status==='FINAL'?'Terbit':'Draf';
 const wib=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
 const blank=(user:User):LessonData=>({
   projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',
 });
 type EditorState={id:string;data:LessonData;record?:LessonRecord;initial:LessonData};
 type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;also?:()=>void;danger?:boolean};
-const editable=(user:User)=>user.role!=='VIEWER';
+const canCreate=(user:User)=>user.lessonPermissions?.create??user.role!=='VIEWER';
+const normalizeSearch=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('id').trim();
 const errorMessage=(error:unknown)=>(error as Error).message||'Terjadi kesalahan. Coba lagi.';
 
 export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>void}){
   const [index,setIndex]=useState<LessonIndex>();
   const [editor,setEditor]=useState<EditorState|undefined>(()=>{
-    if(!editable(user))return undefined;
+    if(!canCreate(user))return undefined;
     const data=blank(user);
     return {id:crypto.randomUUID(),data,initial:data};
   });
@@ -42,6 +44,9 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   const [busy,setBusy]=useState('');
   const active=useRef(false);
   const request=useRef(false);
+  const [remove,setRemove]=useState<LessonIndex['records'][number]>();
+  const [removeError,setRemoveError]=useState('');
+  const canDelete=user.lessonPermissions?.delete??user.role==='SUPER_ADMIN';
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('');
   const [filterProject,setFilterProject]=useState('');
@@ -85,24 +90,27 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   </section>;
   if(editor&&index)return <LessonEditor key={editor.id} first={editor} projects={index.projects} user={user}
     notify={notify} archive={close} createNew={start}/>;
-  const search=query.trim().toLocaleLowerCase('id');
-  const records=(index?.records??[]).filter(row=>(!status||row.status===status)&&(!filterProject||row.projectId===filterProject)&&
-    [row.projectName,row.preparedByName,row.documentDate,lessonDateLabel(row.documentDate)].join(' ').toLocaleLowerCase('id').includes(search));
+  const search=normalizeSearch(query);
+  const words=search.split(/\s+/).filter(Boolean);
+  const records=(index?.records??[]).filter(row=>{
+    const content=normalizeSearch([row.projectName,row.preparedByName,row.documentDate,lessonDateLabel(row.documentDate)].join(' '));
+    return (!status||row.status===status)&&(!filterProject||row.projectId===filterProject)&&words.every(word=>content.includes(word));
+  });
   const archiveProjects=new Map(index?.records.map(row=>[row.projectId,row.projectName]));
   return <section className="lesson-module">
     <Heading title="Lesson Learned" description="Susun checklist dan catat pembelajaran dari pelaksanaan proyek." actions={
-      editable(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>
+      canCreate(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>
     }/>
     <section className="card lesson-card" aria-busy={Boolean(busy)}>
       <h2 ref={top} tabIndex={-1}>Arsip dokumen</h2>
       {error&&<><ErrorBox message={error}/><Button className="button" onClick={()=>void load()}>Coba lagi</Button></>}
       {busy&&<PendingStatus message={busy}/>}
       {index&&<>
-        {editable(user)&&!index.projects.length&&<p className="muted">Akses Proyek diperlukan untuk membuat checklist baru.</p>}
+        {canCreate(user)&&!index.projects.length&&<p className="muted">Akses Proyek diperlukan untuk membuat checklist baru.</p>}
         <div className="lesson-filters">
           <TextInput type="search" aria-label="Cari dokumen Lesson Learned" placeholder="Cari proyek, penyusun, atau tanggal…" value={query} onChange={e=>setQuery(e.target.value)}/>
           <Select aria-label="Status dokumen" value={status} onChange={e=>setStatus(e.target.value)}>
-            <option value="">Semua status</option><option value="DRAFT">Draf</option><option value="FINAL">Final</option>
+            <option value="">Semua status</option><option value="DRAFT">Draf</option><option value="FINAL">Terbit</option>
           </Select>
           <Select aria-label="Filter proyek" value={filterProject} onChange={e=>setFilterProject(e.target.value)}>
             <option value="">Semua proyek</option>{[...archiveProjects].map(([id,name])=><option key={id} value={id}>{name}</option>)}
@@ -114,10 +122,24 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
             {id:'author',label:'Disusun oleh',sort:row=>row.preparedByName,render:row=>row.preparedByName||'—'},
             {id:'date',label:'Tanggal dokumen',sort:row=>row.documentDate,render:row=>lessonDateLabel(row.documentDate)||'—'},
             {id:'status',label:'Status',sort:row=>row.status,render:row=><Pill tone={row.status==='FINAL'?'green':'neutral'}>{statusLabel(row.status)}</Pill>},
+            ...(canDelete?[{id:'delete',label:'Tindakan',render:(row:LessonIndex['records'][number])=><Button className="button danger-text"
+              aria-label={'Hapus '+(row.projectName||'dokumen Lesson Learned')} disabled={Boolean(busy)} onClick={()=>{setRemoveError('');setRemove(row)}}>Hapus</Button>}]:[]),
             {id:'updated',label:'Terakhir diubah',sort:row=>row.updatedAt,render:row=>wib.format(new Date(row.updatedAt))},
           ]}/>
       </>}
     </section>
+    {remove&&<ConfirmDialog title="Hapus dokumen" object={remove.projectName||'Lesson Learned'} consequence="Dokumen akan dikeluarkan dari arsip."
+      confirmLabel="Hapus dokumen" deleteAction error={removeError} pending={busy||undefined}
+      onCancel={()=>{if(!request.current)setRemove(undefined)}} onConfirm={async()=>{
+        if(request.current)return;
+        request.current=true;setBusy('Menghapus…');setRemoveError('');
+        try{
+          await api(endpoint+'/'+remove.id,'DELETE');
+          setIndex(previous=>previous&&{...previous,records:previous.records.filter(row=>row.id!==remove.id)});
+          setRemove(undefined);notify('Dokumen dihapus dari arsip.');
+        }catch(error){setRemoveError(errorMessage(error))}
+        finally{request.current=false;setBusy('')}
+      }}/>}
   </section>;
 }
 
@@ -143,7 +165,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   const [structure,setStructure]=useState(false);
   const [collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
   const {record,data}=state;
-  const readonly=record?.status==='FINAL'||!editable(user);
+  const readonly=record?.status==='FINAL'||!(record?(user.lessonPermissions?.update??user.role!=='VIEWER'):canCreate(user));
   const dirty=!readonly&&(dateInvalid||JSON.stringify(data)!==JSON.stringify(state.initial));
   const guard=useProjectEditGuard(dirty||Boolean(saving)||exporting,()=>pending.current||exportPending.current,()=>{});
   const counts=lessonCounts(data.categories);
@@ -180,6 +202,10 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   function patch(partial:Partial<LessonData>){
     if(readonly||pending.current||exportPending.current)return;
     setState(previous=>({...previous,data:{...previous.data,...partial}}));
+  }
+  function changeSignature(key:'prepared'|'manager',value:string){
+    if(readonly||pending.current||exportPending.current)return;
+    setState(current=>({...current,data:{...current.data,signatures:{...current.data.signatures,[key]:value}}}));
   }
   function categories(next:LessonCategory[]){patch({categories:next})}
   function category(id:string,change:(category:LessonCategory)=>LessonCategory){
@@ -260,11 +286,6 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     if(collapsed.has(target))toggleCategory(target);
     categories(next);setNotice('Pertanyaan dipindahkan ke '+(data.categories.find(category=>category.id===target)?.name||'kategori tanpa nama')+'.');focus('ll-item-'+id);
   }
-  function loadSample(){
-    setConfirmation({title:'Muat contoh checklist',object:data.projectName||'Lesson Learned',
-      consequence:'Kategori, pertanyaan, dan jawaban saat ini akan diganti dengan 17 pertanyaan standar tanpa jawaban.',
-      label:'Muat contoh',run:()=>{categories(lessonSeed());setCollapsed(new Set());setNotice('Checklist standar dimuat.')}});
-  }
   function check(target:LessonStatus){
     const result=lessonDataSchema.safeParse(data);
     const validation=result.success?[]:result.error.issues.map(issue=>issue.message);
@@ -278,7 +299,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   }
   async function save(target:LessonStatus){
     if(pending.current||readonly||target==='FINAL'&&user.approvalAccess===false||!check(target))return;
-    pending.current=true;setSaving(target==='FINAL'?'Memfinalisasi…':'Menyimpan…');setError('');setConflict(false);
+    pending.current=true;setSaving(target==='FINAL'?'Menerbitkan…':'Menyimpan…');setError('');setConflict(false);
     const candidate={expectedVersion:record?.version??0, data,status:target};
     const previous=lastAttempt.current;
     const attempt=previous&&previous.expectedVersion===candidate.expectedVersion&&previous.status===target&&JSON.stringify(previous.data)===JSON.stringify(data)
@@ -288,7 +309,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       const saved=await api<LessonRecord>(endpoint+'/'+state.id,'PUT',attempt);
       setState({id:saved.id,record:saved,data:saved.data,initial:saved.data});
       setConfirmation(undefined);lastAttempt.current=undefined;
-      notify(target==='FINAL'?'Lesson Learned difinalisasi.':'Draf Lesson Learned disimpan.');
+      notify(target==='FINAL'?'Lesson Learned diterbitkan.':'Draf Lesson Learned disimpan.');
     }catch(error){
       setError(errorMessage(error));setConflict(error instanceof ApiError&&error.status===409);
       setConfirmation(undefined);focus('ll-save-error');
@@ -325,14 +346,13 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     <div>
     <Heading title="Lesson Learned" description={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}{dirty?' · Belum disimpan':''}</Pill>
       {!readonly&&<span className="lesson-header-readiness">
-        {ready?'Siap finalisasi':!data.projectId?<Button className="table-link" onClick={()=>focus('ll-project')}>Pilih proyek</Button>:
+        {ready?'Siap terbit':!data.projectId?<Button className="table-link" onClick={()=>focus('ll-project')}>Pilih proyek</Button>:
           counts.unanswered?<Button className="table-link" onClick={()=>jumpToAnswer()}>{counts.unanswered} pertanyaan belum terisi</Button>:
           <Button className="table-link" onClick={()=>focus('ll-readiness')}>Lihat kelengkapan dokumen</Button>}
       </span>}
     </>} actions={<>
       <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button><DocumentRevisions path={endpoint+'/'+state.id} version={record?.version??0}/>
-      {editable(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
-      {!readonly&&<Button className="button" disabled={controlsDisabled} onClick={loadSample}><NavIcon name="sample"/> Muat contoh</Button>}
+      {canCreate(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
     </>}/>
     <h2 ref={title} className="sr-only" tabIndex={-1}>Editor Lesson Learned</h2>
     {error&&<div id="ll-save-error" tabIndex={-1}><ErrorBox message={error}/>
@@ -343,7 +363,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     </div>}
     <DocumentWorkspace userId={user.id} className="lesson-workspace" preview={
       <DocumentPreview paper={paper} toolbar={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}</Pill>
-        {!readonly&&<span className="muted">{ready?'Siap finalisasi':counts.answered+'/'+counts.total+' terjawab'}</span>}</>}
+        {!readonly&&<span className="muted">{ready?'Siap terbit':counts.answered+'/'+counts.total+' terjawab'}</span>}</>}
         actions={canOutput?<><DownloadMenu available={['Word','Excel','PDF']} busy={exporting} download={format=>void output(format)}/>
           <Button className="button" disabled={exporting} onClick={()=>void output()}>Cetak</Button></>:undefined}>
         <LessonPaper data={data} logo={logo} paper={paper}/>
@@ -391,9 +411,9 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
               <div className="lesson-category-heading">
                 <Button type="button" className="icon-button record-toggle" aria-expanded={expanded} aria-controls={contentId}
                   aria-label={(expanded?'Tutup ':'Buka ')+(value.name||'kategori '+(index+1))} onClick={()=>toggleCategory(value.id)}><ChevronDown size={17} aria-hidden="true"/></Button>
-                {structure?<TextInput id={'ll-category-'+value.id} aria-label={'Nama kategori '+(index+1)} value={value.name} maxLength={160}
+                {structure?<FormField label="Nama kategori" required><TextInput aria-required="true" id={'ll-category-'+value.id} aria-label={'Nama kategori '+(index+1)} value={value.name} maxLength={160}
                   aria-invalid={invalid('categories.'+index+'.name')||undefined} readOnly={controlsDisabled} placeholder="Nama kategori"
-                  onChange={event=>category(value.id,category=>({...category,name:event.target.value}))}/>:
+                  onChange={event=>category(value.id,category=>({...category,name:event.target.value}))}/></FormField>:
                   <strong className="lesson-category-name">{value.name||'Kategori tanpa nama'}</strong>}
                 <span className="muted">{count.answered} dari {count.total} terjawab</span>
                 {structure&&!readonly&&<div className="lesson-row-actions">
@@ -408,17 +428,17 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
                   const promptId='ll-item-'+item.id;
                   return <li key={item.id} className="lesson-question" data-answer={item.answer??undefined}>
                     <span className="lesson-question-number" aria-hidden="true">{number}.</span>
-                    {structure?<Textarea id={promptId} aria-label={'Pertanyaan '+number} value={item.prompt} maxLength={1500}
+                    {structure?<FormField label={'Pertanyaan '+number} required><Textarea aria-required="true" id={promptId} aria-label={'Pertanyaan '+number} value={item.prompt} maxLength={1500}
                       readOnly={controlsDisabled} rows={3} placeholder="Tuliskan pertanyaan" aria-invalid={invalid('categories.'+index+'.items.'+row+'.prompt')||undefined}
-                      onChange={event=>question(value.id,item.id,{prompt:event.target.value})}/>:
+                      onChange={event=>question(value.id,item.id,{prompt:event.target.value})}/></FormField>:
                       <p id={promptId} className="lesson-question-prompt">{item.prompt||'Pertanyaan belum ditulis'}</p>}
                     {readonly?<span className="lesson-question-answer">{item.answer?answerLabels[item.answer]:'Belum terisi'}</span>:
                       <div className="lesson-question-answer">
                         <fieldset className="lesson-answer-options" disabled={controlsDisabled} aria-describedby={promptId}>
-                          <legend className="sr-only">Jawaban pertanyaan {number}</legend>
+                          <legend><FieldLabel label={'Jawaban pertanyaan '+number} required/></legend>
                           {lessonAnswers.map(([answer],index)=><label className="lesson-answer-option" key={answer}>
                             <input type="radio" id={index===0?'ll-answer-'+item.id:undefined} name={'ll-answer-'+item.id}
-                              checked={item.answer===answer} onChange={()=>question(value.id,item.id,{answer})}/>
+                              required={index===0} checked={item.answer===answer} onChange={()=>question(value.id,item.id,{answer})}/>
                             <span>{answerLabels[answer]}</span>
                           </label>)}
                         </fieldset>
@@ -451,26 +471,30 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
         </section>
         {!readonly&&<section className="card lesson-card">
           <div id="ll-readiness" className="lesson-readiness" tabIndex={-1} aria-live="polite">
-            <h3>Kesiapan finalisasi</h3>
-            {ready?<Pill tone="green">Siap finalisasi</Pill>:<ul>
+            <h3>Kesiapan terbit</h3>
+            {ready?<Pill tone="green">Siap terbit</Pill>:<ul>
               {regularIssues.map(issue=><li key={issue.id}><Button className="table-link" onClick={()=>focus(issue.id)}>{issue.label}</Button></li>)}
               {!counts.total&&<li><Button className="table-link" onClick={()=>{setStructure(true);focus('ll-checklist')}}>Tambahkan minimal satu pertanyaan</Button></li>}
               {counts.unanswered>0&&<li><Button className="table-link" onClick={()=>jumpToAnswer()}>{counts.unanswered} pertanyaan belum terisi</Button></li>}
               {invalidStructure&&<li><Button className="table-link" onClick={()=>{setStructure(true);focus('ll-checklist')}}>Periksa nama kategori dan teks pertanyaan</Button></li>}
               {pendingReviews&&<li><Button className="table-link" onClick={()=>jumpToAnswer(true)}>Tinjau jawaban yang redaksinya berubah</Button></li>}
             </ul>}
-            {user.approvalAccess===false&&<p id="ll-approval-permission" className="muted">Finalisasi memerlukan hak persetujuan.</p>}
+            {user.approvalAccess===false&&<p id="ll-approval-permission" className="muted">Penerbitan memerlukan hak persetujuan.</p>}
           </div>
         </section>}
       </div>
-      {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap finalisasi':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
+      {!readonly&&<section className="card lesson-card"><h3>Tanda tangan</h3><div className="signature-grid">
+        {([['prepared','Penyusun'],['manager','Project Manager']] as const).map(([key,label])=><Signature key={key} label={label}
+          disabled={controlsDisabled} value={data.signatures?.[key]??''} change={value=>changeSignature(key,value)}/>)}
+      </div></section>}
+      {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap terbit':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
           disabled={!data.projectId||Boolean(record&&!dirty)||Boolean(saving)||exporting} onClick={()=>void save('DRAFT')}>{error?'Coba simpan lagi':'Simpan draf'}</Button>
         <Button className="button primary" disabled={!ready||Boolean(saving)||exporting||user.approvalAccess===false}
-          aria-describedby={user.approvalAccess===false?'ll-approval-permission':'ll-readiness'} pending={saving==='Memfinalisasi…'?saving:undefined} onClick={()=>{
-          if(check('FINAL'))setConfirmation({title:'Finalisasi Lesson Learned',object:data.projectName,
-            consequence:'Isian akan disimpan sebagai dokumen final yang terkunci dan tersedia di arsip.',label:'Finalisasi dokumen',run:()=>void save('FINAL')});
-        }}>Finalisasi</Button>
+          aria-describedby={user.approvalAccess===false?'ll-approval-permission':'ll-readiness'} pending={saving==='Menerbitkan…'?saving:undefined} onClick={()=>{
+          if(check('FINAL'))setConfirmation({title:'Terbitkan Lesson Learned',object:data.projectName,
+            consequence:'Isian akan disimpan sebagai dokumen terbit yang terkunci dan tersedia di arsip.',label:'Terbitkan dokumen',run:()=>void save('FINAL')});
+        }}>Terbitkan</Button>
       </DocumentEditorFooter>}
     </DocumentWorkspace>
     </div>
@@ -486,7 +510,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       confirmLabel={confirmation.label} cancelLabel="Batal" danger={confirmation.danger} deleteAction={confirmation.danger}
       pending={saving||undefined} onCancel={()=>{if(!pending.current)setConfirmation(undefined)}} onConfirm={()=>{
         if(pending.current)return;
-        if(confirmation.title!=='Finalisasi Lesson Learned')setConfirmation(undefined);
+        if(confirmation.title!=='Terbitkan Lesson Learned')setConfirmation(undefined);
         confirmation.run();
       }}/>}
     {guard.confirming&&<ConfirmDialog title="Buang perubahan Lesson Learned" object={data.projectName||'Checklist baru'}

@@ -1,13 +1,13 @@
 import {TriangleAlert} from 'lucide-react';
-import {rupiahJuta} from '../../../packages/shared/money-display';
+import {dashboardRupiah} from '../../../packages/shared/money-display';
 import {snapshotConclusion,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 
 const categories=[
-  {label:'Merah',color:'#B74149',description:'Conclusion Merah yang tercatat pada workbook.'},
-  {label:'Kuning',color:'#B56512',description:'Conclusion Kuning yang tercatat pada workbook.'},
-  {label:'Hijau',color:'#16806A',description:'Conclusion Hijau yang tercatat pada workbook.'},
-  {label:'BAU',color:'#697C94',description:'Business as usual atau tanpa Conclusion yang tercatat.'},
-  {label:'Lainnya',color:'#7751a8',description:'Conclusion lain yang tercatat pada workbook.'},
+  {label:'Merah',color:'#B74149',description:'Invoice tertua berumur lebih dari 6 bulan atau status penagihan Tidak.'},
+  {label:'Kuning',color:'#B56512',description:'Invoice tertua berumur 4–6 bulan.'},
+  {label:'Hijau',color:'#16806A',description:'Invoice tertua berumur 0–3 bulan.'},
+  {label:'BAU',color:'#697C94',description:'Proyek selesai, atau belum ada invoice bernominal hingga bulan laporan dan status penagihan bukan Tidak.'},
+  {label:'Lainnya',color:'#7751a8',description:'Conclusion lain yang tercatat pada proyek.'},
 ] as const;
 export type SnapshotRiskCategory=typeof categories[number]['label'];
 function categoryFor(row:SnapshotRow):SnapshotRiskCategory{
@@ -43,7 +43,7 @@ export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];act
   });
   return <section className="panel padded collection-risk" aria-label="Risiko penagihan menurut Conclusion">
     <h3><TriangleAlert size={17} aria-hidden="true"/> Risiko penagihan menurut Conclusion</h3>
-    <p>Porsi BA positif menurut status Conclusion (Rp juta). Pilih status untuk melihat proyek.</p>
+    <p>Porsi BA positif menurut status Conclusion. Pilih status untuk melihat proyek.</p>
     <div className="collection-risk-layout">
       <div className="collection-risk-ring">
         <svg viewBox="0 0 180 180" aria-hidden="true" focusable="false">
@@ -57,7 +57,7 @@ export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];act
           <button key={category.label} type="button" className="collection-risk-card" aria-label={'Risiko '+category.label} aria-pressed={active===category.label} disabled={!category.count&&active!==category.label} onClick={()=>choose(category.label)}>
             <strong><i style={{background:category.color}} aria-hidden="true"/>{category.label}</strong>
             <span className="muted">{category.description}</span>
-            <span className="collection-risk-metric"><b>{rupiahJuta(category.value)}</b><span className="muted"> · {share(category.value)} · {category.count} proyek</span></span>
+            <span className="collection-risk-metric"><b>{dashboardRupiah(category.value)}</b><span className="muted"> · {share(category.value)} · {category.count} proyek</span></span>
           </button>)}
       </div>
     </div>

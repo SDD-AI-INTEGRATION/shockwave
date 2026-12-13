@@ -95,6 +95,7 @@ export async function planWorkbookProjects(c:PoolClient,sources:Source[]){
       return {id:candidates[0].id,label:candidates[0].label};
     }
     const customer=master('customer',s.raw[4]),sales=master('sales',s.raw[27]),pm=master('pm',s.raw[28]);
+    if(row.messages.length)return row;
     row.action='create';
     row.create={customer:customer.label,sales:sales.label,pmLabel:pm.id?pm.label:'',customerId:customer.id,pmId:pm.id,salesId:sales.id,
       pillar,subpillar:clean(s.raw[7]),status,start,end,notes:clean(s.raw[33])};

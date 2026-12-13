@@ -39,20 +39,24 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     await page.getByRole('button',{name,exact:true}).first().click();
     await page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
   }
-  async function picker(id,label,namesOnly=false){
+  async function picker(id,label,display='code-first'){
     const trigger=page.locator('#'+id);
     await trigger.waitFor();
     await trigger.click();
     const options=page.getByRole('listbox',{name:label,exact:true});
     await options.waitFor();
-    assert.deepEqual(await options.getByRole('option').allTextContents(),active.map(project=>namesOnly?project.name:project.id+' · '+project.name),label+' uses the same ordered active UUIDs');
+    const expected=active.map(project=>{
+      if(display==='name-only')return project.name;
+      if(display==='name-code')return project.name+project.code;
+      return project.code+' · '+project.name;
+    });
+    assert.deepEqual(await options.getByRole('option').allTextContents(),expected,label+' uses the same ordered active projects');
     await page.keyboard.press('Escape');
     await options.waitFor({state:'hidden'});
   }
 
-  // A dashboard filter and a selected historical financial revision must never
-  // become the project-selection source for other modules.
-  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(period.id);
+  // Dashboard filters and reads of historical reports must preserve the project choices in other modules.
+  assert.equal(await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).count(),0);
   const search=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
   await search.fill('Workbook split QA B');await search.press('Escape');
   await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor({state:'hidden'});
@@ -60,16 +64,13 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
   await navigate('Penunjukan PM');await picker('assignment-project','Proyek');
 
-  await navigate('Proyek');
-  const historyOption=snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true})
-    .getByRole('option',{name:'September 2027 · revisi 2',exact:true});
-  await historyOption.waitFor({state:'attached'});
-  const historyId=await historyOption.getAttribute('value');assert.ok(historyId);
-  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(historyId);
-  await snapshot.getByText('Revisi historis · bukan versi aktif',{exact:true}).waitFor();
+  await navigate('Dashboard');
+  const historical=await get('/api/v1/projects/portfolio-snapshot?year=2027&month=9&revision=2');
+  assert.equal(historical.snapshot.revision,2);
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
   await navigate('Daftar risiko');await picker('document-project','Proyek terkait');
-  await navigate('Notulen (MOM)');await picker('document-project','Proyek');
+  await navigate('Notulen (MOM)');
+  assert.equal(await page.locator('#document-project').count(),0);
 
   // Saved MOM content and revision access are independent of new-project choices.
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
@@ -78,8 +79,8 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.ok(momTitle);
   await momArchive.getByRole('button',{name:new RegExp('^'+escaped(momTitle)+'(?:\\s|$)')}).click();
   await momArchive.waitFor({state:'hidden'});
-  assert.ok((await page.locator('#document-project').innerText()).includes(outside.name),'Saved inactive project identity remains readable');
-  assert.ok(!(await page.locator('#document-project').innerText()).includes('Nilai lama'));
+  assert.equal((await get('/api/v1/documents/mom/'+oldMom.id)).data.projectId,outside.id);
+  await page.getByRole('heading',{name:'Isi notulen',exact:true}).waitFor();
   await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
   const revisions=page.getByRole('dialog',{name:'Riwayat versi',exact:true});
   await revisions.locator('summary').first().waitFor();
@@ -87,21 +88,22 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await revisions.waitFor({state:'hidden'});
 
   await navigate('BAST');await picker('bast-project','Proyek');
-  await page.getByRole('button',{name:'Arsip BAST',exact:true}).click();
-  const bastArchive=page.getByRole('dialog',{name:'Arsip BAST',exact:true});
+  await page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
+  const bastArchive=page.getByRole('dialog',{name:'Arsip dokumen BAST',exact:true});
   const oldBast=bastRecords[0];
-  await bastArchive.getByRole('button',{name:new RegExp(escaped(oldBast.data.fields.work))}).click();
+  await bastArchive.getByRole('button',{name:new RegExp('^'+escaped(oldBast.data.fields.work))}).click();
   await bastArchive.waitFor({state:'hidden'});
-  assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),oldBast.data.fields.work);
+  assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),oldBast.data.fields.work);
 
-  await navigate('Lesson Learned');await picker('ll-project','Proyek terkait',true);
+  await navigate('Lesson Learned');await picker('ll-project','Proyek terkait','name-only');
   const lessonIndex=await get('/api/lessons');
   assert.deepEqual(lessonIndex.projects.map(project=>project.id),scope.projectIds);
 
-  await navigate('Operasional');await picker('ops-project','Pilih proyek',true);
-  await page.getByRole('button',{name:'Buka rencana tersimpan',exact:true}).click();
-  await page.locator('#ops-saved-project').click();
-  await page.getByRole('listbox',{name:'Rencana tersimpan',exact:true}).getByRole('option',{name:outside.name,exact:true}).click();
+  await navigate('Operasional');await picker('ops-project','Pilih proyek','name-code');
+  await page.getByRole('button',{name:'Arsip operasional',exact:true}).click();
+  const operations=page.getByRole('dialog',{name:'Arsip operasional',exact:true});
+  await operations.getByRole('button',{name:new RegExp('^'+escaped(outside.name)+' · Rencana kerja')}).click();
+  await operations.waitFor({state:'hidden'});
   const iframe=page.locator('iframe[title="Editor operasional"][src*="'+outside.id+'"]');
   await iframe.waitFor({state:'visible'});
   const frame=await (await iframe.elementHandle()).contentFrame();assert.ok(frame);
@@ -116,9 +118,9 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   const meetingForm=page.getByRole('dialog',{name:'Buat rapat',exact:true});
   await meetingForm.getByLabel('Tanggal rapat',{exact:true}).fill('04/12/2026');
   await meetingForm.locator('input[name=title]').fill('Rapat Phase 4 QA');
-  await meetingForm.getByText('2 proyek akan dimuat untuk ditinjau.',{exact:true}).waitFor();
-  await meetingForm.getByRole('button',{name:/^Moderator:/}).click();
-  await page.getByRole('option',{name:/Sites QA/}).click();
+  await meetingForm.getByRole('button',{name:'Tambah semua hasil',exact:true}).click();
+  await meetingForm.getByText('2 proyek dipilih · 2 cocok',{exact:true}).waitFor();
+  assert.equal(await meetingForm.getByText('Moderator',{exact:true}).count(),0);
   const created=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/meetings');
   await meetingForm.getByRole('button',{name:'Buat rapat',exact:true}).click();
   const response=await created;assert.equal(response.status(),201,await response.text());
@@ -166,10 +168,10 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   // The unified current list follows workflow membership. Previously removed
   // projects remain authorized through the existing API and saved-document
   // paths above; opening/filtering this list must not resurrect them in scope.
-  await navigate('Proyek');
-  await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
-  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(period.id);
-  await snapshot.getByText('Versi workbook aktif',{exact:true}).waitFor();
+  await navigate('Dashboard');
+  await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).waitFor();
+  assert.equal(await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).count(),0);
+  assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   const reset=snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true});
   if(await reset.isEnabled())await reset.click();
   assert.equal(await page.getByRole('region',{name:'Daftar proyek',exact:true}).count(),0,'The report uses one unified project list');
@@ -195,6 +197,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     await restricted.locator('#login-id').fill(restrictedUser.email);
     await restricted.locator('#login-password').fill(restrictedUser.password);
     await restricted.getByRole('button',{name:'Masuk',exact:true}).click();
+    await restricted.getByRole('button',{name:'Dashboard',exact:true}).click();
     await restricted.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
     const scopedResponse=await restricted.request.get(origin+'/api/project-workflow-scope');
     assert.equal(scopedResponse.status(),200);

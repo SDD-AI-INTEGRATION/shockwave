@@ -15,16 +15,21 @@ const columnLabels=(data:LessonData)=>[
   ['Project Name:',data.projectName],['Prepared by:',data.preparedByName],['Date:',lessonDateLabel(data.documentDate)],
 ];
 const descriptionLabels=(data:LessonData)=>[['Project Name:',data.projectName],['Project Manager:',data.projectManagerName]];
+const signers=(data:LessonData)=>[
+  {label:'Penyusun',name:data.preparedByName,image:data.signatures?.prepared},
+  {label:'Project Manager',name:data.projectManagerName,image:data.signatures?.manager},
+];
 
 export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper:RefObject<HTMLElement>}){
   let offset=0;
-  const header=(title:string)=><header className="lesson-paper-header">
-    <div><img src={logo} alt="Logo SDD"/><div>{company}</div></div><div>{title}<br/>{lessonCode}</div>
+  const header=(title:string)=><header className="document-letterhead lesson-paper-header">
+    <div>{data.layout?.showLogo!==false&&<img src={logo} alt="Logo SDD"/>}<div>{company}</div></div><div><strong>{title}</strong><small>{lessonCode}</small></div>
   </header>;
   const identities=(fields:string[][])=><table className="lesson-identities"><tbody>
     {fields.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
   </tbody></table>;
-  return <article ref={paper} className="document-paper lesson-paper">
+  return <article ref={paper} className="paper document-paper lesson-paper" data-page-margin={data.layout?.margin??15}
+    data-page-orientation="portrait" style={{fontFamily:data.layout?.font??'Arial',fontSize:(data.layout?.size??11)+'pt',padding:(data.layout?.margin??15)+'mm'}}>
     {header(checklist)}
     <h2>PROJECT LESSONS-LEARNED CHECKLIST</h2>
     {identities(columnLabels(data))}
@@ -46,6 +51,11 @@ export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper
       <div className="lesson-paper-description" data-document-text>
         {data.description.split('\n').map((line,i)=><p key={i}>{line||'\u00a0'}</p>)}
       </div>
+      <section className="signature-preview" aria-label="Tanda tangan">
+        {signers(data).map(({label,name,image})=><div key={label}>
+          <strong>{label}</strong>{image&&<img src={image} alt={'Tanda tangan '+label}/>}<p>{name||'—'}</p>
+        </div>)}
+      </section>
     </section>
   </article>;
 }
@@ -62,9 +72,22 @@ async function logoBytes(logo:string){
   return new Uint8Array(await response.arrayBuffer());
 }
 
+async function signaturePng(source?:string){
+  if(!source)return undefined;
+  const image=new Image();
+  image.src=source;
+  await image.decode();
+  const scale=Math.min(1,150/image.naturalWidth,54/image.naturalHeight);
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  canvas.getContext('2d')!.drawImage(image,0,0,canvas.width,canvas.height);
+  return {base64:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
+}
+
 export async function lessonWord(data:LessonData,logo:string){
-  const [{AlignmentType,Document,ImageRun,Packer,Paragraph,Table,TableCell,TableRow,TextRun,WidthType},logoData]=await Promise.all([
-    import('docx'),logoBytes(logo),
+  const [{AlignmentType,Document,ImageRun,Packer,Paragraph,Table,TableCell,TableRow,TextRun,WidthType},logoData,signatures]=await Promise.all([
+    import('docx'),data.layout?.showLogo===false?undefined:logoBytes(logo),Promise.all(signers(data).map(async signer=>({...signer,png:await signaturePng(signer.image)}))),
   ]);
   const para=(value:string,{bold=false,center=false,breakBefore=false,keepNext=false}={})=>new Paragraph({
     alignment:center?AlignmentType.CENTER:undefined,pageBreakBefore:breakBefore,keepNext,
@@ -87,9 +110,9 @@ export async function lessonWord(data:LessonData,logo:string){
     width:{size:100,type:WidthType.PERCENTAGE},columnWidths:[5400,5400],
     borders:{top:{style:'none'},bottom:{style:'none'},left:{style:'none'},right:{style:'none'},insideHorizontal:{style:'none'},insideVertical:{style:'none'}},
     rows:[new TableRow({cantSplit:true,children:[
-      new TableCell({children:[new Paragraph({keepNext:true,children:[new ImageRun({
+      new TableCell({children:[...(logoData?[new Paragraph({keepNext:true,children:[new ImageRun({
         type:'png',data:logoData,transformation:{width:109,height:48},
-      })]}),para(company,{bold:true,keepNext:true})]}),
+      })]})]:[]),para(company,{bold:true,keepNext:true})]}),
       new TableCell({verticalAlign:'center',children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[
         new TextRun({text:title,bold:true,font:'Arial',size:20}),
         new TextRun({text:lessonCode,break:1,bold:true,font:'Arial',size:20}),
@@ -111,14 +134,22 @@ export async function lessonWord(data:LessonData,logo:string){
       new Paragraph({pageBreakBefore:true,keepNext:true,spacing:{after:0, line:1,lineRule:'exact'}}),docHeader(description),para('2. '+description,{bold:true,keepNext:true}),table(descriptionLabels(data).map(value=>row(value)),[2700,8000]),
       new Paragraph({spacing:{before:120}}),
       table([new TableRow({children:[new TableCell({children:data.description.split('\n').map(line=>para(line))})]})]),
+      table([new TableRow({cantSplit:true,children:signatures.map(({label,name,png})=>new TableCell({children:[
+        para(label,{bold:true,keepNext:true}),
+        ...(png?[new Paragraph({keepNext:true,children:[new ImageRun({type:'png',data:png.base64,transformation:{width:png.width,height:png.height}})]})]:[]),
+        para(name||'—'),
+      ]}))})]),
     ]}],
   }));
 }
 
 export async function lessonExcel(data:LessonData,logo:string){
-  const [{default:ExcelJS},logoData]=await Promise.all([import('exceljs'),logoBytes(logo)]);
+  const [{default:ExcelJS},logoData,signatures]=await Promise.all([
+    import('exceljs'),data.layout?.showLogo===false?undefined:logoBytes(logo),
+    Promise.all(signers(data).map(async signer=>({...signer,png:await signaturePng(signer.image)}))),
+  ]);
   const book=new ExcelJS.Workbook();
-  const image=book.addImage({buffer:logoData.buffer as ArrayBuffer,extension:'png'});
+  const image=logoData?book.addImage({buffer:logoData.buffer as ArrayBuffer,extension:'png'}):undefined;
   const options={pageSetup:{paperSize:9,orientation:'portrait' as const,fitToPage:true,fitToWidth:1,fitToHeight:0}};
   const sheet=book.addWorksheet('Checklist',options);
   sheet.columns=[{width:7},{width:74},{width:8},{width:8},{width:8}];
@@ -126,7 +157,7 @@ export async function lessonExcel(data:LessonData,logo:string){
   notes.columns=[{width:28},{width:78}];
   function brand(target:typeof sheet,title:string){
     target.getRow(1).height=40;
-    target.addImage(image,{tl:{col:0,row:0},ext:{width:109,height:48}});
+    if(image!==undefined)target.addImage(image,{tl:{col:0,row:0},ext:{width:109,height:48}});
     target.getCell('B1').value=title+' · '+lessonCode;
     target.getCell('B1').alignment={horizontal:'right',vertical:'middle',wrapText:true};
     target.addRow([company]);
@@ -172,6 +203,13 @@ export async function lessonExcel(data:LessonData,logo:string){
       row.getCell(1).alignment={wrapText:true,vertical:'top'};
     }
   }
+  notes.addRow(signatures.map(({label})=>label)).font={bold:true};
+  const images=notes.addRow([]);
+  if(signatures.some(({png})=>png))images.height=43;
+  signatures.forEach(({png},col)=>{
+    if(png)notes.addImage(book.addImage({base64:png.base64,extension:'png'}),{tl:{col,row:images.number-1},ext:{width:png.width,height:png.height}});
+  });
+  notes.addRow(signatures.map(({name})=>name||'—'));
   return new Blob([new Uint8Array(await book.xlsx.writeBuffer())],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 

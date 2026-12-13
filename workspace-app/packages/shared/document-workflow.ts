@@ -1,6 +1,7 @@
 const romans=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 export type DocumentPerson={id:string;name:string;unit?:string;title?:string};
-export type DocumentDirectory={pm:DocumentPerson[];authors:DocumentPerson[]};
+export type DocumentSigner=DocumentPerson & {department:string};
+export type DocumentDirectory={pm:DocumentPerson[];authors:DocumentPerson[];signers?:DocumentSigner[]};
 export function assignedManager(person:DocumentPerson|undefined, fallback=''){
   return {pmId:person?.id??'',pm:person?.name??fallback,pmTitle:person?.title??(fallback?'Project Manager':''),pmUnit:person?.unit??''};
 }

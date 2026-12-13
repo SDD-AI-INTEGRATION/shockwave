@@ -9,13 +9,16 @@ import {riskRegisterSchema} from './risk-register.js';
 import {checkUploadQuota} from './upload-quota.js';
 import {positiveSetting} from './limits.js';
 import {base64Bytes,type Logbook,logbookSchema,logbookScope} from './sites-logbook.js';
-import {effectiveDocumentLogo} from './sites-branding.js';
+import {defaultDocumentBranding,effectiveDocumentLogo} from './sites-branding.js';
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
 import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-workflow.js';
 import {lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 import {validateSitesBast} from './sites-bast.js';
+import {documentSignatures,prepareSitesMom} from './sites-mom.js';
+import { mayAct, workspaceDocumentMenus } from './menu-access.js';
+import { documentSignersQuery } from './document-directory.js';
 const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
@@ -26,6 +29,13 @@ export class SitesDocumentsController {
   @Get(':kind') async list(@Req() req:Request,@Param('kind') kind:string){
     const u=await currentUser(this.db,req);
     return (await this.db.query('SELECT '+fields+from+' AND d.kind=$3 ORDER BY updated DESC',[u.role,u.id,parse(kinds,kind)])).rows;
+  }
+  @Get(':kind/archive-index') async archiveIndex(@Req() req:Request,@Param('kind') kind:string){
+    const u=await currentUser(this.db,req);
+    if(kind!=='logbook')throw new NotFoundException('Arsip tidak ditemukan.');
+    return (await this.db.query(`SELECT d.id,d.project_id AS "projectId",d.data->'week' AS week,d.updated,
+      CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN jsonb_array_length(d.data->'entries') ELSE 0 END AS entries
+      ${from} AND d.kind='logbook' ORDER BY d.updated DESC`,[u.role,u.id])).rows;
   }
   @Get(':kind/:id') async get(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
     const u=await currentUser(this.db,req);
@@ -51,7 +61,7 @@ export class SitesDocumentsController {
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);parse(kinds,kind);
     const input=parse(z.object({version:z.number().int().nonnegative(),data:z.record(z.string(),z.unknown()),publish:z.boolean().optional()}),body);
     const data=input.data;
-    if(kind==='bast'){if(input.publish)throw new BadRequestException('BAST hanya mendukung penyimpanan draf.');validateSitesBast(data);}
+    if(kind==='bast')validateSitesBast(data,input.publish);
     let project=typeof data.projectId==='string'&&data.projectId?validId(data.projectId):null;
     let book:Logbook|undefined;
     if(kind==='logbook'){
@@ -62,18 +72,39 @@ export class SitesDocumentsController {
     }else validId(id);
     if(kind==='operations'){project=id;if(!balancedWeights(data))throw new BadRequestException('Total bobot WBS harus 100%.');}
     if(project)await projectAccess(this.db,u,project);
-    if(kind==='risk'){parse(riskRegisterSchema,data);if(!project)throw new BadRequestException('Pilih proyek untuk daftar risiko.');}
-    if(['mom','risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
+    if(kind==='risk'){
+      const risk=parse(riskRegisterSchema,data);
+      if(!project)throw new BadRequestException('Pilih proyek untuk daftar risiko.');
+      if(input.publish&&(!risk.risks.length||risk.risks.some(row=>!row.description.trim())))
+        throw new BadRequestException('Lengkapi identifikasi dan sedikitnya satu risiko sebelum menerbitkan.');
+      delete (data.fields as Record<string,string>).issued;
+      if(data.signatures!==undefined)parse(documentSignatures,data.signatures);
+    }
+    if(kind==='mom')data.fields=prepareSitesMom(data,input.publish===true);
+    if(['risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
+    if(kind==='assignment'&&data.signatures!==undefined)parse(documentSignatures,data.signatures);
     return transaction(this.db,async c=>{
       await lockWorkflowScope(c);
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
       const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id,attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
+      if(!mayAct(u.access_group,workspaceDocumentMenus[kind],old?'update':'create'))
+        throw new ForbiddenException('Grup Anda tidak memiliki izin menyimpan dokumen ini.');
       if(old){
         if(old.project_id)await projectAccess(c,u,old.project_id);
         else if(old.owner_id!==u.id&&u.role!=='admin')throw new ForbiddenException();
       }
       if(kind==='bast'&&old&&(old.data.kind!==data.kind||old.project_id!==project))throw new ConflictException('Jenis dan proyek BAST tersimpan tidak dapat diganti. Buat draf baru.');
-      if(old?.project_id&&old.project_id!==project)throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
+      if(kind==='bast'&&old?.data.published===true)throw new ConflictException('Dokumen BAST terbit terkunci.');
+      if(kind==='mom'&&old?.data.fields?.issued==='true')throw new ConflictException('Notulen terbit terkunci.');
+      if(kind==='risk'&&old?.data.fields?.issued==='true')throw new ConflictException('Daftar risiko terbit terkunci.');
+      const changingProject=Boolean(old?.project_id&&old.project_id!==project);
+      if(changingProject&&(!project||!['assignment','risk'].includes(kind)))
+        throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
+      if(changingProject&&data.signatures){
+        const signatures=data.signatures as Record<string,string>;
+        const key=kind==='assignment'?'signer':'manager';
+        if(signatures[key]===old.data.signatures?.[key])delete signatures[key];
+      }
       if(project){
         await projectAccess(c,u,project);
         if(!old||old.project_id!==project)await assertWorkflowProject(c,u,project);
@@ -107,6 +138,7 @@ export class SitesDocumentsController {
           const p=await projectAccess(c,u,project);
           f.projectName=p.name;
           if(kind==='assignment'){f.projectNo=p.code;f.customer=p.customer;}
+          if(kind==='risk'&&input.publish)f.manager=p.master_pm_id?p.master_pm_name:p.pm_unassigned?'':p.manager_name;
         }
         if(kind==='assignment'&&f.pmId){
           const pmId=validId(f.pmId.replace(/^master:/,''));
@@ -117,6 +149,27 @@ export class SitesDocumentsController {
           f.pmId=pm.id;f.pm=pm.name;f.pmTitle='Project Manager';f.pmUnit=pm.unit;
         }
         if(kind==='assignment'&&input.publish&&(!project||!f.pmId))throw new BadRequestException('Pilih proyek dan PM dari master aktif sebelum menerbitkan.');
+        if(kind==='assignment'){
+          delete f.signer;
+          delete f.signerUnit;
+          const selection=f.signerId??(input.publish?u.id:'');
+          if(input.publish&&!selection)throw new BadRequestException('Pilih nama penanda tangan.');
+          if(selection){
+            const signerId=validId(selection);
+            if(signerId!==u.id&&u.role!=='admin'&&old?.data.fields?.signerId!==signerId)
+              throw new ForbiddenException('Penanda tangan tidak dapat dipilih.');
+            const {rows:[signer]}=await c.query(documentSignersQuery+' AND u.id=$1',[signerId]);
+            if(!signer)throw new BadRequestException('Penanda tangan sudah tidak aktif.');
+            f.signerId=signer.id;
+            f.signerName=signer.name;
+            f.signerTitle=signer.title;
+            f.signerDepartment=signer.department;
+          }else{
+            delete f.signerName;
+            delete f.signerTitle;
+            delete f.signerDepartment;
+          }
+        }
         if(kind==='risk'){
           riskDate(f.date??'');
           const authorId=f.authorId?validId(f.authorId):u.id;
@@ -125,6 +178,7 @@ export class SitesDocumentsController {
           if(!author)throw new BadRequestException('Penyusun tidak aktif.');
           f.authorId=authorId;f.author=author.name;
           f.number=old?.data.fields?.number||await riskNumber(c,f.date);
+          if(input.publish)f.issued='true';
         }
       }
       if(kind==='assignment'){
@@ -142,18 +196,28 @@ export class SitesDocumentsController {
           if(project&&!(await c.query('INSERT INTO issued_assignment_numbers VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[f.number,project,id,data.logo])).rowCount)throw new ConflictException('Nomor surat sudah digunakan.');
         }
       }
-      await audit(c,u,'workspace.'+kind+'.saved',id);
+      if((kind==='bast'||kind==='mom'||kind==='risk')&&input.publish){
+        const session=await c.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
+        if(kind==='bast')data.published=true;
+        data.logo=effectiveDocumentLogo(session.rows[0]?.sites_branding??defaultDocumentBranding,kind);
+      }
+      const published=input.publish&&(kind==='bast'||kind==='mom'||kind==='risk');
+      await audit(c,u,'workspace.'+kind+(published?'.published':'.saved'),id);
       const saved=(await c.query('INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version,attachment_bytes) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(kind,id) DO UPDATE SET project_id=excluded.project_id,data=excluded.data,version=excluded.version,attachment_bytes=excluded.attachment_bytes,updated=now() RETURNING id,version,data,updated',[kind,id,u.id,project,data,input.version+1,attachmentBytes])).rows[0];
-      await recordRevision(c,kind,id,saved.version,old?.owner_id??u.id,project,u.id,kind==='assignment'&&input.publish?'published':'saved',data);
+      await recordRevision(c,kind,id,saved.version,old?.owner_id??u.id,project,u.id,published||kind==='assignment'&&input.publish?'published':'saved',data);
       return saved;
     });
   }
-  @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
+  @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string,@Body() body?:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     parse(kinds,kind);
+    if(!mayAct(u.access_group,workspaceDocumentMenus[kind],'delete'))
+      throw new ForbiddenException('Grup Anda tidak memiliki izin menghapus dokumen ini.');
+    const version=['assignment','bast','mom','risk'].includes(kind)?parse(z.object({version:z.number().int().positive().optional()}),body??{}).version:undefined;
     return transaction(this.db,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
-      const result=await c.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND coalesce(data#>>'{fields,issued}','false')<>'true' RETURNING owner_id,project_id,data,version",[u.role,u.id,kind,id]);
+      const result=await c.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND ($5::int IS NULL OR version=$5) AND (kind IN ('mom','risk') OR (kind='assignment' AND $5::int IS NOT NULL) OR coalesce(data#>>'{fields,issued}','false')<>'true') RETURNING owner_id,project_id,data,version",[u.role,u.id,kind,id,version??null]);
+      if(!result.rowCount&&version!==undefined)throw new ConflictException('Dokumen tidak tersedia atau versinya berubah. Muat ulang arsip.');
       if(!result.rowCount)throw new ConflictException('Dokumen tidak tersedia atau sudah terbit.');
       const old=result.rows[0];
       await recordRevision(c,kind,id,old.version+1,old.owner_id,old.project_id,u.id,'deleted',{});

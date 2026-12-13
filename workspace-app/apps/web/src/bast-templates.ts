@@ -14,6 +14,11 @@ export type BastFields = {
   spk:string; spkDate:string; pks:string; pksDate:string; ppn:string;
   commitment:string; progress:string; interim:string; final:string;
 };
+export function bastRequiredFields(kind:BastKind):Array<keyof BastFields>{
+  return ['work','date','city','provider','providerSigner','providerRole',
+    ...(kind==='pekerjaan'?['customer','customerSigner','customerRole','start','end'] as const:
+      kind==='monitoring'?['commitment','progress','interim'] as const:['commitment','final'] as const)];
+}
 export type BillingRow = { id:string; document:string; description:string; amount:string };
 export type BastDraft = { fields:BastFields; projectId:string; billing:BillingRow[] };
 

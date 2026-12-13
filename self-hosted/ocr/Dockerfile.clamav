@@ -7,5 +7,6 @@ RUN apk upgrade --no-cache \
     && chown clamav:clamav /var/lib/clamav
 WORKDIR /app
 COPY clamd-service.sh ./
+RUN sed -i 's/\r$//' clamd-service.sh
 USER clamav
 CMD ["sh","/app/clamd-service.sh"]

@@ -266,9 +266,9 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
                   onChange={event=>change(risk.id,{impacts:event.target.checked?[...impacts,value]:impacts.filter(item=>item!==value)})}>{value}</Checkbox>)}
                 {impacts.filter(value=>!impactOptions.includes(value)).map(value=><span key={value} className="muted">{value}</span>)}
               </fieldset>
-              <FormField label="Keparahan"><Select aria-label={'Keparahan risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
+              <FormField label="Keparahan" required={canEdit}><Select required={canEdit} aria-label={'Keparahan risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.severity} onChange={event=>change(risk.id,{severity:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
-              <FormField label="Probabilitas"><Select aria-label={'Probabilitas risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
+              <FormField label="Probabilitas" required={canEdit}><Select required={canEdit} aria-label={'Probabilitas risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.probability} onChange={event=>change(risk.id,{probability:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
               <div className="span-full risk-score">
                 <span>Tingkat risiko terhitung</span><Pill tone={riskTone(level)}>{level}</Pill>
