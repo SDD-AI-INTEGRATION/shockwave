@@ -41,11 +41,30 @@ try {
   await bast.goto(origin);
   await bast.getByRole('button',{name:'BAST',exact:true}).first().click();
   await bast.getByRole('tab',{name:'BAST Pekerjaan'}).click();
-  await bast.getByRole('button',{name:'Muat contoh',exact:true}).click();
-  const confirm=bast.getByRole('dialog').getByRole('button',{name:'Muat contoh',exact:true});
-  if(await confirm.count()) await confirm.click();
-  await bast.getByRole('button',{name:'Simpan draf',exact:true}).click();
-  await bast.getByText('Draf tersimpan · versi 1',{exact:true}).waitFor();
+  const editor=bast.getByRole('region',{name:'Isi dokumen',exact:true});
+  const fields={
+    'Nama pekerjaan':'Uji kapasitas BAST',
+    'Tanggal dokumen':'30/11/2026',
+    'Kota penandatanganan':'Jakarta',
+    'Awal periode pekerjaan':'01/11/2026',
+    'Akhir periode pekerjaan':'30/11/2026',
+    'Perusahaan Pihak Pertama':'PT Pelanggan Sintetis',
+    'Penanda tangan Pihak Pertama':'Penguji Pelanggan',
+    'Jabatan Pihak Pertama':'Manajer Pengujian',
+    'Nama penanda tangan':'Penguji Penyedia',
+    'Jabatan penanda tangan':'Manajer Proyek',
+  };
+  for(const [label,value] of Object.entries(fields)){
+    await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
+  }
+  await editor.getByRole('textbox',{name:'Deskripsi pekerjaan',exact:true}).fill('Pekerjaan sintetis untuk pengujian ekspor PDF');
+  await editor.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).fill('145000000');
+  const [draftResponse]=await Promise.all([
+    bast.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname.startsWith('/api/v1/documents/bast/')),
+    editor.getByRole('button',{name:'Simpan draf',exact:true}).click(),
+  ]);
+  assert.equal(draftResponse.status(),200,await draftResponse.text());
+  assert.equal((await draftResponse.json()).version,1);
   async function exportPdf() {
     await bast.getByRole('button',{name:'Unduh',exact:true}).click();
     const pending=bast.waitForEvent('download');
