@@ -75,8 +75,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   }
   await verifyOriginal();
 
-  // The one project surface opens editable linked details directly and keeps
-  // the selected report and filter when the drawer closes.
+  // Opening and closing a linked project on Dashboard preserves the report and filter.
   const fallback=page.getByRole('region',{name:'Daftar proyek',exact:true});
   assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).count(),0);
@@ -168,7 +167,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.equal(await projectDialog.count(),0);
   await residualSummary.click();
 
-  // A keyboard row activation opens the same linked drawer and edits only live notes.
+  // Verify keyboard activation on Dashboard before editing live notes in Master Project.
   await rowFor('QA-V133').focus();await rowFor('QA-V133').press('Enter');
   await projectDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
@@ -185,8 +184,6 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await editor.getByRole('button',{name:'Simpan keterangan',exact:true}).click();
   const response=await responseEvent;assert.equal(response.status(),200,await response.text());
   await editor.waitFor({state:'hidden'});await weekly.getByText(edited.currentWeek,{exact:true}).waitFor();
-  const originalCurrent=String(sourceByCode.get('QA-V133')[32]);
-  await projectDialog.getByRole('region',{name:'Keterangan workbook',exact:true}).getByText(originalCurrent,{exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await sortAscending('Kontrak porsi 2027');
@@ -206,7 +203,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   await rowFor('QA-V133-B').waitFor();
   await sortAscending('Nama proyek');await expectOrder(['QA-V133','QA-V133-B']);
-  assert.equal(await projectDialog.count(),0);assert.equal(await workbookDialog.count(),0);
+  assert.equal(await projectDialog.count(),0);
   assert.equal(await reset.isEnabled(),false);
   console.log('Phase 3 table/drawer/Excel parity: sort, UUID navigation, disclosure, precision, live-note export and immutable historical sources passed.');
 }

@@ -1718,7 +1718,7 @@ try {
   const phase3First=[...splitValues];
   phase3First[8]='2027-01-01';phase3First[9]='2027-12-31';phase3First[13]=-0.001;
   const phase3Second=fixture('QA-V133-B','Workbook split QA B','Client B',2);
-  phase3Second[8]='2027-01-01';phase3Second[9]='2027-12-31';
+  phase3Second[8]='2027-01-01';phase3Second[9]='2027-12-31';phase3Second[10]=5;
   phase3Second[31]='QA Previous B';phase3Second.push('QA Current B','QA Contract B');
   const phase3Parts=unzipSync(splitBytes);
   phase3Parts['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+xmlRow(1,splitHeaders)+xmlRow(2,phase3First)+xmlRow(3,phase3Second)+'</sheetData></worksheet>');

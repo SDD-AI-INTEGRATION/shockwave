@@ -39,19 +39,23 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     await page.getByRole('button',{name,exact:true}).first().click();
     await page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
   }
-  async function picker(id,label,namesOnly=false){
+  async function picker(id,label,display='code-first'){
     const trigger=page.locator('#'+id);
     await trigger.waitFor();
     await trigger.click();
     const options=page.getByRole('listbox',{name:label,exact:true});
     await options.waitFor();
-    assert.deepEqual(await options.getByRole('option').allTextContents(),active.map(project=>namesOnly?project.name:project.code+' · '+project.name),label+' uses the same ordered active UUIDs');
+    const expected=active.map(project=>{
+      if(display==='name-only')return project.name;
+      if(display==='name-code')return project.name+project.code;
+      return project.code+' · '+project.name;
+    });
+    assert.deepEqual(await options.getByRole('option').allTextContents(),expected,label+' uses the same ordered active projects');
     await page.keyboard.press('Escape');
     await options.waitFor({state:'hidden'});
   }
 
-  // A dashboard filter and a selected historical financial revision must never
-  // become the project-selection source for other modules.
+  // Dashboard filters and reads of historical reports must preserve the project choices in other modules.
   assert.equal(await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).count(),0);
   const search=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
   await search.fill('Workbook split QA B');await search.press('Escape');
@@ -87,15 +91,15 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
   const bastArchive=page.getByRole('dialog',{name:'Arsip dokumen BAST',exact:true});
   const oldBast=bastRecords[0];
-  await bastArchive.getByRole('button',{name:new RegExp(escaped(oldBast.data.fields.work))}).click();
+  await bastArchive.getByRole('button',{name:new RegExp('^'+escaped(oldBast.data.fields.work))}).click();
   await bastArchive.waitFor({state:'hidden'});
-  assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),oldBast.data.fields.work);
+  assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),oldBast.data.fields.work);
 
-  await navigate('Lesson Learned');await picker('ll-project','Proyek terkait',true);
+  await navigate('Lesson Learned');await picker('ll-project','Proyek terkait','name-only');
   const lessonIndex=await get('/api/lessons');
   assert.deepEqual(lessonIndex.projects.map(project=>project.id),scope.projectIds);
 
-  await navigate('Operasional');await picker('ops-project','Pilih proyek',true);
+  await navigate('Operasional');await picker('ops-project','Pilih proyek','name-code');
   await page.getByRole('button',{name:'Arsip operasional',exact:true}).click();
   const operations=page.getByRole('dialog',{name:'Arsip operasional',exact:true});
   await operations.getByRole('button',{name:new RegExp('^'+escaped(outside.name)+' · Rencana kerja')}).click();
@@ -166,7 +170,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   // paths above; opening/filtering this list must not resurrect them in scope.
   await navigate('Dashboard');
   await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).waitFor();
-  await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).selectOption(period.id);
+  assert.equal(await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).count(),0);
   assert.equal((await pool.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton')).rows[0].snapshot_id,period.id);
   const reset=snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true});
   if(await reset.isEnabled())await reset.click();
