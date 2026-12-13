@@ -1333,6 +1333,7 @@ try {
     await memberPage.locator('#login-id').fill(member.email);
     await memberPage.locator('#login-password').fill(password);
     await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
+    await memberPage.getByRole('button',{name:'Dashboard',exact:true}).click();
     await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
     await memberPage.getByRole('region',{name:'Daftar proyek',exact:true}).waitFor();
     assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0,'Users without an accessible portfolio retain direct operational access');
@@ -1535,7 +1536,11 @@ try {
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
     await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
     if(title==='Operasional'){
-      // Verify the saved WBS itself rather than assuming an iframe heading.
+      await page.getByRole('button',{name:'Arsip operasional',exact:true}).click();
+      const archive=page.getByRole('dialog',{name:'Arsip operasional',exact:true});
+      await archive.getByRole('button',{name:/^Proyek Bersama QA · Rencana kerja/}).click();
+      await archive.waitFor({state:'hidden'});
+      // Check the saved WBS after opening its archive entry.
       const iframe=page.locator('iframe[title="Editor operasional"]');
       await iframe.waitFor({state:'visible'});
       const editor=await (await iframe.elementHandle()).contentFrame();
@@ -1568,9 +1573,9 @@ try {
       }),
     };
     const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
-    for(const [label,value] of Object.entries(details))await editor.getByLabel(label,{exact:true}).fill(value);
+    for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
     if(template==='BAST Pekerjaan'){
-      await page.getByLabel('Total tagihan (Rp)',{exact:true}).first().fill('1234567');
+      await page.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).first().fill('1234567');
       await page.locator('.bast-paper tbody').getByText('Rp 1.234.567',{exact:true}).first().waitFor();
     }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
@@ -1610,7 +1615,7 @@ try {
     await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
     await saved.click();await archive.waitFor({state:'hidden'});
     assert.equal(await page.getByRole('tab',{name:template,exact:true}).getAttribute('aria-selected'),'true');
-    assert.equal(await page.getByLabel('Nama pekerjaan',{exact:true}).inputValue(),title);
+    assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),title);
     const historyResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+row.id+'/revisions');
     await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
     const res=await historyResponse;assert.equal(res.status(),200,await res.text());
@@ -1626,7 +1631,7 @@ try {
     await dialog.waitFor({state:'hidden'});
   }
   const last=savedBast.at(-1);
-  await page.getByLabel('Nama pekerjaan',{exact:true}).fill(last.title+' revised');
+  await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).fill(last.title+' revised');
   const revisedResponse=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+last.row.id);
   await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
   const revised=await revisedResponse;assert.equal(revised.status(),200,await revised.text());assert.equal((await revised.json()).version,2);

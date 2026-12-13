@@ -98,7 +98,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await navigate('Operasional');await picker('ops-project','Pilih proyek',true);
   await page.getByRole('button',{name:'Arsip operasional',exact:true}).click();
   const operations=page.getByRole('dialog',{name:'Arsip operasional',exact:true});
-  await operations.getByRole('button',{name:new RegExp('^'+escaped(outside.name))}).click();
+  await operations.getByRole('button',{name:new RegExp('^'+escaped(outside.name)+' · Rencana kerja')}).click();
   await operations.waitFor({state:'hidden'});
   const iframe=page.locator('iframe[title="Editor operasional"][src*="'+outside.id+'"]');
   await iframe.waitFor({state:'visible'});
