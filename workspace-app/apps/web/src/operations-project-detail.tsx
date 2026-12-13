@@ -14,7 +14,7 @@ export function OperationsProjectDetail({project,financeAccess}:{project:Project
       if(active)setFinance(value);
     }).catch(error=>{
       if(!active)return;
-      if(error instanceof ApiError&&error.status===404)setFinance(null);
+      if (error instanceof ApiError && error.status === 404) setFinance(null);
       else setError(error.message);
     });
     return ()=>{active=false};

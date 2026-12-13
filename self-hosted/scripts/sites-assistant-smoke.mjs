@@ -560,7 +560,7 @@ try {
   assert.equal(await portfolioSummary.getByText('Data demo',{exact:true}).count(),0);
   // C358: interact with the real searchable multi-select, never hidden native selects.
   const filterTrigger=label=>snapshot.getByRole('button',{name:new RegExp('^'+label+' ')});
-  const filterList=()=>page.locator('.portfolio-multi-options');
+  const filterList=page.locator('.portfolio-multi-options');
   const filterSearch=label=>page.getByRole('searchbox',{name:'Cari '+label,exact:true});
   const advancedToggle=snapshot.getByRole('button',{name:/^Filter lanjutan/});
   assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false','Advanced filters start collapsed');
@@ -579,7 +579,7 @@ try {
     }
     if(await advancedToggle.getAttribute('aria-expanded')==='false')await advancedToggle.click();
     await filterTrigger(label).click();
-    const list=filterList(label);
+    const list=filterList;
     await list.waitFor();
     const picked=list.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true});
     while(await picked.count())await picked.first().uncheck();
@@ -715,7 +715,7 @@ try {
   await chooseFilter('Divisi',['QA Division']);
   assert.equal(await filterTrigger('Project Manager').innerText(),'Semua');
   await filterTrigger('Project Manager').click();
-  assert.equal(await filterList('Project Manager').getByRole('checkbox',{name:'QA PM B',exact:true}).count(),0);
+  assert.equal(await filterList.getByRole('checkbox',{name:'QA PM B',exact:true}).count(),0);
   await filterSearch('Project Manager').press('Escape');
   await chooseFilter('Sales',['QA Sales']);
   await chooseFilter('Department pemegang proyek',['QA Owner']);
@@ -763,13 +763,13 @@ try {
   // C349: OR within each category, AND across categories; reset and empty preserve the full scope.
   await filterTrigger('Pelanggan').click();
   await filterSearch('Pelanggan').fill('client a');
-  await filterList('Pelanggan').getByRole('checkbox',{name:'Client A',exact:true}).waitFor();
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:'Client B',exact:true}).count(),0);
-  await filterList('Pelanggan').getByRole('checkbox',{name:'Client A',exact:true}).check();
+  await filterList.getByRole('checkbox',{name:'Client A',exact:true}).waitFor();
+  assert.equal(await filterList.getByRole('checkbox',{name:'Client B',exact:true}).count(),0);
+  await filterList.getByRole('checkbox',{name:'Client A',exact:true}).check();
   await filterSearch('Pelanggan').fill('CLIENT B');
-  await filterList('Pelanggan').getByRole('checkbox',{name:'Client B',exact:true}).click();
+  await filterList.getByRole('checkbox',{name:'Client B',exact:true}).click();
   await filterSearch('Pelanggan').fill('');
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),2);
+  assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),2);
   await filterSearch('Pelanggan').press('Escape');
   await expectPortfolioCount(2,2);
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'30');
@@ -784,7 +784,7 @@ try {
   await portfolioSummary.getByText('Capaian tahunan 25%',{exact:true}).waitFor();
   for(const label of ['Pelanggan','Conclusion']){
     await filterTrigger(label).click();
-    assert.equal(await filterList(label).getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
+    assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
     await filterSearch(label).press('Escape');
   }
   await filterTrigger('Pelanggan').click();
@@ -794,22 +794,22 @@ try {
   // C370 v133: bulk selection acts on search matches, never on hidden options.
   await filterSearch('Pelanggan').fill('client a');
   await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).check();
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),1);
+  assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),1);
   await filterSearch('Pelanggan').fill('');
   const selectAllCustomers=page.getByRole('checkbox',{name:'Pilih semua',exact:true});
   assert.equal(await selectAllCustomers.evaluate(el=>el.indeterminate),true);
   await selectAllCustomers.check();
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),2);
+  assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),2);
   assert.equal(await filterTrigger('Pelanggan').innerText(),'2 dipilih');
   assert.match(await filterTrigger('Pelanggan').getAttribute('class'),/is-active/);
   await filterSearch('Pelanggan').fill('CLIENT B');
   await page.getByRole('checkbox',{name:'Pilih semua hasil',exact:true}).uncheck();
   await filterSearch('Pelanggan').fill('');
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:'Client A',exact:true,checked:true}).count(),1);
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:'Client B',exact:true,checked:false}).count(),1);
+  assert.equal(await filterList.getByRole('checkbox',{name:'Client A',exact:true,checked:true}).count(),1);
+  assert.equal(await filterList.getByRole('checkbox',{name:'Client B',exact:true,checked:false}).count(),1);
   await capture('C370-searchable-filter');
-  await filterList('Pelanggan').getByRole('checkbox',{name:'Client A',exact:true}).uncheck();
-  assert.equal(await filterList('Pelanggan').getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
+  await filterList.getByRole('checkbox',{name:'Client A',exact:true}).uncheck();
+  assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
   await filterSearch('Pelanggan').press('Escape');
   assert.equal(await filterTrigger('Pelanggan').innerText(),'Semua');
   assert.equal(await filterTrigger('Pelanggan').evaluate(el=>document.activeElement===el),true);
@@ -843,7 +843,7 @@ try {
   assert.equal(await snapshot.getByRole('button',{name:/^Lepas ID proyek: /}).count(),0);
   for(const label of ['Pelanggan']){
     await filterTrigger(label).click();
-    assert.equal(await filterList(label).getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
+    assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
     await filterSearch(label).press('Escape');
   }
   // C347: the BAU alias selects the original source category without rewriting it.
@@ -852,7 +852,7 @@ try {
   await snapshot.getByText('Workbook QA B',{exact:true}).waitFor();
   assert.equal(await snapshot.getByText('Workbook QA A',{exact:true}).count(),0);
   await filterTrigger('Conclusion').click();
-  assert.equal(await filterList('Conclusion').getByRole('checkbox',{name:'Tanpa Conclusion',exact:true}).count(),0);
+  assert.equal(await filterList.getByRole('checkbox',{name:'Tanpa Conclusion',exact:true}).count(),0);
   await filterSearch('Conclusion').press('Escape');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
   const bauDialog=page.getByRole('dialog',{name:'Detail proyek',exact:true});
