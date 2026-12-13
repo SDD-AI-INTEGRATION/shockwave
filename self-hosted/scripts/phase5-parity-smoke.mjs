@@ -26,7 +26,7 @@ const sha256=value=>createHash('sha256').update(value).digest('hex');
 const evidence=resolve(process.env.SW_PARITY_EVIDENCE_DIR||resolve(selfHosted,'test-results/phase5-parity'));
 const fixtureBytes=workbookBytes();
 const allMenus=['projects','meetings','assignment','risk','operations','mom','bast','lesson-learned','assistant'];
-const serverMenus=['projects','meetings','assignments','risks','operations','mom','bast','closure','assistant','finance'];
+const serverMenus=['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant','finance'];
 const roles=[
   {key:'editor',name:'Phase 5 Staff',edit:true,approve:false,menus:allMenus},
   {key:'viewer',name:'Phase 5 Viewer',edit:false,approve:false,menus:allMenus},
@@ -97,7 +97,9 @@ async function newPage(kind,origin,email,password,state){
   await page.locator('#login-id').fill(email);await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
-  return {kind,origin,page};
+  const surface={kind,origin,page};
+  if(kind==='self-hosted')await navigate(surface,'Dashboard');
+  return surface;
 }
 const primaryRegion=surface=>surface.kind==='published'
   ?surface.page.getByRole('region',{name:'Daftar proyek',exact:true})
@@ -110,16 +112,18 @@ async function setQuery(surface,value){
   // Dismiss through a real outside click. The original type=search input lets
   // Chromium's native Escape action clear its value; it does not implement the
   // newer self-hosted Escape preservation behavior.
-  await surface.page.getByRole('heading',{level:1,name:'Proyek',exact:true}).click();
+  await surface.page.getByRole('heading',{level:1,name:reportPage(surface),exact:true}).click();
   assert.equal(await search(surface).inputValue(),value,'The query being compared remains applied');
 }
-async function codes(surface){return (await table(surface).locator('tbody td[data-label="'+(surface.kind==='published'?'Nomor proyek':'No project')+'"]').allTextContents()).map(value=>value.trim());}
+async function codes(surface){return (await table(surface).locator('tbody td[data-label="Nomor proyek"]').allTextContents()).map(value=>value.trim());}
 async function sortByName(surface){
   const control=table(surface).getByRole('button',{name:'Urutkan menurut Nama proyek',exact:true});
   for(let i=0;i<2&&await control.locator('..').getAttribute('aria-sort')!=='ascending';i++)await control.click();
   assert.equal(await control.locator('..').getAttribute('aria-sort'),'ascending');
 }
+const reportPage=surface=>surface.kind==='published'?'Proyek':'Dashboard';
 async function navigate(surface,name){
+  if(name==='Proyek')name=reportPage(surface);
   await surface.page.setViewportSize(report.viewports[0]);
   await surface.page.getByRole('button',{name,exact:true}).first().click();
   await surface.page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
@@ -144,6 +148,7 @@ async function layout(surface,role,viewport,part='table'){
 
 async function publish(surface,fixture=phase5Fixture){
   const {page,kind}=surface;await page.setViewportSize(report.viewports[0]);
+  if(kind==='self-hosted')await page.goto(surface.origin+'/#projects');
   await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
   if(kind==='self-hosted')assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio','The dashboard import opens in explicit Master Project mode');
@@ -167,23 +172,28 @@ async function publish(surface,fixture=phase5Fixture){
     await importer.getByRole('region',{name:'Dampak publikasi',exact:true}).getByRole('heading',{name:/^Pratinjau publikasi/}).waitFor();
     await importer.getByRole('region',{name:'Rekonsiliasi proyek operasional',exact:true}).waitFor();
     await importer.getByRole('checkbox',{name:/Saya telah memeriksa periode/}).check();
-    const response=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/projects/portfolio-snapshot/import');
-    await importer.getByRole('button',{name:'Simpan snapshot',exact:true}).click();
-    const result=await response;assert.equal(result.status(),201,await result.text());surface.publication=(await result.json()).snapshot;
+    const save=importer.getByRole('button',{name:'Simpan snapshot',exact:true});
+    assert.equal(await save.isEnabled(),true,await importer.innerText());
+    const [result]=await Promise.all([
+      page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/projects/portfolio-snapshot/import'),
+      save.click()
+    ]);
+   assert.equal(result.status(),201,await result.text());surface.publication=(await result.json()).snapshot;
   }
   await importer.waitFor({state:'hidden'});
+  if(kind==='self-hosted')await navigate(surface,'Dashboard');
   await table(surface).locator('tbody tr').first().waitFor();
   await primaryRegion(surface).locator('.pagination').getByText(new RegExp('dari '+fixture.rows.length+'$')).waitFor();
 }
 async function exportWorkbook(surface,filtered=false){
   const heading=surface.page.locator('.page-heading');
-  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  const pending=surface.page.waitForEvent('download');
-  const label=surface.kind==='published'
-    ?filtered?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)'
-    :filtered?'Data laporan terfilter (.xlsx)':'Data laporan (.xlsx)';
-  await heading.getByRole('menuitem',{name:label,exact:true}).click();
-  const download=await pending;const stream=await download.createReadStream();assert.ok(stream);
+  let exportExcel=heading.getByRole('button',{name:'Ekspor Excel',exact:true});
+  if(surface.kind==='published'){
+    await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+    const label=filtered?'Data proyek terfilter (.xlsx)':'Data proyek (.xlsx)';
+    exportExcel=heading.getByRole('menuitem',{name:label,exact:true});
+  }
+  const [download]=await Promise.all([surface.page.waitForEvent('download'),exportExcel.click()]);const stream=await download.createReadStream();assert.ok(stream);
   const book=new ExcelJS.Workbook();await book.xlsx.load(await buffer(stream));
   const sheet=book.getWorksheet('Data proyek');assert.ok(sheet);
   return sheet;
@@ -212,12 +222,16 @@ async function openDrawer(surface,code){
   const dialog=surface.page.getByRole('dialog',{name:'Detail proyek',exact:true});await dialog.waitFor();return dialog;
 }
 async function closeDrawer(dialog){await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();await dialog.waitFor({state:'hidden'});}
-async function financeFacts(dialog){
+async function financeFacts(surface,dialog){
   const section=dialog.locator('.project-facts').filter({hasText:/Keuangan 2027/});
-  await section.waitFor();const result={};const heading=await section.getByRole('heading').innerText();
+  await section.waitFor();const result={};
+  const heading=await section.getByRole('heading').innerText();
+  if(surface.kind==='self-hosted')await section.getByText('Skala 10⁶',{exact:true}).waitFor();
   for(const label of ['Kontrak porsi 2027','Realisasi periode','BA yang dikejar']){
     const value=await section.locator('dl > div').filter({hasText:new RegExp('^'+label)}).locator('dd').innerText();
-    assert.match(value,/Rp/);assert.ok(/juta/.test(value)||/Rp juta/.test(heading),'The million-rupiah unit must be explicit in the value or section heading');
+    if(surface.kind==='published'){
+      assert.match(value,/Rp/);assert.ok(/juta/.test(value)||/Rp juta/.test(heading),'The million-rupiah unit must be explicit in the value or section heading');
+    }else assert.doesNotMatch(value,/Rp|juta/);
     result[label]=Number(value.replace(/[^\d,.-]/g,'').replaceAll('.','').replace(',','.'))*1_000_000;
   }
   return result;
@@ -231,7 +245,8 @@ async function editNotes(surface,dialog){
   await editor.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true}).fill(phase5Fixture.notes.currentWeek);
   await editor.getByRole('button',{name:kind==='published'?'Simpan perubahan':'Simpan keterangan',exact:true}).click();
   const updated=page.getByRole('dialog',{name:'Detail proyek',exact:true});
-  await updated.getByText(phase5Fixture.notes.currentWeek,{exact:true}).waitFor();return updated;
+  const notes=kind==='published'?updated:updated.getByRole('region',{name:'Keterangan mingguan',exact:true});
+  await notes.getByText(phase5Fixture.notes.currentWeek,{exact:true}).waitFor();return updated;
 }
 async function assertSingleProjectSurface(surface){
   if(surface.kind!=='self-hosted')return;
@@ -255,23 +270,33 @@ async function coreFlow(surface){
     await table(surface).scrollIntoViewIfNeeded();await assertSingleProjectSurface(surface);await layout(surface,'admin',label);
     let dialog=await openDrawer(surface,'QA-P5-A');
     await dialog.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
-    assert.deepEqual(await financeFacts(dialog),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
+    assert.deepEqual(await financeFacts(surface,dialog),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
     await layout(surface,'admin',label,'drawer');
     const nav=dialog.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
     assert.equal(await nav.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
     await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).click();
     await dialog.getByRole('heading',{name:'Zulu acceptance',exact:true}).waitFor();
-    assert.deepEqual(await financeFacts(dialog),{'Kontrak porsi 2027':100_000_000,'Realisasi periode':60_000_000,'BA yang dikejar':40_000_000});
+    assert.deepEqual(await financeFacts(surface,dialog),{'Kontrak porsi 2027':100_000_000,'Realisasi periode':60_000_000,'BA yang dikejar':40_000_000});
     assert.equal(await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
-    if(index===0)dialog=await editNotes(surface,dialog);
-    await closeDrawer(dialog);
+    if(index===0&&surface.kind==='self-hosted'){
+      await closeDrawer(dialog);
+      await surface.page.goto(surface.origin+'/#projects');
+      await surface.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
+      dialog=await editNotes(surface,surface.page.getByRole('dialog',{name:'Detail proyek',exact:true}));
+      await closeDrawer(dialog);
+      await navigate(surface,'Dashboard');
+      await sortByName(surface);
+    }else{
+      if(index===0)dialog=await editNotes(surface,dialog);
+      await closeDrawer(dialog);
+    }
   }
   await surface.page.setViewportSize(report.viewports[0]);
   await setQuery(surface,'Zulu acceptance');
   await rowFor(surface,'QA-P5-A').waitFor({state:'hidden'});assert.deepEqual(await codes(surface),['QA-P5-Z']);
   verifyWorkbook(await exportWorkbook(surface,true),phase5Fixture,['QA-P5-Z'],phase5Fixture.notes);
   await setQuery(surface,'');await rowFor(surface,'QA-P5-A').waitFor();
-  await surface.page.reload();await surface.page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+  await surface.page.reload();await surface.page.getByRole('heading',{name:reportPage(surface),exact:true}).waitFor();
   await sortByName(surface);await rowFor(surface,'QA-P5-Z').getByRole('cell',{name:phase5Fixture.notes.currentWeek,exact:true}).waitFor();
   const updated=verifyWorkbook(await exportWorkbook(surface),phase5Fixture,parityExpectations.alphabeticalCodes,phase5Fixture.notes);
   let path;
@@ -305,10 +330,26 @@ async function matchedRole(surface,role){
   for(const [index,viewport] of report.viewports.entries()){
     await surface.page.setViewportSize(viewport);await table(surface).scrollIntoViewIfNeeded();
     const dialog=await openDrawer(surface,'QA-P5-Z');
-    const action=dialog.getByRole('button',{name:surface.kind==='published'?'Ubah informasi operasional':'Ubah keterangan mingguan',exact:true});
-    assert.equal(await action.count(),role.edit?1:0,'Matching edit capability controls weekly-note mutation');
-    if(role.edit)assert.equal(await action.isEnabled(),true);
-    await layout(surface,role.key,index?'mobile':'desktop','drawer');await closeDrawer(dialog);
+    await layout(surface,role.key,index?'mobile':'desktop','drawer');
+    if(surface.kind==='published'){
+      const action=dialog.getByRole('button',{name:'Ubah informasi operasional',exact:true});
+      assert.equal(await action.count(),role.edit?1:0,'Matching edit capability controls weekly-note mutation');
+      if(role.edit)assert.equal(await action.isEnabled(),true);
+      await closeDrawer(dialog);
+    }else{
+      assert.equal(await dialog.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).count(),0);
+      await closeDrawer(dialog);
+      await surface.page.goto(surface.origin+'/#projects');
+      await surface.page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
+      await surface.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
+      const master=surface.page.getByRole('dialog',{name:'Detail proyek',exact:true});
+      const action=master.getByRole('button',{name:'Ubah keterangan mingguan',exact:true});
+      assert.equal(await action.count(),role.edit?1:0,'Master Project enforces weekly-note edit permission');
+      if(role.edit)assert.equal(await action.isEnabled(),true);
+      await closeDrawer(master);
+      await navigate(surface,'Dashboard');
+      await sortByName(surface);
+    }
   }
   await surface.page.setViewportSize(report.viewports[0]);
   if(!role.menus.includes('risk')){
@@ -611,7 +652,7 @@ try{
   const password=randomUUID();const passwordHash=await argon2.hash(password);
   const users={admin:(await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('phase5-admin@example.test','Phase 5 Admin',$1,'admin') RETURNING id,email",[passwordHash])).rows[0]};
   for(const role of roles){
-    const menus=role.key==='denied-menu'?['projects','finance']:serverMenus;
+    const menus=role.key==='denied-menu'?['dashboard','projects','finance']:serverMenus;
     const group=(await pool.query('INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,$4) RETURNING id',[role.name,menus,role.edit,role.approve])).rows[0].id;
     users[role.key]=(await pool.query('INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES($1,$2,$3,$4,$5) RETURNING id,email',
       ['phase5-'+role.key+'@example.test',role.name,passwordHash,role.edit?'pm':'viewer',group])).rows[0];users[role.key].group=group;
@@ -619,6 +660,11 @@ try{
   const restrictedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('Phase 5 Restricted',$1,true,false) RETURNING id",[serverMenus.filter(menu=>menu!=='finance')])).rows[0].id;
   users.restricted=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('phase5-restricted@example.test','Phase 5 Restricted',$1,'pm',$2) RETURNING id,email",[passwordHash,restrictedGroup])).rows[0];
   await pool.query("INSERT INTO master_entries(kind,name) VALUES('pm','Synthetic manager Z'),('pm','Synthetic manager A')");
+  await pool.query("INSERT INTO master_units(name,code) VALUES('Project Management Office','PMO') ON CONFLICT DO NOTHING");
+  for (const [index, {values}] of phase5Fixture.rows.entries()){
+    await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer',$1,$2)",[values[4],'PHASE5-'+index]);
+    await pool.query("INSERT INTO master_entries(kind,name) VALUES('sales',$1)",[values[27]]);
+  }
   await pool.query('INSERT INTO corporate_targets(year,amount,weights) VALUES($1,$2,$3)',[phase5Fixture.year,phase5Fixture.target.amount,[0,0,10000,0]]);
   app=await createApp(pool);app.use(express.static(resolve(workspace,'dist-self-hosted')));await app.listen(0,'127.0.0.1');
   const productionOrigin=await app.getUrl();process.env.APP_ORIGIN=productionOrigin;

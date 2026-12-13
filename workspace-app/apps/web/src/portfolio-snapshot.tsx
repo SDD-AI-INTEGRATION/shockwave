@@ -177,12 +177,13 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
       .catch(e=>{if(live)setTargetError(e instanceof Error?e.message:'Target korporat gagal dimuat.')});
     return ()=>{live=false};
   },[year,month,revision,attempt]);
+  const canReadUnlinked=report?.scope==='all';
   function linkedAvailable(row:SnapshotRow){
     return Boolean(row.project_id&&canOpenOperational(row.project_id));
   }
   function openDetail(row:SnapshotRow){
     if(row.project_id&&linkedAvailable(row)){setDetailRow(undefined);openOperational(row.project_id);return}
-    if(canImport&&report?.scope==='all'){setDetailRow(row.source_row);return}
+    if(canReadUnlinked){setDetailRow(row.source_row);return}
     // Never resolve an unavailable UUID by workbook name or code.
     if(row.project_id)openOperational(row.project_id);
   }
@@ -194,7 +195,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const columnSettings=useColumnSettings(columns,['name','detail'],userId,'snapshot');
   const ready=report?.snapshot?.id===selection;
   // The API already applies project ACL; all downstream consumers use this same base.
-  const rawRows=useMemo(()=>ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||(canImport&&report?.scope==='all')):[],[ready,report,canImport]);
+  const rawRows=useMemo(()=>ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||canReadUnlinked):[],[ready,report,canReadUnlinked]);
   const active=Boolean(ready&&selected?.is_active);
   const all=useMemo(()=>dashboardViewRows(rawRows,workflowProjects,active,projects),[rawRows,workflowProjects,projects,active]);
   const reportRows=useMemo(()=>dashboardReportRows(all),[all]);
@@ -252,9 +253,9 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     const options=values.sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({value,label:snapshotDisplay(field,value)}));
     return <SearchableChecks key={field} label={labels[field]} selected={filters[field]??[]} change={selected=>updateFilter(field,selected)} options={options}/>;
   }
-  const detailRows=financialRows.filter(row=>linkedAvailable(row)||(canImport&&report?.scope==='all'));
+  const detailRows=financialRows.filter(row=>linkedAvailable(row)||canReadUnlinked);
   const detailIndex=detailRows.findIndex(row=>row.source_row===detailRow);
-  const detail=detailIndex<0?undefined:rawRows.find(row=>row.source_row===detailRow&&(linkedAvailable(row)||(canImport&&report?.scope==='all')));
+  const detail=detailIndex<0?undefined:rawRows.find(row=>row.source_row===detailRow&&(linkedAvailable(row)||canReadUnlinked));
   const detailLinked=detail?linkedAvailable(detail):false;
   const actual=snapshotTotal(financialRows,'actual_amount'),contract=snapshotTotal(financialRows,'contract_amount');
   // C309: show the same ACL-filtered workbook totals in one summary panel.
