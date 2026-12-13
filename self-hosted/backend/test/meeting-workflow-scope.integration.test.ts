@@ -250,6 +250,7 @@ test("integrated workflow atomically reconciles draft queues and preserves revie
         const state = await Promise.all(tables.map(table => pool.query(`SELECT coalesce(jsonb_agg(v ORDER BY v::text),'[]'::jsonb)::text AS value FROM (SELECT to_jsonb(t) AS v FROM ${table} t) state_rows`)));
         return state.map(result => result.rows[0].value);
       }
+      await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer','Source customer','SOURCE-QA')");
       const failedUpload = await prepare([a, { code: "SCOPE-ROLLBACK", name: "Rolled back project" }]);
       const stateBeforeFailure = await databaseState(), filesBeforeFailure = (await readdir(folder, { recursive: true })).sort();
       await pool.query("CREATE FUNCTION reject_meeting_scope_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'deliberate meeting sync rollback'; END $$");

@@ -26,7 +26,7 @@ before(async()=>{
   // Expose the real private parser/formatter only in this test bundle. The
   // function bodies and the pinned published source remain unchanged.
   const exposePrivate={name:'phase5-private-exports',setup(builder){
-    builder.onLoad({filter:/\/(?:portfolio-snapshot|project-portfolio)\.tsx$/},async({path})=>{
+    builder.onLoad({filter:/(?:portfolio-snapshot|project-portfolio)\.tsx$/},async({path})=>{
       const addition=privateExports.get(path);
       if(!addition)return;
       return {contents:await readFile(path,'utf8')+'\n'+addition,loader:'tsx'};

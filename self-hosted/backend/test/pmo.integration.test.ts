@@ -280,17 +280,14 @@ test(
         (await call(`${mp}/finalize`, "POST", { version: 2 }, viewer)).status,
         403,
       );
-      // A draft may predate moderator deactivation. Validate the stored UUID at finalization.
+      // Historical moderator data must not block finalization of a complete draft.
       await pool.query("UPDATE corporate_meetings SET moderator_id=$2 WHERE id=$1",[meeting.id,viewerId]);
       await pool.query("UPDATE users SET active=false WHERE id=$1",[viewerId]);
-      assert.equal((await call(mp+"/finalize","POST",{version:2},admin)).status,400);
-      assert.equal((await pool.query("SELECT status FROM corporate_meetings WHERE id=$1",[meeting.id])).rows[0].status,"draft");
-      await pool.query("UPDATE users SET active=true WHERE id=$1",[viewerId]);
-      await pool.query("UPDATE corporate_meetings SET moderator_id=$2 WHERE id=$1",[meeting.id,moderatorId]);
       assert.equal(
         (await call(`${mp}/finalize`, "POST", { version: 2 }, admin)).status,
         201,
       );
+      await pool.query("UPDATE users SET active=true WHERE id=$1",[viewerId]);
       // G5.11 comprehensive parity audit: hash the actual stored final archive
       // rather than API serialization or a rerendered PDF/Word document.
       // Include every persisted field and order child records by stable keys.

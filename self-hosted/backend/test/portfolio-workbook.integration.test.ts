@@ -222,6 +222,7 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
     const {rows:[existing]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,contract_value)
       VALUES('P777','Existing project','Preserve customer',$1,current_date,current_date,123456) RETURNING id`,[finance.id]);
     const {rows:[pmMaster]}=await pool.query("INSERT INTO master_entries(kind,name,user_id) VALUES('pm','Finance',$1) RETURNING id",[finance.id]);
+    await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer','Source customer','SOURCE-QA')");
     const newValues=Array(34).fill(null);newValues[1]='EXT-001';newValues[2]='New integrated project';newValues[4]='Source customer';newValues[6]='Infrastructure';newValues[7]='Network';newValues[10]=10;newValues[11]=2;newValues[24]='Open';newValues[28]='Finance';newValues[31]='Last week';newValues[32]='Current week';newValues[33]='Contract source note';
     const existingValues=newValues.slice();existingValues[1]='EXT-002';existingValues[2]='Existing project';existingValues[24]='Close';
     const integratedDraft={year:2027,month:12,integrateProjects:true,rows:[{row:2,values:newValues},{row:3,values:existingValues}]};

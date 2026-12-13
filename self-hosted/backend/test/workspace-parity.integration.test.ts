@@ -130,7 +130,8 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         const catalog=await call("/v1/projects/catalog","GET",undefined,adminCookie);
         assert.equal(catalog.status,200);
         const options=await catalog.json();
-        assert.ok(options.pmId.some((o:{id:string})=>o.id==="master:"+pm));
+        assert.ok(options.pmId.some((o:{id:string})=>o.id==="master:"+linked));
+        assert.ok(!options.pmId.some((o:{id:string})=>o.id==="master:"+pm));
         assert.equal((await call("/v1/projects/catalog","GET")).status,401);
         const payload={name:"Master project fixture",customer:"ignored",pm:null,sales:"ignored",pillar:"Managed Services",status:"Aktif",start:null,end:null,value:null,resource:null,billing:"",notes:"",masterPmId:pm,masterCustomerId:customer,masterSalesId:sales};
         const wrong=await call("/v1/projects","POST",{...payload,masterPmId:customer},adminCookie);
