@@ -80,6 +80,10 @@ export class SitesProjectsController {
     const pm=await resolve('pm',await accountMaster('pm',p.pmUserId,p.masterPmId),existing?.master_pm_id,existing?.master_pm_name??'');
     const customer=await resolve('customer',p.masterCustomerId,existing?.master_customer_id,existing?.master_customer_id?existing.customer:p.customer);
     const sales=await resolve('sales',await accountMaster('sales',p.salesUserId,p.masterSalesId),existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
+    // Authorize the requested ACL transition before validating business metadata.
+    // Selecting a master PM remains independent of the project ACL owner.
+    const manager=(pm.id?null:p.pm)||existing?.manager_id||user.id;
+    if(manager!==(existing?.manager_id??user.id)&&user.role!=='admin')throw new ForbiddenException('Perubahan pemilik akses proyek hanya oleh Super Admin atau melalui Change Request yang disetujui.');
     const department=p.departmentId===undefined?existing?.owner_department_id??null:p.departmentId;
     const departmentChanged=department!==(existing?.owner_department_id??null);
     if(departmentChanged&&user.role!=='admin'){
@@ -125,8 +129,6 @@ export class SitesProjectsController {
       if((await c.query('SELECT 1 FROM projects WHERE lower(trim(name))=lower($1) AND archived_at IS NULL AND id IS DISTINCT FROM $2',[p.name,id])).rowCount)
         throw new ConflictException('Nama proyek sudah digunakan.');
     }
-    const manager=p.pm||existing?.manager_id||user.id;
-    if(manager!==(existing?.manager_id??user.id)&&user.role!=='admin')throw new ForbiddenException('Perubahan pemilik akses proyek hanya oleh Super Admin atau melalui Change Request yang disetujui.');
     if(!(await c.query('SELECT 1 FROM users WHERE id=$1 AND active AND role IN (\'admin\',\'pm\')',[manager])).rowCount)throw new BadRequestException('PM tidak tersedia.');
     const vals=[p.name,p.customer,manager,p.sales,p.pillar,p.status==='Selesai'?'completed':'active',p.start,p.end,p.value,p.resource,p.billing,p.notes,!p.start,!p.pm];
     if(!id){

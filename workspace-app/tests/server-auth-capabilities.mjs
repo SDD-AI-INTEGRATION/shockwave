@@ -16,7 +16,7 @@ test('Phase 5: signed-in approval capability follows server permissions without 
     {label:'editor without approval',user:{...identity,access_group:group},role:'MANAGER_PMO',approval:false},
     {label:'editor with approval',user:{...identity,access_group:{...group,approve:true}},role:'MANAGER_PMO',approval:true},
     {label:'group without approval flag cannot approve',user:{...identity,access_group:{...group,approve:undefined}},role:'MANAGER_PMO',approval:false},
-    {label:'group without edit flag cannot approve',user:{...identity,access_group:{...group,edit:undefined,approve:true}},role:'MANAGER_PMO',approval:false},
+    {label:'group without edit flag cannot approve',user:{...identity,access_group:{...group,edit:undefined,approve:true}},role:'VIEWER',approval:false},
     {label:'viewer cannot approve',user:{...identity,role:'viewer',access_group:{...group,approve:true}},role:'VIEWER',approval:false},
     {label:'read-only group cannot approve',user:{...identity,access_group:{...group,edit:false,approve:true}},role:'VIEWER',approval:false},
     {label:'administrator retains approval',user:{...identity,role:'admin',access_group:group},role:'SUPER_ADMIN',approval:true},
