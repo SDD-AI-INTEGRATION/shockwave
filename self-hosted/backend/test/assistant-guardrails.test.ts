@@ -26,3 +26,9 @@ test('short greetings use local replies without assistant project retrieval',()=
   assert.match(assistantSocialReply('makasih')||'',/Sama-sama/);
   assert.equal(assistantSocialReply('Selamat pagi, analisis proyek BTN'),null);
 });
+
+test('greeting normalization remains bounded on repeated whitespace and punctuation',()=>{
+  assert.match(assistantSocialReply('selamat'+'\\t'.repeat(1000)+'pagi!!!')||'',/Halo/);
+  assert.equal(assistantSocialReply('\\t'.repeat(2000)+'?'.repeat(2000)),null);
+  assert.equal(assistantSocialReply('selamat pagi, cek proyek'),null);
+});
