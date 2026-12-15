@@ -3,7 +3,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {Request} from 'express';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './access.js';
-import {canImportProjects} from './menu-access.js';
+import {canImportProjects,isPmoAdministrator,isManagerPmo,isStaffPmo} from './menu-access.js';
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
 import {appendWorkflowProjects,lockWorkflowScope,touchWorkflowScope} from './project-workflow.js';
@@ -55,7 +55,9 @@ export class SitesProjectsController {
       if(!mayReadWeeklyNotes(user))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
       if(id)await updateWeeklyNotes(c,user,id,p.weeklyNotes);
     }
+    if(id)await c.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[validId(id)]);
     const existing=id?await projectAccess(c,user,validId(id)):null;
+    if(!existing&&isStaffPmo(user))throw new ForbiddenException('Staff PMO hanya dapat mengakses proyek yang ditugaskan.');
     const resolve=async(kind:'pm'|'customer'|'sales',requested:string|null|undefined,prior:string|null|undefined,snapshot:string)=>{
       if(requested===undefined)return {id:prior??null,label:snapshot};
       if(requested===null)return {id:null,label:snapshot};
@@ -77,6 +79,11 @@ export class SitesProjectsController {
     const sales=await resolve('sales',await accountMaster('sales',p.salesUserId,p.masterSalesId),existing?.master_sales_id,existing?.master_sales_id?existing.sales_contact:p.sales);
     const department=p.departmentId===undefined?existing?.owner_department_id??null:p.departmentId;
     const departmentChanged=department!==(existing?.owner_department_id??null);
+    if(departmentChanged&&user.role!=='admin'){
+      const activePmo=isManagerPmo(user)&&!!(await c.query("SELECT 1 FROM users u JOIN master_units d ON d.id=u.master_unit_id WHERE u.id=$1 AND u.active AND d.active AND lower(trim(d.code))='pmo'",[user.id])).rowCount;
+      if(!(isPmoAdministrator(user)||activePmo)||!mayAct(user.access_group,'projects',existing?'update':'create'))
+        throw new ForbiddenException('Perubahan Department pemegang proyek memerlukan kewenangan pengelolaan cakupan proyek.');
+    }
     if(departmentChanged&&department&&!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[department])).rowCount)
       throw new BadRequestException('Pilih Department pemegang proyek yang aktif.');
     const previousPm=existing?.master_pm_id??(existing?.pm_unassigned?null:existing?.manager_id)??null;
@@ -116,7 +123,8 @@ export class SitesProjectsController {
         throw new ConflictException('Nama proyek sudah digunakan.');
     }
     const manager=p.pm||existing?.manager_id||user.id;
-    if(!(await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[manager])).rowCount)throw new BadRequestException('PM tidak tersedia.');
+    if(manager!==(existing?.manager_id??user.id)&&user.role!=='admin')throw new ForbiddenException('Perubahan pemilik akses proyek hanya oleh Super Admin atau melalui Change Request yang disetujui.');
+    if(!(await c.query('SELECT 1 FROM users WHERE id=$1 AND active AND role IN (\'admin\',\'pm\')',[manager])).rowCount)throw new BadRequestException('PM tidak tersedia.');
     const vals=[p.name,p.customer,manager,p.sales,p.pillar,p.status==='Selesai'?'completed':'active',p.start,p.end,p.value,p.resource,p.billing,p.notes,!p.start,!p.pm];
     if(!id){
       let code:string;
@@ -135,7 +143,8 @@ export class SitesProjectsController {
     if(p.subpillar!==undefined)await c.query('UPDATE projects SET sub_pillar=$2 WHERE id=$1',[id,p.subpillar]);
     if(departmentChanged)await c.query('UPDATE projects SET owner_department_id=$2 WHERE id=$1',[id,department]);
     if(p.portfolio)await savePortfolioEdit(c,id!,p.portfolio);
-    if(manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
+    // Preserve existing membership on edit; do not silently grant an editor persistent access.
+    if(!existing&&manager!==user.id)await c.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,user.id]);
     if(!existing&&p.weeklyNotes)await updateWeeklyNotes(c,user,id!,{...p.weeklyNotes,weeklyBaseline:{lastWeek:'',currentWeek:''}});
     if(!existing)await appendWorkflowProjects(c,user,[id!]);
     else await touchWorkflowScope(c,[id!]);

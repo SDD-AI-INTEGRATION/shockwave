@@ -41,9 +41,9 @@ import { snapshotViewRows } from '../../../packages/shared/snapshot-view';
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canArchive=canImport,canManage,canCreate=canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canArchive=canImport,canManage,canCreate=canManage,canSetDepartment=true,canCreateFinance=true,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
-  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean;canArchive?:boolean; canManage:boolean;canCreate?:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
+  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean;canArchive?:boolean; canManage:boolean;canCreate?:boolean;canSetDepartment?:boolean;canCreateFinance?:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
@@ -339,7 +339,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
       onCancel={()=>{if(!rolloverWork.current){setRollover(undefined);setRolloverError('');setRolloverStale(false)}}}
       onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
     {dashboard&&!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={clear}/>}
-    {canCreate&&catalog&&overlay==='add'&&<ProjectForm showWeeklyNotes={hasPortfolio} catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
+    {canCreate&&catalog&&overlay==='add'&&<ProjectForm canSetDepartment={canSetDepartment} canWriteFinance={canCreateFinance} showWeeklyNotes={hasPortfolio} catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reloadOperationalProjects();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
       finally{setOverlay(undefined)}
@@ -371,7 +371,7 @@ function validateForm(form:HTMLFormElement,draft:ProjectDraft,catalog:ProjectCat
   return result.errors;
 }
 
-function ProjectForm({catalog,close,saved,showWeeklyNotes}: {showWeeklyNotes:boolean;catalog:ProjectCatalog;close:()=>void;saved:()=>Promise<void>}) {
+function ProjectForm({catalog,close,saved,showWeeklyNotes,canSetDepartment,canWriteFinance}: {canSetDepartment:boolean;canWriteFinance:boolean;showWeeklyNotes:boolean;catalog:ProjectCatalog;close:()=>void;saved:()=>Promise<void>}) {
   const [draft,setDraft]=useState(()=>projectDraft());
   const [errors,setErrors]=useState<ProjectErrors>({});
   const [error,setError]=useState('');
@@ -400,7 +400,7 @@ function ProjectForm({catalog,close,saved,showWeeklyNotes}: {showWeeklyNotes:boo
   return <Dialog restoreFocus title="Tambah proyek" initialFocus={nameField} close={exit} className="project-modal">
     <form className="project-drawer-form" onSubmit={submit} noValidate>
       <div className="dialog-content">
-        <ProjectFields showWeeklyNotes={showWeeklyNotes} draft={draft} errors={errors} catalog={catalog} disabled={busy} nameField={nameField}
+        <ProjectFields canManageDepartment={canSetDepartment} canWriteFinance={canWriteFinance} showWeeklyNotes={showWeeklyNotes} draft={draft} errors={errors} catalog={catalog} disabled={busy} nameField={nameField}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}
           update={(key,value)=>{setDraft(previous=>({...previous,[key]:value}));setErrors(previous=>({...previous,[key]:undefined}));setError('')}}/>
         {error&&<ErrorBox message={error}/>}
@@ -421,12 +421,14 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, canAssignStaff=false, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
+export function ProjectDrawer({project, ordered, catalog, canManage, canAssignStaff=false, canManageDepartment=true, canWriteFinance=true, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
   canManage:boolean;
   canAssignStaff?:boolean;
+  canManageDepartment?:boolean;
+  canWriteFinance?:boolean;
   close:()=>void;
   navigate:(project:ProjectRow)=>void;
   saved:(project:ProjectRow)=>void;
@@ -507,7 +509,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
     if(Object.keys(validation).length)return;
     if(!event.currentTarget.reportValidity())return;
     if(!dirty){toView();return;}
-    const portfolio=portfolioChanged&&record?readProjectPortfolioFields(event.currentTarget,record):undefined;
+    const portfolio=canWriteFinance&&portfolioChanged&&record?readProjectPortfolioFields(event.currentTarget,record):undefined;
     pending.current=true;
     setBusy(true);
     setError('');
@@ -555,9 +557,9 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
           <FormField label="Nomor proyek" required><TextInput name="projectCode" required pattern={'.*\\S.*'} maxLength={200} value={projectCode} onChange={event=>setProjectCode(event.target.value)}/></FormField>
           <FormField label="Subpilar"><TextInput name="subpillar" maxLength={100} value={subpillar} onChange={event=>setSubpillar(event.target.value)}/></FormField>
         </fieldset>}
-        <ProjectFields showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
+        <ProjectFields canManageDepartment={canManageDepartment} canWriteFinance={canWriteFinance} showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
-        {record&&<ProjectPortfolioFields record={record} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
+        {record&&<ProjectPortfolioFields record={record} disabled={busy||!canWriteFinance} onChange={()=>setPortfolioChanged(true)}/>}
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions project-drawer-footer">

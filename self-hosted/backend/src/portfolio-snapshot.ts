@@ -4,7 +4,7 @@ import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
-import {canImportProjects} from './menu-access.js';
+import {canImportProjects,mayAct} from './menu-access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -37,7 +37,7 @@ function amount(value:unknown){
   if(!Number.isSafeInteger(rounded)||Math.abs(converted-rounded)>Math.max(1e-6,Math.abs(converted)*Number.EPSILON*2))throw new BadRequestException('Nilai sumber harus dapat dikonversi ke Rupiah utuh.');
   return String(rounded);
 }
-function allowed(u:User){if(u.role!=='admin'&&u.access_group?.menus.includes('finance')!==true)throw new ForbiddenException();}
+function allowed(u:User){if(u.role!=='admin'&&(!u.access_group||!mayAct(u.access_group,'finance','read')))throw new ForbiddenException();}
 const scope="($1='admin' OR ("+visibleProjects+"))";
 function validatedRows(input:SourceInput){
     // Bound both preview and historical JSON callers, not just binary metadata.
