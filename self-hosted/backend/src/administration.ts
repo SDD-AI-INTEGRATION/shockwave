@@ -28,6 +28,22 @@ import {
   writeAccess,
 } from "./access.js";
 import { passwordSchema, projectSchema, type User } from "./security.js";
+import {isPmoAdministrator,isManagerPmo,mayManagePmoMembers} from './menu-access.js';
+const staffPmoPredicate="u.role='pm' AND u.active AND lower(trim(g.name))='staff pmo' AND g.data_scope='assigned' AND lower(trim(d.code))='pmo' AND d.active";
+async function membershipAuthority(db:Pool|PoolClient,u:User,owner:string){
+  if(u.role==='admin')return 'all';
+  if(isPmoAdministrator(u)||u.role==='viewer')throw new ForbiddenException('Tidak memiliki izin penugasan proyek.');
+  if(isManagerPmo(u)){
+    if(!mayManagePmoMembers(u)||!(await db.query("SELECT 1 FROM users actor JOIN master_units d ON d.id=actor.master_unit_id WHERE actor.id=$1 AND actor.active AND d.active AND lower(trim(d.code))='pmo'",[u.id])).rowCount)throw new ForbiddenException('Khusus Manager PMO aktif.');
+    return 'staff-pmo';
+  }
+  if(u.id===owner&&u.access_group?.name.trim().toLowerCase()!=='staff pmo')return 'all';
+  throw new ForbiddenException('Khusus admin atau manager proyek.');
+}
+async function ensureMembershipTarget(db:Pool|PoolClient,authority:string,target:string){
+  if(authority==='staff-pmo'&&!(await db.query(`SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id JOIN master_units d ON d.id=u.master_unit_id WHERE u.id=$1 AND ${staffPmoPredicate}`,[target])).rowCount)
+    throw new ForbiddenException('Manager PMO hanya dapat mengatur penugasan Staff PMO aktif.');
+}
 function input<T>(schema: z.ZodType<T>, body: unknown) {
   const r = schema.safeParse(body);
   if (!r.success)
@@ -223,12 +239,12 @@ export class AdministrationController {
   ) {
     const u = await currentUser(this.db, req),
       p = await projectAccess(this.db, u, id);
-    if (u.role !== "admin" && p.manager_id !== u.id)
-      throw new ForbiddenException("Khusus admin atau manager proyek.");
+    const authority=await membershipAuthority(this.db,u,p.manager_id);
     return {
       users: (
-        await this.db.query(
-          "SELECT id,name,email,role FROM users WHERE active ORDER BY name",
+        await this.db.query(authority==='staff-pmo'
+          ?`SELECT u.id,u.name,u.email,u.role FROM users u JOIN access_groups g ON g.id=u.access_group_id JOIN master_units d ON d.id=u.master_unit_id WHERE ${staffPmoPredicate} ORDER BY u.name`
+          :"SELECT id,name,email,role FROM users WHERE active ORDER BY name",
         )
       ).rows,
     };
@@ -242,12 +258,12 @@ export class AdministrationController {
     const u = await currentUser(this.db, req),
       p = await projectAccess(this.db, u, id),
       v = input(z.object({ user_id: z.uuid() }), body);
-    if (u.role !== "admin" && p.manager_id !== u.id)
-      throw new ForbiddenException("Khusus admin atau manager proyek.");
+    await membershipAuthority(this.db,u,p.manager_id);
     return this.tx(async (c) => {
       await lockWorkflowScope(c);
       const current=await projectAccess(c,u,id);
-      if(u.role!=="admin"&&current.manager_id!==u.id)throw new ForbiddenException("Khusus admin atau manager proyek.");
+      const authority=await membershipAuthority(c,u,current.manager_id);
+      await ensureMembershipTarget(c,authority,v.user_id);
       if (
         !(
           await c.query("SELECT id FROM users WHERE id=$1 AND active", [
@@ -275,12 +291,12 @@ export class AdministrationController {
     const u = await currentUser(this.db, req),
       p = await projectAccess(this.db, u, id);
     validId(userId);
-    if (u.role !== "admin" && p.manager_id !== u.id)
-      throw new ForbiddenException("Khusus admin atau manager proyek.");
+    await membershipAuthority(this.db,u,p.manager_id);
     return this.tx(async (c) => {
       await lockWorkflowScope(c);
       const current=await projectAccess(c,u,id);
-      if(u.role!=="admin"&&current.manager_id!==u.id)throw new ForbiddenException("Khusus admin atau manager proyek.");
+      const authority=await membershipAuthority(c,u,current.manager_id);
+      await ensureMembershipTarget(c,authority,userId);
       await c.query(
         "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2",
         [id, userId],

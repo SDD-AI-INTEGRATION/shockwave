@@ -7,7 +7,7 @@ import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef,
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
 type DocumentPermissions={create:boolean;update:boolean;delete:boolean};
-export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; accessGroupName?:string; projectPermissions?:DocumentPermissions; locked:boolean; mustChangePassword?:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean;pmoAdmin?:boolean;financeAccess?:boolean;approvalAccess?:boolean;lessonPermissions?:DocumentPermissions;bastPermissions?:DocumentPermissions;momPermissions?:DocumentPermissions;riskPermissions?:DocumentPermissions;assignmentPermissions?:DocumentPermissions;operationsPermissions?:DocumentPermissions;meetingPermissions?:DocumentPermissions};
+export type User = {id:string; name:string; email:string; nik:string; role:import('../../../packages/shared/domain').Role; accessGroupName?:string; projectPermissions?:DocumentPermissions; locked:boolean; mustChangePassword?:boolean; disabled:boolean; demo:boolean;menus?:WorkspaceMenu[];workspaceAdmin?:boolean;pmoAdmin?:boolean;accessUnassigned?:boolean;canAssignStaff?:boolean;financeAccess?:boolean;approvalAccess?:boolean;lessonPermissions?:DocumentPermissions;bastPermissions?:DocumentPermissions;momPermissions?:DocumentPermissions;riskPermissions?:DocumentPermissions;assignmentPermissions?:DocumentPermissions;operationsPermissions?:DocumentPermissions;meetingPermissions?:DocumentPermissions};
 export type Appearance = {theme:'system'|'light'|'dark'; accent:string};
 export const defaultAppearance: Appearance = {theme:'light', accent:'shockwave'};
 

@@ -163,6 +163,7 @@ class ApiController {
     try {
       await client.query('BEGIN');
       await lockWorkflowScope(client);
+      await requireProjectAccess(client,user,id);
       await client.query('UPDATE projects SET progress=$1 WHERE id=$2',[input.data.progress,id]);
       await client.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)',[id,input.data.progress,user.id]);
       await client.query(`INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'project.progress_updated',$2)`,[user.id,id]);

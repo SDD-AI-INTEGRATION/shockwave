@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import "dotenv/config";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +23,7 @@ test("Regression: finance, document references and closure integrity", { skip: !
     for (const [name, role] of [["admin", "admin"], ["manager", "pm"], ["member", "pm"]]) {
       ids[name] = (await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id", [`${name}@integrity.test`, name, hash, role])).rows[0].id;
     }
+    await configureFixtureAccess(pool);
     await app.listen(0, "127.0.0.1");
     const base = await app.getUrl(), origin = process.env.APP_ORIGIN || "http://localhost:3000";
     const cookies: Record<string, string> = {};

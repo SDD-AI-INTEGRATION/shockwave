@@ -140,7 +140,7 @@ export class NotificationsController {
 
   @Get("notifications") async list(@Req() req: Request, @Query("unread") unread?: string) {
     const user = await currentUser(this.db, req);
-    const visibility = "($2::boolean OR coalesce(n.dedupe_key,'') !~ '^warn:[^:]+:(bast_|billing_|invoice_|milestone_)')";
+    const visibility = "($2::boolean OR coalesce(n.dedupe_key,'') !~ '^warn:[^:]+:(bast_|billing_|invoice_|milestone_)') AND (n.project_id IS NULL OR EXISTS(SELECT 1 FROM projects visible WHERE visible.id=n.project_id AND visible.archived_at IS NULL AND rbac_project_access($1,visible.id,visible.manager_id,visible.owner_department_id)))";
     const values = [user.id, mayUse(user.access_group, "finance")];
     const [rows, count] = await Promise.all([
       this.db.query(

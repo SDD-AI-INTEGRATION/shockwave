@@ -8,12 +8,13 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {id?:string;name?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
+  access_group?: {id?:string;name?:string;dataScope?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
-  const group=user.access_group;
   const admin=user.role==='admin';
+  const accessUnassigned=!admin&&!user.access_group;
+  const group=user.access_group??(accessUnassigned?{id:'',name:'Belum ada grup akses',dataScope:'assigned',menus:[],edit:false,approve:false,permissions:null}:null);
   const pmoAdmin=user.role==='pm'&&group?.id==='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
   const lessonWrite=admin||user.role!=='viewer'&&(!group||group.edit&&group.menus.includes('closure'));
   const lessonAction=(action:'create'|'update')=>lessonWrite&&(admin||!group?.permissions||group.permissions.closure?.includes(action)===true);
@@ -39,7 +40,7 @@ function sessionUser(user:ServerUser) {
     operationsPermissions:documentPermissions('operations'),
     meetingPermissions:documentPermissions('meetings'),
     approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
-    workspaceAdmin:admin, pmoAdmin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
+    workspaceAdmin:admin, pmoAdmin, accessUnassigned, canAssignStaff:admin||user.role==='pm'&&group?.name?.trim().toLowerCase()==='manager pmo'&&group.dataScope==='all'&&group.edit&&documentPermissions('projects').update, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
   };
 }
 

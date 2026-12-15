@@ -69,6 +69,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   const restore=/^\/projects\/([^/]+)\/restore$/.exec(path);
   if(restore&&method==='POST')return fetch('/api/admin/archives/'+restore[1]+'/restore',{method,headers:{'X-Shockwave-Request':'1'}});
   if(/^\/projects\/[^/]+$/.test(path)&&method==='DELETE')return fetch('/api'+path,{method,headers:{'X-Shockwave-Request':'1'}});
+  if(/^\/projects\/[^/]+\/(members(?:\/[^/]+)?|member-options)$/.test(path))return fetch('/api'+path,{method,cache:'no-store',headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
   if(path.startsWith('/projects')){
     const response=await fetch('/api/projects');
     if(!response.ok)return response;
