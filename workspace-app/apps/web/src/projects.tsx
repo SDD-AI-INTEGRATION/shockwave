@@ -421,11 +421,12 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
+export function ProjectDrawer({project, ordered, catalog, canManage, canAssignStaff=false, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
   canManage:boolean;
+  canAssignStaff?:boolean;
   close:()=>void;
   navigate:(project:ProjectRow)=>void;
   saved:(project:ProjectRow)=>void;
@@ -594,6 +595,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
           <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
           {canManage&&<Button type="button" className="button" onClick={()=>{setSavedId(null);weeklyBaseline.current={...project.weeklyNotes!};setWeeklyDraft({...weeklyBaseline.current})}}>Ubah keterangan mingguan</Button>}
         </section>}
+        {canAssignStaff&&import.meta.env.MODE==='self-hosted'&&<ProjectAccessMembers key={project.id} projectId={project.id}/>}
         <ProjectFacts title="Informasi tambahan" facts={[
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],
@@ -615,3 +617,34 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   </Dialog>;
 }
 
+
+// Authorization controls only: use the existing project_members endpoints.
+function ProjectAccessMembers({projectId}:{projectId:string}){
+  type Member={id:string;name:string;email:string};
+  const [members,setMembers]=useState<Member[]>([]),[options,setOptions]=useState<Member[]>([]);
+  const [selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState('');
+  const [remove,setRemove]=useState<Member>();
+  const base='/projects/'+encodeURIComponent(projectId);
+  async function load(){
+    const [a,b]=await Promise.all([api<{members:Member[]}>(base+'/members'),api<{users:Member[]}>(base+'/member-options')]);
+    setMembers(a.members);setOptions(b.users);setReady(true);
+  }
+  useEffect(()=>{void load().catch(e=>setError((e as Error).message))},[projectId]);
+  const allowed=new Set(options.map(o=>o.id));
+  const candidates=options.filter(o=>!members.some(m=>m.id===o.id));
+  async function mutate(id:string,method:'POST'|'DELETE'){
+    if(busy)return;setBusy(true);setError('');
+    try{await api(base+'/members'+(method==='DELETE'?'/'+encodeURIComponent(id):''),method,method==='POST'?{user_id:id}:undefined);setSelected('');setRemove(undefined);await load()}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
+  return <section className="project-facts" aria-label="Akses proyek"><h3>Akses proyek</h3>
+    <p className="muted">Kelola penugasan dan pencabutan akses anggota proyek.</p>
+    {error&&<ErrorBox message={error}/>}
+    {!ready?<Button type="button" className="button" onClick={()=>void load().catch(e=>setError((e as Error).message))}>Muat akses proyek</Button>:<>
+      {members.map(member=><div className="split" key={member.id}><span>{member.name}</span>{allowed.has(member.id)&&<Button type="button" className="button compact" disabled={busy} onClick={()=>setRemove(member)}>Cabut akses</Button>}</div>)}
+      <FormField label="Tugaskan pengguna"><select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih pengguna</option>{candidates.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></FormField>
+      <Button type="button" className="button" disabled={!selected||busy} onClick={()=>void mutate(selected,'POST')}>Tugaskan</Button>
+      {remove&&<ConfirmDialog title="Cabut akses proyek?" object={remove.name} consequence="Pengguna tidak lagi dapat membuka proyek melalui penugasan ini." confirmLabel="Cabut akses" danger pending={busy?'Mencabut akses…':undefined} error={error} onCancel={()=>{if(!busy)setRemove(undefined)}} onConfirm={()=>void mutate(remove.id,'DELETE')}/>}
+    </>}
+  </section>;
+}

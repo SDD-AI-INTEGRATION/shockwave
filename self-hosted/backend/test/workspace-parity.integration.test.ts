@@ -193,7 +193,14 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       assert.equal(approval.current_step, 2);
       const decide = `/approvals/${approval.id}/decision`;
       assert.equal((await call(decide, "POST", { decision: "approved" }, staffCookie)).status, 403);
+      // A legacy project-scoped approver cannot act as the PMO stage.
+      assert.equal((await call(decide, "POST", { decision: "approved" }, managerCookie)).status, 403);
+      const {rows:[previousManager]}=await pool.query('SELECT access_group_id,master_unit_id FROM users WHERE id=$1',[manager.id]);
+      const {rows:[pmoUnit]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO approval fixture','PMO') RETURNING id");
+      const {rows:[pmoGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,data_scope) SELECT 'Manager PMO',menus,true,true,'all' FROM access_groups WHERE id=$1 RETURNING id",[previousManager.access_group_id]);
+      await pool.query('UPDATE users SET access_group_id=$1,master_unit_id=$2 WHERE id=$3',[pmoGroup.id,pmoUnit.id,manager.id]);
       assert.equal((await call(decide, "POST", { decision: "approved" }, managerCookie)).status, 200);
+      await pool.query('UPDATE users SET access_group_id=$1,master_unit_id=$2 WHERE id=$3',[previousManager.access_group_id,previousManager.master_unit_id,manager.id]);
       const catalogs = ["pekerjaan", "monitoring", "verifikasi"].map((kind) => ({
         kind, fields: { provider: "Provider Example", work: "Scope" }, billing: [],
       }));

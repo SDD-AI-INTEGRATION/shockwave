@@ -20,7 +20,7 @@ test('Phase 5: signed-in approval capability follows server permissions without 
     {label:'viewer cannot approve',user:{...identity,role:'viewer',access_group:{...group,approve:true}},role:'VIEWER',approval:false},
     {label:'read-only group cannot approve',user:{...identity,access_group:{...group,edit:false,approve:true}},role:'VIEWER',approval:false},
     {label:'administrator retains approval',user:{...identity,role:'admin',access_group:group},role:'SUPER_ADMIN',approval:true},
-    {label:'legacy ungrouped editor retains approval',user:{...identity,access_group:null},role:'MANAGER_PMO',approval:true},
+    {label:'ungrouped editor is denied business capabilities',user:{...identity,access_group:null},role:'VIEWER',approval:false},
   ];
   for(const scenario of scenarios){
     await t.test(scenario.label,async()=>{

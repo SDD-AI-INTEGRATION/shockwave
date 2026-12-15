@@ -15,12 +15,14 @@ export const dataScopes=['assigned','department','all'] as const;
 export type DataScope=typeof dataScopes[number];
 export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
-  !group || group.menus.includes(menu);
-const actionMenus=new Set<Menu>(['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant']);
+  !group || group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes('read')===true);
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
-  mayUse(group,menu)&&(!group?.permissions||(!actionMenus.has(menu)&&!Object.hasOwn(group.permissions,menu))||group.permissions[menu]?.includes(action)===true);
+  mayUse(group,menu)&&(!group||action==='read'||group.edit)&&(!group?.permissions||group.permissions[menu]?.includes(action)===true);
 export const isPmoAdministrator=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.id===pmoAdministratorGroupId;
 export const canImportProjects=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='admin'||isPmoAdministrator(user);
+// Manager PMO is a delegated membership administrator, not a system admin.
+export const isManagerPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.name.trim().toLowerCase()==='manager pmo'&&user.access_group.dataScope==='all';
+export const mayManagePmoMembers=(user:{role:string;access_group?:GroupPermissions|null})=>isManagerPmo(user)&&user.access_group?.edit===true&&mayAct(user.access_group,'projects','update');
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
 const sharedRoutes = new Set(["/api/projects", "/api/project-workflow-scope", "/api/activity", "/api/notifications"]);
@@ -59,6 +61,8 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     if(path==='/api/v1/projects/import'||path==='/api/projects/import'||path==='/api/v1/projects/portfolio-snapshot/import'||path==='/api/v1/projects/portfolio-publication-preview'||path==='/api/v1/projects/portfolio-snapshot'&&!reading)
       return method==='POST'&&mayAct(group,'projects','create');
   }
+  // Membership mutations update access to an existing project, not create/delete the project itself.
+  if(/^\/api\/projects\/[^/]+\/(members(?:\/[^/]+)?|member-options)$/.test(path))return mayAct(group,'projects',reading?'read':'update');
   if (path.startsWith("/api/v1/documents/")) {
     if(!kind||!Object.hasOwn(workspaceDocumentMenus,kind))return false;
     const menu=workspaceDocumentMenus[kind];
@@ -66,10 +70,10 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     return method==='PUT'?mayAct(group,menu,'create')||mayAct(group,menu,'update'):allow(menu);
   }
   if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
-  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && group.menus.includes("finance");
-  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && group.menus.includes("finance");
+  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && mayAct(group,'finance','read');
+  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && mayAct(group,'finance','read');
   if (/^\/api\/v1\/projects\/[^/]+\/portfolio-detail$/.test(path))
-    return reading && group.menus.includes("finance") && (allow('projects') || allow('dashboard'));
+    return reading && mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'));
   if (path.startsWith("/api/v1/projects")) return allow('projects');
   if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
   if (reading && sharedRoutes.has(path)) return true;

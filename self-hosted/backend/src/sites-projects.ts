@@ -8,7 +8,7 @@ import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
 import {appendWorkflowProjects,lockWorkflowScope,touchWorkflowScope} from './project-workflow.js';
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
-import {mayUse} from './menu-access.js';
+import {mayUse,mayAct} from './menu-access.js';
 import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
 import {portfolioEdit,savePortfolioEdit} from './project-portfolio-edits.js';
 
@@ -92,8 +92,16 @@ export class SitesProjectsController {
     if(sales.id)p.sales=sales.label;
     // Master identity is business metadata only. Keep the current ACL owner (or the creator).
     if(pm.id)p.pm=null;
-    if(!mayUse(user.access_group,'finance')&&(p.value||p.billing||p.notes||p.actual!==undefined||p.plan!==undefined||p.portfolio))
-      throw new ForbiddenException('Akses keuangan diperlukan.');
+    const financeWrite=source==='excel'&&canImportProjects(user)||mayAct(user.access_group,'finance',existing?'update':'create');
+    if(!financeWrite){
+      // Read-only callers may submit unchanged form values, but never modify financial fields.
+      const prior=existing?(await c.query('SELECT contract_value,billing_terms,contract_notes FROM projects WHERE id=$1',[id])).rows[0]:null;
+      const changed=p.portfolio||p.actual!==undefined||p.plan!==undefined||
+        (p.value!==null&&p.value!==Number(prior?.contract_value??0))||
+        (p.billing!==''&&p.billing!==(prior?.billing_terms??''))||
+        (p.notes!==''&&p.notes!==(prior?.contract_notes??''));
+      if(changed)throw new ForbiddenException('Izin ubah keuangan diperlukan.');
+    }
     if(existing&&p.projectCode&&p.projectCode!==existing.code){
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),2))',[p.projectCode]);
       if((await c.query('SELECT 1 FROM projects WHERE lower(code)=lower($1) AND id<>$2',[p.projectCode,id])).rowCount)
@@ -121,7 +129,7 @@ export class SitesProjectsController {
     }else{
       await c.query(`UPDATE projects SET name=$1,customer=$2,manager_id=$3,sales_contact=$4,pillar=$5,status=$6,start_date=coalesce($7,start_date),end_date=coalesce($8,end_date),
         contract_value=CASE WHEN $16 THEN coalesce($9::numeric,0) ELSE contract_value END,resource_count=$10,billing_terms=CASE WHEN $16 THEN $11 ELSE billing_terms END,
-        contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,mayUse(user.access_group,'finance')]);
+        contract_notes=CASE WHEN $16 THEN $12 ELSE contract_notes END,contract_dates_unset=$13,pm_unassigned=$14 WHERE id=$15`,[...vals,id,financeWrite]);
     }
     await c.query('UPDATE projects SET master_pm_id=$2,master_customer_id=$3,master_sales_id=$4,master_pm_name=$5 WHERE id=$1',[id,pm.id,customer.id,sales.id,pm.id?pm.label:'']);
     if(p.subpillar!==undefined)await c.query('UPDATE projects SET sub_pillar=$2 WHERE id=$1',[id,p.subpillar]);

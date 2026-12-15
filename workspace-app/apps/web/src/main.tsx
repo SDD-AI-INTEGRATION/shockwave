@@ -228,7 +228,7 @@ function App() {
     if(!user||user.mustChangePassword){setReady(false);return}
     setError('');
     let live=true;
-    Promise.all([reload(),api<Appearance&{collapsed:boolean;documentBranding?:DocumentBranding}>('/me/preferences'),api<Meeting[]>('/meetings')])
+    Promise.all([user.accessUnassigned?Promise.resolve():reload(),api<Appearance&{collapsed:boolean;documentBranding?:DocumentBranding}>('/me/preferences'),user.accessUnassigned?Promise.resolve([] as Meeting[]):api<Meeting[]>('/meetings')])
       .then(([,preferences,meetings])=>{
         if(!live)return;
         setCollapsed(Boolean(preferences.collapsed));
@@ -350,7 +350,7 @@ function App() {
     return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canUpdateProject}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canUpdateProject} canAssignStaff={currentPage==='projects'&&Boolean(user.canAssignStaff)}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
   const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin||user.pmoAdmin)} canArchive={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canUpdateProject} canCreate={!dashboard&&canCreateProject} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;

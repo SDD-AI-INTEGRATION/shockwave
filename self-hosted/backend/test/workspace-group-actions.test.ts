@@ -19,7 +19,7 @@ test('per-menu CRUD cannot grant writes in a separate read-only menu',()=>{
 
 test('existing Staff PMO and Manager PMO permissions stay distinct',()=>{
   const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['dashboard','meetings','risks','operations','mom','bast','closure','documents','approvals','changes','actions'],edit:true,approve:false,permissions:{dashboard:['read'],meetings:['read','create','update','delete'],risks:['read','create','update','delete'],operations:['read','create','update'],mom:['read','create','update','delete'],bast:['read','create','update'],closure:['read','create','update']}};
-  const manager:GroupPermissions={...staff,id:'manager',name:'Manager PMO',menus:[...staff.menus,'projects','assignments','finance','portfolio','assistant'],approve:true,permissions:{...staff.permissions,projects:['read','create','update','delete'],assignments:['read','create','update','delete'],assistant:['read']}};
+  const manager:GroupPermissions={...staff,id:'manager',name:'Manager PMO',menus:[...staff.menus,'projects','assignments','finance','portfolio','assistant'],approve:true,permissions:{...staff.permissions,projects:['read','create','update','delete'],assignments:['read','create','update','delete'],assistant:['read'],finance:['read','create','update','delete']}};
   assert.equal(groupAllows(staff,'/api/v1/projects','POST'),false);
   assert.equal(groupAllows(manager,'/api/v1/projects','POST'),true);
   assert.equal(groupAllows(staff,'/api/meetings/:id/finalize','POST'),false);
@@ -45,4 +45,13 @@ test('PMO administrator can import but cannot administer users or archive',()=>{
   assert.equal(groupAllows(group,'/api/v1/workspace/groups','POST'),false);
   assert.equal(groupAllows(group,'/api/admin/archives','GET'),false);
   assert.equal(groupAllows(group,'/api/projects/:id','DELETE'),false);
+});
+
+test('explicit CRUD fails closed for omitted keys and honors global edit restriction',()=>{
+  const group:GroupPermissions={id:'qa',name:'QA',menus:['finance','projects','documents'],edit:true,approve:false,permissions:{finance:['read'],projects:['read','update']}};
+  assert.equal(groupAllows(group,'/api/projects/:id/contract','PUT'),false);
+  assert.equal(groupAllows(group,'/api/documents','POST'),false);
+  assert.equal(groupAllows(group,'/api/documents/:id','GET'),false);
+  assert.equal(groupAllows(group,'/api/projects/:id/members/:userId','DELETE'),true);
+  assert.equal(mayAct({...group,edit:false},'projects','update'),false);
 });

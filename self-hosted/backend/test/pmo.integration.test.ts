@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import "dotenv/config";
 import {readdir} from "node:fs/promises";
 import { test } from "node:test";
@@ -37,6 +38,7 @@ test(
           "INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$2)",
           [`${role}@pmo.test`, role, hash],
         );
+      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl(),
         origin = process.env.APP_ORIGIN || "http://localhost:3000";

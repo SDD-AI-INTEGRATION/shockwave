@@ -1063,7 +1063,7 @@ try {
   }finally{page.off('request',trackMomRequest)}
   // A project written by one session is readable by a member and hidden from an unrelated user.
   const members=await pool.query(
-    "INSERT INTO users(email,name,password_hash,role) VALUES ('member@example.test','Member',$1,'pm'),('other@example.test','Other',$1,'pm') RETURNING id,email",
+    "INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('member@example.test','Member',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('other@example.test','Other',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')) RETURNING id,email",
     [await argon2.hash(password)]);
   await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
   const financialBeforeNative=await snapshot.locator('.snapshot-portfolio-summary .hero-number, .snapshot-portfolio-summary .overview-stat strong').allTextContents();
@@ -1343,20 +1343,10 @@ try {
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
     assert.ok(nonFinanceProjects.every(p=>!Object.hasOwn(p,'weekly_notes')));
     assert.equal(await memberPage.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true}).count(),0);
-    // The first fixture has an explicit read-only group without Finance.
-    // The second retains the legacy ungrouped PM policy, but has no visible
-    // projects. Its valid preview must therefore reveal zero candidates.
+    // Both explicitly assigned groups lack Finance. Neither may obtain a
+    // rollover token, even when there are zero visible projects.
     const memberPreview=await memberPage.request.get(origin+'/api/v1/projects/weekly-notes/rollover');
-    assert.equal(memberPreview.status(),index===0?403:200,await memberPreview.text());
-    if(index!==0){
-      const impact=await memberPreview.json();
-      assert.equal(impact.count,0);
-      assert.equal(impact.replaced,0);
-      assert.match(impact.token,/^[a-f0-9]{64}$/);
-      const noChange=await memberPage.request.post(origin+'/api/v1/projects/weekly-notes/rollover',{headers:{Origin:origin},data:{token:impact.token}});
-      assert.equal(noChange.status(),200,await noChange.text());
-      assert.deepEqual(await noChange.json(),{count:0});
-    }
+    assert.equal(memberPreview.status(),403,await memberPreview.text());
     assert.equal((await memberPage.request.patch(origin+'/api/v1/projects/'+project.id+'/weekly-notes',{headers:{Origin:origin},data:{lastWeek:'forbidden',weeklyBaseline:{lastWeek:'',currentWeek:''}}})).status(),403);
     assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
     assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);

@@ -66,8 +66,9 @@ async function approversFor(
      JOIN projects p ON p.id=$1 WHERE u.active AND (u.role='admin' OR (
       u.role='pm' AND (
         g.can_edit AND g.can_approve AND 'approvals'=ANY(g.menus) AND
-          rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id)
-        OR g.id IS NULL AND $2='project_manager' AND p.manager_id=u.id
+          (g.permissions IS NULL OR (g.permissions->'approvals') ? 'update') AND
+          rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id) AND
+          (($2='project_manager' AND p.manager_id=u.id) OR ($2='pmo' AND g.data_scope='all' AND lower(trim(g.name))='manager pmo' AND EXISTS(SELECT 1 FROM master_units d WHERE d.id=u.master_unit_id AND d.active AND lower(trim(d.code))='pmo')))
       )
      ))`,
     [projectId, role],
@@ -162,20 +163,15 @@ async function canDecide(
   if (user.role === "admin") return true;
   if (user.role !== "pm") return false;
   if (user.access_group) {
-    if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals"))
+    if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals") || (user.access_group.permissions&&!user.access_group.permissions.approvals?.includes('update')))
       return false;
     return !!(await db.query(
-      `SELECT 1 FROM projects p WHERE p.id=$1 AND rbac_project_access($2,p.id,p.manager_id,p.owner_department_id)`,
-      [approval.project_id, user.id],
+      `SELECT 1 FROM projects p WHERE p.id=$1 AND rbac_project_access($2,p.id,p.manager_id,p.owner_department_id) AND
+        (($3='project_manager' AND p.manager_id=$2) OR ($3='pmo' AND $4::boolean AND EXISTS(SELECT 1 FROM users actor JOIN master_units d ON d.id=actor.master_unit_id WHERE actor.id=$2 AND actor.active AND d.active AND lower(trim(d.code))='pmo')))`,
+      [approval.project_id, user.id,step.approver_role,user.access_group.dataScope==='all'&&user.access_group.name.trim().toLowerCase()==='manager pmo'],
     )).rowCount;
   }
-  if (step.approver_role === "pmo") return false;
-  const project = (
-    await db.query("SELECT manager_id FROM projects WHERE id=$1", [
-      approval.project_id,
-    ])
-  ).rows[0];
-  return project?.manager_id === user.id;
+  return false;
 }
 
 const decisionSchema = z

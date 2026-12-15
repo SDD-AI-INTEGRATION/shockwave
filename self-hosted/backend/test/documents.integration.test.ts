@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import "dotenv/config";
 import {createServer} from "node:net";
 import { test } from "node:test";
@@ -36,6 +37,7 @@ test(
         "INSERT INTO users(email,name,password_hash,role) VALUES('admin@docs.test','Admin',$1,'admin'),('viewer@docs.test','Viewer',$1,'viewer'),('pm@docs.test','PM',$1,'pm')",
         [hash],
       );
+      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl(),
         origin = process.env.APP_ORIGIN || "http://localhost:3000";
@@ -124,8 +126,11 @@ test(
       newCookie = await login("new@docs.test", "new-strong-password-value");
       assert.equal(
         (await call("/projects", "GET", undefined, newCookie)).status,
-        200,
+        403,
       );
+      const group=(await pool.query("SELECT id FROM access_groups WHERE name='Synthetic pm'")).rows[0];
+      assert.equal((await call('/admin/users/'+person.id+'/group','PUT',{group_id:group.id},admin)).status,200);
+      assert.equal((await call('/projects','GET',undefined,newCookie)).status,200);
       const p = (await (
         await call(
           "/projects",

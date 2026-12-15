@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import 'dotenv/config';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +18,7 @@ test('real PostgreSQL: sessions, CSRF, RBAC, project ownership, progress, rate l
     await migrate(pool);
     const hash=await argon2.hash('correct-test-password',{memoryCost:65536,timeCost:3,parallelism:1});
     for(const role of ['admin','pm','viewer']) await pool.query('INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$2)',[`${role}@example.com`,role,hash]);
+    await configureFixtureAccess(pool);
     await app.listen(0,'127.0.0.1'); const url=await app.getUrl();
     const origin=process.env.APP_ORIGIN||'http://localhost:3000';
     async function call(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin){return fetch(`${url}/api${path}`,{method,headers:{'Content-Type':'application/json',Origin:requestOrigin,Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});}
