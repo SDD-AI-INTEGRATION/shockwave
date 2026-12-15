@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantGuardrail, assistantSocialReply, retrieveAssistantContext } from '../src/assistant.js';
+import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext } from '../src/assistant.js';
 
 test('scoped retrieval returns only supplied ACL-filtered projects, capped at 16',()=>{
   const data=Array.from({length:25},(_,i)=>({
@@ -31,4 +31,20 @@ test('greeting normalization remains bounded on repeated whitespace and punctuat
   assert.match(assistantSocialReply('selamat'+'\t'.repeat(1000)+'pagi!!!')||'',/Halo/);
   assert.equal(assistantSocialReply('\t'.repeat(2000)+'?'.repeat(2000)),null);
   assert.equal(assistantSocialReply('selamat pagi, cek proyek'),null);
+});
+
+test('sidebar greetings and application help use local response without project sources',()=>{
+  assert.match(assistantSocialReply('terimakasih') || '',/Sama-sama/);
+  assert.match(assistantSocialReply('Terima kasih!') || '',/Sama-sama/);
+  assert.match(assistantApplicationHelp('Apa fungsi Shockwave?') || '',/manajemen portofolio/);
+  assert.equal(assistantApplicationHelp('Analisis proyek C001'),null);
+});
+test('sidebar source references are limited to projects actually mentioned',()=>{
+  assert.deepEqual(assistantRelevantSources('C001 terlambat', ['C001','C002','C003']),['C001']);
+  assert.deepEqual(assistantRelevantSources('Sama-sama!',Array.from({length:80},(_,i)=>'P'+i)),[]);
+});
+
+test('source selection does not mistake an unrelated project for a cited project',()=>{
+  assert.deepEqual(assistantRelevantSources('Ringkasan umum tanpa kode proyek', ['C001','C002']),[]);
+  assert.deepEqual(assistantRelevantSources('Proyek C001 memiliki risiko', ['C001','C002']),['C001']);
 });
