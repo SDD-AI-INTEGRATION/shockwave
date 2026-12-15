@@ -77,3 +77,43 @@ export function openAIFailure(error: unknown) {
 export function openAIErrorStatus(error: unknown) {
   return error instanceof OpenAI.APIError ? error.status : undefined;
 }
+
+/** Streaming uses the same fixed OpenAI endpoint and server-owned instructions. */
+export async function streamOpenAI(
+  question: string,
+  context: unknown[],
+  instructions: string,
+  model: string,
+  onDelta: (delta: string) => void,
+  onUsage: (usage: { input_tokens: number; output_tokens: number }) => void,
+  signal?: AbortSignal,
+  client: Pick<OpenAI, 'responses'> = createOpenAIClient(),
+) {
+  const stream = await client.responses.create({
+    model,
+    instructions,
+    input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
+    reasoning: { effort: 'low' },
+    max_output_tokens: 2000,
+    store: false,
+    stream: true,
+  }, { signal });
+  let answer = '';
+  let refused = false;
+  for await (const event of stream) {
+    if (event.type === 'response.output_text.delta') {
+      answer += event.delta;
+      if (answer.length > 32000) throw new Error('AI output exceeded safety limit');
+      onDelta(event.delta);
+    } else if (event.type === 'response.refusal.delta') {
+      refused = true;
+    } else if (event.type === 'response.completed') {
+      const usage = event.response.usage;
+      if (usage) onUsage({ input_tokens: usage.input_tokens, output_tokens: usage.output_tokens });
+    } else if (event.type === 'response.failed') {
+      throw new Error('OpenAI streaming failed');
+    }
+  }
+  if (refused || !answer.trim()) throw new Error('OpenAI stream refused or empty');
+  return answer;
+}
