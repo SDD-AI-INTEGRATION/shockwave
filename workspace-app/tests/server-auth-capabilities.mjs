@@ -11,12 +11,12 @@ const {serverAuth}=await import('data:text/javascript;base64,'+Buffer.from(bundl
 
 test('Phase 5: signed-in approval capability follows server permissions without removing draft editing',async t=>{
   const identity={id:'approval-fixture',name:'Approval fixture',email:'approval@example.test',role:'pm',must_change_password:false};
-  const group={menus:['meetings','assignments','closure'],edit:true,approve:false};
+  const group={menus:['meetings','assignments','closure'],edit:true,approve:false,permissions:{meetings:['read','update'],assignments:['read','update'],closure:['read','update']}};
   const scenarios=[
     {label:'editor without approval',user:{...identity,access_group:group},role:'MANAGER_PMO',approval:false},
     {label:'editor with approval',user:{...identity,access_group:{...group,approve:true}},role:'MANAGER_PMO',approval:true},
     {label:'group without approval flag cannot approve',user:{...identity,access_group:{...group,approve:undefined}},role:'MANAGER_PMO',approval:false},
-    {label:'group without edit flag cannot approve',user:{...identity,access_group:{...group,edit:undefined,approve:true}},role:'MANAGER_PMO',approval:false},
+    {label:'group without edit flag cannot approve',user:{...identity,access_group:{...group,edit:undefined,approve:true}},role:'VIEWER',approval:false},
     {label:'viewer cannot approve',user:{...identity,role:'viewer',access_group:{...group,approve:true}},role:'VIEWER',approval:false},
     {label:'read-only group cannot approve',user:{...identity,access_group:{...group,edit:false,approve:true}},role:'VIEWER',approval:false},
     {label:'administrator retains approval',user:{...identity,role:'admin',access_group:group},role:'SUPER_ADMIN',approval:true},
@@ -79,6 +79,21 @@ test('group identity and project CRUD remain independent of the compatibility ro
 
 test('explicit Administrator PMO is not Super Admin and cannot approve',async()=>{
  const originalFetch=globalThis.fetch;
- globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{id:'pmo',name:'PMO',email:'pmo@example.test',role:'pm',must_change_password:false,access_group:{id:'5eb6e5ba-d2f4-45b9-95b5-cb7666e61247',name:'Administrator PMO',menus:['projects','finance'],edit:true,approve:false,permissions:{projects:['read','create','update']}}}});
+ globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{id:'pmo',name:'PMO',email:'pmo@example.test',role:'pm',must_change_password:false,access_group:{id:'5eb6e5ba-d2f4-45b9-95b5-cb7666e61247',name:'Administrator PMO',menus:['projects','finance'],edit:true,approve:false,permissions:{projects:['read','create','update'],finance:['read']}}}});
  try{const response=await serverAuth('/auth/me','GET');const {user}=await response.json();assert.equal(user.role,'ADMIN_PMO');assert.equal(user.pmoAdmin,true);assert.equal(user.workspaceAdmin,false);assert.equal(user.approvalAccess,false);assert.equal(user.financeAccess,true);}finally{globalThis.fetch=originalFetch;}
+});
+
+test('frontend honors explicit read and stable delegation authority',async()=>{
+ const originalFetch=globalThis.fetch;
+ const identity={id:'fixture',name:'Fixture',email:'fixture@example.test',role:'pm',must_change_password:false};
+ const group={id:'manager',name:'Renamed group',pmoAuthority:'manager',pmoDepartment:true,dataScope:'all',menus:['projects','finance','mom'],edit:true,approve:true,permissions:{projects:['read','update'],finance:['read'],mom:['update']}};
+ try{
+  globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{...identity,access_group:group}});
+  const {user}=await (await serverAuth('/auth/me','GET')).json();
+  assert.equal(user.canAssignStaff,true);assert.equal(user.canManageProjectDepartment,true);assert.equal(user.canSetProjectDepartment,false);
+  assert.equal(user.financeAccess,true);assert.equal(user.financePermissions.update,false);assert.deepEqual(user.menus,['projects']);assert.equal(user.momPermissions.update,false);
+  group.pmoAuthority='none';group.name='Manager PMO';
+  const renamed=(await (await serverAuth('/auth/me','GET')).json()).user;
+  assert.equal(renamed.canAssignStaff,false);assert.equal(renamed.canManageProjectDepartment,false);
+ }finally{globalThis.fetch=originalFetch;}
 });

@@ -34,7 +34,7 @@ export const groupSchema=z.object({
       actions.every(action=>workspaceMenuActions(menu).some(([supported])=>action===supported));
   })
 ));
-export type WorkspaceGroup=z.infer<typeof groupSchema>&{id:string;builtin?:boolean};
+export type WorkspaceGroup=z.infer<typeof groupSchema>&{id:string;builtin?:boolean;pmoAuthority?:'none'|'staff'|'manager'};
 export function groupPermissions(group:WorkspaceGroup):WorkspacePermissions {
   return group.permissions??Object.fromEntries(group.menus.map(menu=>[menu,
     workspaceMenuActions(menu).filter(([action])=>action==='read'||group.edit&&(!['lesson-learned','bast'].includes(menu)||action!=='delete'||group.builtin)).map(([action])=>action)]));

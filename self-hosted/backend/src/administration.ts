@@ -28,8 +28,8 @@ import {
   writeAccess,
 } from "./access.js";
 import { passwordSchema, projectSchema, type User } from "./security.js";
-import {isPmoAdministrator,isManagerPmo,mayManagePmoMembers} from './menu-access.js';
-const staffPmoPredicate="u.role='pm' AND u.active AND lower(trim(g.name))='staff pmo' AND g.data_scope='assigned' AND lower(trim(d.code))='pmo' AND d.active";
+import {isPmoAdministrator,isManagerPmo,isStaffPmo,mayManagePmoMembers} from './menu-access.js';
+const staffPmoPredicate="u.role='pm' AND u.active AND g.pmo_authority='staff' AND g.data_scope='assigned' AND lower(trim(d.code))='pmo' AND d.active";
 async function membershipAuthority(db:Pool|PoolClient,u:User,owner:string){
   if(u.role==='admin')return 'all';
   if(isPmoAdministrator(u)||u.role==='viewer')throw new ForbiddenException('Tidak memiliki izin penugasan proyek.');
@@ -37,13 +37,13 @@ async function membershipAuthority(db:Pool|PoolClient,u:User,owner:string){
     if(!mayManagePmoMembers(u)||!(await db.query("SELECT 1 FROM users actor JOIN master_units d ON d.id=actor.master_unit_id WHERE actor.id=$1 AND actor.active AND d.active AND lower(trim(d.code))='pmo'",[u.id])).rowCount)throw new ForbiddenException('Khusus Manager PMO aktif.');
     return 'staff-pmo';
   }
-  if(u.id===owner&&u.access_group?.name.trim().toLowerCase()!=='staff pmo')return 'owner';
+  if(u.id===owner&&!isStaffPmo(u))return 'owner';
   throw new ForbiddenException('Khusus admin atau manager proyek.');
 }
 async function ensureMembershipTarget(db:Pool|PoolClient,authority:string,target:string){
   if(authority==='staff-pmo'&&!(await db.query(`SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id JOIN master_units d ON d.id=u.master_unit_id WHERE u.id=$1 AND ${staffPmoPredicate}`,[target])).rowCount)
     throw new ForbiddenException('Manager PMO hanya dapat mengatur penugasan Staff PMO aktif.');
-  if(authority==='owner'&&(await db.query("SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id WHERE u.id=$1 AND lower(trim(g.name))='staff pmo'",[target])).rowCount)
+  if(authority==='owner'&&(await db.query("SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id WHERE u.id=$1 AND g.pmo_authority='staff'",[target])).rowCount)
     throw new ForbiddenException('Penugasan Staff PMO hanya oleh Manager PMO atau Super Admin.');
 }
 function input<T>(schema: z.ZodType<T>, body: unknown) {
@@ -246,7 +246,7 @@ export class AdministrationController {
       users: (
         await this.db.query(authority==='staff-pmo'
           ?`SELECT u.id,u.name,u.email,u.role FROM users u JOIN access_groups g ON g.id=u.access_group_id JOIN master_units d ON d.id=u.master_unit_id WHERE ${staffPmoPredicate} ORDER BY u.name`
-          :authority==='owner'?"SELECT u.id,u.name,u.email,u.role FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id WHERE u.active AND coalesce(lower(trim(g.name)),'')<>'staff pmo' ORDER BY u.name"
+          :authority==='owner'?"SELECT u.id,u.name,u.email,u.role FROM users u LEFT JOIN access_groups g ON g.id=u.access_group_id WHERE u.active AND coalesce(g.pmo_authority,'none')<>'staff' ORDER BY u.name"
           :"SELECT id,name,email,role FROM users WHERE active ORDER BY name",
         )
       ).rows,

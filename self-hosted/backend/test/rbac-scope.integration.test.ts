@@ -64,8 +64,8 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     // Production-like group names, PMO department and existing staff assignment table.
     const {rows:[pmoUnit]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO fixture','PMO') RETURNING id");
     const {rows:[staffGroup]}=await pool.query("UPDATE access_groups SET menus=ARRAY['dashboard','operations','mom'],permissions='{\"dashboard\":[\"read\"],\"operations\":[\"read\",\"update\"],\"mom\":[\"read\"]}'::jsonb WHERE name='Staff PMO' RETURNING id");
-    const {rows:[managerGroup]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,can_approve,permissions)
-      VALUES('Manager PMO',ARRAY['dashboard','projects','approvals','finance'],'all',true,true,'{"dashboard":["read"],"projects":["read","update"],"approvals":["read","update"],"finance":["read"]}') RETURNING id`);
+    const {rows:[managerGroup]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,can_approve,permissions,pmo_authority)
+      VALUES('Manager PMO',ARRAY['dashboard','projects','approvals','finance'],'all',true,true,'{"dashboard":["read"],"projects":["read","update"],"approvals":["read","update"],"finance":["read"]}','manager') RETURNING id`);
     const {rows:[delegator,delegate,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES
       ('delegator@scope.test','Manager PMO','pm',$1,$2,$3),
       ('delegate@scope.test','Staff PMO','pm',$1,$4,$3),
@@ -73,6 +73,12 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     const [dc,tc,uc]=await Promise.all([delegator,delegate,ungrouped].map(u=>login(u.email)));
     assert.deepEqual(await ids(dc),[pa.id,pb.id,pnull.id].sort());
     assert.deepEqual(await ids(tc),[]);
+    await pool.query('UPDATE projects SET manager_id=$1 WHERE id=$2',[delegate.id,pnull.id]);
+    assert.deepEqual(await ids(tc),[]);
+    assert.equal((await call('/projects/'+pnull.id+'/modules/operations',tc)).status,403);
+    await pool.query('UPDATE projects SET manager_id=$1 WHERE id=$2',[owner.id,pnull.id]);
+    await pool.query("UPDATE access_groups SET name='Renamed PMO Manager' WHERE id=$1",[managerGroup.id]);
+    await pool.query("UPDATE access_groups SET name='Renamed PMO Staff' WHERE id=$1",[staffGroup.id]);
     assert.equal((await call('/projects',uc)).status,403);
     assert.equal((await call('/project-workflow-scope',uc)).status,403);
     assert.equal((await call('/auth/me',uc)).status,200);
@@ -97,6 +103,12 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await call('/v1/projects/'+pb.id,dc,'PATCH',{name:'Scope B',customer:'Customer',pm:null,sales:'',pillar:'IT Infrastructure',status:'Aktif',start:null,end:null,value:999,resource:null,billing:'',notes:''})).status,403);
     assert.equal(Number((await pool.query('SELECT contract_value FROM projects WHERE id=$1',[pb.id])).rows[0].contract_value),0);
     assert.equal((await call('/projects/'+pb.id+'/members/'+pmo.id,dc,'DELETE')).status,403);
+    const draft={name:'Scope B',customer:'Customer',pm:delegate.id,sales:'',pillar:'IT Infrastructure',status:'Aktif',start:null,end:null,value:null,resource:null,billing:'',notes:''};
+    assert.equal((await call('/v1/projects/'+pb.id,dc,'PATCH',draft)).status,403);
+    assert.equal((await pool.query('SELECT manager_id FROM projects WHERE id=$1',[pb.id])).rows[0].manager_id,owner.id);
+    await pool.query("UPDATE access_groups SET can_edit=true,permissions='{\"dashboard\":[\"read\"],\"projects\":[\"read\",\"update\"]}' WHERE id=$1",[department.id]);
+    assert.equal((await call('/v1/projects/'+pa.id,mc,'PATCH',{...draft,name:'Scope A',pm:null,departmentId:b.id})).status,403);
+    assert.equal((await pool.query('SELECT owner_department_id FROM projects WHERE id=$1',[pa.id])).rows[0].owner_department_id,a.id);
     // A global scope is not an approval for the project-owner stage.
     const {rows:[approval]}=await pool.query("INSERT INTO approvals(project_id,kind,resource_id,title,requested_by) VALUES($1,'weekly_report','week:99','Synthetic staged approval',$2) RETURNING id",[pb.id,staff.id]);
     await pool.query("INSERT INTO approval_steps(approval_id,step,approver_role) VALUES($1,1,'project_manager'),($1,2,'pmo')",[approval.id]);

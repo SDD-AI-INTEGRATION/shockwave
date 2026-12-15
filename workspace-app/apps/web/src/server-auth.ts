@@ -8,39 +8,38 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {id?:string;name?:string;dataScope?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
+  access_group?: {id?:string;name?:string;dataScope?:string;pmoAuthority?:'none'|'staff'|'manager';pmoDepartment?:boolean;menus:string[];edit:boolean;approve?:boolean;permissions?:Partial<Record<string,string[]>>|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
   const admin=user.role==='admin';
   const accessUnassigned=!admin&&!user.access_group;
-  const group=user.access_group??(accessUnassigned?{id:'',name:'Belum ada grup akses',dataScope:'assigned',menus:[],edit:false,approve:false,permissions:null}:null);
+  const group=user.access_group;
   const pmoAdmin=user.role==='pm'&&group?.id==='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
-  const lessonWrite=admin||user.role!=='viewer'&&(!group||group.edit&&group.menus.includes('closure'));
-  const lessonAction=(action:'create'|'update')=>lessonWrite&&(admin||!group?.permissions||group.permissions.closure?.includes(action)===true);
-  const bastAction=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
-    group.edit&&group.menus.includes('bast')&&(!group.permissions||group.permissions.bast?.includes(action)===true));
-  const documentPermissions=(menu:'projects'|'mom'|'risks'|'assignments'|'operations'|'meetings')=>{
-    const allowed=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
-      group.edit&&group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes(action)===true));
-    return {create:allowed('create'),update:allowed('update'),delete:allowed('delete')};
-  };
+  const managerPmo=user.role==='pm'&&group?.pmoAuthority==='manager'&&group.dataScope==='all'&&group.pmoDepartment===true;
+  const staffPmo=!admin&&group?.pmoAuthority==='staff';
+  const allow=(menu:string,action:'read'|'create'|'update'|'delete')=>admin||Boolean(
+    group?.menus.includes(menu)&&group.permissions?.[menu]?.includes('read')&&
+    (action==='read'||user.role!=='viewer'&&group.edit&&group.permissions?.[menu]?.includes(action)));
+  const documentPermissions=(menu:string)=>({create:allow(menu,'create'),update:allow(menu,'update'),delete:allow(menu,'delete')});
+  const projectPermissions=documentPermissions('projects');
+  if(staffPmo)projectPermissions.create=false;
   return {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
-    role:admin?'SUPER_ADMIN':pmoAdmin?'ADMIN_PMO':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
-    accessGroupName:admin?undefined:group?.name,
-    projectPermissions:documentPermissions('projects'),
-    lessonPermissions:{create:lessonAction('create')&&(!group||group.menus.includes('projects')),update:lessonAction('update'),
-      delete:admin||lessonWrite&&group?.permissions?.closure?.includes('delete')===true},
-    bastPermissions:{create:bastAction('create'),update:bastAction('update'),delete:bastAction('delete')},
-    momPermissions:documentPermissions('mom'),
-    riskPermissions:documentPermissions('risks'),
-    assignmentPermissions:documentPermissions('assignments'),
-    operationsPermissions:documentPermissions('operations'),
-    meetingPermissions:documentPermissions('meetings'),
-    approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
-    workspaceAdmin:admin, pmoAdmin, accessUnassigned, canAssignStaff:admin||user.role==='pm'&&group?.name?.trim().toLowerCase()==='manager pmo'&&group.dataScope==='all'&&group.edit&&documentPermissions('projects').update, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
+    role:admin?'SUPER_ADMIN':pmoAdmin?'ADMIN_PMO':user.role==='viewer'||!group?.edit?'VIEWER':'MANAGER_PMO',
+    accessGroupName:admin?undefined:group?.name??'Belum ada grup akses',
+    projectPermissions,
+    lessonPermissions:{...documentPermissions('closure'),create:allow('closure','create')&&allow('projects','read')},
+    bastPermissions:documentPermissions('bast'),momPermissions:documentPermissions('mom'),
+    riskPermissions:documentPermissions('risks'),assignmentPermissions:documentPermissions('assignments'),
+    operationsPermissions:documentPermissions('operations'),meetingPermissions:documentPermissions('meetings'),
+    approvalAccess:admin||user.role!=='viewer'&&group?.edit===true&&group.approve===true,
+    workspaceAdmin:admin,pmoAdmin,accessUnassigned,canAssignStaff:admin||managerPmo&&projectPermissions.update,
+    canManageProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.update,
+    canSetProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.create,
+    financeAccess:allow('finance','read'),financePermissions:documentPermissions('finance'),
+    menus:workspaceMenus.map(([id])=>id).filter(id=>allow(menuKeys[id],'read')),
   };
 }
 

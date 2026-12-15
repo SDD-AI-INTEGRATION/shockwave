@@ -27,7 +27,7 @@ import { audit, parse, transaction } from "./db.js";
 import type { Operations } from "./pmo-models.js";
 import type { User } from "./security.js";
 import { lockBilling, validateContractValue } from "./finance.js";
-import {mayAct} from './menu-access.js';
+import {mayAct,isManagerPmo} from './menu-access.js';
 
 const changeSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -118,7 +118,9 @@ async function applyChange(client: PoolClient, crId: string, user: User) {
       cr.project_id,
     ]);
   }
-  if (c.new_manager_id) {
+  if (c.new_manager_id && c.new_manager_id!==project.manager_id) {
+    if(user.role!=='admin'&&(!isManagerPmo(user)||!mayAct(user.access_group,'projects','update')))
+      throw new ForbiddenException('Perubahan pemilik akses proyek memerlukan persetujuan Manager PMO dengan izin ubah proyek atau Super Admin.');
     const ok = await client.query(
       "SELECT id FROM users WHERE id=$1 AND active AND role IN ('admin','pm')",
       [c.new_manager_id],

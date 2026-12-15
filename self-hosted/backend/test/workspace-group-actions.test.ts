@@ -14,7 +14,7 @@ test('per-menu CRUD cannot grant writes in a separate read-only menu',()=>{
   assert.equal(mayAct(group,'bast','update'),true);
   assert.equal(groupAllows(group,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
   assert.equal(groupAllows(group,'/api/meetings','POST'),false);
-  assert.equal(groupAllows({...group,permissions:null},'/api/meetings','POST'),true);
+  assert.equal(groupAllows({...group,permissions:null},'/api/meetings','POST'),false);
 });
 
 test('existing Staff PMO and Manager PMO permissions stay distinct',()=>{

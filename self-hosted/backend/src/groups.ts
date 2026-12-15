@@ -29,7 +29,7 @@ export class GroupsController {
   @Get("groups") async list(@Req() req: Request) {
     await this.admin(req);
     return { groups: (await this.db.query(
-      "SELECT id,name,menus,can_edit AS edit,can_approve AS approve,version FROM access_groups ORDER BY name",
+      "SELECT id,name,menus,can_edit AS edit,can_approve AS approve,version,permissions,data_scope,pmo_authority FROM access_groups ORDER BY name",
     )).rows };
   }
 
@@ -55,7 +55,7 @@ export class GroupsController {
     try {
       return await transaction(this.db, async (client) => {
         const result = await client.query(
-          "UPDATE access_groups SET name=$1,menus=$2,can_edit=$3,can_approve=$4,version=version+1 WHERE id=$5 AND version=$6",
+          "UPDATE access_groups SET name=$1,menus=$2,can_edit=$3,can_approve=$4,permissions=rbac_reconcile_permissions(permissions,menus,$2,$3),version=version+1 WHERE id=$5 AND version=$6",
           [group.name, group.menus, group.edit, group.edit && group.approve, id, group.version],
         );
         if (!result.rowCount) throw new ConflictException("Grup berubah. Muat ulang sebelum menyimpan.");

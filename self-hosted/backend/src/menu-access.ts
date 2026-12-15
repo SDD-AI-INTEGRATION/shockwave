@@ -13,15 +13,16 @@ export type AccessAction = 'read' | 'create' | 'update' | 'delete';
 export const pmoAdministratorGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
 export const dataScopes=['assigned','department','all'] as const;
 export type DataScope=typeof dataScopes[number];
-export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
+export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; pmoAuthority?: 'none'|'staff'|'manager'; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
-  !group || group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes('read')===true);
+  !group || group.menus.includes(menu)&&group.permissions?.[menu]?.includes('read')===true;
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
-  mayUse(group,menu)&&(!group||action==='read'||group.edit)&&(!group?.permissions||group.permissions[menu]?.includes(action)===true);
+  mayUse(group,menu)&&(!group||action==='read'||group.edit)&&(!group||group.permissions?.[menu]?.includes(action)===true);
 export const isPmoAdministrator=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.id===pmoAdministratorGroupId;
 export const canImportProjects=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='admin'||isPmoAdministrator(user);
 // Manager PMO is a delegated membership administrator, not a system admin.
-export const isManagerPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.name.trim().toLowerCase()==='manager pmo'&&user.access_group.dataScope==='all';
+export const isManagerPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.pmoAuthority==='manager'&&user.access_group.dataScope==='all';
+export const isStaffPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role!=='admin'&&user.access_group?.pmoAuthority==='staff';
 export const mayManagePmoMembers=(user:{role:string;access_group?:GroupPermissions|null})=>isManagerPmo(user)&&user.access_group?.edit===true&&mayAct(user.access_group,'projects','update');
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
@@ -69,13 +70,13 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     // The save controller checks create vs. update after locking the record.
     return method==='PUT'?mayAct(group,menu,'create')||mayAct(group,menu,'update'):allow(menu);
   }
-  if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
+  if (path === "/api/v1/document-directory") return reading && (mayAct(group,'assignments','read') || mayAct(group,'risks','read'));
   if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && mayAct(group,'finance','read');
   if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && mayAct(group,'finance','read');
   if (/^\/api\/v1\/projects\/[^/]+\/portfolio-detail$/.test(path))
     return reading && mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'));
   if (path.startsWith("/api/v1/projects")) return allow('projects');
-  if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
+  if (path === "/api/meetings/moderators") return reading&&mayAct(group,'meetings','read');
   if (reading && sharedRoutes.has(path)) return true;
   const [, , root, , section] = path.split("/");
   if (root === "projects") {
