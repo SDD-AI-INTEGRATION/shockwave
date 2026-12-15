@@ -377,7 +377,6 @@ export class AssistantController {
       ids=[project.id];
     }else ids=(await workflowScope(this.db,user)).projectIds;
     const context = accessibleContext(await buildContext(this.db, ids), user);
-    const sources = [...context.map((p) => p.code), ...input.attachments.map((file) => file.name)];
     const summary = () => input.attachments.length ?
       `Kutipan lampiran yang relevan:\n\n${fromAttachments(input.question, input.attachments)}` : answerByRules(input.question, context);
     await audit(this.db, user, "assistant.asked", input.project_id || "portfolio");
@@ -389,7 +388,7 @@ export class AssistantController {
         const model = selectResponseModel(input.question, input.attachments.length > 0, input.model);
         const answer = await askOpenAI(input.question, data, instructions, undefined, model);
         return { answer, mode: "ai", provider: 'openai', model,
-          sources: [...assistantRelevantSources(answer, context.map(p => p.code)), ...input.attachments.filter(file => answer.includes(file.name)).map(file => file.name)] };
+          sources: [...assistantRelevantSources(answer, context.map(p => p.code)), ...input.attachments.map(file => file.name)] };
       } catch (error) {
         const reason = openAIFailure(error);
         console.warn(`Asisten OpenAI gagal: HTTP ${openAIErrorStatus(error) ?? 'connection/response'}`);
@@ -398,11 +397,11 @@ export class AssistantController {
           mode: "rules",
           provider: 'openai',
           fallback_reason: reason,
-          sources: assistantRelevantSources(summary(), context.map(p=>p.code)),
+          sources: [...assistantRelevantSources(summary(), context.map(p=>p.code)), ...input.attachments.map(file => file.name)],
         };
       }
     }
     const answer = summary();
-    return { answer, mode: "rules", sources: assistantRelevantSources(answer, context.map(p=>p.code)) };
+    return { answer, mode: "rules", sources: [...assistantRelevantSources(answer, context.map(p=>p.code)), ...input.attachments.map(file => file.name)] };
   }
 }
