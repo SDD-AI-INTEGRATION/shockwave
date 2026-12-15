@@ -93,6 +93,9 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await call('/projects/'+pb.id+'/modules/operations',tc)).status,403);
     assert.equal((await (await call('/notifications',tc)).json()).notifications.length,0);
     assert.equal((await call('/projects/'+pb.id+'/contract',dc,'PUT',{contract_number:'unauthorized',contract_value:100})).status,403);
+    assert.equal((await call('/projects/'+pb.id+'/metadata',dc,'PATCH',{pillar:'IT Infrastructure',sub_pillar:'',revenue_actual:100})).status,403);
+    assert.equal((await call('/v1/projects/'+pb.id,dc,'PATCH',{name:'Scope B',customer:'Customer',pm:null,sales:'',pillar:'IT Infrastructure',status:'Aktif',start:null,end:null,value:999,resource:null,billing:'',notes:''})).status,403);
+    assert.equal(Number((await pool.query('SELECT contract_value FROM projects WHERE id=$1',[pb.id])).rows[0].contract_value),0);
     assert.equal((await call('/projects/'+pb.id+'/members/'+pmo.id,dc,'DELETE')).status,403);
     // A global scope is not an approval for the project-owner stage.
     const {rows:[approval]}=await pool.query("INSERT INTO approvals(project_id,kind,resource_id,title,requested_by) VALUES($1,'weekly_report','week:99','Synthetic staged approval',$2) RETURNING id",[pb.id,staff.id]);

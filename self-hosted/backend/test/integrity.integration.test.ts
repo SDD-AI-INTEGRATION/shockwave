@@ -24,6 +24,9 @@ test("Regression: finance, document references and closure integrity", { skip: !
       ids[name] = (await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id", [`${name}@integrity.test`, name, hash, role])).rows[0].id;
     }
     await configureFixtureAccess(pool);
+    // Member can edit documents but is not an approver or project owner.
+    const {rows:[memberGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) SELECT 'Synthetic member',menus,true,false FROM access_groups WHERE name='Synthetic pm' RETURNING id");
+    await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[memberGroup.id,ids.member]);
     await app.listen(0, "127.0.0.1");
     const base = await app.getUrl(), origin = process.env.APP_ORIGIN || "http://localhost:3000";
     const cookies: Record<string, string> = {};

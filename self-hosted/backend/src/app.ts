@@ -47,7 +47,7 @@ import { insertProject } from "./project-create.js";
 import {ProjectWorkflowController} from "./project-workflow-controller.js";
 import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
 import {syncWorkflowMeetings} from "./meeting-project-sync.js";
-import { mayUse, canImportProjects } from "./menu-access.js";
+import { mayUse, mayAct, canImportProjects } from "./menu-access.js";
 import {currentUser,checkOrigin,projectAccess as requireProjectAccess} from './access.js';
 import {randomUUID} from 'node:crypto';
 
@@ -108,7 +108,7 @@ class ApiController {
     if (user.role === 'viewer') throw new ForbiddenException('Akses hanya baca.');
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map(i=>i.message).join(' '));
-    if (!mayUse(user.access_group, "finance") && (parsed.data.billing_terms || parsed.data.contract_notes))
+    if (!mayAct(user.access_group, "finance","create") && (parsed.data.billing_terms || parsed.data.contract_notes))
       throw new ForbiddenException('Grup Anda tidak memiliki akses ke informasi kontrak.');
     const client = await this.db.connect();
     try {
