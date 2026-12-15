@@ -278,9 +278,10 @@ function App() {
     try{await api('/me/preferences','PATCH',{collapsed:next})}
     catch(error){setCollapsed(value=>value===next?!next:value);notify((error as Error).message)}
   }
-  const {theme,accent}=showLogin?defaultAppearance:appearance;
+  const showAuthScreen=showLogin||Boolean(user?.mustChangePassword);
+  const {theme,accent}=showAuthScreen?defaultAppearance:appearance;
   useLayoutEffect(()=>{
-    if(booting||(!showLogin&&!ready))return;
+    if(booting||(!showAuthScreen&&!ready))return;
     const {dataset}=document.documentElement;
     const os=matchMedia('(prefers-color-scheme: dark)');
     const apply=()=>{
@@ -297,7 +298,7 @@ function App() {
     }
     os.addListener(apply);
     return ()=>os.removeListener(apply);
-  },[theme,accent,booting,showLogin,ready]);
+  },[theme,accent,booting,showAuthScreen,ready]);
   useEffect(()=>{
     if(!ready||showLogin)return;
     try{localStorage.setItem('shockwave:appearance',JSON.stringify(stableAppearance.current))}catch{}

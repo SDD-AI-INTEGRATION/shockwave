@@ -20,6 +20,7 @@ const db=new Pool({connectionString:process.env.DATABASE_URL});
 const schema='test_'+randomUUID().replaceAll('-','');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
 const password=randomUUID();
+const temporaryPassword=randomUUID();
 const originalStorageDir=process.env.STORAGE_DIR;
 const testStorage=await mkdtemp(resolve(tmpdir(),'shockwave-sites-workbook-'));
 process.env.STORAGE_DIR=testStorage;
@@ -27,7 +28,7 @@ let app,browser;
 try {
   await db.query('CREATE SCHEMA '+schema);
   await migrate(pool);
-  await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('sites@example.test','Sites QA',$1,'admin')",[await argon2.hash(password)]);
+  await pool.query("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES('sites@example.test','Sites QA',$1,'admin',true)",[await argon2.hash(temporaryPassword)]);
   // Synthetic unit fixture for C318, in the disposable test schema only.
   const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
   await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
@@ -82,6 +83,78 @@ try {
     throw error;
   }
   assert.deepEqual(startupErrors,[],'Login must render without uncaught browser errors');
+  // Compare the mandatory password screen to the real login page at identical sizes.
+  const authViewports=[{width:1366,height:768},{width:390,height:844}];
+  const originalViewport=page.viewportSize();
+  const authVisualTokens=async()=>{
+    // Compare resting styles, not transient hover/focus states after submitting login.
+    await page.mouse.move(0,0);
+    return page.evaluate(()=>{
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+    const screen=document.querySelector('main.login-screen');
+    const brand=screen.querySelector('.login-brand');
+    const pane=screen.querySelector('.login-form-pane');
+    const form=pane.querySelector('form.fields.login-form');
+    const input=form.querySelector('input[type="password"]');
+    const button=form.querySelector('.button.primary');
+    const properties=(element,names)=>Object.fromEntries(names.map(name=>[name,getComputedStyle(element).getPropertyValue(name)]));
+    return {
+      logo:brand.querySelector('img').getAttribute('src'),
+      grid:properties(screen,['display','grid-template-columns']),
+      brand:properties(brand,['background-image','padding','justify-content']),
+      pane:properties(pane,['background-color','padding','justify-items']),
+      form:properties(form,['width','display','gap','font-family','color']),
+      heading:properties(form.querySelector('h1'),['font-family','font-size','font-weight','color']),
+      input:properties(input,['height','border-radius','border-color','background-color','font-size']),
+      button:properties(button,['height','border-radius','background-color','color','font-size']),
+      formLeft:form.getBoundingClientRect().left
+    };
+    });
+  };
+  const loginVisuals=[];
+  for(const viewport of authViewports){
+    await page.setViewportSize(viewport);
+    loginVisuals.push(await authVisualTokens());
+  }
+  if(originalViewport)await page.setViewportSize(originalViewport);
+  await page.locator('#login-password').fill(temporaryPassword);
+  await page.getByRole('button',{name:'Masuk',exact:true}).click();
+  await page.getByRole('heading',{name:'Ganti kata sandi sementara'}).waitFor();
+  for(const [index,viewport] of authViewports.entries()){
+    await page.setViewportSize(viewport);
+    assert.deepEqual(await authVisualTokens(),loginVisuals[index],'Mandatory password change must match the actual login visual tokens');
+    const layout=await page.evaluate(()=>{
+      const screen=document.querySelector('main.login-screen');
+      const brand=screen?.querySelector('.login-brand');
+      const pane=screen?.querySelector('.login-form-pane');
+      const form=pane?.querySelector('form.fields.login-form');
+      if(!screen||!brand||!pane||!form)return null;
+      const b=brand.getBoundingClientRect(),p=pane.getBoundingClientRect(),f=form.getBoundingClientRect();
+      return {grid:getComputedStyle(screen).display,brandWidth:b.width,brandBottom:b.bottom,paneLeft:p.left,paneTop:p.top,formLeft:f.left,formRight:f.right,centerDelta:Math.abs((p.left+p.right-f.left-f.right)/2),overflow:document.documentElement.scrollWidth>innerWidth};
+    });
+    assert.ok(layout,'Required password screen uses the branded authentication layout');
+    assert.equal(layout.grid,'grid');
+    assert.ok(layout.brandWidth>0&&layout.centerDelta<3&&!layout.overflow,'Responsive form is centered without horizontal overflow');
+    if(viewport.width>900)assert.ok(layout.paneLeft>0,'Desktop branding is beside the form');
+    else assert.ok(layout.paneTop>=layout.brandBottom-1,'Mobile branding is above the form');
+    await capture('required-password-'+viewport.width);
+  }
+  if(originalViewport)await page.setViewportSize(originalViewport);
+  await page.locator('input[name="old"]').fill(temporaryPassword);
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="confirm"]').fill(randomUUID());
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Kedua kata sandi harus sama.'}).waitFor();
+  await page.locator('input[name="password"]').fill(temporaryPassword);
+  await page.locator('input[name="confirm"]').fill(temporaryPassword);
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Gunakan kata sandi baru yang berbeda.'}).waitFor();
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="confirm"]').fill(password);
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('heading',{name:'Masuk',exact:true}).waitFor();
+  assert.equal((await pool.query("SELECT must_change_password FROM users WHERE email='sites@example.test'")).rows[0].must_change_password,false);
+  await page.locator('#login-id').fill('sites@example.test');
   await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
@@ -1729,7 +1802,7 @@ try {
   await temporary.locator('input[name=old]').fill(password);
   await temporary.locator('input[name=password]').fill(replacement);
   await temporary.locator('input[name=confirm]').fill(replacement);
-  await temporary.getByRole('button',{name:'Simpan',exact:true}).click();
+  await temporary.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
   await temporary.locator('#login-id').fill(members.rows[0].email);
   await temporary.locator('#login-password').fill(replacement);
   await temporary.getByRole('button',{name:'Masuk',exact:true}).click();
