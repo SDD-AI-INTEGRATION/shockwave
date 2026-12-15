@@ -47,6 +47,23 @@ function MfaForm({challenge,done,cancel}: {challenge:MfaChallenge;done:(user:Use
   </form>;
 }
 
+// All authentication views use the same shell, branding and responsive CSS.
+function AuthScreen({children,status}:{children:ReactNode;status?:string}){
+  return <main className="login-screen">
+    <section className="login-brand">
+      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
+    </section>
+    <section className="login-form-pane" aria-label="Autentikasi">
+      <PendingStatus hidden message={status}/>
+      {children}
+    </section>
+  </main>;
+}
+
+function AuthHeading({title,description,id}:{title:string;description:string;id?:string}){
+  return <header><h1 id={id}>{title}</h1><p className="muted">{description}</p></header>;
+}
+
 export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
   const [pending,setPending]=useState<'login'|'reset'|'demo'|null>(null);
@@ -114,12 +131,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
   const status = pending==='login'?'Sedang masuk…':pending==='reset'
     ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
-  return <main className="login-screen">
-    <section className="login-brand">
-      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
-    </section>
-    <section className="login-form-pane" aria-label="Autentikasi">
-      <PendingStatus hidden message={status}/>
+  return <AuthScreen status={status}>
       {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)}/></div>:
       mode!=='login'?<form className="login-form fields" onSubmit={reset}>
         <h1>{mode==='reset'?'Buat kata sandi baru':'Lupa kata sandi'}</h1>
@@ -134,7 +146,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
         <Button type="button" className="button" disabled={busy} onClick={()=>switchMode('login')}>Kembali</Button>
       </form>:
       <form className="fields login-form" onSubmit={submit}>
-        <header><h1>Masuk</h1><p className="muted">Gunakan akun Anda untuk melanjutkan.</p></header>
+        <AuthHeading title="Masuk" description="Gunakan akun Anda untuk melanjutkan."/>
         {notice&&<p role="status" className="notice-box">{notice}</p>}
         <label htmlFor="login-id"><FieldLabel label="Email" required/><TextInput id="login-id" type="email" required name="id" autoComplete="username" placeholder="nama@perusahaan.com"/></label>
         <PasswordField label="Kata sandi" id="login-password" name="password" autoComplete="current-password"
@@ -147,8 +159,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
-    </section>
-  </main>;
+  </AuthScreen>;
 }
 
 const accents=[['shockwave','Biru','#1e31ae'],['violet','Ungu','#6b4ce6'],['teal','Toska','#138e82'],['green','Hijau','#16915f'],['orange','Oranye','#be6218'],['red','Merah','#bf4444'],['graphite','Grafit','#545e78']];
@@ -298,24 +309,15 @@ export function RequiredPasswordChange({done}:{done:()=>void}){
     catch(e){setError((e as Error).message)}
     finally{working.current=false;setBusy(false)}
   }
-  return <main className="login-screen">
-    <section className="login-brand">
-      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
-    </section>
-    <section className="login-form-pane" aria-label="Keamanan akun">
+  return <AuthScreen status={busy?'Menyimpan kata sandi…':undefined}>
       <form className="fields login-form" onSubmit={save} aria-labelledby="required-password-title">
-        <header>
-          <h1 id="required-password-title">Ganti kata sandi sementara</h1>
-          <p className="muted">Untuk keamanan akun, buat kata sandi baru sebelum mengakses Shockwave.</p>
-        </header>
+        <AuthHeading id="required-password-title" title="Ganti kata sandi sementara" description="Untuk keamanan akun, buat kata sandi baru sebelum mengakses Shockwave."/>
         <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password" placeholder="Masukkan kata sandi sementara" maxLength={128} autoFocus disabled={busy}/>
         <PasswordField label="Kata sandi baru" required minLength={12} maxLength={128} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter" hint="Minimal 12 karakter dan berbeda dari kata sandi saat ini." disabled={busy}/>
         <PasswordField label="Konfirmasi kata sandi" required minLength={12} maxLength={128} name="confirm" autoComplete="new-password" placeholder="Ulangi kata sandi baru" disabled={busy}/>
         {error&&<ErrorBox message={error}/>}
-        <PendingStatus hidden message={busy?'Menyimpan kata sandi…':undefined}/>
         <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan kata sandi</PendingButton>
         <p className="login-footnote">Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
       </form>
-    </section>
-  </main>;
+  </AuthScreen>;
 }

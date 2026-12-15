@@ -83,12 +83,41 @@ try {
     throw error;
   }
   assert.deepEqual(startupErrors,[],'Login must render without uncaught browser errors');
+  // Compare the mandatory password screen to the real login page at identical sizes.
+  const authViewports=[{width:1366,height:768},{width:390,height:844}];
+  const originalViewport=page.viewportSize();
+  const authVisualTokens=()=>page.evaluate(()=>{
+    const screen=document.querySelector('main.login-screen');
+    const brand=screen.querySelector('.login-brand');
+    const pane=screen.querySelector('.login-form-pane');
+    const form=pane.querySelector('form.fields.login-form');
+    const input=form.querySelector('input[type="password"]');
+    const button=form.querySelector('.button.primary');
+    const properties=(element,names)=>Object.fromEntries(names.map(name=>[name,getComputedStyle(element).getPropertyValue(name)]));
+    return {
+      logo:brand.querySelector('img').getAttribute('src'),
+      grid:properties(screen,['display','grid-template-columns']),
+      brand:properties(brand,['background-image','padding','justify-content']),
+      pane:properties(pane,['background-color','padding','justify-items']),
+      form:properties(form,['width','display','gap','font-family','color']),
+      heading:properties(form.querySelector('h1'),['font-family','font-size','font-weight','color']),
+      input:properties(input,['height','border-radius','border-color','background-color','font-size']),
+      button:properties(button,['height','border-radius','background-color','color','font-size']),
+      formLeft:form.getBoundingClientRect().left
+    };
+  });
+  const loginVisuals=[];
+  for(const viewport of authViewports){
+    await page.setViewportSize(viewport);
+    loginVisuals.push(await authVisualTokens());
+  }
+  if(originalViewport)await page.setViewportSize(originalViewport);
   await page.locator('#login-password').fill(temporaryPassword);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Ganti kata sandi sementara'}).waitFor();
-  const originalViewport=page.viewportSize();
-  for(const viewport of [{width:1366,height:768},{width:390,height:844}]){
+  for(const [index,viewport] of authViewports.entries()){
     await page.setViewportSize(viewport);
+    assert.deepEqual(await authVisualTokens(),loginVisuals[index],'Mandatory password change must match the actual login visual tokens');
     const layout=await page.evaluate(()=>{
       const screen=document.querySelector('main.login-screen');
       const brand=screen?.querySelector('.login-brand');
