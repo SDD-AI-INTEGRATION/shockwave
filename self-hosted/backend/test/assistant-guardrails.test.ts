@@ -43,3 +43,8 @@ test('sidebar source references are limited to projects actually mentioned',()=>
   assert.deepEqual(assistantRelevantSources('C001 terlambat', ['C001','C002','C003']),['C001']);
   assert.deepEqual(assistantRelevantSources('Sama-sama!',Array.from({length:80},(_,i)=>'P'+i)),[]);
 });
+
+test('source selection does not mistake an unrelated project for a cited project',()=>{
+  assert.deepEqual(assistantRelevantSources('Ringkasan umum tanpa kode proyek', ['C001','C002']),[]);
+  assert.deepEqual(assistantRelevantSources('Proyek C001 memiliki risiko', ['C001','C002']),['C001']);
+});
