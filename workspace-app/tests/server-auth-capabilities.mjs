@@ -76,3 +76,9 @@ test('group identity and project CRUD remain independent of the compatibility ro
     }finally{globalThis.fetch=originalFetch;}
   });
 });
+
+test('explicit Administrator PMO is not Super Admin and cannot approve',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{id:'pmo',name:'PMO',email:'pmo@example.test',role:'pm',must_change_password:false,access_group:{id:'5eb6e5ba-d2f4-45b9-95b5-cb7666e61247',name:'Administrator PMO',menus:['projects','finance'],edit:true,approve:false,permissions:{projects:['read','create','update']}}}});
+ try{const response=await serverAuth('/auth/me','GET');const {user}=await response.json();assert.equal(user.role,'ADMIN_PMO');assert.equal(user.pmoAdmin,true);assert.equal(user.workspaceAdmin,false);assert.equal(user.approvalAccess,false);assert.equal(user.financeAccess,true);}finally{globalThis.fetch=originalFetch;}
+});

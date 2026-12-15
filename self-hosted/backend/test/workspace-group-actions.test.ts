@@ -30,3 +30,19 @@ test('existing Staff PMO and Manager PMO permissions stay distinct',()=>{
   assert.equal(groupAllows(manager,'/api/v1/projects/portfolio-target','GET'),true);
   assert.equal(groupAllows(manager,'/api/v1/workspace/groups','POST'),false);
 });
+
+test('explicit legacy-module CRUD cannot be bypassed by global edit',()=>{
+  const group:GroupPermissions={id:'qa',name:'QA',menus:['documents','approvals','changes'],edit:true,approve:true,permissions:{documents:['read'],approvals:['read','update'],changes:['read']}};
+  assert.equal(groupAllows(group,'/api/documents','POST'),false);
+  assert.equal(groupAllows(group,'/api/approvals/:id/decision','POST'),true);
+  assert.equal(groupAllows(group,'/api/approvals','POST'),false);
+  assert.equal(groupAllows(group,'/api/change-requests','POST'),false);
+});
+test('PMO administrator can import but cannot administer users or archive',()=>{
+  const group:GroupPermissions={id:'5eb6e5ba-d2f4-45b9-95b5-cb7666e61247',name:'Administrator PMO',menus:['projects','finance'],edit:true,approve:false,permissions:{projects:['read','create','update'],finance:['read']}};
+  assert.equal(groupAllows(group,'/api/v1/projects/portfolio-snapshot/import','POST'),true);
+  assert.equal(groupAllows(group,'/api/v1/workspace/master','POST'),true);
+  assert.equal(groupAllows(group,'/api/v1/workspace/groups','POST'),false);
+  assert.equal(groupAllows(group,'/api/admin/archives','GET'),false);
+  assert.equal(groupAllows(group,'/api/projects/:id','DELETE'),false);
+});

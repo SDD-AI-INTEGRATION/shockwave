@@ -41,9 +41,9 @@ import { snapshotViewRows } from '../../../packages/shared/snapshot-view';
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,canCreate=canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canArchive=canImport,canManage,canCreate=canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
-  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;canCreate?:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
+  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean;canArchive?:boolean; canManage:boolean;canCreate?:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
@@ -104,7 +104,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
     return ()=>window.removeEventListener('scroll',remember);
   },[scroll]);
   const [overlay,setOverlay]=useState<'add'|'import'|'archive'>();
-  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canImport;
+  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canArchive;
   const [remove,setRemove]=useState<ProjectRow>();
   const [removePending,setRemovePending]=useState(false);
   const [removeError,setRemoveError]=useState('');

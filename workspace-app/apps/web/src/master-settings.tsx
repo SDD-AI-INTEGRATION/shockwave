@@ -23,13 +23,14 @@ export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterE
 
 type MasterSettingsProps={notify:(message:string)=>void;changed:()=>void};
 
-export function MasterSettings({notify,changed,canManageMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
-  canManageMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
+export function MasterSettings({notify,changed,canManageMaster,canManageSystemMaster=canManageMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
+  canManageMaster:boolean;canManageSystemMaster?:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
 }){
   const tabs:Array<{id:MasterTab;label:string}>=[];
-  if(canManageMaster)tabs.push({id:'corporate-target',label:'Target Korporat'},{id:'customer',label:'Customer'});
+  if(canManageSystemMaster)tabs.push({id:'corporate-target',label:'Target Korporat'});
+  if(canManageMaster)tabs.push({id:'customer',label:'Customer'});
   if(projectContent)tabs.push({id:'project',label:'Proyek'});
-  if(canManageMaster)tabs.push({id:'imports',label:'Riwayat Impor'});
+  if(canManageSystemMaster)tabs.push({id:'imports',label:'Riwayat Impor'});
   const [directory,setDirectory]=useState<MasterDirectory>();
   const [kind,setKind]=useState<MasterTab>('corporate-target');
   const [error,setError]=useState('');
@@ -38,7 +39,7 @@ export function MasterSettings({notify,changed,canManageMaster,projectContent,sh
     return api<MasterDirectory>('/workspace/master').then(setDirectory).catch(e=>setError(e.message));
   }
   useEffect(()=>{if(canManageMaster)void load()},[canManageMaster]);
-  const current=showProjects||!canManageMaster?'project':kind;
+  const current=showProjects||!canManageMaster?'project':tabs.some(tab=>tab.id===kind)?kind:'customer';
   return <TabWorkspace label="Jenis data master" tabs={tabs} value={current} onChange={next=>{
     if(next==='project')openProjects();else {setKind(next);if(showProjects)closeProjects()}
   }} secondary>

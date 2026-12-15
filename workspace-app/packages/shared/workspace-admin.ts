@@ -6,20 +6,25 @@ export const workspaceMenus=[
   ['bast','BAST'],['lesson-learned','Lesson Learned'],['assistant','Tanya asisten'],
 ] as const;
 export type WorkspaceMenu=typeof workspaceMenus[number][0];
-const menu=z.enum(['dashboard','projects','meetings','assignment','risk','operations','mom','bast','lesson-learned','assistant']);
+export const workspaceRbacMenus=[...workspaceMenus,['documents','Dokumen & OCR'],['finance','Keuangan & Termin'],['changes','Change Request'],['actions','Tindak Lanjut'],['approvals','Persetujuan'],['portfolio','Portfolio Health']] as const;
+export type WorkspaceRbacMenu=typeof workspaceRbacMenus[number][0];
+export const dataScopes=['assigned','department','all'] as const;
+const menu=z.enum(workspaceRbacMenus.map(([id])=>id));
 export const administratorId='workspace-admin';
 export const superAdminId='workspace-super-admin';
 export const workspaceActions=[['create','Tambah'],['read','Lihat'],['update','Ubah'],['delete','Hapus']] as const;
 export type WorkspaceAction=typeof workspaceActions[number][0];
 const action=z.enum(['create','read','update','delete']);
-export type WorkspacePermissions=Partial<Record<WorkspaceMenu,WorkspaceAction[]>>;
-export const workspaceMenuActions=(menu:WorkspaceMenu)=>workspaceActions.filter(([action])=>
-  action==='read'||(menu==='assistant'||menu==='dashboard'?false:
+export type WorkspacePermissions=Partial<Record<WorkspaceRbacMenu,WorkspaceAction[]>>;
+export const workspaceMenuActions=(menu:WorkspaceRbacMenu)=>workspaceActions.filter(([action])=>
+  action==='read'||(menu==='assistant'||menu==='dashboard'||menu==='portfolio'?false:
     menu==='operations'?action!=='delete':true));
 export const groupSchema=z.object({
   name:z.string().trim().min(1).max(80),
-  menus:z.array(menu).max(workspaceMenus.length).refine(values=>new Set(values).size===values.length),
+  menus:z.array(menu).max(workspaceRbacMenus.length).refine(values=>new Set(values).size===values.length),
   edit:z.boolean(),
+  approve:z.boolean().optional(),
+  dataScope:z.enum(dataScopes).optional(),
   permissions:z.partialRecord(menu,z.array(action)).optional(),
 }).refine(group=>!group.permissions||(
   Object.keys(group.permissions).length===group.menus.length&&
@@ -34,7 +39,7 @@ export function groupPermissions(group:WorkspaceGroup):WorkspacePermissions {
   return group.permissions??Object.fromEntries(group.menus.map(menu=>[menu,
     workspaceMenuActions(menu).filter(([action])=>action==='read'||group.edit&&(!['lesson-learned','bast'].includes(menu)||action!=='delete'||group.builtin)).map(([action])=>action)]));
 }
-export function workspaceCan(user:{permissions?:WorkspacePermissions},menu:WorkspaceMenu,action:WorkspaceAction,legacy=false){
+export function workspaceCan(user:{permissions?:WorkspacePermissions},menu:WorkspaceRbacMenu,action:WorkspaceAction,legacy=false){
   return user.permissions ? Boolean(user.permissions[menu]?.includes(action)) : legacy;
 }
 export type WorkspacePerson={id:string;name:string;email:string;groupId:string;unitId?:string;builtin?:boolean;pendingActivation?:boolean};
