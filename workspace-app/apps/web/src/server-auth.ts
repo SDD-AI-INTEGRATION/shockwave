@@ -8,7 +8,7 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {menus:string[];edit:boolean;approve?:boolean;permissions?:{closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
+  access_group?: {name?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
@@ -18,7 +18,7 @@ function sessionUser(user:ServerUser) {
   const lessonAction=(action:'create'|'update')=>lessonWrite&&(admin||!group?.permissions||group.permissions.closure?.includes(action)===true);
   const bastAction=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
     group.edit&&group.menus.includes('bast')&&(!group.permissions||group.permissions.bast?.includes(action)===true));
-  const documentPermissions=(menu:'mom'|'risks'|'assignments'|'operations'|'meetings')=>{
+  const documentPermissions=(menu:'projects'|'mom'|'risks'|'assignments'|'operations'|'meetings')=>{
     const allowed=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
       group.edit&&group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes(action)===true));
     return {create:allowed('create'),update:allowed('update'),delete:allowed('delete')};
@@ -27,6 +27,8 @@ function sessionUser(user:ServerUser) {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
     role:admin?'SUPER_ADMIN':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
+    accessGroupName:admin?undefined:group?.name,
+    projectPermissions:documentPermissions('projects'),
     lessonPermissions:{create:lessonAction('create')&&(!group||group.menus.includes('projects')),update:lessonAction('update'),
       delete:admin||lessonWrite&&group?.permissions?.closure?.includes('delete')===true},
     bastPermissions:{create:bastAction('create'),update:bastAction('update'),delete:bastAction('delete')},

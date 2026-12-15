@@ -161,7 +161,7 @@ function SettingsProfile({user}:{user:User}){
     <div className="settings-profile-content">
       <div className="settings-profile">
         <span className="avatar" aria-hidden="true">{initials}</span>
-        <div><strong>{user.name}</strong><span>{roleNames[user.role]}</span></div>
+        <div><strong>{user.name}</strong><span>{user.accessGroupName??roleNames[user.role]}</span></div>
       </div>
       <dl className="detail-grid settings-profile-details">
         <div><dt>Email</dt><dd>{user.email||'—'}</dd></div>
