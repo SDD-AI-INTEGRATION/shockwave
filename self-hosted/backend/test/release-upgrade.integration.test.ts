@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
-const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql'];
+const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -45,11 +45,28 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify(legacyLesson)]);
     await migrate(pool);
     const after=await snapshot();
+    // Migration 025 intentionally seeds exactly one protected administrative
+    // group; every pre-existing row must still retain its original values.
+    const pmoGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
+    const addedGroups=after.access_groups.filter(row=>!before.access_groups.some(old=>old.id===row.id));
+    assert.equal(addedGroups.length,1,'exactly one new built-in access group');
+    assert.deepEqual(addedGroups[0],{
+      id:pmoGroupId,name:'Administrator PMO',version:1,can_edit:true,can_approve:false,data_scope:'all',
+      menus:['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant','finance'],
+      permissions:{dashboard:['read'],projects:['read','create','update'],meetings:['read','create','update','delete'],
+        assignments:['read','create','update','delete'],risks:['read','create','update','delete'],
+        operations:['read','create','update'],mom:['read','create','update','delete'],bast:['read','create','update'],
+        closure:['read','create','update'],assistant:['read'],finance:['read']},
+    });
+    assert.ok(after.users.every(row=>row.access_group_id!==pmoGroupId),'no silent promotion of existing accounts');
     for(const name of tables){
-      assert.equal(after[name].length,before[name].length,name);
+      const preserved=name==='access_groups'?after[name].filter(row=>row.id!==pmoGroupId):after[name];
+      assert.equal(preserved.length,before[name].length,name);
       const keys=Object.keys(before[name][0]);
-      assert.deepEqual(ordered(after[name].map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name]),name);
+      assert.deepEqual(ordered(preserved.map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name]),name);
     }
+    assert.ok(after.access_groups.filter(row=>row.id!==pmoGroupId).every(row=>row.data_scope==='assigned'&&row.permissions===null),
+      'legacy groups preserve their assigned scope and permissions');
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
     assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
     assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
