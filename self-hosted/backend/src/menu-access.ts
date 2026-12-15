@@ -15,7 +15,7 @@ export const dataScopes=['assigned','department','all'] as const;
 export type DataScope=typeof dataScopes[number];
 export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
-  !group || group.menus.includes(menu)&&(!group.permissions||!Object.hasOwn(group.permissions,menu)||group.permissions[menu]?.includes('read')===true);
+  !group || group.menus.includes(menu)&&(!group.permissions||group.permissions[menu]?.includes('read')===true);
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
   mayUse(group,menu)&&(!group||action==='read'||group.edit)&&(!group?.permissions||group.permissions[menu]?.includes(action)===true);
 export const isPmoAdministrator=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.id===pmoAdministratorGroupId;

@@ -94,6 +94,17 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await (await call('/notifications',tc)).json()).notifications.length,0);
     assert.equal((await call('/projects/'+pb.id+'/contract',dc,'PUT',{contract_number:'unauthorized',contract_value:100})).status,403);
     assert.equal((await call('/projects/'+pb.id+'/members/'+pmo.id,dc,'DELETE')).status,403);
+    // A global scope is not an approval for the project-owner stage.
+    const {rows:[approval]}=await pool.query("INSERT INTO approvals(project_id,kind,resource_id,title,requested_by) VALUES($1,'weekly_report','week:99','Synthetic staged approval',$2) RETURNING id",[pb.id,staff.id]);
+    await pool.query("INSERT INTO approval_steps(approval_id,step,approver_role) VALUES($1,1,'project_manager'),($1,2,'pmo')",[approval.id]);
+    const decision='/approvals/'+approval.id+'/decision';
+    const ownerCookie=await login(owner.email);
+    assert.equal((await call(decision,dc,'POST',{decision:'approved'})).status,403);
+    assert.equal((await call(decision,ownerCookie,'POST',{decision:'approved'})).status,200);
+    assert.equal((await call(decision,pc,'POST',{decision:'approved'})).status,403);
+    assert.equal((await call(decision,ownerCookie,'POST',{decision:'approved'})).status,403);
+    assert.equal((await call(decision,dc,'POST',{decision:'rejected',note:'Fixture rejection'})).status,200);
+    assert.equal((await pool.query('SELECT status FROM approvals WHERE id=$1',[approval.id])).rows[0].status,'rejected');
     await pool.query('UPDATE master_units SET active=false WHERE id=$1',[a.id]);
     assert.deepEqual(await ids(mc),[]);
   }finally{
