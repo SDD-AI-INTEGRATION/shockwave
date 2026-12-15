@@ -47,7 +47,7 @@ import { insertProject } from "./project-create.js";
 import {ProjectWorkflowController} from "./project-workflow-controller.js";
 import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
 import {syncWorkflowMeetings} from "./meeting-project-sync.js";
-import { mayUse } from "./menu-access.js";
+import { mayUse, canImportProjects } from "./menu-access.js";
 import {currentUser,checkOrigin,projectAccess as requireProjectAccess} from './access.js';
 import {randomUUID} from 'node:crypto';
 
@@ -99,7 +99,7 @@ class ApiController {
   @Get('projects') async projects(@Req() req: Request) {
     const user = await this.user(req);
     const notes=mayReadWeeklyNotes(user);
-    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit,${projectOwnerDepartmentSelect} AS owner_department${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
+    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit,${projectOwnerDepartmentSelect} AS owner_department${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR rbac_project_access($2,p.id,p.manager_id,p.owner_department_id)) ORDER BY p.created_at DESC`,[user.role,user.id]);
     if (mayUse(user.access_group, "finance")) return { projects: result.rows };
     return { projects: result.rows.map(({ revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...project }) => project) };
   }
@@ -121,7 +121,7 @@ class ApiController {
   @Post('projects/import') async importProjects(@Req() req: Request, @Body() body: unknown) {
     this.origin(req);
     const user = await this.user(req);
-    if (user.role !== 'admin') throw new ForbiddenException('Hanya admin yang dapat mengimpor proyek.');
+    if (!canImportProjects(user)) throw new ForbiddenException('Hanya admin yang dapat mengimpor proyek.');
     const input = z.object({ projects: z.array(importedProjectSchema).min(1).max(200) }).safeParse(body);
     if (!input.success)
       throw new BadRequestException(input.error.issues.map((issue) =>

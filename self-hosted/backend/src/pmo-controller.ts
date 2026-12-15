@@ -63,7 +63,7 @@ const kindOf = (kind: string) => {
     throw new BadRequestException("Modul tidak dikenal.");
   return kind as ModuleKind;
 };
-const accessSql = `($2='admin' OR NOT EXISTS(SELECT 1 FROM corporate_meeting_projects mp JOIN projects p ON p.id=mp.project_id WHERE mp.meeting_id=m.id AND p.manager_id<>$3 AND NOT EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=$3)))`;
+const accessSql = `($2='admin' OR NOT EXISTS(SELECT 1 FROM corporate_meeting_projects mp JOIN projects p ON p.id=mp.project_id WHERE mp.meeting_id=m.id AND NOT rbac_project_access($3,p.id,p.manager_id,p.owner_department_id)))`;
 
 @Controller("api")
 export class PmoController {

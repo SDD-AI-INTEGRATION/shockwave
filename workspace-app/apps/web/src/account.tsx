@@ -205,7 +205,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
     settingsTabs.push({id:'access',label:'Pengguna'});
     settingsTabs.push({id:'documents',label:'Dokumen'});
   }
-  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin);
+  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin||user.pmoAdmin);
   if(canManageMaster||projectContent)settingsTabs.push({id:'master',label:'Master'});
   // Keep the existing read-only target access for finance users without admin access.
   const canReadTarget=selfHosted&&Boolean(user.financeAccess);
@@ -226,7 +226,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
   const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
-    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
+    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} canManageSystemMaster={Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>

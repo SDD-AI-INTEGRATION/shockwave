@@ -10,12 +10,17 @@ export const menuOptions = [
 export type Menu = (typeof menuOptions)[number][0];
 export type AccessMenu = Menu;
 export type AccessAction = 'read' | 'create' | 'update' | 'delete';
-export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
+export const pmoAdministratorGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
+export const dataScopes=['assigned','department','all'] as const;
+export type DataScope=typeof dataScopes[number];
+export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
   !group || group.menus.includes(menu);
 const actionMenus=new Set<Menu>(['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant']);
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
-  mayUse(group,menu)&&(!group?.permissions||!actionMenus.has(menu)||group.permissions[menu]?.includes(action)===true);
+  mayUse(group,menu)&&(!group?.permissions||(!actionMenus.has(menu)&&!Object.hasOwn(group.permissions,menu))||group.permissions[menu]?.includes(action)===true);
+export const isPmoAdministrator=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.id===pmoAdministratorGroupId;
+export const canImportProjects=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='admin'||isPmoAdministrator(user);
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
 const sharedRoutes = new Set(["/api/projects", "/api/project-workflow-scope", "/api/activity", "/api/notifications"]);
@@ -36,7 +41,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
   if (path.startsWith("/api/auth/") || path === "/api/notifications" || path.startsWith("/api/notifications/"))
     return true;
   const reading = method === "GET" || method === "HEAD" || path === "/api/assistant/ask";
-  const modifying = /\/finalize$|\/executive-memo$|\/weekly-notes\/rollover$/.test(path);
+  const modifying = /\/finalize$|\/executive-memo$|\/weekly-notes\/rollover$|\/decision$|\/cancel$|\/verify$|\/submit$/.test(path);
   const action:AccessAction=reading?'read':method==='DELETE'?'delete':method==='POST'&&!modifying?'create':'update';
   const allow=(menu:AccessMenu)=>mayAct(group,menu,action);
   if (!reading && !group.edit) return false;
@@ -49,6 +54,11 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     /^\/api\/projects\/[^/]+\/closure\/submit$/.test(path) ||
     (method === "DELETE" && /^\/api\/projects\/[^/]+$/.test(path))
   )) return false;
+  if(group.id===pmoAdministratorGroupId){
+    if(path==='/api/v1/workspace/master')return reading||group.edit;
+    if(path==='/api/v1/projects/import'||path==='/api/projects/import'||path==='/api/v1/projects/portfolio-snapshot/import'||path==='/api/v1/projects/portfolio-publication-preview'||path==='/api/v1/projects/portfolio-snapshot'&&!reading)
+      return method==='POST'&&mayAct(group,'projects','create');
+  }
   if (path.startsWith("/api/v1/documents/")) {
     if(!kind||!Object.hasOwn(workspaceDocumentMenus,kind))return false;
     const menu=workspaceDocumentMenus[kind];

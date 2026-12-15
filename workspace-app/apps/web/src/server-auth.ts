@@ -8,12 +8,13 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 
 type ServerUser = {
   id:string;name:string;email:string;role:string;must_change_password:boolean;
-  access_group?: {name?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
+  access_group?: {id?:string;name?:string;menus:string[];edit:boolean;approve?:boolean;permissions?:{projects?:string[];closure?:string[];bast?:string[];mom?:string[];risks?:string[];assignments?:string[];operations?:string[];meetings?:string[]}|null}|null;
 };
 
 function sessionUser(user:ServerUser) {
   const group=user.access_group;
   const admin=user.role==='admin';
+  const pmoAdmin=user.role==='pm'&&group?.id==='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
   const lessonWrite=admin||user.role!=='viewer'&&(!group||group.edit&&group.menus.includes('closure'));
   const lessonAction=(action:'create'|'update')=>lessonWrite&&(admin||!group?.permissions||group.permissions.closure?.includes(action)===true);
   const bastAction=(action:'create'|'update'|'delete')=>admin||user.role!=='viewer'&&(!group||
@@ -26,7 +27,7 @@ function sessionUser(user:ServerUser) {
   return {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
-    role:admin?'SUPER_ADMIN':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
+    role:admin?'SUPER_ADMIN':pmoAdmin?'ADMIN_PMO':user.role==='viewer'||group?.edit===false?'VIEWER':'MANAGER_PMO',
     accessGroupName:admin?undefined:group?.name,
     projectPermissions:documentPermissions('projects'),
     lessonPermissions:{create:lessonAction('create')&&(!group||group.menus.includes('projects')),update:lessonAction('update'),
@@ -38,7 +39,7 @@ function sessionUser(user:ServerUser) {
     operationsPermissions:documentPermissions('operations'),
     meetingPermissions:documentPermissions('meetings'),
     approvalAccess:admin||user.role!=='viewer'&&(!group||group.edit===true&&group.approve===true),
-    workspaceAdmin:admin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
+    workspaceAdmin:admin, pmoAdmin, financeAccess:admin||group?.menus.includes('finance')===true, menus:workspaceMenus.map(([id])=>id).filter(id=>!group||group.menus.includes(menuKeys[id])||(id==='dashboard'&&!group.permissions&&group.menus.includes('projects'))),
   };
 }
 

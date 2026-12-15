@@ -66,7 +66,7 @@ async function approversFor(
      JOIN projects p ON p.id=$1 WHERE u.active AND (u.role='admin' OR (
       u.role='pm' AND (
         g.can_edit AND g.can_approve AND 'approvals'=ANY(g.menus) AND
-          (p.manager_id=u.id OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=u.id))
+          rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id)
         OR g.id IS NULL AND $2='project_manager' AND p.manager_id=u.id
       )
      ))`,
@@ -165,9 +165,7 @@ async function canDecide(
     if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals"))
       return false;
     return !!(await db.query(
-      `SELECT 1 FROM projects p WHERE p.id=$1 AND (p.manager_id=$2 OR EXISTS(
-        SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2
-      ))`,
+      `SELECT 1 FROM projects p WHERE p.id=$1 AND rbac_project_access($2,p.id,p.manager_id,p.owner_department_id)`,
       [approval.project_id, user.id],
     )).rowCount;
   }
@@ -204,7 +202,7 @@ export class ApprovalsController {
       await this.db.query(
         `SELECT a.*,p.code AS project_code,p.name AS project_name,p.manager_id,u.name AS requester_name
          FROM approvals a JOIN projects p ON p.id=a.project_id JOIN users u ON u.id=a.requested_by
-         WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR a.requested_by=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2))
+         WHERE p.archived_at IS NULL AND ($1='admin' OR rbac_project_access($2,p.id,p.manager_id,p.owner_department_id))
          AND ($3::uuid IS NULL OR a.project_id=$3)
          ${scope === "mine" ? "AND a.requested_by=$2" : scope === "inbox" ? "AND a.status='pending'" : ""}
          ORDER BY a.requested_at DESC LIMIT 300`,

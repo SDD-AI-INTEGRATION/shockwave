@@ -4,6 +4,7 @@ import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
+import {canImportProjects} from './menu-access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -176,14 +177,14 @@ export class PortfolioSnapshotController{
   }
   @Post('portfolio-snapshot') async save(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     // Retain the existing JSON-only API for older clients/revisions. It must
     // never claim to have an original file or bypass the file screening route.
     return this.publish(u,parse(payload,body));
   }
   @Post('portfolio-publication-preview') @HttpCode(200) async previewPublication(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     const input=parse(previewPayload,body),rows=validatedRows(input);
     return transaction(this.db,async c=>{
       if(input.integrateProjects)await c.query('SELECT pg_advisory_xact_lock(736492031)');
@@ -198,7 +199,7 @@ export class PortfolioSnapshotController{
   }
   @Post('portfolio-snapshot/import') async importOriginal(@Req() req:Request){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     if(String(req.headers['content-type']||'').split(';')[0]!=='application/octet-stream')
       throw new BadRequestException('Format unggahan workbook tidak didukung.');
     const name=uploadName(req);
