@@ -121,7 +121,6 @@ async function buildContext(db: Pool, ids: string[]): Promise<Context[]> {
 }
 
 
-type AssistantHistoryTurn = { role: 'user' | 'assistant'; content: string };
 const historySchema = z.array(z.object({
   role: z.enum(['user','assistant']),
   content: z.string().trim().min(1).max(2000),
@@ -279,7 +278,7 @@ export class AssistantController {
     }
     const model=selectResponseModel(input.question,false,input.model);
     const started=Date.now();
-    let usage: {input_tokens:number;output_tokens:number}|null=null;
+    const metrics: { usage: {input_tokens:number;output_tokens:number}|null }={usage:null};
     let streamed=false;
     const abort=new AbortController();
     req.on('close',()=>{if (!res.writableEnded) abort.abort();});
@@ -290,10 +289,10 @@ export class AssistantController {
         'Jangan membuat klaim faktual tentang proyek yang tidak tersedia.';
       await streamOpenAI(question,scope,instructions,model,delta=>{
         streamed=true;emit({type:'delta',text:redactAssistantSecrets(delta)});
-      },u=>{usage=u},abort.signal);
+      },u=>{metrics.usage=u},abort.signal);
       // Monetary cost requires a versioned price catalogue; publish tokens, not an invented amount.
       emit({type:'done',mode:'ai',provider:'openai',model,sources,
-        usage:usage ? {...usage,total_tokens:usage.input_tokens+usage.output_tokens,cost_usd:null} : null,
+        usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:null} : null,
         elapsed_ms:Date.now()-started});
     } catch(e) {
       const reason=openAIFailure(e);
