@@ -146,7 +146,21 @@ export function retrieveAssistantContext<T extends { code: string; name: string;
 
 /** Social-only messages must never enumerate project data or incur API usage. */
 export function assistantSocialReply(question: string): string | null {
-  const normalized=question.trim().toLocaleLowerCase('id-ID').replace(/[!?.\s]+$/g,'').replace(/\s+/g,' ');
+  // A linear scan avoids suffix/backtracking regex on attacker-controlled text.
+  const cleaned = question.trim().toLocaleLowerCase('id-ID');
+  let end = cleaned.length;
+  while (end > 0 && ('!?.'.includes(cleaned[end - 1]) || cleaned[end - 1].trim() === '')) end--;
+  let normalized = '';
+  let pendingSpace = false;
+  for (const char of cleaned.slice(0, end)) {
+    if (char.trim() === '') {
+      if (normalized) pendingSpace = true;
+    } else {
+      if (pendingSpace) normalized += ' ';
+      normalized += char;
+      pendingSpace = false;
+    }
+  }
   if (/^(halo|hai|hi|hello|hey|pagi|selamat pagi|selamat siang|selamat sore|selamat malam|good morning|good afternoon|good evening|assalamualaikum|assalamu alaikum|permisi)$/.test(normalized)) {
     return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
   }
