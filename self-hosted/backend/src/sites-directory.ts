@@ -55,7 +55,7 @@ export class SitesDirectoryController {
    const u=await this.admin(req),g=parse(group,body);validId(id);
    if(id===pmoAdministratorGroupId)throw new ForbiddenException('Grup bawaan tidak dapat diubah.');
    return transaction(this.db,async c=>{
-     const saved=await c.query('UPDATE access_groups SET name=$2,menus=ARRAY(SELECT unnest(menus) EXCEPT SELECT unnest($5::text[])) || $3::text[],can_edit=$4,can_approve=coalesce($7,can_approve) AND $4,permissions=CASE WHEN $6::jsonb IS NULL THEN NULL ELSE coalesce(permissions,'{}'::jsonb)-$5::text[]||$6::jsonb END,data_scope=coalesce($8,data_scope),version=version+1 WHERE id=$1 RETURNING id',[id,g.name,g.menus.map(k=>menus[k]),g.edit,g.dataScope===undefined?Object.values(menus).filter(key=>!['documents','finance','changes','actions','approvals','portfolio'].includes(key)):Object.values(menus),storedPermissions(g.permissions),g.approve??null,g.dataScope??null]);
+     const saved=await c.query('UPDATE access_groups SET name=$2,menus=ARRAY(SELECT unnest(menus) EXCEPT SELECT unnest($5::text[])) || $3::text[],can_edit=$4,can_approve=coalesce($7,can_approve) AND $4,permissions=CASE WHEN $6::jsonb IS NULL THEN NULL ELSE (coalesce(permissions,\'{}\'::jsonb)-$5::text[])||$6::jsonb END,data_scope=coalesce($8,data_scope),version=version+1 WHERE id=$1 RETURNING id',[id,g.name,g.menus.map(k=>menus[k]),g.edit,g.dataScope===undefined?Object.values(menus).filter(key=>!['documents','finance','changes','actions','approvals','portfolio'].includes(key)):Object.values(menus),storedPermissions(g.permissions),g.approve??null,g.dataScope??null]);
      if(!saved.rowCount)throw new BadRequestException('Grup tidak ditemukan.');
      await audit(c,u,'group.updated',id);return saved.rows[0];
    });
