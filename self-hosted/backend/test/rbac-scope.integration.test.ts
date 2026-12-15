@@ -61,6 +61,39 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await call('/v1/workspace',pc)).status,403);
     assert.equal((await call('/admin/archives',pc)).status,403);
     assert.equal((await call('/projects/'+pa.id,pc,'DELETE')).status,403);
+    // Production-like group names, PMO department and existing staff assignment table.
+    const {rows:[pmoUnit]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO fixture','PMO') RETURNING id");
+    const {rows:[staffGroup]}=await pool.query("UPDATE access_groups SET menus=ARRAY['dashboard','operations','mom'],permissions='{\"dashboard\":[\"read\"],\"operations\":[\"read\",\"update\"],\"mom\":[\"read\"]}'::jsonb WHERE name='Staff PMO' RETURNING id");
+    const {rows:[managerGroup]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,can_approve,permissions)
+      VALUES('Manager PMO',ARRAY['dashboard','projects','approvals','finance'],'all',true,true,'{"dashboard":["read"],"projects":["read","update"],"approvals":["read","update"],"finance":["read"]}') RETURNING id`);
+    const {rows:[delegator,delegate,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES
+      ('delegator@scope.test','Manager PMO','pm',$1,$2,$3),
+      ('delegate@scope.test','Staff PMO','pm',$1,$4,$3),
+      ('ungrouped@scope.test','Ungrouped','pm',$1,NULL,$3) RETURNING id,email`,[hash,managerGroup.id,pmoUnit.id,staffGroup.id]);
+    const [dc,tc,uc]=await Promise.all([delegator,delegate,ungrouped].map(u=>login(u.email)));
+    assert.deepEqual(await ids(dc),[pa.id,pb.id,pnull.id].sort());
+    assert.deepEqual(await ids(tc),[]);
+    assert.equal((await call('/projects',uc)).status,403);
+    assert.equal((await call('/project-workflow-scope',uc)).status,403);
+    assert.equal((await call('/auth/me',uc)).status,200);
+    const members='/projects/'+pb.id+'/members', options='/projects/'+pb.id+'/member-options';
+    assert.equal((await call(options,dc)).status,200);
+    assert.deepEqual((await (await call(options,dc)).json()).users.map((u:{id:string})=>u.id),[delegate.id]);
+    assert.equal((await call(members,dc,'POST',{user_id:pmo.id})).status,403);
+    assert.equal((await call(members,pc,'POST',{user_id:delegate.id})).status,403);
+    assert.equal((await call(members,dc,'POST',{user_id:delegate.id})).status,201);
+    assert.deepEqual(await ids(tc),[pb.id]);
+    assert.equal((await call('/projects/'+pb.id+'/modules/operations',tc)).status,200);
+    assert.equal((await call('/projects/'+pa.id+'/modules/operations',tc)).status,403);
+    assert.equal((await call(members,tc,'POST',{user_id:ungrouped.id})).status,403);
+    await pool.query("INSERT INTO notifications(user_id,project_id,level,title,body,dedupe_key) VALUES($1,$2,'info','Fixture assignment','Fixture','fixture-revoke')",[delegate.id,pb.id]);
+    assert.equal((await (await call('/notifications',tc)).json()).notifications.length,1);
+    assert.equal((await call(members+'/'+delegate.id,dc,'DELETE')).status,200);
+    assert.deepEqual(await ids(tc),[]);
+    assert.equal((await call('/projects/'+pb.id+'/modules/operations',tc)).status,403);
+    assert.equal((await (await call('/notifications',tc)).json()).notifications.length,0);
+    assert.equal((await call('/projects/'+pb.id+'/contract',dc,'PUT',{contract_number:'unauthorized',contract_value:100})).status,403);
+    assert.equal((await call('/projects/'+pb.id+'/members/'+pmo.id,dc,'DELETE')).status,403);
     await pool.query('UPDATE master_units SET active=false WHERE id=$1',[a.id]);
     assert.deepEqual(await ids(mc),[]);
   }finally{

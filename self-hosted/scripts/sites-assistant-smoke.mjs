@@ -1063,7 +1063,7 @@ try {
   }finally{page.off('request',trackMomRequest)}
   // A project written by one session is readable by a member and hidden from an unrelated user.
   const members=await pool.query(
-    "INSERT INTO users(email,name,password_hash,role) VALUES ('member@example.test','Member',$1,'pm'),('other@example.test','Other',$1,'pm') RETURNING id,email",
+    "INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('member@example.test','Member',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('other@example.test','Other',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')) RETURNING id,email",
     [await argon2.hash(password)]);
   await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
   const financialBeforeNative=await snapshot.locator('.snapshot-portfolio-summary .hero-number, .snapshot-portfolio-summary .overview-stat strong').allTextContents();

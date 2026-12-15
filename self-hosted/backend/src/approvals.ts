@@ -66,7 +66,7 @@ async function approversFor(
      JOIN projects p ON p.id=$1 WHERE u.active AND (u.role='admin' OR (
       u.role='pm' AND (
         g.can_edit AND g.can_approve AND 'approvals'=ANY(g.menus) AND
-          (g.permissions IS NULL OR NOT(g.permissions ? 'approvals') OR g.permissions->'approvals' ? 'update') AND
+          (g.permissions IS NULL OR (g.permissions->'approvals') ? 'update') AND
           rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id) AND
           (($2='project_manager' AND p.manager_id=u.id) OR ($2='pmo' AND g.data_scope='all' AND lower(trim(g.name))='manager pmo'))
       )
@@ -163,7 +163,7 @@ async function canDecide(
   if (user.role === "admin") return true;
   if (user.role !== "pm") return false;
   if (user.access_group) {
-    if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals") || (user.access_group.permissions?.approvals&&!user.access_group.permissions.approvals.includes('update')))
+    if (!user.access_group.edit || !user.access_group.approve || !user.access_group.menus.includes("approvals") || (user.access_group.permissions&&!user.access_group.permissions.approvals?.includes('update')))
       return false;
     return !!(await db.query(
       `SELECT 1 FROM projects p WHERE p.id=$1 AND rbac_project_access($2,p.id,p.manager_id,p.owner_department_id) AND
