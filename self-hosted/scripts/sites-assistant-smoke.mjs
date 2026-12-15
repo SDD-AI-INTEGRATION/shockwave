@@ -1802,7 +1802,7 @@ try {
   await temporary.locator('input[name=old]').fill(password);
   await temporary.locator('input[name=password]').fill(replacement);
   await temporary.locator('input[name=confirm]').fill(replacement);
-  await temporary.getByRole('button',{name:'Simpan',exact:true}).click();
+  await temporary.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
   await temporary.locator('#login-id').fill(members.rows[0].email);
   await temporary.locator('#login-password').fill(replacement);
   await temporary.getByRole('button',{name:'Masuk',exact:true}).click();
