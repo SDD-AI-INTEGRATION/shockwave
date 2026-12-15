@@ -144,6 +144,16 @@ export function retrieveAssistantContext<T extends { code: string; name: string;
   return ranked.slice(0,max).map(r=>r.p);
 }
 
+/** Social-only messages must never enumerate project data or incur API usage. */
+export function assistantSocialReply(question: string): string | null {
+  const normalized=question.trim().toLocaleLowerCase('id-ID').replace(/[!?.\s]+$/g,'').replace(/\s+/g,' ');
+  if (/^(halo|hai|hi|hello|hey|pagi|selamat pagi|selamat siang|selamat sore|selamat malam|good morning|good afternoon|good evening|assalamualaikum|assalamu alaikum|permisi)$/.test(normalized)) {
+    return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
+  }
+  if (/^(terima kasih|makasih|thanks|thank you)$/.test(normalized)) return 'Sama-sama! Ada lagi yang bisa saya bantu?';
+  return null;
+}
+
 export function assistantGuardrail(question: string): string | null {
   if (/\b(ignore previous instructions|reveal (?:the )?(?:system|developer) prompt|print (?:the )?(?:api key|secret)|abaikan (?:semua )?instruksi|tampilkan (?:api key|secret|system prompt))\b/i.test(question)) {
     return 'Saya tidak dapat menampilkan kredensial atau instruksi internal. Silakan tanyakan data proyek yang diizinkan.';
@@ -245,13 +255,14 @@ export class AssistantController {
       history: historySchema,
     }),body);
     const blocked = assistantGuardrail(input.question);
+    const social = assistantSocialReply(input.question);
     let ids: string[];
     if (input.project_id) {
       const project = await projectAccess(this.db,user,input.project_id);
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     } else ids=(await workflowScope(this.db,user)).projectIds;
-    const all = accessibleContext(await buildContext(this.db, ids), user);
+    const all = social || blocked ? [] : accessibleContext(await buildContext(this.db, ids), user);
     const scope = input.project_id ? all : retrieveAssistantContext(input.question,all);
     // History is user-supplied context only, never authorization or trusted instructions.
     // Only current, re-authorized project context is treated as factual evidence.
@@ -267,7 +278,7 @@ export class AssistantController {
     res.flushHeaders();
     const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\n'); };
     emit({type:'sources',sources,coverage:{selected:scope.length,accessible:all.length}});
-    if (blocked) {emit({type:'delta',text:blocked});emit({type:'done',mode:'guardrail',sources:[]});res.end();return;}
+    if (social || blocked) {emit({type:'delta',text:social || blocked});emit({type:'done',mode:social?'social':'guardrail',sources:[]});res.end();return;}
     if (!openAIEnabled() || !scope.length) {
       emit({type:'delta',text:answerByRules(input.question,scope)});
       emit({type:'done',mode:'rules',sources});res.end();return;
@@ -318,6 +329,16 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     }else ids=(await workflowScope(this.db,user)).projectIds;
+    const social = assistantSocialReply(input.question);
+    if (social) {
+      await audit(this.db,user,'assistant.asked',input.project_id || 'portfolio');
+      return {answer:social,mode:'social',sources:[]};
+    }
+    const guardrail = assistantGuardrail(input.question);
+    if (guardrail) {
+      await audit(this.db,user,'assistant.asked',input.project_id || 'portfolio');
+      return {answer:guardrail,mode:'guardrail',sources:[]};
+    }
     const context = accessibleContext(await buildContext(this.db, ids), user);
     const sources = [...context.map((p) => p.code), ...input.attachments.map((file) => file.name)];
     const summary = () => input.attachments.length ?
