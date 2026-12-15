@@ -334,6 +334,8 @@ function App() {
   if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
+  const canCreateProject=canManage&&(user.projectPermissions?.create??true);
+  const canUpdateProject=canManage&&(user.projectPermissions?.update??true);
   const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
     !user.menus||user.menus.some(menu=>menu===id||(id==='dashboard'&&import.meta.env.MODE!=='self-hosted'&&menu==='projects')));
   const visibleNavigation=navigation.map(group=>({...group,items:group.items.filter(item=>available(item.id))})).filter(group=>group.items.length);
@@ -348,10 +350,10 @@ function App() {
     return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canManage}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
-  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
+  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canUpdateProject} canCreate={!dashboard&&canCreateProject} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
   return <DocumentBrandingContext.Provider value={{branding:documentBranding,update:updateDocumentBranding}}><ProjectExitGuard.Provider value={projectExitGuard}><div className={'app-shell '+(animateRail?'motion-shell ':'')+(collapsed?'rail-collapsed ':'')+(showAssistant?'with-assistant':'')}
@@ -386,7 +388,7 @@ function App() {
             </div>
             <button className={user.demo?undefined:'logout-button'} onClick={logout}><NavIcon name="signout"/>{user.demo?'Masuk dengan akun':'Keluar'}</button>
           </div>}
-          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':roleNames[user.role]}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
+          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':(user.accessGroupName??roleNames[user.role])}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
         </div>
       </div>
     </aside>

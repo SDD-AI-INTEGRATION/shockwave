@@ -48,3 +48,31 @@ test('Phase 5: signed-in approval capability follows server permissions without 
     });
   }
 });
+
+test('group identity and project CRUD remain independent of the compatibility role',async t=>{
+  const identity={id:'group-fixture',name:'Group fixture',email:'group@example.test',role:'pm',must_change_password:false};
+  const scenarios=[
+    {name:'Staff PMO',menus:['dashboard','mom'],permissions:{dashboard:['read'],mom:['read','create']},edit:true,approve:false,expected:{create:false,update:false,delete:false}},
+    {name:'Manager PMO',menus:['dashboard','projects'],permissions:{dashboard:['read'],projects:['read','create','update','delete']},edit:true,approve:true,expected:{create:true,update:true,delete:true}},
+    {name:'Read-only projects',menus:['projects','mom'],permissions:{projects:['read'],mom:['read','update']},edit:true,approve:false,expected:{create:false,update:false,delete:false}},
+    {name:'Create-only projects',menus:['projects'],permissions:{projects:['read','create']},edit:true,approve:false,expected:{create:true,update:false,delete:false}},
+    {name:'Update-only projects',menus:['projects'],permissions:{projects:['read','update']},edit:true,approve:false,expected:{create:false,update:true,delete:false}},
+    {name:'Manager MPP',menus:[],permissions:{},edit:false,approve:false,expected:{create:false,update:false,delete:false}},
+  ];
+  for(const scenario of scenarios)await t.test(scenario.name,async()=>{
+    const originalFetch=globalThis.fetch;
+    const {expected,...group}=scenario;
+    globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:true}):Response.json({user:{...identity,access_group:group}});
+    try{
+      for(const [path,method] of [['/auth/me','GET'],['/auth/login','POST'],['/auth/passkeys/login/verify','POST']]){
+        const response=await serverAuth(path,method,undefined);
+        const {user}=await response.json();
+        assert.equal(user.accessGroupName,group.name);
+        assert.equal(user.role,group.edit?'MANAGER_PMO':'VIEWER');
+        assert.equal(user.approvalAccess,group.approve);
+        assert.deepEqual(user.menus,group.menus);
+        assert.deepEqual(user.projectPermissions,expected);
+      }
+    }finally{globalThis.fetch=originalFetch;}
+  });
+});
