@@ -293,8 +293,8 @@ export class AssistantController {
       res.status(200);
       res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
       res.setHeader('Cache-Control','no-store, no-transform');
-      res.write(JSON.stringify({type:'delta',text:social || blocked})+'\\n');
-      res.end(JSON.stringify({type:'done',mode:social?'social':'guardrail',sources:[]})+'\\n');
+      res.write(JSON.stringify({type:'delta',text:social || blocked})+'\n');
+      res.end(JSON.stringify({type:'done',mode:social?'social':'guardrail',sources:[]})+'\n');
       return;
     }
     let ids: string[];
@@ -317,7 +317,7 @@ export class AssistantController {
     res.setHeader('Cache-Control','no-store, no-transform');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.flushHeaders();
-    const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\\n'); };
+    const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\n'); };
     emit({type:'sources',sources,coverage:{selected:scope.length,accessible:all.length}});
     if (!openAIEnabled() || !scope.length) {
       emit({type:'delta',text:answerByRules(input.question,scope)});
