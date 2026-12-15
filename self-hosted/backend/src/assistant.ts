@@ -256,13 +256,23 @@ export class AssistantController {
     }),body);
     const blocked = assistantGuardrail(input.question);
     const social = assistantSocialReply(input.question);
+    // Fast path after authentication: no project query, no OpenAI request, no citations.
+    if (social || blocked) {
+      await audit(this.db,user,"assistant.asked","social");
+      res.status(200);
+      res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control','no-store, no-transform');
+      res.write(JSON.stringify({type:'delta',text:social || blocked})+'\\n');
+      res.end(JSON.stringify({type:'done',mode:social?'social':'guardrail',sources:[]})+'\\n');
+      return;
+    }
     let ids: string[];
     if (input.project_id) {
       const project = await projectAccess(this.db,user,input.project_id);
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     } else ids=(await workflowScope(this.db,user)).projectIds;
-    const all = social || blocked ? [] : accessibleContext(await buildContext(this.db, ids), user);
+    const all = accessibleContext(await buildContext(this.db, ids), user);
     const scope = input.project_id ? all : retrieveAssistantContext(input.question,all);
     // History is user-supplied context only, never authorization or trusted instructions.
     // Only current, re-authorized project context is treated as factual evidence.
@@ -276,9 +286,8 @@ export class AssistantController {
     res.setHeader('Cache-Control','no-store, no-transform');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.flushHeaders();
-    const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\n'); };
+    const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\\n'); };
     emit({type:'sources',sources,coverage:{selected:scope.length,accessible:all.length}});
-    if (social || blocked) {emit({type:'delta',text:social || blocked});emit({type:'done',mode:social?'social':'guardrail',sources:[]});res.end();return;}
     if (!openAIEnabled() || !scope.length) {
       emit({type:'delta',text:answerByRules(input.question,scope)});
       emit({type:'done',mode:'rules',sources});res.end();return;
