@@ -86,7 +86,11 @@ try {
   // Compare the mandatory password screen to the real login page at identical sizes.
   const authViewports=[{width:1366,height:768},{width:390,height:844}];
   const originalViewport=page.viewportSize();
-  const authVisualTokens=()=>page.evaluate(()=>{
+  const authVisualTokens=async()=>{
+    // Compare resting styles, not transient hover/focus states after submitting login.
+    await page.mouse.move(0,0);
+    return page.evaluate(()=>{
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
     const screen=document.querySelector('main.login-screen');
     const brand=screen.querySelector('.login-brand');
     const pane=screen.querySelector('.login-form-pane');
@@ -105,7 +109,8 @@ try {
       button:properties(button,['height','border-radius','background-color','color','font-size']),
       formLeft:form.getBoundingClientRect().left
     };
-  });
+    });
+  };
   const loginVisuals=[];
   for(const viewport of authViewports){
     await page.setViewportSize(viewport);
