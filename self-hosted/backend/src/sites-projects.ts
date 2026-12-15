@@ -55,7 +55,10 @@ export class SitesProjectsController {
       if(!mayReadWeeklyNotes(user))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
       if(id)await updateWeeklyNotes(c,user,id,p.weeklyNotes);
     }
-    if(id)await c.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[validId(id)]);
+    if(id){
+      await projectAccess(c,user,validId(id));
+      await c.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[id]);
+    }
     const existing=id?await projectAccess(c,user,validId(id)):null;
     if(!existing&&isStaffPmo(user))throw new ForbiddenException('Staff PMO hanya dapat mengakses proyek yang ditugaskan.');
     const resolve=async(kind:'pm'|'customer'|'sales',requested:string|null|undefined,prior:string|null|undefined,snapshot:string)=>{
