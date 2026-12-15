@@ -285,22 +285,37 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
 export function RequiredPasswordChange({done}:{done:()=>void}){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const working=useRef(false);
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
+    if(working.current)return;
+    setError('');
     const fields=Object.fromEntries(new FormData(event.currentTarget));
     if(fields.password!==fields.confirm){setError('Kedua kata sandi harus sama.');return}
-    setBusy(true);
+    if(fields.old===fields.password){setError('Gunakan kata sandi baru yang berbeda.');return}
+    working.current=true;setBusy(true);
     try{await api('/auth/password','PATCH',{old:fields.old,password:fields.password});done()}
     catch(e){setError((e as Error).message)}
-    finally{setBusy(false)}
+    finally{working.current=false;setBusy(false)}
   }
-  return <main className="login-page"><form className="login-form" onSubmit={save}>
-    <h1>Ganti kata sandi sementara</h1>
-    <p>Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
-    <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password"/>
-    <PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password"/>
-    <PasswordField label="Konfirmasi kata sandi" required name="confirm" autoComplete="new-password"/>
-    {error&&<ErrorBox message={error}/>}
-    <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton>
-  </form></main>;
+  return <main className="login-screen">
+    <section className="login-brand">
+      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
+    </section>
+    <section className="login-form-pane" aria-label="Keamanan akun">
+      <form className="fields login-form" onSubmit={save} aria-labelledby="required-password-title">
+        <header>
+          <h1 id="required-password-title">Ganti kata sandi sementara</h1>
+          <p className="muted">Untuk keamanan akun, buat kata sandi baru sebelum mengakses Shockwave.</p>
+        </header>
+        <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password" placeholder="Masukkan kata sandi sementara" maxLength={128} autoFocus disabled={busy}/>
+        <PasswordField label="Kata sandi baru" required minLength={12} maxLength={128} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter" hint="Minimal 12 karakter dan berbeda dari kata sandi saat ini." disabled={busy}/>
+        <PasswordField label="Konfirmasi kata sandi" required minLength={12} maxLength={128} name="confirm" autoComplete="new-password" placeholder="Ulangi kata sandi baru" disabled={busy}/>
+        {error&&<ErrorBox message={error}/>}
+        <PendingStatus hidden message={busy?'Menyimpan kata sandi…':undefined}/>
+        <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan kata sandi</PendingButton>
+        <p className="login-footnote">Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
+      </form>
+    </section>
+  </main>;
 }
