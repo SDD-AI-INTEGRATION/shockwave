@@ -219,6 +219,22 @@ function isAggregateQuestion(q:string) {
   return /^(berapa (jumlah|banyak)|total|jumlah|ringkasan (semua |seluruh )?portofolio)/i.test(q.trim()) &&
     /proyek|portofolio|project/i.test(q);
 }
+async function financeContractSummary(db:Pool,ids:string[],question:string) {
+  const requested=question.match(/\bC\d{3}-\d{9}\b/i)?.[0]?.toUpperCase()||null;
+  const {rows:[row]}=await db.query(`SELECT count(*)::int AS total,
+    count(contract_value)::int AS recorded,
+    count(*) FILTER(WHERE contract_value=0)::int AS explicitly_zero,
+    coalesce(sum(contract_value),0)::text AS amount
+    FROM projects WHERE id=ANY($1::uuid[]) AND archived_at IS NULL
+      AND ($2::text IS NULL OR code=$2)`,[ids,requested]);
+  if(requested&&row.total===0)return {answer:'Proyek yang diminta tidak tersedia dalam cakupan akses Anda.',sources:[]};
+  const money=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(row.amount));
+  return {answer:`Data kontrak ${requested||'dalam cakupan proyek yang dapat Anda akses'}: ${row.recorded} dari ${row.total} proyek memiliki nilai kontrak tercatat; ${row.explicitly_zero} tercatat tepat Rp0; ${row.total-row.recorded} belum memiliki nilai (NULL). Jumlah nominal yang tercatat: ${money}. Nilai NULL tidak dianggap Rp0.`,
+    sources:requested?[requested]:[]};
+}
+function isContractQuestion(question:string) {
+  return /nilai kontrak|total kontrak|kontrak (semua|seluruh|proyek)|contract value/i.test(question);
+}
 function permittedFinance(user:User) {return !user.access_group || mayUse(user.access_group,'finance');}
 function verifiedAnswer(answer:string, data:Context[], user:User):string {
   return safeAssistantAnswer(answer,data.map(p=>p.code),permittedFinance(user));
@@ -342,6 +358,18 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     } else ids=(await workflowScope(this.db,user)).projectIds;
+    if (isContractQuestion(input.question)) {
+      if(!permittedFinance(user)){
+        res.status(200).setHeader('Content-Type','application/x-ndjson; charset=utf-8');
+        res.write(JSON.stringify({type:'delta',text:'Informasi keuangan memerlukan izin Finance.'})+'\n');
+        res.end(JSON.stringify({type:'done',mode:'guardrail',sources:[]})+'\n');return;
+      }
+      const result=await financeContractSummary(this.db,ids,input.question);
+      await audit(this.db,user,'assistant.asked','finance-aggregate');
+      res.status(200).setHeader('Content-Type','application/x-ndjson; charset=utf-8');
+      res.write(JSON.stringify({type:'delta',text:result.answer})+'\n');
+      res.end(JSON.stringify({type:'done',mode:'database',sources:result.sources})+'\n');return;
+    }
     if (isAggregateQuestion(input.question)) {
       const aggregate = await portfolioAggregate(this.db,ids);
       const answer = formatPortfolioAggregate(aggregate);
@@ -430,6 +458,12 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     }else ids=(await workflowScope(this.db,user)).projectIds;
+    if (isContractQuestion(input.question) && !input.attachments.length) {
+      if(!permittedFinance(user))return {answer:'Informasi keuangan memerlukan izin Finance.',mode:'guardrail',sources:[]};
+      const data=await financeContractSummary(this.db,ids,input.question);
+      await audit(this.db,user,'assistant.asked','finance-aggregate');
+      return {...data,mode:'database'};
+    }
     if (isAggregateQuestion(input.question) && !input.attachments.length) {
       const aggregate = await portfolioAggregate(this.db,ids);
       await audit(this.db,user,'assistant.asked','portfolio-aggregate');
