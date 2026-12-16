@@ -420,6 +420,7 @@ export class AssistantController {
     const metrics: { usage: {input_tokens:number;output_tokens:number}|null }={usage:null};
     let streamed=false;
     let completeAnswer='';
+    let pendingOutput='';
     const abort=new AbortController();
     res.on('close',()=>{if (!res.writableEnded) abort.abort();});
     try {
@@ -428,10 +429,18 @@ export class AssistantController {
         'Sebut hanya kode proyek dari data yang disediakan. Jika hasil hanya sampel, katakan cakupan terbatas. '+
         'Jangan membuat klaim faktual tentang proyek yang tidak tersedia.';
       await streamOpenAI(question,scope,instructions,model,delta=>{
-        streamed=true;completeAnswer+=delta;emit({type:'delta',text:delta});
+        completeAnswer+=delta;
+        pendingOutput+=delta;
+        if(verifiedAnswer(completeAnswer,scope,user)!==completeAnswer)throw new Error('assistant-output-blocked');
+        // Withhold the tail until it can be screened across token boundaries.
+        if(pendingOutput.length>256){
+          const safeChunk=pendingOutput.slice(0,-256);
+          pendingOutput=pendingOutput.slice(-256);
+          streamed=true;emit({type:'delta',text:safeChunk});
+        }
       },u=>{metrics.usage=u},abort.signal);
-      // Monetary cost requires a versioned price catalogue; publish tokens, not an invented amount.
       const filteredAnswer=verifiedAnswer(completeAnswer,scope,user);
+      if(filteredAnswer===completeAnswer&&pendingOutput){streamed=true;emit({type:'delta',text:pendingOutput});}
       const citedSources = assistantRelevantSources(filteredAnswer,sources);
       if(filteredAnswer!==completeAnswer) {
         emit({type:'replace',text:filteredAnswer});
@@ -442,10 +451,16 @@ export class AssistantController {
         usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:null} : null,
         elapsed_ms:Date.now()-started});
     } catch(e) {
-      const reason=openAIFailure(e);
-      console.warn(`Asisten streaming gagal: HTTP ${openAIErrorStatus(e) ?? 'connection/response'}`);
-      if (!streamed) emit({type:'delta',text:verifiedAnswer(answerByRules(input.question,scope),scope,user)});
-      emit({type:'done',mode:streamed?'partial':'rules',fallback_reason:reason,sources:[],coverage});
+      if(e instanceof Error&&e.message==='assistant-output-blocked'){
+        emit({type:'replace',text:'Jawaban diblokir oleh pemeriksaan keamanan output.'});
+        emit({type:'done',mode:'guardrail',sources:[],coverage});
+        await audit(this.db,user,'assistant.blocked','output');
+      }else{
+        const reason=openAIFailure(e);
+        console.warn(`Asisten streaming gagal: HTTP ${openAIErrorStatus(e) ?? 'connection/response'}`);
+        if (!streamed) emit({type:'delta',text:verifiedAnswer(answerByRules(input.question,scope),scope,user)});
+        emit({type:'done',mode:streamed?'partial':'rules',fallback_reason:reason,sources:[],coverage});
+      }
     } finally {res.end();}
   }
 
