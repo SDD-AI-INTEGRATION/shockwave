@@ -15,7 +15,7 @@ export async function extractAssistantFile(file:File):Promise<AssistantAttachmen
       for(let index=1;index<=Math.min(document.numPages,60)&&text.length<maxText;index++){
         const page=await document.getPage(index);
         const content=await page.getTextContent();
-        text+=content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('')+'\n';
+        text+='[Halaman '+index+']\n'+content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('')+'\n';
       }
     }finally{await document.destroy()}
   }else if(extension==='docx'){
