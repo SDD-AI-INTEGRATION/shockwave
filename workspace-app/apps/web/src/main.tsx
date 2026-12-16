@@ -475,6 +475,8 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
   const requestStart=useRef(0);
   const [errorDetail,setErrorDetail]=useState('');
+  const [assistantMetrics,setAssistantMetrics]=useState<{action:string;count:number}[]>([]);
+  const [metricsOpen,setMetricsOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [shareText,setShareText]=useState(false);
   const [assistantStatus,setAssistantStatus]=useState<AssistantStatus>({gateway:false,proposalPrompts:[]});
@@ -489,6 +491,25 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   const activeAttachments=useAttachments?files:[];
   const [fileBusy,setFileBusy]=useState(false);
   const [fileError,setFileError]=useState('');
+  async function submitAssistantFeedback(index:number,rating:'good'|'bad',mode?:string) {
+    try {
+      const response=await fetch('/api/assistant/feedback',{
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},
+        body:JSON.stringify({rating,mode:['ai','rules','social','guardrail','database','partial'].includes(mode||'')?mode:undefined}),
+      });
+      if(!response.ok)throw new Error('Feedback tidak tersimpan.');
+      setMessages(v=>v.map((z,k)=>k===index?{...z,feedback:rating}:z));
+    }catch(error){setErrorDetail((error as Error).message)}
+  }
+  async function showAssistantMetrics(){
+    try{
+      const response=await fetch('/api/assistant/metrics',{credentials:'same-origin'});
+      if(!response.ok)throw new Error('Metrik AI tidak tersedia.');
+      const data=await response.json() as {events:{action:string;count:number}[]};
+      setAssistantMetrics(data.events||[]);
+      setMetricsOpen(v=>!v);
+    }catch(error){setErrorDetail((error as Error).message)}
+  }
   async function attach(list:FileList|null) {
     if(!list?.length||fileBusy)return;
     setFileError('');
@@ -585,16 +606,17 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       <h2>Tanya asisten</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
-        <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>
+        <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span><button type="button" className="table-link" onClick={()=>void showAssistantMetrics()} aria-expanded={metricsOpen}>Metrik AI</button>
         <Button className="button" type="button" disabled={busy||fileBusy||!messages.length&&!query&&!files.length}
           onClick={()=>{setMessages([]);setErrorDetail('');setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
       </div>
     </header>
     <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
     {errorDetail&&<p role="alert" className="muted">{errorDetail}</p>}
+    {metricsOpen&&<aside className="assistant-metrics" aria-label="Metrik AI 30 hari"><strong>Aktivitas AI 30 hari (akun Anda)</strong>{assistantMetrics.length?assistantMetrics.map(item=><div key={item.action}>{item.action}: {item.count}</div>):<p>Belum ada aktivitas yang tercatat.</p>}</aside>}
     <AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} open={promptsOpen} setOpen={setPromptsOpen} disabled={busy||fileBusy} select={selectPrompt}/>
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
-    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><AssistantSafeMarkdown text={m.text}/>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{!m.mine&&m.usage?.total_tokens!==undefined&&<small className="muted">Token {m.usage.total_tokens} · {m.elapsed_ms??'-'} ms</small>}{!m.mine&&m.coverage&&m.coverage.selected<m.coverage.accessible&&<small className="muted">Analisis terbatas pada {m.coverage.selected} dari {m.coverage.accessible} proyek yang diizinkan.</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.some(Boolean)?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.filter(Boolean).map(source=><li key={source}><button type="button" className="table-link" onClick={()=>{const p=projects.find(p=>p.number===source||p.id===source);if(p)open(p);else notify('Kode sumber: '+source)}}>{source}</button></li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{!m.mine&&m.text&&<span className="assistant-feedback"><button type="button" className="table-link" aria-label="Jawaban membantu" onClick={()=>setMessages(v=>v.map((z,k)=>k===i?{...z,feedback:'good'}:z))}>Membantu</button> · <button type="button" className="table-link" aria-label="Jawaban perlu diperbaiki" onClick={()=>setMessages(v=>v.map((z,k)=>k===i?{...z,feedback:'bad'}:z))}>Perlu perbaikan</button>{m.feedback&&<small className="muted"> · Feedback: {m.feedback==='good'?'Membantu':'Perlu perbaikan'}</small>}</span>}{m.mom&&<AssistantMomFile mom={m.mom}/>}
+    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><AssistantSafeMarkdown text={m.text}/>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{!m.mine&&m.usage?.total_tokens!==undefined&&<small className="muted">Token {m.usage.total_tokens} · {m.elapsed_ms??'-'} ms</small>}{!m.mine&&m.coverage&&m.coverage.selected<m.coverage.accessible&&<small className="muted">Analisis terbatas pada {m.coverage.selected} dari {m.coverage.accessible} proyek yang diizinkan.</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.some(Boolean)?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.filter(Boolean).map(source=><li key={source}><button type="button" className="table-link" onClick={()=>{const p=projects.find(p=>p.number===source||p.id===source);if(p)open(p);else notify('Kode sumber: '+source)}}>{source}</button></li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{!m.mine&&m.text&&<span className="assistant-feedback"><button type="button" className="table-link" aria-label="Jawaban membantu" onClick={()=>void submitAssistantFeedback(i,'good',m.mode)}>Membantu</button> · <button type="button" className="table-link" aria-label="Jawaban perlu diperbaiki" onClick={()=>void submitAssistantFeedback(i,'bad',m.mode)}>Perlu perbaikan</button>{m.feedback&&<small className="muted"> · Feedback: {m.feedback==='good'?'Membantu':'Perlu perbaikan'}</small>}</span>}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
