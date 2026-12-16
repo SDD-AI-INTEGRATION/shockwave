@@ -360,7 +360,7 @@ export class AssistantController {
   }
   private assistantJsonLine(event:object):string {
     // Retain JSON semantics for fetch/JSON.parse while preventing HTML interpretation.
-    return JSON.stringify(event).replace(/[<>&]/g,c=>c==='<'?'\\u003c':c==='>'?'\\u003e':'\\u0026')+'\\n';
+    return JSON.stringify(event).replace(/[<>&]/g,c=>c==='<'?'\\u003c':c==='>'?'\\u003e':'\\u0026')+'\n';
   }
 
   @Post("assistant/stream")
