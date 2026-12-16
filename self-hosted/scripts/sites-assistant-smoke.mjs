@@ -1100,9 +1100,12 @@ try {
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
-  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/ask'));
+  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/stream'));
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
-  assert.equal((await pending).postDataJSON().model,undefined);
+  const assistantStreamRequest=(await pending).postDataJSON();
+  assert.equal(assistantStreamRequest.model,undefined);
+  assert.equal(assistantStreamRequest.question,'Ringkas progres');
+  assert.deepEqual(assistantStreamRequest.history,[]);
   // The empty portfolio avoids a paid request while exercising the authenticated backend.
   await page.getByRole('log').getByText(/belum ada proyek|Portofolio:|tidak ada proyek/i).first().waitFor();
   const denied=await page.request.post(origin+'/api/assistant/ask',{headers:{Origin:origin},data:{question:'Ringkas progres',model:'unconfigured'}});
