@@ -152,7 +152,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await (await ask('cari proyek: '+outside.name)).getByText('Tidak ada proyek yang cocok.',{exact:true}).waitFor();
   const found=await ask('cari proyek: Workbook split QA');
   await found.getByText('Hasil pencarian proyek.',{exact:true}).waitFor();
-  assert.deepEqual((await found.getByRole('button').allTextContents()).map(text=>text.trim()),active.map(project=>project.name));
+  assert.deepEqual((await found.locator('button.table-link').filter({has:page.locator('svg')}).allTextContents()).map(text=>text.trim()),active.map(project=>project.name));
   const exported=await ask('Ekspor proyek');
   await exported.getByRole('button',{name:'Unduh Excel',exact:true}).waitFor();
   const pendingDownload=page.waitForEvent('download');
