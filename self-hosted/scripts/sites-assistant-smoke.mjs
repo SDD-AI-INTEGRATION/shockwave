@@ -1113,7 +1113,7 @@ try {
   // Published v133 groups the sample MoM participants by party in the actual Word file.
   // The deterministic sample must not send any question or project data to an AI provider.
   const momRequests=[];
-  const trackMomRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')momRequests.push(request.url())};
+  const trackMomRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))momRequests.push(request.url())};
   page.on('request',trackMomRequest);
   try{
     await page.getByLabel('Pesan',{exact:true}).fill('Buatkan contoh notulen rapat (MOM) proyek dalam file Word.');
