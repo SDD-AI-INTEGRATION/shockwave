@@ -1190,7 +1190,7 @@ try {
   const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
   await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
   const revenueRequests=[];
-  const trackRevenueRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')revenueRequests.push(request.url())};
+  const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
   try{
     await page.reload();
@@ -1203,7 +1203,7 @@ try {
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
       const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
       await downloadButton.waitFor();
-      assert.match(await result.locator('p.pre-wrap').innerText(),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      assert.match((await result.locator('.assistant-markdown').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
       const paper=result.locator('article.paper');
       const excel=format==='Excel';
       const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
