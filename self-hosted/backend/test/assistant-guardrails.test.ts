@@ -72,3 +72,14 @@ test('full-scope portfolio summary identifies its authoritative database source'
   assert.match(formatPortfolioAggregate({total:140,active:20,completed:115,other:5,average_progress:null,overdue_active:3}),/140 proyek/);
   assert.match(formatPortfolioAggregate({total:0,active:0,completed:0,other:0,average_progress:null,overdue_active:0}),/belum tersedia/);
 });
+
+import {groupAllows, type GroupPermissions} from '../src/menu-access.js';
+test('viewer and staff can read streamed assistant without create permissions',()=>{
+  const allowed:GroupPermissions={id:'11111111-1111-1111-1111-111111111111',name:'Staff PMO',
+    menus:['assistant'],edit:false,approve:false,permissions:{assistant:['read']}};
+  const denied:GroupPermissions={...allowed,menus:[],permissions:{assistant:[]}};
+  for(const endpoint of ['/api/assistant/ask','/api/assistant/stream','/api/assistant/feedback','/api/assistant/metrics']){
+    assert.equal(groupAllows(allowed,endpoint,'POST'),true,endpoint);
+    assert.equal(groupAllows(denied,endpoint,'POST'),false,endpoint);
+  }
+});
