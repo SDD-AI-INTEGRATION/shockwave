@@ -83,3 +83,12 @@ test('viewer and staff can read streamed assistant without create permissions',(
     assert.equal(groupAllows(denied,endpoint,'POST'),false,endpoint);
   }
 });
+
+test('social intent and replies handle long adversarial punctuation without regex backtracking',()=>{
+  const loud='salam'+'!'.repeat(100_000);
+  assert.equal(classifyAssistantIntent(loud),'social');
+  assert.match(assistantSocialAnswer(loud)||'',/Halo/);
+  assert.equal(classifyAssistantIntent('salam'+'!'.repeat(100_000)+' proyek'), 'project');
+  assert.match(assistantSocialAnswer('Kamu lagi apa????')||'',/siap membantu/);
+  assert.equal(assistantSocialAnswer('Selamat pagi, cek proyek'),null);
+});
