@@ -643,29 +643,3 @@ const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
 const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
 startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
-
-+m.usage.cost_usd.toFixed(6):''}</small>}{!m.mine&&m.coverage&&m.coverage.selected<m.coverage.accessible&&<small className="muted">Analisis terbatas pada {m.coverage.selected} dari {m.coverage.accessible} proyek yang diizinkan.</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.some(Boolean)?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.filter(Boolean).map(source=><li key={source}><button type="button" className="table-link" onClick={()=>{const p=projects.find(p=>p.number===source||p.id===source);if(p)open(p);else notify('Kode sumber: '+source)}}>{source}</button></li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{!m.mine&&m.text&&<span className="assistant-feedback"><button type="button" className="table-link" aria-label="Jawaban membantu" onClick={()=>void submitAssistantFeedback(i,'good',m.mode)}>Membantu</button> · <button type="button" className="table-link" aria-label="Jawaban perlu diperbaiki" onClick={()=>void submitAssistantFeedback(i,'bad',m.mode)}>Perlu perbaikan</button>{m.feedback&&<small className="muted"> · Feedback: {m.feedback==='good'?'Membantu':'Perlu perbaikan'}</small>}</span>}{m.mom&&<AssistantMomFile mom={m.mom}/>}
-      {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
-      {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
-      {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
-      {m.export&&import.meta.env.MODE==='self-hosted'?<Button className="button space-top" onClick={()=>import('./project-workbook').then(m=>m.downloadProjectRows(projects)).catch(e=>notify(e.message))}>Unduh Excel</Button>:m.export&&<a className="button space-top" href="/api/v1/projects/export.xlsx">Unduh Excel</a>}{m.proposal&&<div className="assistant-proposal"><p>{(({date,moderator,name,customer,pm,project,summary})=>[date,moderator,name,customer,pm,project,summary].filter(Boolean).join(' · '))(m.proposal.action)}</p><Button className="button" onClick={()=>setMessages(v=>v.map((item,k)=>k===i?{...item,text:'Usulan dibatalkan.',proposal:undefined}:item))}>Batal</Button> <Button className="button primary" onClick={()=>apply(i,m.proposal!)} disabled={busy}>Terapkan</Button></div>}</div>)}
-    {busy&&<p className="muted space-top" role="status">Memproses…</p>}</div><form className="assistant-form assistant-compose" onSubmit={(e:FormEvent)=>{e.preventDefault();void send(query.trim()||(activeAttachments.length?'Ringkas lampiran':''))}}>
-      {fileError&&<ErrorBox message={fileError}/>}
-      {files.length>0&&<ul className="assistant-attachments" aria-label="File terlampir">{files.map((file,i)=><li key={file.name+i}><span>{file.name}</span><small>{file.fileType}</small><button type="button" className="icon-button" onClick={()=>setFiles(items=>items.filter((_,index)=>index!==i))} aria-label={'Lepas '+file.name}><X size={14}/></button></li>)}</ul>}
-      {assistantStatus.gateway&&activeAttachments.length>0&&<label><input type="checkbox" checked={shareText} onChange={e=>setShareText(e.target.checked)}/> Kirim teks lampiran ke OpenAI</label>}
-      {!useAttachments&&files.length>0&&<small className="muted">Lampiran tersedia untuk pertanyaan berikutnya.</small>}
-      <div className="assistant-input-row">
-        <label className={'button assistant-upload '+(fileBusy?'disabled':'')} title="Lampirkan file pendukung"><Paperclip size={16}/><span className="visually-hidden">Lampirkan file</span><input ref={uploadInput} type="file" accept={acceptedAssistantFiles} multiple disabled={fileBusy||busy||files.length>=3} onChange={event=>{if(event.currentTarget.files?.length)setUseAttachments(true);void attach(event.currentTarget.files);event.currentTarget.value=''}}/></label>
-        <TextInput ref={promptInput} value={query} onChange={e=>setQuery(e.target.value)} maxLength={2000} placeholder={activeAttachments.length?'Ringkas isi lampiran':'Berapa jumlah proyek aktif?'} aria-label="Pesan"/>
-        <PendingButton type="submit" className="button primary" disabled={(!query.trim()&&!activeAttachments.length)||fileBusy} pending={busy?'Mengirim…':undefined} aria-label={busy?'Mengirim pesan':'Kirim'}><ArrowRight size={17}/></PendingButton>
-      </div>
-      {fileBusy&&<small role="status" className="muted">Membaca lampiran…</small>}
-    </form></aside>;
-}
-
-import { prepareReview } from './review-ready';
-const root=createRoot(document.getElementById('root')!);
-root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
-const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
-startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
-
