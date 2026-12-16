@@ -212,8 +212,16 @@ async function portfolioAggregate(db:Pool, ids:string[]):Promise<PortfolioAggreg
       round(avg(progress)::numeric,2)::float AS average_progress,
       count(*) FILTER(WHERE lower(status) IN ('active','aktif','in progress','ongoing') AND end_date::date < current_date)::int AS overdue_active
     FROM projects WHERE id=ANY($1::uuid[]) AND archived_at IS NULL`,[ids]);
+  const risks=await db.query(`SELECT count(*)::int AS high_risks
+    FROM project_modules m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(m.data->'risks')='array' THEN m.data->'risks' ELSE '[]'::jsonb END
+    ) AS risk
+    WHERE m.project_id=ANY($1::uuid[]) AND m.kind='risks'
+    AND lower(coalesce(risk->>'severity',''))='high'
+    AND lower(coalesce(risk->>'status','open'))<>'closed'`,[ids]);
   return {total:r.total,active:r.active,completed:r.completed,other:r.total-r.active-r.completed,
-    average_progress:r.average_progress,overdue_active:r.overdue_active};
+    average_progress:r.average_progress,overdue_active:r.overdue_active,high_risks:risks.rows[0].high_risks};
 }
 function missingAttachmentReply(q:string):string|null {
   if (/\b(dokumen ini|file ini|lampiran ini|berkas ini)\b/i.test(q))
