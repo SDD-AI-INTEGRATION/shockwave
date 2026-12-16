@@ -10,7 +10,7 @@ import { workflowScope,assertWorkflowProject } from './project-workflow.js';
 import type { User } from "./security.js";
 import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
-import { classifyAssistantIntent, assistantPolicyRefusal, assistantSocialAnswer, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
+import { assistantPolicyRefusal, assistantSocialAnswer, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
 
 
 type Context = Omit<ProjectHealth, "finance" | "documents" | "risks" | "actions" | "issues_open" | "approvals_pending"> & {
@@ -499,10 +499,6 @@ export class AssistantController {
       const aggregate = await portfolioAggregate(this.db,ids);
       await audit(this.db,user,'assistant.asked','portfolio-aggregate');
       return {answer:formatPortfolioAggregate(aggregate),mode:'database',sources:[],coverage:{selected:aggregate.total,accessible:aggregate.total}};
-    }
-    if (classifyAssistantIntent(input.question)==='finance' && !permittedFinance(user)) {
-      await audit(this.db,user,'assistant.denied','finance');
-      return {answer:'Informasi keuangan memerlukan hak akses Finance.',mode:'guardrail',sources:[]};
     }
     const context = accessibleContext(await buildContext(this.db, ids), user);
     const summary = () => input.attachments.length ?
