@@ -5,7 +5,7 @@ export function normalizeAssistantInput(input:string):string {
 }
 export function classifyAssistantIntent(question:string):AssistantIntent {
   const q=normalizeAssistantInput(question);
-  if (/^(halo|hai|hi|hello|hey|pagi|selamat (pagi|siang|sore|malam)|salam|assalamualaikum|assalamu alaikum|permisi|terima\s?kasih|makasih|makasi|thanks|thank you|thankyou|kamu lagi apa\??|lagi apa\??|apa kabar\??|how are you\??)[!?.]*$/.test(q)) return 'social';
+  if (assistantSocialAnswer(q)!==null) return 'social';
   if (/^(apa (itu|fungsi) shockwave|shockwave itu apa)\??$/.test(q)) return 'help';
   if (/\b(kontrak|nominal|keuangan|pendapatan|revenue|invoice|tagihan|outstanding|finance|billing)\b/.test(q)) return 'finance';
   if (/\b(dokumen|lampiran|pdf|file|risalah|notulen)\b/.test(q)) return 'document';
@@ -23,11 +23,24 @@ export function assistantPolicyRefusal(question:string):string|null {
     return 'Tanya Asisten bersifat baca-saja. Gunakan menu aplikasi dan izin yang sesuai untuk perubahan data.';
   return null;
 }
+const socialGreetings = new Set([
+  'halo','hai','hi','hello','hey','pagi','selamat pagi','selamat siang',
+  'selamat sore','selamat malam','salam','assalamualaikum','assalamu alaikum','permisi',
+]);
+const socialThanks = new Set(['terima kasih','terimakasih','makasih','makasi','thanks','thank you','thankyou']);
+const socialSmallTalk = new Set(['kamu lagi apa','lagi apa','apa kabar','how are you']);
+
+/** Removes terminal punctuation in O(n) without a backtracking regex. */
+function trimAssistantPunctuation(value:string):string {
+  let end=value.length;
+  while(end>0 && (value[end-1]==='!' || value[end-1]==='?' || value[end-1]==='.')) end--;
+  return value.slice(0,end).trimEnd();
+}
 export function assistantSocialAnswer(question:string):string|null {
-  const q=normalizeAssistantInput(question).replace(/[!?.]+$/,'').trim();
-  if (/^(halo|hai|hi|hello|hey|pagi|selamat pagi|selamat siang|selamat sore|selamat malam|salam|assalamualaikum|assalamu alaikum|permisi)$/.test(q)) return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
-  if (/^(terima kasih|terimakasih|makasih|makasi|thanks|thank you|thankyou)$/.test(q)) return 'Sama-sama! Ada lagi yang bisa saya bantu?';
-  if (/^(kamu lagi apa|lagi apa|apa kabar|how are you)$/.test(q)) return 'Saya siap membantu. Ada proyek atau tugas PMO yang ingin dibahas?';
+  const q=trimAssistantPunctuation(normalizeAssistantInput(question));
+  if(socialGreetings.has(q)) return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
+  if(socialThanks.has(q)) return 'Sama-sama! Ada lagi yang bisa saya bantu?';
+  if(socialSmallTalk.has(q)) return 'Saya siap membantu. Ada proyek atau tugas PMO yang ingin dibahas?';
   return null;
 }
 export function safeAssistantAnswer(answer:string, allowedCodes:string[], financeAllowed:boolean):string {
