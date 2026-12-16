@@ -43,7 +43,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
   const path = route.toLowerCase().replace(/\/+$/, "");
   if (path.startsWith("/api/auth/") || path === "/api/notifications" || path.startsWith("/api/notifications/"))
     return true;
-  const reading = method === "GET" || method === "HEAD" || path === "/api/assistant/ask";
+  const reading = method === "GET" || method === "HEAD" || ["/api/assistant/ask","/api/assistant/stream","/api/assistant/feedback","/api/assistant/metrics"].includes(path);
   const modifying = /\/finalize$|\/executive-memo$|\/weekly-notes\/rollover$|\/decision$|\/cancel$|\/verify$|\/submit$/.test(path);
   const action:AccessAction=reading?'read':method==='DELETE'?'delete':method==='POST'&&!modifying?'create':'update';
   const allow=(menu:AccessMenu)=>mayAct(group,menu,action);
