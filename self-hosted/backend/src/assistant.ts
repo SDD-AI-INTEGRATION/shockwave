@@ -398,8 +398,8 @@ export class AssistantController {
     const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\n'); };
     emit({type:'coverage',coverage});
     if (!openAIEnabled() || !scope.length) {
-      emit({type:'delta',text:answerByRules(input.question,scope)});
       const answer=verifiedAnswer(answerByRules(input.question,scope),scope,user);
+      emit({type:'delta',text:answer});
       emit({type:'done',mode:'rules',sources:assistantRelevantSources(answer,sources),coverage});res.end();return;
     }
     const model=selectResponseModel(input.question,false,input.model);
@@ -420,7 +420,10 @@ export class AssistantController {
       // Monetary cost requires a versioned price catalogue; publish tokens, not an invented amount.
       const filteredAnswer=verifiedAnswer(completeAnswer,scope,user);
       const citedSources = assistantRelevantSources(filteredAnswer,sources);
-      if(filteredAnswer!==completeAnswer) emit({type:'warning',text:'Pemeriksaan output menemukan konten yang perlu ditinjau; hentikan penggunaan jawaban parsial.'});
+      if(filteredAnswer!==completeAnswer) {
+        emit({type:'replace',text:filteredAnswer});
+        emit({type:'warning',text:'Pemeriksaan output memblokir konten tidak terotorisasi.'});
+      }
       await audit(this.db,user,'assistant.completed',`ai|${metrics.usage?.input_tokens??0}|${metrics.usage?.output_tokens??0}|${Date.now()-started}`);
       emit({type:'done',mode:'ai',provider:'openai',model,sources:citedSources,coverage,
         usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:null} : null,
@@ -428,7 +431,7 @@ export class AssistantController {
     } catch(e) {
       const reason=openAIFailure(e);
       console.warn(`Asisten streaming gagal: HTTP ${openAIErrorStatus(e) ?? 'connection/response'}`);
-      if (!streamed) emit({type:'delta',text:answerByRules(input.question,scope)});
+      if (!streamed) emit({type:'delta',text:verifiedAnswer(answerByRules(input.question,scope),scope,user)});
       emit({type:'done',mode:streamed?'partial':'rules',fallback_reason:reason,sources:[],coverage});
     } finally {res.end();}
   }
