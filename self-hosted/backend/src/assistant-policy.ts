@@ -43,5 +43,5 @@ export function safeAssistantAnswer(answer:string, allowedCodes:string[], financ
 }
 export type PortfolioAggregate = {total:number;active:number;completed:number;other:number;average_progress:number|null;overdue_active:number};
 export function formatPortfolioAggregate(a:PortfolioAggregate):string {
-  return `Ringkasan portofolio dalam cakupan izin Anda (\${a.total} proyek): aktif \${a.active}, selesai \${a.completed}, status lainnya \${a.other}, aktif melewati tanggal akhir \${a.overdue_active}. Rata-rata progres: \${a.average_progress===null?'belum tersedia':a.average_progress+'%'}. Angka berasal dari agregasi database, bukan estimasi GPT.`;
+  return `Ringkasan portofolio dalam cakupan izin Anda (${a.total} proyek): aktif ${a.active}, selesai ${a.completed}, status lainnya ${a.other}, aktif melewati tanggal akhir ${a.overdue_active}. Rata-rata progres: ${a.average_progress===null?'belum tersedia':a.average_progress+'%'}. Angka berasal dari agregasi database, bukan estimasi GPT.`;
 }
