@@ -122,6 +122,11 @@ async function buildContext(db: Pool, ids: string[]): Promise<Context[]> {
 }
 
 
+/** NDJSON encoding preserves data after JSON.parse but never emits raw markup. */
+export function assistantJsonLine(event:object):string {
+  return JSON.stringify(event).replace(/[<>&]/g,c=>c==='<'?'\\u003c':c==='>'?'\\u003e':'\\u0026')+'\n';
+}
+
 const historySchema = z.array(z.object({
   role: z.enum(['user','assistant']),
   content: z.string().trim().min(1).max(2000),
@@ -358,10 +363,6 @@ export class AssistantController {
     res.setHeader('Cache-Control','no-store, no-transform');
     res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
   }
-  private assistantJsonLine(event:object):string {
-    // Retain JSON semantics for fetch/JSON.parse while preventing HTML interpretation.
-    return JSON.stringify(event).replace(/[<>&]/g,c=>c==='<'?'\\u003c':c==='>'?'\\u003e':'\\u0026')+'\n';
-  }
 
   @Post("assistant/stream")
   async stream(@Req() req: Request, @Res() res: Response, @Body() body: unknown) {
@@ -379,8 +380,8 @@ export class AssistantController {
     if (social || blocked) {
       await audit(this.db,user,"assistant.asked","social");
       this.prepareAssistantStream(res);
-      res.write(this.assistantJsonLine({type:'delta',text:social || blocked}));
-      res.end(this.assistantJsonLine({type:'done',mode:social?'social':'guardrail',sources:[]}));
+      res.write(assistantJsonLine({type:'delta',text:social || blocked}));
+      res.end(assistantJsonLine({type:'done',mode:social?'social':'guardrail',sources:[]}));
       return;
     }
     let ids: string[];
@@ -392,22 +393,22 @@ export class AssistantController {
     if (isContractQuestion(input.question)) {
       if(!permittedFinance(user)){
         this.prepareAssistantStream(res);
-        res.write(this.assistantJsonLine({type:'delta',text:'Informasi keuangan memerlukan izin Finance.'}));
-        res.end(this.assistantJsonLine({type:'done',mode:'guardrail',sources:[]}));return;
+        res.write(assistantJsonLine({type:'delta',text:'Informasi keuangan memerlukan izin Finance.'}));
+        res.end(assistantJsonLine({type:'done',mode:'guardrail',sources:[]}));return;
       }
       const result=await financeContractSummary(this.db,ids,input.question);
       await audit(this.db,user,'assistant.asked','finance-aggregate');
       this.prepareAssistantStream(res);
-      res.write(this.assistantJsonLine({type:'delta',text:result.answer}));
-      res.end(this.assistantJsonLine({type:'done',mode:'database',sources:result.sources}));return;
+      res.write(assistantJsonLine({type:'delta',text:result.answer}));
+      res.end(assistantJsonLine({type:'done',mode:'database',sources:result.sources}));return;
     }
     if (isAggregateQuestion(input.question)) {
       const aggregate = await portfolioAggregate(this.db,ids);
       const answer = formatPortfolioAggregate(aggregate);
       await audit(this.db,user,'assistant.asked','portfolio-aggregate');
       this.prepareAssistantStream(res);
-      res.write(this.assistantJsonLine({type:'delta',text:answer}));
-      res.end(this.assistantJsonLine({type:'done',mode:'database',sources:[],coverage:{selected:aggregate.total,accessible:aggregate.total}}));
+      res.write(assistantJsonLine({type:'delta',text:answer}));
+      res.end(assistantJsonLine({type:'done',mode:'database',sources:[],coverage:{selected:aggregate.total,accessible:aggregate.total}}));
       return;
     }
     const all = accessibleContext(await buildContext(this.db, ids), user);
@@ -422,7 +423,7 @@ export class AssistantController {
     await audit(this.db,user,"assistant.asked",input.project_id || "portfolio");
     this.prepareAssistantStream(res);
     res.flushHeaders();
-    const emit = (event: object) => { if (!res.destroyed) res.write(this.assistantJsonLine(event)); };
+    const emit = (event: object) => { if (!res.destroyed) res.write(assistantJsonLine(event)); };
     emit({type:'coverage',coverage});
     if (!openAIEnabled() || !scope.length) {
       const answer=verifiedAnswer(answerByRules(input.question,scope),scope,user);
