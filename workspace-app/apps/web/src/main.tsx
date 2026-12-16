@@ -555,6 +555,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
           done=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,mode:done.mode,model:done.mode==='ai'?done.model:undefined,
             references:done.sources||[],usage:done.usage,elapsed_ms:done.elapsed_ms??Date.now()-requestStart.current,coverage:done.coverage}:msg)),
           warning=>setErrorDetail(warning),
+          replacement=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,text:replacement}:msg)),
         );
       }else{
         const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
