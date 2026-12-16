@@ -41,7 +41,7 @@ export function safeAssistantAnswer(answer:string, allowedCodes:string[], financ
   if (codes.some(code=>!allowedCodes.includes(code))) return 'Jawaban menyebut proyek yang tidak ada dalam cakupan terotorisasi. Silakan perjelas pertanyaan.';
   return answer.slice(0,32000);
 }
-export type PortfolioAggregate = {total:number;active:number;completed:number;other:number;average_progress:number|null;overdue_active:number};
+export type PortfolioAggregate = {total:number;active:number;completed:number;other:number;average_progress:number|null;overdue_active:number;high_risks?:number};
 export function formatPortfolioAggregate(a:PortfolioAggregate):string {
-  return `Ringkasan portofolio dalam cakupan izin Anda (${a.total} proyek): aktif ${a.active}, selesai ${a.completed}, status lainnya ${a.other}, aktif melewati tanggal akhir ${a.overdue_active}. Rata-rata progres: ${a.average_progress===null?'belum tersedia':a.average_progress+'%'}. Angka berasal dari agregasi database, bukan estimasi GPT.`;
+  return `Ringkasan portofolio dalam cakupan izin Anda (${a.total} proyek): aktif ${a.active}, selesai ${a.completed}, status lainnya ${a.other}, aktif melewati tanggal akhir ${a.overdue_active}. Rata-rata progres: ${a.average_progress===null?'belum tersedia':a.average_progress+'%'}. Risiko tinggi terbuka: ${a.high_risks??'belum dihitung'}. Angka berasal dari agregasi database, bukan estimasi GPT.`;
 }
