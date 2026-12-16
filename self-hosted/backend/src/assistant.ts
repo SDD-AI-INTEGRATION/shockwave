@@ -292,6 +292,22 @@ export function answerByRules(question: string, ctx: Context[], today = todayIso
 export class AssistantController {
   constructor(@Inject("DB") private readonly db: Pool) {}
 
+  @Post("assistant/feedback") @HttpCode(200) async feedback(@Req() req:Request, @Body() body:unknown) {
+    checkOrigin(req);
+    const user=await currentUser(this.db,req);
+    const input=parse(z.object({rating:z.enum(['good','bad']),mode:z.enum(['ai','rules','social','guardrail','database','partial']).optional()}),body);
+    await audit(this.db,user,input.rating==='good'?'assistant.feedback.good':'assistant.feedback.bad',input.mode||'unspecified');
+    return {ok:true};
+  }
+
+  @Get("assistant/metrics") async metrics(@Req() req:Request) {
+    const user=await currentUser(this.db,req);
+    const {rows}=await this.db.query(`SELECT action,count(*)::int AS count FROM audit_logs
+      WHERE user_id=$1 AND action LIKE 'assistant.%' AND created_at>now()-interval '30 days'
+      GROUP BY action ORDER BY action`,[user.id]);
+    return {period_days:30,events:rows};
+  }
+
   @Get("assistant/status") async status(@Req() req: Request) {
     await currentUser(this.db, req);
     return { mode: openAIEnabled() ? "ai" : "rules", provider: openAIEnabled() ? 'openai' : null, models: openAIEnabled() ? selectableModels() : [], model: openAIEnabled() ? openAIModel() : null };
@@ -304,7 +320,7 @@ export class AssistantController {
     const user: User = await currentUser(this.db, req);
     const input = parse(z.object({
       model: z.string().max(128).refine(v => selectableModels().includes(v), "Model tidak tersedia").optional(),
-      question: z.string().trim().min(3).max(2000),
+      question: z.string().trim().min(1).max(2000),
       project_id: z.uuid().nullable().default(null),
       history: historySchema,
     }),body);
@@ -377,6 +393,7 @@ export class AssistantController {
       const filteredAnswer=verifiedAnswer(completeAnswer,scope,user);
       const citedSources = assistantRelevantSources(filteredAnswer,sources);
       if(filteredAnswer!==completeAnswer) emit({type:'warning',text:'Pemeriksaan output menemukan konten yang perlu ditinjau; hentikan penggunaan jawaban parsial.'});
+      await audit(this.db,user,'assistant.completed',`ai|${metrics.usage?.input_tokens??0}|${metrics.usage?.output_tokens??0}|${Date.now()-started}`);
       emit({type:'done',mode:'ai',provider:'openai',model,sources:citedSources,coverage,
         usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:null} : null,
         elapsed_ms:Date.now()-started});
