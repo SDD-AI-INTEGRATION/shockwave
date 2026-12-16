@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext } from '../src/assistant.js';
+import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext, assistantJsonLine } from '../src/assistant.js';
 
 test('scoped retrieval returns only supplied ACL-filtered projects, capped at 16',()=>{
   const data=Array.from({length:25},(_,i)=>({
@@ -91,4 +91,12 @@ test('social intent and replies handle long adversarial punctuation without rege
   assert.equal(classifyAssistantIntent('salam'+'!'.repeat(100_000)+' proyek'), 'project');
   assert.match(assistantSocialAnswer('Kamu lagi apa????')||'',/siap membantu/);
   assert.equal(assistantSocialAnswer('Selamat pagi, cek proyek'),null);
+});
+
+test('NDJSON frames escape HTML while preserving original text after JSON.parse',()=>{
+  const payload='<img src=x onerror=alert(1)>&</script>';
+  const line=assistantJsonLine({type:'delta',text:payload});
+  assert.equal(line.endsWith('\n'),true,'NDJSON frame must end with newline');
+  assert.doesNotMatch(line,/[<>&]/,'No literal HTML delimiters or ampersands may reach the wire');
+  assert.deepEqual(JSON.parse(line),{type:'delta',text:payload});
 });
