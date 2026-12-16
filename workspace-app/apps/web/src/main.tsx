@@ -1,4 +1,6 @@
 import './csp-runtime';
+import {AssistantSafeMarkdown} from './assistant-safe-markdown';
+import {streamAssistant, type AssistantTurn} from './assistant-stream';
 import { defaultDocumentBranding, type DocumentBranding, type DocumentLogoMenu } from '../../../packages/shared/document-branding';
 import { DocumentBrandingContext } from './document-branding';
 import { TextInput } from './form-controls';
@@ -465,12 +467,14 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 }
 
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
-type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
+type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData;mode?:string;usage?:{total_tokens?:number;input_tokens?:number;output_tokens?:number};elapsed_ms?:number;coverage?:{selected:number;accessible:number};feedback?:'good'|'bad'};
 function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
   width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
 }) {
   const [query,setQuery]=useState('');
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
+  const requestStart=useRef(0);
+  const [errorDetail,setErrorDetail]=useState('');
   const [busy,setBusy]=useState(false);
   const [shareText,setShareText]=useState(false);
   const [assistantStatus,setAssistantStatus]=useState<AssistantStatus>({gateway:false,proposalPrompts:[]});
@@ -501,6 +505,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   useEffect(()=>{api<AssistantStatus>('/assistant/status').then(setAssistantStatus).catch(()=>{})},[]);
   async function send(value:string, attachments=activeAttachments) {
     const text=value.trim();if(!text||busy||fileBusy)return;
+    setErrorDetail('');
     setPromptsOpen(false);
     setMessages(m=>[...m,{mine:true,text,files:attachments.map(file=>file.name)}]);setQuery('');setUseAttachments(true);setBusy(true);
     try{
@@ -518,8 +523,23 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
-      setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
+      if(!documentReply&&import.meta.env.MODE==='self-hosted'&&!attachments.length){
+        const prior:AssistantTurn[]=messages.filter(m=>m.text?.trim()).slice(-8).map(m=>({
+          role:m.mine?'user' as const:'assistant' as const,content:m.text.slice(0,2000),
+        }));
+        setMessages(m=>[...m,{mine:false,text:''}]);
+        requestStart.current=Date.now();
+        await streamAssistant(text,prior,
+          delta=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,text:msg.text+delta}:msg)),
+          done=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,mode:done.mode,model:done.mode==='ai'?done.model:undefined,
+            references:done.sources||[],usage:done.usage,elapsed_ms:done.elapsed_ms??Date.now()-requestStart.current,coverage:done.coverage}:msg)),
+          warning=>setErrorDetail(warning),
+        );
+      }else{
+        const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+        setMessages(m=>[...m,{mine:false,...result}]);
+      }
+      setShareText(false);
     }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
@@ -567,13 +587,14 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       <div className="assistant-header-actions">
         <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>
         <Button className="button" type="button" disabled={busy||fileBusy||!messages.length&&!query&&!files.length}
-          onClick={()=>{setMessages([]);setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
+          onClick={()=>{setMessages([]);setErrorDetail('');setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
       </div>
     </header>
     <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
+    {errorDetail&&<p role="alert" className="muted">{errorDetail}</p>}
     <AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} open={promptsOpen} setOpen={setPromptsOpen} disabled={busy||fileBusy} select={selectPrompt}/>
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
-    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
+    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><AssistantSafeMarkdown text={m.text}/>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{!m.mine&&m.usage?.total_tokens!==undefined&&<small className="muted">Token {m.usage.total_tokens} · {m.elapsed_ms??'-'} ms</small>}{!m.mine&&m.coverage&&m.coverage.selected<m.coverage.accessible&&<small className="muted">Analisis terbatas pada {m.coverage.selected} dari {m.coverage.accessible} proyek yang diizinkan.</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.some(Boolean)?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.filter(Boolean).map(source=><li key={source}><button type="button" className="table-link" onClick={()=>{const p=projects.find(p=>p.number===source||p.id===source);if(p)open(p);else notify('Kode sumber: '+source)}}>{source}</button></li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{!m.mine&&m.text&&<span className="assistant-feedback"><button type="button" className="table-link" aria-label="Jawaban membantu" onClick={()=>setMessages(v=>v.map((z,k)=>k===i?{...z,feedback:'good'}:z))}>Membantu</button> · <button type="button" className="table-link" aria-label="Jawaban perlu diperbaiki" onClick={()=>setMessages(v=>v.map((z,k)=>k===i?{...z,feedback:'bad'}:z))}>Perlu perbaikan</button>{m.feedback&&<small className="muted"> · Feedback: {m.feedback==='good'?'Membantu':'Perlu perbaikan'}</small>}</span>}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
