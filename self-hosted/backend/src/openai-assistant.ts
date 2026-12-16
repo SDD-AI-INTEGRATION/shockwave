@@ -63,6 +63,18 @@ export async function askOpenAI(
     : text;
 }
 
+/** Optional versioned price catalogue; unknown prices are never guessed. */
+export function assistantEstimatedCost(model:string,usage:{input_tokens:number;output_tokens:number}|null){
+  const config=process.env.ASSISTANT_MODEL_PRICING_JSON;
+  if(!usage||!config||!process.env.ASSISTANT_PRICING_VERSION)return null;
+  try{
+    const catalog=JSON.parse(config) as Record<string,{input_usd_per_million:number;output_usd_per_million:number}>;
+    const price=catalog[model];
+    if(!price||![price.input_usd_per_million,price.output_usd_per_million].every(v=>Number.isFinite(v)&&v>=0&&v<=1000))return null;
+    return Math.round((usage.input_tokens*price.input_usd_per_million+usage.output_tokens*price.output_usd_per_million)/1_000_000*1e8)/1e8;
+  }catch{return null;}
+}
+
 /** Provider errors can contain credentials or input; never expose their raw message. */
 export function openAIFailure(error: unknown) {
   if (error instanceof OpenAI.AuthenticationError) return 'kunci OpenAI tidak valid';
