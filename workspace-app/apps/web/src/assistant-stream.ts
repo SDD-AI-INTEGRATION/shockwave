@@ -4,6 +4,7 @@ export async function streamAssistant(
   question:string,history:AssistantTurn[],
   onDelta:(delta:string)=>void,onDone:(done:AssistantStreamDone)=>void,
   onWarning?:(message:string)=>void,
+  onReplace?:(text:string)=>void,
 ):Promise<void> {
   const response=await fetch('/api/assistant/stream',{
     method:'POST',
@@ -25,6 +26,7 @@ export async function streamAssistant(
     const event=JSON.parse(line) as {type:string;text?:string}&AssistantStreamDone;
     if(event.type==='delta'&&event.text)onDelta(event.text);
     else if(event.type==='warning')onWarning?.(event.text||'Jawaban memerlukan peninjauan.');
+    else if(event.type==='replace')onReplace?.(event.text||'Jawaban diblokir oleh kebijakan keamanan.');
     else if(event.type==='done'){ended=true;onDone(event);}
   };
   try{
