@@ -36,7 +36,7 @@ function fromAttachments(question: string, files: Attachment[]) {
     const passages = lines.map((line, index) => ({
       line, index, matches: tokens.filter((token) => line.toLowerCase().includes(token)).length,
     })).sort((a, b) => b.matches - a.matches || a.index - b.index).slice(0, 5).sort((a, b) => a.index - b.index);
-    return `${file.name}\n${passages.map(({ line }) => `• ${line.slice(0, 380)}`).join("\n")}`;
+    return `${file.name}\n${passages.map(({ line,index }) => `• [Bagian ${index + 1}] ${line.slice(0, 380)}`).join("\n")}`;
   }).join("\n\n");
 }
 function accessibleContext(context: Context[], user: User) {
@@ -215,6 +215,11 @@ async function portfolioAggregate(db:Pool, ids:string[]):Promise<PortfolioAggreg
   return {total:r.total,active:r.active,completed:r.completed,other:r.total-r.active-r.completed,
     average_progress:r.average_progress,overdue_active:r.overdue_active};
 }
+function missingAttachmentReply(q:string):string|null {
+  if (/\b(dokumen ini|file ini|lampiran ini|berkas ini)\b/i.test(q))
+    return 'Silakan lampirkan dokumen terlebih dahulu. Tanya Asisten hanya dapat meringkas isi file yang benar-benar Anda kirim.';
+  return null;
+}
 function isAggregateQuestion(q:string) {
   return /^(berapa (jumlah|banyak)|total|jumlah|ringkasan (semua |seluruh )?portofolio)/i.test(q.trim()) &&
     /proyek|portofolio|project/i.test(q);
@@ -341,7 +346,7 @@ export class AssistantController {
       history: historySchema,
     }),body);
     const blocked = assistantPolicyRefusal(input.question) ?? assistantGuardrail(input.question);
-    const social = assistantSocialAnswer(input.question) ?? assistantSocialReply(input.question) ?? assistantApplicationHelp(input.question);
+    const social = assistantSocialAnswer(input.question) ?? assistantSocialReply(input.question) ?? assistantApplicationHelp(input.question) ?? missingAttachmentReply(input.question);
     // Fast path after authentication: no project query, no OpenAI request, no citations.
     if (social || blocked) {
       await audit(this.db,user,"assistant.asked","social");
@@ -447,7 +452,7 @@ export class AssistantController {
       }),
       body,
     );
-    const social = assistantSocialAnswer(input.question) ?? assistantSocialReply(input.question) ?? assistantApplicationHelp(input.question);
+    const social = assistantSocialAnswer(input.question) ?? assistantSocialReply(input.question) ?? assistantApplicationHelp(input.question) ?? (!input.attachments.length ? missingAttachmentReply(input.question) : null);
     const guardrail = assistantPolicyRefusal(input.question) ?? assistantGuardrail(input.question);
     // No workflow scope or portfolio query for social/help/blocked prompts.
     if (social || guardrail) {
