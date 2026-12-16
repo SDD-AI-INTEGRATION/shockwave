@@ -350,6 +350,19 @@ export class AssistantController {
   }
 
 
+  /** All assistant streams are data, never an HTML document. */
+  private prepareAssistantStream(res:Response) {
+    res.status(200);
+    res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control','no-store, no-transform');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
+  }
+  private assistantJsonLine(event:object):string {
+    // Retain JSON semantics for fetch/JSON.parse while preventing HTML interpretation.
+    return JSON.stringify(event).replace(/[<>&]/g,c=>c==='<'?'\\u003c':c==='>'?'\\u003e':'\\u0026')+'\\n';
+  }
+
   @Post("assistant/stream")
   async stream(@Req() req: Request, @Res() res: Response, @Body() body: unknown) {
     checkOrigin(req);
@@ -365,11 +378,9 @@ export class AssistantController {
     // Fast path after authentication: no project query, no OpenAI request, no citations.
     if (social || blocked) {
       await audit(this.db,user,"assistant.asked","social");
-      res.status(200);
-      res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
-      res.setHeader('Cache-Control','no-store, no-transform');
-      res.write(JSON.stringify({type:'delta',text:social || blocked})+'\n');
-      res.end(JSON.stringify({type:'done',mode:social?'social':'guardrail',sources:[]})+'\n');
+      this.prepareAssistantStream(res);
+      res.write(this.assistantJsonLine({type:'delta',text:social || blocked}));
+      res.end(this.assistantJsonLine({type:'done',mode:social?'social':'guardrail',sources:[]}));
       return;
     }
     let ids: string[];
@@ -380,24 +391,23 @@ export class AssistantController {
     } else ids=(await workflowScope(this.db,user)).projectIds;
     if (isContractQuestion(input.question)) {
       if(!permittedFinance(user)){
-        res.status(200).setHeader('Content-Type','application/x-ndjson; charset=utf-8');
-        res.write(JSON.stringify({type:'delta',text:'Informasi keuangan memerlukan izin Finance.'})+'\n');
-        res.end(JSON.stringify({type:'done',mode:'guardrail',sources:[]})+'\n');return;
+        this.prepareAssistantStream(res);
+        res.write(this.assistantJsonLine({type:'delta',text:'Informasi keuangan memerlukan izin Finance.'}));
+        res.end(this.assistantJsonLine({type:'done',mode:'guardrail',sources:[]}));return;
       }
       const result=await financeContractSummary(this.db,ids,input.question);
       await audit(this.db,user,'assistant.asked','finance-aggregate');
-      res.status(200).setHeader('Content-Type','application/x-ndjson; charset=utf-8');
-      res.write(JSON.stringify({type:'delta',text:result.answer})+'\n');
-      res.end(JSON.stringify({type:'done',mode:'database',sources:result.sources})+'\n');return;
+      this.prepareAssistantStream(res);
+      res.write(this.assistantJsonLine({type:'delta',text:result.answer}));
+      res.end(this.assistantJsonLine({type:'done',mode:'database',sources:result.sources}));return;
     }
     if (isAggregateQuestion(input.question)) {
       const aggregate = await portfolioAggregate(this.db,ids);
       const answer = formatPortfolioAggregate(aggregate);
       await audit(this.db,user,'assistant.asked','portfolio-aggregate');
-      res.status(200).setHeader('Content-Type','application/x-ndjson; charset=utf-8');
-      res.setHeader('Cache-Control','no-store');
-      res.write(JSON.stringify({type:'delta',text:answer})+'\n');
-      res.end(JSON.stringify({type:'done',mode:'database',sources:[],coverage:{selected:aggregate.total,accessible:aggregate.total}})+'\n');
+      this.prepareAssistantStream(res);
+      res.write(this.assistantJsonLine({type:'delta',text:answer}));
+      res.end(this.assistantJsonLine({type:'done',mode:'database',sources:[],coverage:{selected:aggregate.total,accessible:aggregate.total}}));
       return;
     }
     const all = accessibleContext(await buildContext(this.db, ids), user);
@@ -410,12 +420,9 @@ export class AssistantController {
     const sources = scope.map(p=>p.code);
     const coverage = {selected:scope.length,accessible:ids.length};
     await audit(this.db,user,"assistant.asked",input.project_id || "portfolio");
-    res.status(200);
-    res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
-    res.setHeader('Cache-Control','no-store, no-transform');
-    res.setHeader('X-Content-Type-Options','nosniff');
+    this.prepareAssistantStream(res);
     res.flushHeaders();
-    const emit = (event: object) => { if (!res.destroyed) res.write(JSON.stringify(event)+'\n'); };
+    const emit = (event: object) => { if (!res.destroyed) res.write(this.assistantJsonLine(event)); };
     emit({type:'coverage',coverage});
     if (!openAIEnabled() || !scope.length) {
       const answer=verifiedAnswer(answerByRules(input.question,scope),scope,user);
