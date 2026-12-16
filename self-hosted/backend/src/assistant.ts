@@ -8,7 +8,7 @@ import { projectHealth, todayIso, type ProjectHealth } from "./insights.js";
 import type { Operations, Risk } from "./pmo-models.js";
 import { workflowScope,assertWorkflowProject } from './project-workflow.js';
 import type { User } from "./security.js";
-import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI } from './openai-assistant.js';
+import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI, assistantEstimatedCost } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
 import { assistantPolicyRefusal, assistantSocialAnswer, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
 
@@ -334,7 +334,14 @@ export class AssistantController {
     const {rows}=await this.db.query(`SELECT action,count(*)::int AS count FROM audit_logs
       WHERE user_id=$1 AND action LIKE 'assistant.%' AND created_at>now()-interval '30 days'
       GROUP BY action ORDER BY action`,[user.id]);
-    return {period_days:30,events:rows};
+    const totals=await this.db.query(`SELECT
+      coalesce(sum((split_part(resource_id,'|',2))::bigint),0)::text AS input_tokens,
+      coalesce(sum((split_part(resource_id,'|',3))::bigint),0)::text AS output_tokens,
+      coalesce(round(avg((split_part(resource_id,'|',4))::numeric),2),0)::float AS average_latency_ms,
+      coalesce(sum(nullif(split_part(resource_id,'|',5),'')::numeric),0)::float AS known_cost_usd
+      FROM audit_logs WHERE user_id=$1 AND action='assistant.completed'
+      AND created_at>now()-interval '30 days'`,[user.id]);
+    return {period_days:30,events:rows,totals:totals.rows[0],pricing_version:process.env.ASSISTANT_PRICING_VERSION||null};
   }
 
   @Get("assistant/status") async status(@Req() req: Request) {
@@ -446,9 +453,10 @@ export class AssistantController {
         emit({type:'replace',text:filteredAnswer});
         emit({type:'warning',text:'Pemeriksaan output memblokir konten tidak terotorisasi.'});
       }
-      await audit(this.db,user,'assistant.completed',`ai|${metrics.usage?.input_tokens??0}|${metrics.usage?.output_tokens??0}|${Date.now()-started}`);
+      const cost=assistantEstimatedCost(model,metrics.usage);
+      await audit(this.db,user,'assistant.completed',`ai|${metrics.usage?.input_tokens??0}|${metrics.usage?.output_tokens??0}|${Date.now()-started}|${cost??''}`);
       emit({type:'done',mode:'ai',provider:'openai',model,sources:citedSources,coverage,
-        usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:null} : null,
+        usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:cost} : null,
         elapsed_ms:Date.now()-started});
     } catch(e) {
       if(e instanceof Error&&e.message==='assistant-output-blocked'){
