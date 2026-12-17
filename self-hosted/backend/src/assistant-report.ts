@@ -5,7 +5,7 @@ import { projectHealth, todayIso, type ProjectHealth } from './insights.js';
 import { mayAct } from './menu-access.js';
 import { workflowScope } from './project-workflow.js';
 
-export const assistantReportKinds = ['all','active','completed','delayed','high_risk','no_progress','project'] as const;
+export const assistantReportKinds = ['all','active','completed','delayed','high_risk','no_progress','due_soon','no_report','project'] as const;
 export type AssistantReportKind = typeof assistantReportKinds[number];
 export type AssistantReportRow = {
   code:string;name:string;customer:string;status:string;rag:string;progress:number;
@@ -22,7 +22,8 @@ const complete=(status:string)=>['completed','complete','done','selesai'].includ
 const titles:Record<AssistantReportKind,string>={
   all:'Daftar Seluruh Proyek',active:'Proyek Aktif',completed:'Proyek Selesai',
   delayed:'Proyek Terhambat dan Terlambat',high_risk:'Proyek dengan Risiko Tinggi',
-  no_progress:'Proyek Aktif dengan Progres 0%',project:'Detail Proyek',
+  no_progress:'Proyek Aktif dengan Progres 0%',due_soon:'Proyek dengan Tenggat 30 Hari',
+  no_report:'Proyek Aktif Tanpa Laporan Terbaru',project:'Detail Proyek',
 };
 const descriptions:Record<AssistantReportKind,string>={
   all:'Seluruh proyek dalam cakupan hak akses akun.',
@@ -31,18 +32,23 @@ const descriptions:Record<AssistantReportKind,string>={
   delayed:'Proyek aktif dengan keterlambatan target atau indikator risiko RAG merah.',
   high_risk:'Proyek dengan risiko tinggi terbuka yang diizinkan untuk akun ini.',
   no_progress:'Proyek aktif dengan progres tercatat 0%; tidak otomatis berarti terlambat.',
+  due_soon:'Proyek aktif yang mendekati tanggal target dalam 30 hari kalender.',
+  no_report:'Proyek aktif yang belum memiliki tanggal laporan terbaru tercatat.',
   project:'Informasi proyek yang dipilih berdasarkan hak akses akun.',
 };
 export function selectAssistantReportRows(
   projects:ProjectHealth[],kind:AssistantReportKind,canReadRisk:boolean,canReadOperations=true,
 ):AssistantReportRow[] {
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
+  if(kind==='no_report'&&!canReadOperations)throw new ForbiddenException('Akses laporan operasional diperlukan.');
   return projects.filter(p=>{
     if(kind==='active')return active(p.status);
     if(kind==='completed')return complete(p.status);
     if(kind==='delayed')return active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'));
     if(kind==='high_risk')return p.risks.high>0;
     if(kind==='no_progress')return active(p.status)&&p.progress===0;
+    if(kind==='due_soon')return active(p.status)&&p.days_to_end>=0&&p.days_to_end<=30;
+    if(kind==='no_report')return active(p.status)&&!p.report_updated_at;
     return true;
   }).map(p=>{
     const overdue=active(p.status)?Math.max(0,p.days_late):0;
@@ -66,6 +72,7 @@ export async function buildAssistantReport(db:Pool,user:User,kind:AssistantRepor
   const canReadRisk=user.role==='admin'||mayAct(user.access_group,'risks','read');
   const canReadOperations=user.role==='admin'||mayAct(user.access_group,'operations','read');
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
+  if(kind==='no_report'&&!canReadOperations)throw new ForbiddenException('Akses laporan operasional diperlukan.');
   const ids=(await workflowScope(db,user)).projectIds;
   if(ids.length>5000)throw new ForbiddenException('Cakupan terlalu besar untuk ekspor interaktif.');
   let selected=ids;
