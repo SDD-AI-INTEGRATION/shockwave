@@ -467,7 +467,7 @@ export class AssistantController {
         usage:metrics.usage ? {...metrics.usage,total_tokens:metrics.usage.input_tokens+metrics.usage.output_tokens,cost_usd:cost} : null,
         elapsed_ms:Date.now()-started});
     } catch(e) {
-      if(e instanceof Error&&e.message==='assistant-output-blocked'){
+      if ((e instanceof Error) && (e.message === 'assistant-output-blocked')) {
         emit({type:'replace',text:'Jawaban diblokir oleh pemeriksaan keamanan output.'});
         emit({type:'done',mode:'guardrail',sources:[],coverage});
         await audit(this.db,user,'assistant.blocked','output');
