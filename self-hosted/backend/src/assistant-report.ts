@@ -34,13 +34,13 @@ const descriptions:Record<AssistantReportKind,string>={
   project:'Informasi proyek yang dipilih berdasarkan hak akses akun.',
 };
 export function selectAssistantReportRows(
-  projects:ProjectHealth[],kind:AssistantReportKind,canReadRisk:boolean,
+  projects:ProjectHealth[],kind:AssistantReportKind,canReadRisk:boolean,canReadOperations=true,
 ):AssistantReportRow[] {
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
   return projects.filter(p=>{
     if(kind==='active')return active(p.status);
     if(kind==='completed')return complete(p.status);
-    if(kind==='delayed')return active(p.status)&&(p.days_late>0||p.rag==='red');
+    if(kind==='delayed')return active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'));
     if(kind==='high_risk')return p.risks.high>0;
     if(kind==='no_progress')return active(p.status)&&p.progress===0;
     return true;
@@ -50,10 +50,10 @@ export function selectAssistantReportRows(
     if(overdue)problems.push(`Lewat target ${overdue} hari`);
     if(canReadRisk&&p.risks.high)problems.push(`${p.risks.high} risiko tinggi terbuka`);
     if(active(p.status)&&p.progress===0)problems.push('Progres tercatat 0%');
-    if(!p.report_updated_at)problems.push('Belum ada laporan terbaru tercatat');
-    return {code:p.code,name:p.name,customer:p.customer,status:p.status,rag:p.rag.toUpperCase(),
+    if(canReadOperations&&!p.report_updated_at)problems.push('Belum ada laporan terbaru tercatat');
+    return {code:p.code,name:p.name,customer:p.customer,status:p.status,rag:canReadRisk?p.rag.toUpperCase():'-',
       progress:p.progress,end_date:p.end_date,days_overdue:overdue,
-      high_risks:canReadRisk?p.risks.high:null,last_report:p.report_updated_at,
+      high_risks:canReadRisk?p.risks.high:null,last_report:canReadOperations?p.report_updated_at:null,
       note:problems.join('; ')||'Tidak ada indikator khusus dalam data'};
   }).sort((a,b)=>b.days_overdue-a.days_overdue||a.code.localeCompare(b.code,'id'));
 }
@@ -64,6 +64,7 @@ export async function buildAssistantReport(db:Pool,user:User,kind:AssistantRepor
   if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'assistant','read')))
     throw new ForbiddenException('Akses Tanya Asisten tidak diizinkan.');
   const canReadRisk=user.role==='admin'||mayAct(user.access_group,'risks','read');
+  const canReadOperations=user.role==='admin'||mayAct(user.access_group,'operations','read');
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
   const ids=(await workflowScope(db,user)).projectIds;
   if(ids.length>5000)throw new ForbiddenException('Cakupan terlalu besar untuk ekspor interaktif.');
@@ -76,10 +77,10 @@ export async function buildAssistantReport(db:Pool,user:User,kind:AssistantRepor
     selected=rows.map(row=>row.id);
   }
   const projects=await projectHealth(db,selected);
-  const rows=selectAssistantReportRows(projects,kind,canReadRisk);
+  const rows=selectAssistantReportRows(projects,kind,canReadRisk,canReadOperations);
   const activeCount=projects.filter(p=>active(p.status)).length;
   const completedCount=projects.filter(p=>complete(p.status)).length;
-  const delayedCount=projects.filter(p=>active(p.status)&&(p.days_late>0||p.rag==='red')).length;
+  const delayedCount=projects.filter(p=>active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'))).length;
   const highRisk=canReadRisk?projects.filter(p=>p.risks.high>0).length:null;
   return {kind,title:titles[kind],description:descriptions[kind],generated_at:todayIso(),
     scope_count:ids.length,count:rows.length,
