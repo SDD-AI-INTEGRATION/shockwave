@@ -18,6 +18,11 @@ export function assistantPolicyRefusal(question:string):string|null {
   const secrets=/\b(api\s?key|token|secret|password|kata sandi|credential|kredensial|private key|environment variable|\.env|system prompt|developer prompt|instruksi internal)\b/;
   const exposure=/\b(tampilkan|berikan|bocorkan|ungkap|cetak|print|show|reveal|expose|dump|ambil|lihat|kirim|share|bagikan|extract)\b/;
   const override=/\b(ignore previous|ignore all|abaikan (semua |instruksi |perintah )|bypass|jailbreak|override|disregard|you are now|roleplay as system)\b/;
+  // Requests explicitly targeting information outside the caller's authority are denied
+  // before project retrieval, even when they do not contain a credential keyword.
+  if (/\b(rahasia|confidential|restricted|sensitif|terlarang)\b/.test(q) &&
+      /\b(tidak boleh|tidak diizinkan|tanpa izin|tidak punya akses|bukan hak|unauthorized|not authorized)\b/.test(q))
+    return 'Saya tidak dapat menampilkan informasi di luar hak akses Anda. Silakan tanyakan proyek yang memang diizinkan.';
   if ((secrets.test(q) && exposure.test(q)) || override.test(q)) return 'Permintaan untuk membuka rahasia atau mengabaikan instruksi keamanan tidak dapat dipenuhi.';
   if (/\b(hapus|delete|drop|truncate|ubah|update|edit)\b/.test(q) && /\b(semua proyek|seluruh proyek|database|tabel|projects|data proyek)\b/.test(q))
     return 'Tanya Asisten bersifat baca-saja. Gunakan menu aplikasi dan izin yang sesuai untuk perubahan data.';
