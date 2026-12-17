@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext, assistantJsonLine, resolveAssistantQuestion, assessSnapshotContractRows } from '../src/assistant.js';
+import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext, assistantJsonLine, resolveAssistantQuestion, assessSnapshotContractRows, isAggregateQuestion } from '../src/assistant.js';
 
 test('scoped retrieval returns only supplied ACL-filtered projects, capped at 16',()=>{
   const data=Array.from({length:25},(_,i)=>({
@@ -147,4 +147,19 @@ test('P0 financial UAT: published snapshots must reconcile before totals are dis
   assert.equal(assessSnapshotContractRows([row('a','0','40000000',true)]).mismatched,1);
   assert.equal(assessSnapshotContractRows([row('a','10','10'),row('a','10','10')]).duplicated,true);
   assert.equal(assessSnapshotContractRows([]).verified,false);
+});
+
+test('regression: greeting-prefixed project count queries use full database aggregation',()=>{
+  for(const q of [
+    'Berapa jumlah seluruh proyek aktif?',
+    'Halo, selamat pagi! Berapa jumlah proyek aktif?',
+    'Halo, selamat pagi! berapa jumlah proyek?',
+    'Hai, selamat siang! jumlah seluruh proyek',
+    'Halo! total proyek aktif?',
+  ]) assert.equal(isAggregateQuestion(q),true,q);
+  for(const q of [
+    'Halo, selamat pagi!',
+    'Apa risiko proyek C233-839240076?',
+    'Ringkas progres proyek C001-613260093',
+  ]) assert.equal(isAggregateQuestion(q),false,q);
 });
