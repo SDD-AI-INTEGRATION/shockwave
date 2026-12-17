@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { workflowScope,assertWorkflowProject } from './project-workflow.js';
 import type { User } from "./security.js";
 import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI, assistantEstimatedCost } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
+import { assistantReportKinds, buildAssistantReport } from './assistant-report.js';
 import { assistantPolicyRefusal, assistantSocialAnswer, normalizeAssistantInput, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
 
 
@@ -389,6 +390,19 @@ export function answerByRules(question: string, ctx: Context[], today = todayIso
 @Controller("api")
 export class AssistantController {
   constructor(@Inject("DB") private readonly db: Pool) {}
+
+  @Get("assistant/report")
+  async downloadReport(@Req() req:Request, @Res({passthrough:true}) res:Response,
+    @Query("kind") kind:unknown,@Query("code") code:unknown) {
+    const user=await currentUser(this.db,req);
+    const reportKind=parse(z.enum(assistantReportKinds),kind);
+    const projectCode=reportKind==='project'?parse(z.string().regex(/^C\d{3}-\d{9}$/),code):undefined;
+    const report=await buildAssistantReport(this.db,user,reportKind,projectCode);
+    await audit(this.db,user,'assistant.report.exported',reportKind);
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return report;
+  }
 
   @Post("assistant/feedback") @HttpCode(200) async feedback(@Req() req:Request, @Body() body:unknown) {
     checkOrigin(req);

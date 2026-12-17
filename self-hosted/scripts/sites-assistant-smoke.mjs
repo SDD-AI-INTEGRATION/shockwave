@@ -1099,6 +1099,27 @@ try {
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
+  // Real file downloads must work without a model request or any project records.
+  const summaryResponse=await page.request.get(origin+'/api/assistant/report?kind=all');
+  assert.equal(summaryResponse.status(),200);
+  const summaryReport=await summaryResponse.json();
+  assert.equal(summaryReport.source,'authorized-project-database');
+  assert.equal(summaryReport.count,0);
+  assert.equal(summaryReport.scope_count,0);
+  assert.equal((await page.request.get(origin+'/api/assistant/report?kind=unknown')).status(),400);
+  await page.getByLabel('Jenis laporan ekspor').selectOption('all');
+  for(const [name,extension,signature] of [
+    ['PDF (.pdf)','.pdf','%PDF-'],['Excel (.xlsx)','.xlsx','PK'],['Word (.docx)','.docx','PK'],
+  ]){
+    await page.getByRole('button',{name:'Ekspor laporan',exact:true}).click();
+    const downloadPending=page.waitForEvent('download');
+    await page.getByRole('menuitem',{name,exact:true}).click();
+    const artifact=await downloadPending;
+    assert.ok(artifact.suggestedFilename().endsWith(extension));
+    const bytes=await buffer(await artifact.createReadStream());
+    assert.ok(bytes.length>300,'Export must produce non-empty '+extension+' file');
+    assert.ok(bytes.subarray(0,signature.length).toString().startsWith(signature));
+  }
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
   const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/stream'));
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
