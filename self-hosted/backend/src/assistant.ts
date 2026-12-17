@@ -237,23 +237,40 @@ function isAggregateQuestion(q:string) {
   return /^(berapa (jumlah|banyak)|total|jumlah|ringkasan (semua |seluruh )?portofolio)/i.test(q.trim()) &&
     /proyek|portofolio|project/i.test(q);
 }
-async function financeContractSummary(db:Pool,ids:string[],question:string) {
+/** Finance is sourced from the published portfolio snapshot, never silently from
+ * projects.contract_value. An unmatched or inconsistent source fails closed. */
+async function financeContractSummary(db:Pool, ids:string[], question:string) {
   const requested=question.match(/\bC\d{3}-\d{9}\b/i)?.[0]?.toUpperCase()||null;
-  const {rows:[row]}=await db.query(`SELECT count(*)::int AS total,
-    count(contract_value)::int AS recorded,
-    count(*) FILTER(WHERE contract_value=0)::int AS explicitly_zero,
-    coalesce(sum(contract_value),0)::text AS amount
-    FROM projects WHERE id=ANY($1::uuid[]) AND archived_at IS NULL
-      AND ($2::text IS NULL OR code=$2)`,[ids,requested]);
-  if(requested&&row.total===0)return {answer:'Proyek yang diminta tidak tersedia dalam cakupan akses Anda.',sources:[]};
-  const money=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(row.amount));
-  return {answer:`Data kontrak ${requested||'dalam cakupan proyek yang dapat Anda akses'}: ${row.recorded} dari ${row.total} proyek memiliki nilai kontrak tercatat; ${row.explicitly_zero} tercatat tepat Rp0; ${row.total-row.recorded} belum memiliki nilai (NULL). Jumlah nominal yang tercatat: ${money}. Nilai NULL tidak dianggap Rp0.`,
-    sources:requested?[requested]:[]};
+  if(!ids.length)return {answer:'Tidak ada proyek dalam cakupan akses Anda.',sources:[]};
+  const {rows}=await db.query<{
+    id:string;code:string;operational_amount:string|null;published_amount:string|null;snapshot_id:string|null;
+  }>(`SELECT p.id,p.code,p.contract_value::text AS operational_amount,
+      r.contract_amount::text AS published_amount,a.snapshot_id::text AS snapshot_id
+    FROM projects p LEFT JOIN portfolio_active_publication a ON a.singleton
+    LEFT JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id AND r.project_id=p.id
+    WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL
+      AND ($2::text IS NULL OR upper(p.code)=$2)`,[ids,requested]);
+  if(requested&&!rows.length)return {answer:'Proyek tidak tersedia dalam cakupan akses Anda.',sources:[]};
+  const unlinked=rows.filter(r=>r.snapshot_id===null||r.published_amount===null).length;
+  const mismatched=rows.filter(r=>r.published_amount!==null&&r.operational_amount!==r.published_amount).length;
+  const sentinels=rows.filter(r=>r.published_amount==='1'||r.operational_amount==='1').length;
+  const duplicated=rows.length!==new Set(rows.map(r=>r.id)).size;
+  const sources=requested?[requested]:[];
+  if(unlinked||mismatched||sentinels||duplicated||!rows.length) {
+    return {
+      answer:`Nilai kontrak belum dapat disajikan sebagai angka terverifikasi. Pemeriksaan sumber snapshot portofolio aktif menemukan ${unlinked} proyek tanpa nominal snapshot, ${mismatched} selisih antara snapshot dan data operasional, serta ${sentinels} nilai indikasi sentinel Rp1. Perlu rekonsiliasi Finance sebelum total kontrak dipublikasikan.`,
+      sources,
+    };
+  }
+  const amount=rows.reduce((sum,row)=>sum+BigInt(row.published_amount!),0n);
+  const money=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(amount);
+  const zeroCount=rows.filter(row=>row.published_amount==='0').length;
+  return {answer:`Berdasarkan snapshot portofolio aktif, ${rows.length} proyek dalam cakupan memiliki nilai kontrak cocok dengan data operasional; ${zeroCount} nominal tercatat Rp0. Total kontrak terverifikasi: ${money}.`,sources};
 }
 function isContractQuestion(question:string) {
   return /nilai kontrak|total kontrak|kontrak (semua|seluruh|proyek)|contract value/i.test(question);
 }
-function permittedFinance(user:User) {return !user.access_group || mayUse(user.access_group,'finance');}
+function permittedFinance(user:User) {return user.role==='admin' || Boolean(user.access_group && mayUse(user.access_group,'finance'));}
 function verifiedAnswer(answer:string, data:Context[], user:User):string {
   return safeAssistantAnswer(answer,data.map(p=>p.code),permittedFinance(user));
 }
