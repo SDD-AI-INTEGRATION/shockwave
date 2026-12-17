@@ -32,6 +32,9 @@ const formatOf=(text:string):DownloadFormat|null=>{
 };
 export function assistantReportKind(text:string):AssistantReportKind|null {
   const q=text.toLowerCase();
+  // Document workflows (MOM, BAST and similar) already have dedicated
+  // exporters. Mentioning "proyek" and "Word" must never hijack them.
+  if(/\b(notulen|mom|bast|berita acara|surat|proposal|invoice|kontrak|lampiran)\b/i.test(q))return null;
   if(!/\b(proyek|project|projek|portofolio|portfolio)\b/i.test(q))return null;
   if(/terhambat|terlambat|overdue|melewati target|delay|telat/.test(q))return 'delayed';
   if(/risiko tinggi|high.risk/.test(q))return 'high_risk';
@@ -41,7 +44,14 @@ export function assistantReportKind(text:string):AssistantReportKind|null {
   if(/selesai|completed/.test(q))return 'completed';
   if(/aktif|berjalan/.test(q))return 'active';
   if(/\bC\d{3}-\d{9}\b/i.test(text))return 'project';
-  return 'all';
+  // "Proyek" alone is not an exportable report case; require explicit
+  // portfolio scope to avoid stealing unrelated document requests.
+  if(/\b(portofolio|portfolio)\b/i.test(q)||
+      /\b(semua|seluruh|daftar|rekap|ringkasan|laporan|total)\b.{0,90}\b(proyek|project|projek)\b/i.test(q)||
+      /\b(proyek|project|projek)\b.{0,90}\b(semua|seluruh)\b/i.test(q)||
+      /^\s*(?:ekspor|export|unduh|download)\s+(?:data\s+)?(?:proyek|project|projek)\s*$/i.test(q))
+    return 'all';
+  return null;
 }
 export function exportRequest(text:string,precedingUserPrompts:string[]=[]):
   {kind:AssistantReportKind;format:DownloadFormat;code?:string}|null {
