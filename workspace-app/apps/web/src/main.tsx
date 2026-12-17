@@ -5,7 +5,7 @@ import { assistantReportOptions, assistantReportKind, exportRequest, downloadAss
 import {streamAssistant, type AssistantTurn} from './assistant-stream';
 import { defaultDocumentBranding, type DocumentBranding, type DocumentLogoMenu } from '../../../packages/shared/document-branding';
 import { DocumentBrandingContext } from './document-branding';
-import { TextInput } from './form-controls';
+import { TextInput, Select } from './form-controls';
 import './styles.css';
 import { NavIcon } from './nav-icon';
 import { ShellBackTarget } from './shell-back';
@@ -641,10 +641,10 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     {metricsOpen&&<aside className="assistant-metrics" aria-label="Metrik AI 30 hari"><strong>Aktivitas AI 30 hari (akun Anda)</strong>{assistantTotals&&<p>Input {assistantTotals.input_tokens} token · Output {assistantTotals.output_tokens} token · Rata-rata {assistantTotals.average_latency_ms} ms · Biaya terukur ${assistantTotals.known_cost_usd.toFixed(4)} (hanya bila tarif dikonfigurasi)</p>}{assistantMetrics.length?assistantMetrics.map(item=><div key={item.action}>{item.action}: {item.count}</div>):<p>Belum ada aktivitas yang tercatat.</p>}</aside>}
     {import.meta.env.MODE==='self-hosted'&&<div className="assistant-report-export" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',padding:'8px 0'}}>
       <label htmlFor="assistant-report-kind" className="muted">Laporan</label>
-      <select id="assistant-report-kind" aria-label="Jenis laporan ekspor" value={reportKind}
+      <Select id="assistant-report-kind" aria-label="Jenis laporan ekspor" value={reportKind}
         onChange={event=>setReportKind(event.target.value as AssistantReportKind)}>
         {assistantReportOptions.filter(option=>option.value!=='project').map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
+      </Select>
       <DownloadMenu available={['PDF','Excel','Word']} busy={exportBusy} disabled={busy||fileBusy}
         label="Ekspor laporan" download={format=>void exportAssistantReport(reportKind,format).catch(()=>{})}/>
     </div>}
