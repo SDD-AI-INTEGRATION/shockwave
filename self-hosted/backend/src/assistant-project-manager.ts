@@ -38,9 +38,16 @@ export function selectProjectsByManager(projects:AssistantManagerProject[],reque
 export async function summarizeProjectsByManager(db:Pool,allowedIds:string[],requested:string) {
   if(!allowedIds.length)return {answer:'Tidak ada proyek yang tersedia dalam cakupan akses Anda.',sources:[],total:0};
   const {rows}=await db.query<AssistantManagerProject>(`SELECT p.id,p.code,p.name,p.status,
-    ${projectPmLabel} AS pm_name
+    coalesce(nullif(btrim(published.snapshot_pm),''), ${projectPmLabel}) AS pm_name
     FROM projects p
     ${projectPmUnitJoins}
+    LEFT JOIN LATERAL (
+      SELECT r.source_values->>28 AS snapshot_pm
+      FROM portfolio_active_publication a
+      JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id
+      WHERE a.singleton AND r.project_id=p.id
+      ORDER BY r.source_row LIMIT 1
+    ) published ON true
     WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL
     ORDER BY p.code`,[allowedIds]);
   const selected=selectProjectsByManager(rows,requested);
@@ -55,5 +62,5 @@ export async function summarizeProjectsByManager(db:Pool,allowedIds:string[],req
   const heading=`Ada ${count} proyek dengan Project Manager ${names.join(' / ')} dalam cakupan akses Anda:`;
   const details=preview.map((p,i)=>`${i+1}. ${p.code} — ${p.name} (${p.status})`).join('\n');
   const tail=count>preview.length?`\nDitampilkan ${preview.length} dari ${count} proyek. Gunakan ekspor untuk seluruh daftar.`:'';
-  return {answer:`${heading}\n${details}${tail}\nSumber: data proyek terotorisasi, bukan sampel GPT.`,sources:preview.map(p=>p.code),total:count};
+  return {answer:`${heading}\n${details}${tail}\nSumber: kolom PM snapshot portofolio terpublikasi (fallback master PM), dibatasi RBAC; bukan sampel GPT.`,sources:preview.map(p=>p.code),total:count};
 }
