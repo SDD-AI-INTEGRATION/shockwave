@@ -38,6 +38,9 @@ test('PM project count is computed from all authorized DB rows, not sampled 16 n
     called++;
     assert.match(sql,/p\.id=ANY\(\$1::uuid\[\]\)/);
     assert.match(sql,/master_pm_id/);
+    assert.match(sql,/source_values->>28/);
+    assert.match(sql,/portfolio_active_publication/);
+    assert.match(sql,/p\.archived_at IS NULL/);
     assert.deepEqual(values,[allowed.map(x=>x.id)]);
     return {rows:allowed};
   }} as unknown as Pool;
