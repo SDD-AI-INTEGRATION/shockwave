@@ -243,16 +243,17 @@ async function financeContractSummary(db:Pool, ids:string[], question:string) {
   const requested=question.match(/\bC\d{3}-\d{9}\b/i)?.[0]?.toUpperCase()||null;
   if(!ids.length)return {answer:'Tidak ada proyek dalam cakupan akses Anda.',sources:[]};
   const {rows}=await db.query<{
-    id:string;code:string;operational_amount:string|null;published_amount:string|null;snapshot_id:string|null;
+    id:string;code:string;operational_amount:string|null;published_amount:string|null;snapshot_id:string|null;amount_mismatch:boolean;
   }>(`SELECT p.id,p.code,p.contract_value::text AS operational_amount,
-      r.contract_amount::text AS published_amount,a.snapshot_id::text AS snapshot_id
+      r.contract_amount::text AS published_amount,a.snapshot_id::text AS snapshot_id,
+      p.contract_value IS DISTINCT FROM r.contract_amount AS amount_mismatch
     FROM projects p LEFT JOIN portfolio_active_publication a ON a.singleton
     LEFT JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id AND r.project_id=p.id
     WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL
       AND ($2::text IS NULL OR upper(p.code)=$2)`,[ids,requested]);
   if(requested&&!rows.length)return {answer:'Proyek tidak tersedia dalam cakupan akses Anda.',sources:[]};
   const unlinked=rows.filter(r=>r.snapshot_id===null||r.published_amount===null).length;
-  const mismatched=rows.filter(r=>r.published_amount!==null&&r.operational_amount!==r.published_amount).length;
+  const mismatched=rows.filter(r=>r.published_amount!==null&&r.amount_mismatch).length;
   const sentinels=rows.filter(r=>r.published_amount==='1'||r.operational_amount==='1').length;
   const duplicated=rows.length!==new Set(rows.map(r=>r.id)).size;
   const sources=requested?[requested]:[];
