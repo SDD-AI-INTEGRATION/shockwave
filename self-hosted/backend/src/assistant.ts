@@ -306,7 +306,7 @@ function assistantRecommendations(ctx:Context[]):string {
     if(p.open_risks.length)tasks.push('Tinjau risiko terbuka, tetapkan PIC serta target mitigasinya.');
     if(p.open_issues.length)tasks.push('Tindak lanjuti kendala terbuka dengan penanggung jawab.');
     if(!tasks.length)tasks.push('Validasi status proyek dan catat tindakan berikutnya bersama PM.');
-    return `Tindak lanjut untuk ${p.code} — ${p.name}:\n${tasks.map((v,i)=>${i+1}. ${v}).join('\n')}\nCatatan: rekomendasi berdasarkan data yang tercatat dan perlu validasi PM.`;
+    return `Tindak lanjut untuk ${p.code} — ${p.name}:\n${tasks.map((v,i)=>`${i+1}. ${v}`).join('\n')}\nCatatan: rekomendasi berdasarkan data yang tercatat dan perlu validasi PM.`;
   }).join('\n\n');
 }
 /** Deterministic answers used when no AI key is configured or the API fails. */
