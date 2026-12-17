@@ -485,14 +485,14 @@ export class AssistantController {
       return;
     }
     const sources = scope.map(p=>p.code);
-    const coverage = {selected:scope.length,accessible:ids.length};
+    const coverage = {selected:scope.length,accessible:selection.explicit?scope.length:ids.length};
     await audit(this.db,user,"assistant.asked",input.project_id || "portfolio");
     this.prepareAssistantStream(res);
     res.flushHeaders();
     const emit = (event: object) => { if (!res.destroyed) res.write(assistantJsonLine(event)); };
     emit({type:'coverage',coverage});
     if (!openAIEnabled() || !scope.length) {
-      const answer=verifiedAnswer(answerByRules(input.question,scope),scope,user);
+      const answer=verifiedAnswer(answerByRules(effectiveQuestion,scope),scope,user);
       emit({type:'delta',text:answer});
       emit({type:'done',mode:'rules',sources:assistantRelevantSources(answer,sources),coverage});res.end();return;
     }
