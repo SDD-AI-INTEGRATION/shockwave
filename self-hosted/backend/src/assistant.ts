@@ -489,6 +489,16 @@ export class AssistantController {
       res.end(assistantJsonLine({type:'done',mode:'guardrail',sources:[]}));
       return;
     }
+    // Project progress and risk facts are deterministic; do not let a model invent
+    // financial amounts, project statuses, or a wider sample for these queries.
+    if (selection.explicit && /^(?:ringkas|ringkasan|apa risiko|tampilkan progres|bagaimana progres|status proyek)/i.test(effectiveQuestion.trim())) {
+      const answer=verifiedAnswer(answerByRules(effectiveQuestion,scope),scope,user);
+      const sources=assistantRelevantSources(answer,scope.map(p=>p.code));
+      this.prepareAssistantStream(res);
+      res.write(assistantJsonLine({type:'delta',text:answer}));
+      res.end(assistantJsonLine({type:'done',mode:'rules',sources,coverage:{selected:scope.length,accessible:scope.length}}));
+      return;
+    }
     if(/rekomendasi|tindak lanjut|langkah berikut|apa yang harus dilakukan|mitigasi/i.test(effectiveQuestion)&&selection.explicit){
       const answer=assistantRecommendations(scope);
       this.prepareAssistantStream(res);
@@ -597,6 +607,10 @@ export class AssistantController {
     const selection=await authorizedQuestionIds(this.db,ids,input.question);
     const context = accessibleContext(await buildContext(this.db,selection.explicit?selection.ids:ids), user).map(({finance: _finance,...project})=>({...project,finance:undefined}));
     if(selection.explicit&&!context.length)return {answer:'Proyek tidak tersedia dalam cakupan akses Anda.',mode:'guardrail',sources:[]};
+    if(selection.explicit && /^(?:ringkas|ringkasan|apa risiko|tampilkan progres|bagaimana progres|status proyek)/i.test(input.question.trim())){
+      const answer=verifiedAnswer(answerByRules(input.question,context),context,user);
+      return {answer,mode:'rules',sources:assistantRelevantSources(answer,context.map(p=>p.code))};
+    }
     if(selection.explicit&&/rekomendasi|tindak lanjut|langkah berikut|apa yang harus dilakukan|mitigasi/i.test(input.question)){
       const answer=assistantRecommendations(context);
       return {answer,mode:'rules',sources:assistantRelevantSources(answer,context.map(p=>p.code))};
