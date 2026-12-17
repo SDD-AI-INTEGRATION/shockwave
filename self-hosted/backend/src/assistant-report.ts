@@ -5,7 +5,7 @@ import { projectHealth, todayIso, type ProjectHealth } from './insights.js';
 import { mayAct } from './menu-access.js';
 import { workflowScope } from './project-workflow.js';
 
-export const assistantReportKinds = ['all','active','completed','delayed','high_risk','no_progress'] as const;
+export const assistantReportKinds = ['all','active','completed','delayed','high_risk','no_progress','project'] as const;
 export type AssistantReportKind = typeof assistantReportKinds[number];
 export type AssistantReportRow = {
   code:string;name:string;customer:string;status:string;rag:string;progress:number;
@@ -22,7 +22,7 @@ const complete=(status:string)=>['completed','complete','done','selesai'].includ
 const titles:Record<AssistantReportKind,string>={
   all:'Daftar Seluruh Proyek',active:'Proyek Aktif',completed:'Proyek Selesai',
   delayed:'Proyek Terhambat dan Terlambat',high_risk:'Proyek dengan Risiko Tinggi',
-  no_progress:'Proyek Aktif dengan Progres 0%',
+  no_progress:'Proyek Aktif dengan Progres 0%',project:'Detail Proyek',
 };
 const descriptions:Record<AssistantReportKind,string>={
   all:'Seluruh proyek dalam cakupan hak akses akun.',
@@ -31,6 +31,7 @@ const descriptions:Record<AssistantReportKind,string>={
   delayed:'Proyek aktif dengan keterlambatan target atau indikator risiko RAG merah.',
   high_risk:'Proyek dengan risiko tinggi terbuka yang diizinkan untuk akun ini.',
   no_progress:'Proyek aktif dengan progres tercatat 0%; tidak otomatis berarti terlambat.',
+  project:'Informasi proyek yang dipilih berdasarkan hak akses akun.',
 };
 export function selectAssistantReportRows(
   projects:ProjectHealth[],kind:AssistantReportKind,canReadRisk:boolean,
@@ -59,21 +60,29 @@ export function selectAssistantReportRows(
 
 /** Always rebuild the export against the caller's server-authorized workflow IDs.
  * The browser never supplies project rows or a precomputed summary. */
-export async function buildAssistantReport(db:Pool,user:User,kind:AssistantReportKind):Promise<AssistantReport> {
+export async function buildAssistantReport(db:Pool,user:User,kind:AssistantReportKind,code?:string):Promise<AssistantReport> {
   if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'assistant','read')))
     throw new ForbiddenException('Akses Tanya Asisten tidak diizinkan.');
   const canReadRisk=user.role==='admin'||mayAct(user.access_group,'risks','read');
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
   const ids=(await workflowScope(db,user)).projectIds;
   if(ids.length>5000)throw new ForbiddenException('Cakupan terlalu besar untuk ekspor interaktif.');
-  const projects=await projectHealth(db,ids);
+  let selected=ids;
+  if(kind==='project'){
+    if(!code||!/^C\d{3}-\d{9}$/.test(code))
+      throw new ForbiddenException('Kode proyek tidak valid.');
+    const {rows}=await db.query<{id:string}>(`SELECT id FROM projects
+      WHERE id=ANY($1::uuid[]) AND upper(code)=$2 AND archived_at IS NULL`,[ids,code]);
+    selected=rows.map(row=>row.id);
+  }
+  const projects=await projectHealth(db,selected);
   const rows=selectAssistantReportRows(projects,kind,canReadRisk);
   const activeCount=projects.filter(p=>active(p.status)).length;
   const completedCount=projects.filter(p=>complete(p.status)).length;
   const delayedCount=projects.filter(p=>active(p.status)&&(p.days_late>0||p.rag==='red')).length;
   const highRisk=canReadRisk?projects.filter(p=>p.risks.high>0).length:null;
   return {kind,title:titles[kind],description:descriptions[kind],generated_at:todayIso(),
-    scope_count:projects.length,count:rows.length,
+    scope_count:ids.length,count:rows.length,
     summary:{active:activeCount,completed:completedCount,delayed:delayedCount,high_risk:highRisk},
     columns:['Kode Proyek','Nama Proyek','Pelanggan','Status','RAG','Progres (%)','Target','Terlambat (hari)','Risiko Tinggi','Laporan Terakhir','Catatan'],
     rows,source:'authorized-project-database',
