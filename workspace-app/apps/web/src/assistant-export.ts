@@ -8,6 +8,8 @@ export const assistantReportOptions=[
   {value:'delayed',label:'Proyek terhambat / terlambat'},
   {value:'high_risk',label:'Risiko tinggi'},
   {value:'no_progress',label:'Progres 0%'},
+  {value:'due_soon',label:'Tenggat 30 hari'},
+  {value:'no_report',label:'Tanpa laporan terbaru'},
   {value:'project',label:'Proyek spesifik'},
 ] as const;
 export type AssistantReportKind=typeof assistantReportOptions[number]['value'];
@@ -34,6 +36,8 @@ export function assistantReportKind(text:string):AssistantReportKind|null {
   if(/terhambat|terlambat|overdue|melewati target|delay|telat/.test(q))return 'delayed';
   if(/risiko tinggi|high.risk/.test(q))return 'high_risk';
   if(/0\s*%|tanpa progres|belum progres|nol persen/.test(q))return 'no_progress';
+  if(/30\s*hari|jatuh tempo|mendekati target/.test(q))return 'due_soon';
+  if(/tanpa laporan|belum (ada )?laporan mingguan/.test(q))return 'no_report';
   if(/selesai|completed/.test(q))return 'completed';
   if(/aktif|berjalan/.test(q))return 'active';
   if(/\bC\d{3}-\d{9}\b/i.test(text))return 'project';
