@@ -50,3 +50,12 @@ test('all advertised report categories are supported by the selector',()=>{
     if(kind!=='high_risk')assert.doesNotThrow(()=>selectAssistantReportRows(rows,kind,false));
   }
 });
+
+test('extra PMO report categories respect timeline and operations permissions',()=>{
+  assert.deepEqual(selectAssistantReportRows(rows,'due_soon',true).map(row=>row.code),['C001-639240078']);
+  assert.equal(selectAssistantReportRows(rows,'no_report',true,true).length,2);
+  assert.throws(()=>selectAssistantReportRows(rows,'no_report',true,false),/Akses laporan operasional/);
+  const limited=selectAssistantReportRows(rows,'all',false,false);
+  assert.ok(limited.every(row=>row.last_report===null));
+  assert.ok(limited.every(row=>row.rag==='-'));
+});
