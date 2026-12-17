@@ -60,7 +60,7 @@ export function selectAssistantReportRows(
 /** Always rebuild the export against the caller's server-authorized workflow IDs.
  * The browser never supplies project rows or a precomputed summary. */
 export async function buildAssistantReport(db:Pool,user:User,kind:AssistantReportKind):Promise<AssistantReport> {
-  if(user.role!=='admin'&&!mayAct(user.access_group,'assistant','read'))
+  if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'assistant','read')))
     throw new ForbiddenException('Akses Tanya Asisten tidak diizinkan.');
   const canReadRisk=user.role==='admin'||mayAct(user.access_group,'risks','read');
   if(kind==='high_risk'&&!canReadRisk)throw new ForbiddenException('Akses daftar risiko diperlukan.');
