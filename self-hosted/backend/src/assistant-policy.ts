@@ -43,7 +43,9 @@ function trimAssistantPunctuation(value:string):string {
 }
 export function assistantSocialAnswer(question:string):string|null {
   const q=trimAssistantPunctuation(normalizeAssistantInput(question));
-  if(socialGreetings.has(q)) return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
+  // A combined greeting is still social, not a portfolio request.
+  const combinedGreeting=/^(?:halo|hai|hi|hello|hey),?\s+(?:selamat (?:pagi|siang|sore|malam)|pagi)$/.test(q);
+  if(socialGreetings.has(q)||combinedGreeting) return 'Halo! Ada yang bisa saya bantu terkait proyek atau aktivitas PMO hari ini?';
   if(socialThanks.has(q)) return 'Sama-sama! Ada lagi yang bisa saya bantu?';
   if(socialSmallTalk.has(q)) return 'Saya siap membantu. Ada proyek atau tugas PMO yang ingin dibahas?';
   return null;
