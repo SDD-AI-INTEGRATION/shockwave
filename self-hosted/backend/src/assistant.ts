@@ -388,10 +388,12 @@ export class AssistantController {
   constructor(@Inject("DB") private readonly db: Pool) {}
 
   @Get("assistant/report")
-  async downloadReport(@Req() req:Request, @Res({passthrough:true}) res:Response, @Query("kind") kind:unknown) {
+  async downloadReport(@Req() req:Request, @Res({passthrough:true}) res:Response,
+    @Query("kind") kind:unknown,@Query("code") code:unknown) {
     const user=await currentUser(this.db,req);
     const reportKind=parse(z.enum(assistantReportKinds),kind);
-    const report=await buildAssistantReport(this.db,user,reportKind);
+    const projectCode=reportKind==='project'?parse(z.string().regex(/^C\d{3}-\d{9}$/),code):undefined;
+    const report=await buildAssistantReport(this.db,user,reportKind,projectCode);
     await audit(this.db,user,'assistant.report.exported',reportKind);
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
