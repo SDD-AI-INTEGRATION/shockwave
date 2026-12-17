@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext, assistantJsonLine, resolveAssistantQuestion } from '../src/assistant.js';
+import { assistantGuardrail, assistantSocialReply, assistantApplicationHelp, assistantRelevantSources, retrieveAssistantContext, assistantJsonLine, resolveAssistantQuestion, assessSnapshotContractRows } from '../src/assistant.js';
 
 test('scoped retrieval returns only supplied ACL-filtered projects, capped at 16',()=>{
   const data=Array.from({length:25},(_,i)=>({
@@ -124,4 +124,17 @@ test('P1 context and source selection never cite unrelated projects',()=>{
   const projects=['C233-839240076','C001-613260093'];
   assert.deepEqual(assistantRelevantSources('Tindak lanjut untuk C233-839240076',projects),['C233-839240076']);
   assert.deepEqual(assistantRelevantSources('Halo!',projects),[]);
+});
+
+test('P0 financial UAT: published snapshots must reconcile before totals are displayed',()=>{
+  const row=(id:string,operational_amount:string|null,published_amount:string|null,amount_mismatch=false)=>({
+    id,code:'C001-613260093',operational_amount,published_amount,
+    snapshot_id:'00000000-0000-0000-0000-000000000001',amount_mismatch,
+  });
+  assert.equal(assessSnapshotContractRows([row('a','20000000','20000000')]).verified,true);
+  assert.equal(assessSnapshotContractRows([row('a','1','1')]).verified,false);
+  assert.equal(assessSnapshotContractRows([row('a','0',null)]).unlinked,1);
+  assert.equal(assessSnapshotContractRows([row('a','0','40000000',true)]).mismatched,1);
+  assert.equal(assessSnapshotContractRows([row('a','10','10'),row('a','10','10')]).duplicated,true);
+  assert.equal(assessSnapshotContractRows([]).verified,false);
 });
