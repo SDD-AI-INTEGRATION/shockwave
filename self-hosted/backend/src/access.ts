@@ -46,7 +46,7 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   const route = typeof req.route?.path === "string" ? req.route.path : req.path;
   const kind = req.params?.kind;
   if(user.role!=='admin'&&!user.access_group&&!route.startsWith('/api/auth/'))throw new ForbiddenException('Akun belum memiliki grup akses. Hubungi administrator.');
-  if(user.role==='viewer'&&!['GET','HEAD'].includes(req.method)&&route!=='/api/assistant/ask'&&!route.startsWith('/api/auth/')&&!route.startsWith('/api/notifications/'))throw new ForbiddenException('Akses hanya baca.');
+  if(user.role==='viewer'&&!['GET','HEAD'].includes(req.method)&&!['/api/assistant/ask','/api/assistant/stream','/api/assistant/feedback'].includes(route)&&!route.startsWith('/api/auth/')&&!route.startsWith('/api/notifications/'))throw new ForbiddenException('Akses hanya baca.');
   if (user.access_group && !groupAllows(user.access_group, route, req.method, typeof kind === "string" ? kind : undefined))
     throw new ForbiddenException("Grup Anda tidak memiliki akses ke tindakan atau menu ini.");
   return user;

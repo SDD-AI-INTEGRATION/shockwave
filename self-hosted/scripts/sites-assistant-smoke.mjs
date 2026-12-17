@@ -1100,9 +1100,12 @@ try {
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
-  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/ask'));
+  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/stream'));
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
-  assert.equal((await pending).postDataJSON().model,undefined);
+  const assistantStreamRequest=(await pending).postDataJSON();
+  assert.equal(assistantStreamRequest.model,undefined);
+  assert.equal(assistantStreamRequest.question,'Ringkas progres');
+  assert.deepEqual(assistantStreamRequest.history,[]);
   // The empty portfolio avoids a paid request while exercising the authenticated backend.
   await page.getByRole('log').getByText(/belum ada proyek|Portofolio:|tidak ada proyek/i).first().waitFor();
   const denied=await page.request.post(origin+'/api/assistant/ask',{headers:{Origin:origin},data:{question:'Ringkas progres',model:'unconfigured'}});
@@ -1110,7 +1113,7 @@ try {
   // Published v133 groups the sample MoM participants by party in the actual Word file.
   // The deterministic sample must not send any question or project data to an AI provider.
   const momRequests=[];
-  const trackMomRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')momRequests.push(request.url())};
+  const trackMomRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))momRequests.push(request.url())};
   page.on('request',trackMomRequest);
   try{
     await page.getByLabel('Pesan',{exact:true}).fill('Buatkan contoh notulen rapat (MOM) proyek dalam file Word.');
@@ -1187,7 +1190,7 @@ try {
   const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
   await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
   const revenueRequests=[];
-  const trackRevenueRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')revenueRequests.push(request.url())};
+  const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
   try{
     await page.reload();
@@ -1200,7 +1203,7 @@ try {
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
       const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
       await downloadButton.waitFor();
-      assert.match(await result.locator('p.pre-wrap').innerText(),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      assert.match((await result.locator('.assistant-markdown').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
       const paper=result.locator('article.paper');
       const excel=format==='Excel';
       const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
