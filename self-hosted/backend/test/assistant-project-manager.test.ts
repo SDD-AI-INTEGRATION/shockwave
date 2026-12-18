@@ -22,6 +22,16 @@ test('PM intent reads full name or initials but does not steal generic project q
   assert.equal(requestedProjectManager('Project manager Dian R. P'),null);
 });
 
+test('CodeQL regression: whitespace-heavy PM prompts parse without backtracking',()=>{
+  const spaces=' '.repeat(1500);
+  const tabs='\t'.repeat(1500);
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+spaces+'nya'+spaces+'Dian R. P'),'Dian R. P');
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+tabs+'nya'+tabs+'Dian R. P'),'Dian R. P');
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+spaces+'Dian R. P'), 'Dian R. P');
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+spaces+'Dian R. P sekarang'),'Dian R. P');
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+spaces+'Dian R. P.'),'Dian R. P');
+  assert.equal(requestedProjectManager('ada berapa proyek pm'+spaces.repeat(3)+'Dian R. P'),null);
+});
 test('PM match includes one unambiguous full-name expansion without merging different managers',()=>{
   const projects=[row(1,'Dian R.P'),row(2,'Dian Rosa Pratama'),row(3,'Sandi Rosa Pratama')];
   assert.deepEqual(selectProjectsByManager(projects,'Dian R. P').rows.map(x=>x.code),
