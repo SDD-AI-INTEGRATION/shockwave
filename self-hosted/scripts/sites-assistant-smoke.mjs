@@ -271,7 +271,7 @@ try {
   const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
   assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Target Korporat','Customer','Proyek','Riwayat Impor']);
   await masterTabs.getByRole('tab',{name:'Riwayat Impor',exact:true}).click();
-  const masterProjectRegion=page.getByRole('region',{name:'Master Project',exact:true});
+  const masterProjectRegion=page.getByRole('region',{name:'Riwayat impor proyek',exact:true});
   await page.getByRole('region',{name:'Riwayat unggahan',exact:true}).getByText('Belum ada riwayat unggahan.',{exact:true}).waitFor();
   assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await settingsTabs.getByRole('tab',{name:'Pengguna',exact:true}).click();
