@@ -11,6 +11,7 @@ import type { User } from "./security.js";
 import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI, assistantEstimatedCost } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
 import { assistantReportKinds, buildAssistantReport } from './assistant-report.js';
+import { requestedProjectManager, summarizeProjectsByManager } from './assistant-project-manager.js';
 import { assistantPolicyRefusal, assistantSocialAnswer, normalizeAssistantInput, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
 
 
@@ -480,6 +481,15 @@ export class AssistantController {
       res.write(assistantJsonLine({type:'delta',text:result.answer}));
       res.end(assistantJsonLine({type:'done',mode:'database',sources:result.sources}));return;
     }
+    const managerName=requestedProjectManager(input.question);
+    if(managerName){
+      const result=await summarizeProjectsByManager(this.db,ids,managerName);
+      await audit(this.db,user,'assistant.asked','manager-project-count');
+      this.prepareAssistantStream(res);
+      res.write(assistantJsonLine({type:'delta',text:result.answer}));
+      res.end(assistantJsonLine({type:'done',mode:'database',sources:result.sources,coverage:{selected:ids.length,accessible:ids.length}}));
+      return;
+    }
     if (isAggregateQuestion(input.question)) {
       const aggregate = await portfolioAggregate(this.db,ids);
       const answer = formatPortfolioAggregate(aggregate);
@@ -612,6 +622,13 @@ export class AssistantController {
       const data=await financeContractSummary(this.db,ids,input.question);
       await audit(this.db,user,'assistant.asked','finance-aggregate');
       return {...data,mode:'database'};
+    }
+    const managerName=requestedProjectManager(input.question);
+    if(managerName&&!input.attachments.length){
+      const result=await summarizeProjectsByManager(this.db,ids,managerName);
+      await audit(this.db,user,'assistant.asked','manager-project-count');
+      return {answer:result.answer,mode:'database',sources:result.sources,
+        coverage:{selected:ids.length,accessible:ids.length}};
     }
     if (isAggregateQuestion(input.question) && !input.attachments.length) {
       const aggregate = await portfolioAggregate(this.db,ids);
