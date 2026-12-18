@@ -4,19 +4,71 @@ import {projectPmLabel,projectPmUnitJoins} from './project-pm-unit.js';
 export type AssistantManagerProject = {
   id:string;code:string;name:string;status:string;pm_name:string|null;
 };
-const words=(value:string)=>value.normalize('NFKC')
-  .toLocaleLowerCase('id-ID').replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).filter(Boolean);
-
-/** Recognize explicit PM project-list/count requests only. */
+/** Normalize and tokenize without a backtracking regular expression. */
+function words(value:string):string[] {
+  const tokens:string[]=[];
+  let token='';
+  for(const char of value.normalize('NFKC').toLocaleLowerCase('id-ID')){
+    if(/[\p{L}\p{N}]/u.test(char))token+=char;
+    else if(token){tokens.push(token);token='';}
+  }
+  if(token)tokens.push(token);
+  return tokens;
+}
+function collapseWhitespace(value:string):string {
+  let output='',separated=false;
+  for(const char of value){
+    if(/\s/u.test(char)){
+      if(!separated){output+=' ';separated=true;}
+    }else{output+=char;separated=false;}
+  }
+  return output.trim();
+}
+function wordBoundary(value:string,index:number):boolean {
+  return index<0||index>=value.length||!/[\p{L}\p{N}]/u.test(value[index]);
+}
+function findPmNameStart(value:string):number {
+  const normalized=value.toLocaleLowerCase('id-ID');
+  for(const marker of ['project manager','manajer proyek','pm']){
+    let index=normalized.indexOf(marker);
+    while(index>=0){
+      const end=index+marker.length;
+      if(wordBoundary(normalized,index-1)&&wordBoundary(normalized,end))return end;
+      index=normalized.indexOf(marker,index+1);
+    }
+  }
+  return -1;
+}
+function removeTrailingPunctuation(value:string):string {
+  let end=value.length;
+  while(end>0&&('?.!'.includes(value[end-1])||/\s/u.test(value[end-1])))end--;
+  return value.slice(0,end);
+}
+function removePrefixWord(value:string,prefix:string):string|null {
+  const lower=value.toLocaleLowerCase('id-ID');
+  return lower.startsWith(prefix)&&wordBoundary(lower,prefix.length)
+    ? value.slice(prefix.length).trimStart():null;
+}
+/** Recognize explicit Project Manager project-list/count requests without ReDoS. */
 export function requestedProjectManager(question:string):string|null {
-  if(!/\b(?:proyek|project|projek)\b/i.test(question)||
-     !/\b(?:project\s*manager|manajer\s*proyek|pm)\b/i.test(question)||
-     !/\b(?:berapa|jumlah|banyak|daftar|list|mana|ditangani|dipegang|pegang)\b/i.test(question))
+  if(question.length>2000)return null;
+  const normalized=collapseWhitespace(question);
+  if(!/\b(?:proyek|project|projek)\b/i.test(normalized)||
+     !/\b(?:berapa|jumlah|banyak|daftar|list|mana|ditangani|dipegang|pegang)\b/i.test(normalized))
     return null;
-  const m=/(?:project\s*manager|manajer\s*proyek|pm)(?:\s*[- ]?\s*nya)?\s*(?::|adalah|bernama|=)?\s+(.+)$/i.exec(question);
-  if(!m)return null;
-  const requested=m[1].replace(/[?!.\s]+$/g,'').replace(/\s+(?:sekarang|saat ini|di shockwave)$/i,'').trim();
-  return requested&&requested.length<=100&&words(requested).length>=2?requested:null;
+  const start=findPmNameStart(normalized);
+  if(start<0)return null;
+  let rest=normalized.slice(start).trimStart();
+  const suffix=removePrefixWord(rest,'-nya')??removePrefixWord(rest,'nya');
+  if(suffix!==null)rest=suffix;
+  if(rest.startsWith(':')||rest.startsWith('='))rest=rest.slice(1).trimStart();
+  rest=removePrefixWord(rest,'adalah')??removePrefixWord(rest,'bernama')??rest;
+  rest=removeTrailingPunctuation(rest);
+  for(const trailer of [' sekarang',' saat ini',' di shockwave']){
+    if(rest.toLocaleLowerCase('id-ID').endsWith(trailer))
+      rest=removeTrailingPunctuation(rest.slice(0,-trailer.length));
+  }
+  return rest.length>0&&rest.length<=100&&words(rest).length>=2?rest:null;
 }
 function aliasMatch(query:string,label:string):boolean {
   const q=words(query),p=words(label);
