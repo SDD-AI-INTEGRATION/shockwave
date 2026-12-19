@@ -6,7 +6,8 @@ export type AssistantManagerProject = {
 };
 export type PublishedManagerRow = {
   project_code:string;name:string|null;status:string|null;pm_name:string|null;
-  project_id:string|null;link_state:'linked'|'unlinked'|'unavailable'|'out_of_scope';
+  source_pm_name?:string|null;
+  project_id:string|null;link_state:'linked'|'unlinked'|'unavailable'|'out_of_scope'|'current_only';
 };
 export type PublishedManagerSummary = {
   rows:PublishedManagerRow[];ambiguous:string[];total:number;
@@ -157,20 +158,36 @@ export async function summarizeProjectsByManager(
   };
   const operationalCount=selected.rows.length;
   if(includePublishedSnapshot){
-    // Only callers with the backend administrative role can enable this.
-    const {rows:snapshotRows}=await db.query<PublishedManagerRow>(`SELECT
-      r.project_code,r.source_values->>2 AS name,r.source_values->>24 AS status,
-      r.source_values->>28 AS pm_name,r.project_id,
-      CASE
-        WHEN r.project_id IS NULL THEN 'unlinked'
-        WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable'
-        WHEN p.id=ANY($1::uuid[]) THEN 'linked'
-        ELSE 'out_of_scope'
-      END AS link_state
+    // Reproduce active-dashboard PM presentation: linked workbook rows use
+    // operational PM metadata, and current workflow projects absent from the
+    // published workbook are shown as native dashboard rows.
+    const {rows:snapshotRows}=await db.query<PublishedManagerRow>(`WITH report AS (
+      SELECT r.project_code,r.source_values->>2 AS name,r.source_values->>24 AS status,
+        r.source_values->>28 AS source_pm_name,
+        CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN ${projectPmLabel}
+          ELSE r.source_values->>28 END AS pm_name,
+        r.project_id,
+        CASE
+          WHEN r.project_id IS NULL THEN 'unlinked'
+          WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable'
+          WHEN p.id=ANY($1::uuid[]) THEN 'linked'
+          ELSE 'out_of_scope'
+        END AS link_state
       FROM portfolio_active_publication a
       JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id
       LEFT JOIN projects p ON p.id=r.project_id
-      WHERE a.singleton ORDER BY r.source_row`,[allowedIds]);
+      ${projectPmUnitJoins}
+      WHERE a.singleton
+    ), native AS (
+      SELECT p.code AS project_code,p.name,p.status,
+        NULL::text AS source_pm_name,
+        ${projectPmLabel} AS pm_name,p.id AS project_id,
+        'current_only'::text AS link_state
+      FROM projects p
+      ${projectPmUnitJoins}
+      WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM report r WHERE r.project_id=p.id)
+    ) SELECT * FROM report UNION ALL SELECT * FROM native ORDER BY project_code`,[allowedIds]);
     if(snapshotRows.length){
       const published=summarizePublishedManagerRows(snapshotRows,requested);
       if(published.ambiguous.length)return {
@@ -178,17 +195,21 @@ export async function summarizeProjectsByManager(
         sources:[],total:0,
       };
       const label=published.rows[0]?.pm_name??selected.rows[0]?.pm_name??requested;
+      const rawSnapshotCount=snapshotRows.filter(row=>row.link_state!=='current_only'&&row.link_state!=='out_of_scope'&&row.source_pm_name&&aliasMatch(requested,row.source_pm_name)).length;
+      const nativeCount=published.rows.filter(row=>row.link_state==='current_only').length;
+      const changedPm=published.rows.filter(row=>row.link_state==='linked'&&row.source_pm_name!==row.pm_name);
       const list=published.rows.slice(0,50).map((row,i)=>{
         const state=row.link_state==='linked'?'terhubung ke proyek':
           row.link_state==='unlinked'?'BELUM TERHUBUNG ke proyek':
+          row.link_state==='current_only'?'proyek operasional belum ada di snapshot':
           'proyek tidak tersedia/diarsipkan';
         return `${i+1}. ${row.project_code} — ${row.name??'Nama belum tercatat'} (${state})`;
       }).join('\n');
       const tail=published.total>50?`\nDitampilkan 50 dari ${published.total} baris.`:'';
-      const warning=published.unlinked||published.unavailable||
+      const warning=published.unlinked||published.unavailable||nativeCount||changedPm.length||
         published.total!==operationalCount?
-          `\nPerlu rekonsiliasi: ${published.unlinked} baris belum terhubung dan ${published.unavailable} proyek tidak tersedia/diarsipkan. Total proyek operasional dengan PM ini dalam scope: ${operationalCount}. Jangan menyamakan jumlah baris workbook dengan jumlah proyek terhubung.`:'';
-      const answer=`Snapshot portofolio terpublikasi memuat ${published.total} baris untuk Project Manager ${label}; ${published.linked} terhubung ke proyek aktif/selesai dalam cakupan.\n${list||'Tidak ada baris yang cocok.'}${tail}${warning}\nSumber: snapshot portofolio yang terpublikasi dan data proyek dalam scope, bukan sampel GPT.`;
+          `\nPerlu rekonsiliasi: ${published.unlinked} baris belum terhubung dan ${published.unavailable} proyek tidak tersedia/diarsipkan. Total proyek operasional dengan PM ini dalam scope: ${operationalCount}. Dashboard memakai PM operasional untuk proyek terhubung; ${nativeCount} proyek hanya ada di daftar operasional dan ${changedPm.length} proyek memiliki label PM snapshot berbeda. Jangan menyamakan jumlah baris workbook dengan jumlah proyek terhubung.`:'';
+      const answer=`Tampilan portofolio aktif memuat ${published.total} proyek/baris untuk Project Manager ${label} (PM dari workbook mentah: ${rawSnapshotCount} baris); ${published.linked} terhubung ke proyek dan ${nativeCount} merupakan proyek operasional tambahan.\n${list||'Tidak ada baris yang cocok.'}${tail}${warning}\nSumber: data dashboard portofolio aktif (PM operasional mengesampingkan PM workbook pada proyek terhubung), dibatasi RBAC; bukan sampel GPT.`;
       const allowed=new Set(selected.rows.map(row=>row.code.toUpperCase()));
       return {answer,sources:published.rows.slice(0,50).filter(row=>row.link_state==='linked'&&allowed.has(row.project_code.toUpperCase())).map(row=>row.project_code),total:published.total};
     }
