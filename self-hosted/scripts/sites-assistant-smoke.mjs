@@ -1858,7 +1858,7 @@ try {
       await passkeyPage.getByRole('button',{name:'Tambah passkey',exact:true}).click();
       const registration=passkeyPage.getByRole('dialog',{name:'Daftarkan passkey',exact:true});
       await registration.locator('#passkey-device-label').fill('Chromium virtual QA');
-      await registration.getByLabel('Kata sandi saat ini').fill(password);
+      await registration.locator('input[name="password"]').fill(password);
       await registration.getByRole('button',{name:'Daftarkan passkey',exact:true}).click();
       await passkeyPage.getByRole('button',{name:'Hapus Chromium virtual QA'}).waitFor();
       const keys=(await pool.query("SELECT label,octet_length(public_key) AS key_bytes FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='sites@example.test')")).rows;
