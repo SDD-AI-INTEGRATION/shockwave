@@ -96,7 +96,17 @@ test('Superadmin reconciliation separates 16 published PM rows from 15 linked op
   const db={query:async(sql:string,values:unknown[])=>{
     queries++;
     assert.deepEqual(values,[operational.map(p=>p.id)]);
-    assert.match(sql,/portfolio_active_publication/);
+    if(queries===1){
+      // Canonical operational PM count must not inherit stale workbook labels.
+      assert.match(sql,/master_pm_id/);
+      assert.match(sql,/p\.id=ANY\(\$1::uuid\[\]\)/);
+      assert.doesNotMatch(sql,/portfolio_active_publication/);
+    }else{
+      // The second query reconciles linked and unlinked published workbook rows.
+      assert.match(sql,/portfolio_active_publication/);
+      assert.match(sql,/native AS/);
+      assert.match(sql,/source_values->>28 AS source_pm_name/);
+    }
     return {rows:queries===1?operational:snapshot};
   }} as unknown as Pool;
   const result=await summarizeProjectsByManager(db,operational.map(p=>p.id),'Dian R. P',true);
