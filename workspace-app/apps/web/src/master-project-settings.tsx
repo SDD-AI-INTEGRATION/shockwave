@@ -3,6 +3,7 @@ import { api, Button, DataTable, ErrorBox, PendingButton, Pill } from './ui';
 import { downloadFile } from './download';
 import { FormatIcon } from './download-menu';
 import { spreadsheetType } from './workspace-workbooks';
+import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 
 type SnapshotMetadata = {
   id:string; year:number; month:number; revision:number; created_at:string;
@@ -34,11 +35,13 @@ export function MasterProjectSettings(){
     }).catch((e:Error)=>{if(active)setError(e.message);});
     return ()=>{active=false;};
   },[attempt]);
+  const [query,setQuery]=useState('');
+  const rows=history?.filter(entry=>matchesSettingsSearch(query,entry.file_name,entry.uploaded_by,date.format(new Date(entry.created_at))))??[];
   const active=history?.find(entry=>entry.is_active);
   return <>
-    <section className="panel padded" aria-label="Master Project">
-      <h2>Master Project</h2>
-      <p className="muted">Terbitkan versi baru melalui Impor Excel di modul Proyek. Riwayat dan file asli tersimpan di server.</p>
+    <section className="panel padded" aria-label="Riwayat impor proyek">
+      <h2>Riwayat impor proyek</h2>
+      <p className="muted">Terbitkan versi baru melalui Impor Excel di Pengaturan → Master → Proyek. Riwayat dan file asli tersimpan di server.</p>
       {error&&<ErrorBox message={error}/>}
       {!history&&(error?<Button className="button" onClick={()=>setAttempt(n=>n+1)}>Coba lagi</Button>:<p role="status">Memuat riwayat unggahan…</p>)}
       {history&&<section aria-label="File aktif">
@@ -52,7 +55,8 @@ export function MasterProjectSettings(){
     </section>
     {history&&<section className="panel workspace-master" aria-label="Riwayat unggahan">
       <div className="table-heading spaced"><h2>Riwayat unggahan</h2></div>
-      <DataTable rows={history} rowKey={entry=>entry.id} empty="Belum ada riwayat unggahan." columns={[
+      <div className="table-toolbar"><SettingsSearch label="Cari riwayat impor" placeholder="Cari nama file, pengunggah, atau tanggal…" value={query} change={setQuery} count={rows.length} total={history.length}/></div>
+      <DataTable rows={rows} searchKey={query} rowKey={entry=>entry.id} empty={query.trim()?'Tidak ada unggahan yang cocok.':'Belum ada riwayat unggahan.'} columns={[
         {id:'file',label:'File',render:entry=><strong>{entry.file_name??'File asli tidak tersedia'}</strong>},
         {id:'user',label:'Pengunggah',render:entry=>entry.uploaded_by??'—'},
         {id:'time',label:'Diunggah',render:entry=>date.format(new Date(entry.created_at))+' WIB'},

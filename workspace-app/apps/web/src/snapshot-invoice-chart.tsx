@@ -1,4 +1,4 @@
-import {rupiahJuta} from '../../../packages/shared/money-display';
+import {dashboardRupiah} from '../../../packages/shared/money-display';
 import {months} from '../../../packages/shared/corporate-target';
 import {sumKnown,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 
@@ -25,7 +25,7 @@ export function SnapshotInvoiceChart({scope,year,active,choose}:{scope:SnapshotR
   return <section className="panel padded portfolio-invoice" aria-label="Invoice bulanan">
     <h3>Invoice bulanan</h3>
     <div className="portfolio-invoice-meta">
-      <p>Persentase terhadap selisih kontrak porsi {year} dan realisasi. Nominal mengikuti workbook.</p><span>{year} · Rp juta</span>
+      <p>Persentase terhadap selisih kontrak porsi {year} dan realisasi. Nominal mengikuti workbook.</p><span>{year} · juta</span>
     </div>
     <div className="portfolio-months">
       {[0,3,6,9].map(start=><div className="portfolio-month-group" key={start}>
@@ -35,10 +35,10 @@ export function SnapshotInvoiceChart({scope,year,active,choose}:{scope:SnapshotR
           {amounts.slice(start,start+3).map((value,offset)=>{
             const index=start+offset,point=position(Number(value??0n)),percent=share(value);
             const selectable=scope.some(row=>matchesSnapshotInvoice(row,index));
-            return <button key={index} type="button" aria-label={months[index]+' · '+(value===null?'Nominal belum tersedia':rupiahJuta(value))+' · '+percent}
+            return <button key={index} type="button" aria-label={months[index]+' · '+(value===null?'Nominal belum tersedia':dashboardRupiah(value)+' juta')+' · '+percent}
               aria-pressed={active===index} disabled={!selectable&&active!==index} onClick={()=>choose(index)}>
               <span className="portfolio-month-column" aria-hidden="true">
-                <span className="portfolio-month-annotation" style={{bottom:Math.max(zero,point)+'%'}}><strong>{rupiahJuta(value)}</strong><small>{percent}</small></span>
+                <span className="portfolio-month-annotation" style={{bottom:Math.max(zero,point)+'%'}}><strong>{dashboardRupiah(value)}</strong><small>{percent}</small></span>
                 {value!==null&&value!==0n&&<i data-negative={value<0n} style={{bottom:Math.min(zero,point)+'%',height:Math.abs(point-zero)+'%'}}/>}
               </span>
               <span>{months[index].slice(0,3)}</span>
