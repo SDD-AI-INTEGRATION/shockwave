@@ -162,7 +162,12 @@ export async function summarizeProjectsByManager(
     // operational PM metadata, and current workflow projects absent from the
     // published workbook are shown as native dashboard rows.
     const {rows:snapshotRows}=await db.query<PublishedManagerRow>(`WITH report AS (
-      SELECT r.project_code,r.source_values->>2 AS name,r.source_values->>24 AS status,
+      SELECT CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN p.code
+          ELSE r.project_code END AS project_code,
+        CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN p.name
+          ELSE r.source_values->>2 END AS name,
+        CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN p.status
+          ELSE r.source_values->>24 END AS status,
         r.source_values->>28 AS source_pm_name,
         CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN ${projectPmLabel}
           ELSE r.source_values->>28 END AS pm_name,
