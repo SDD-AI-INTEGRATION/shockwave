@@ -59,7 +59,7 @@ export async function serverAuth(path:string,method:string,body:unknown):Promise
   if(path==='/auth/login')body={email:input?.id,password:input?.password};
   if(path==='/auth/password'){method='POST';body={current_password:input?.old,password:input?.password};}
   if(path==='/auth/security')target='/auth/sessions';
-  if(path==='/auth/passkeys/register/options')body={password:input?.password,label:'Passkey Shockwave'};
+  if(path==='/auth/passkeys/register/options')body={password:input?.password,label:input?.label??'Passkey Shockwave'};
   const result=await fetch('/api'+target,{
     method,headers:body===undefined?undefined:{'Content-Type':'application/json'},
     body:body===undefined?undefined:JSON.stringify(body),
