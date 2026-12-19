@@ -4,6 +4,7 @@ import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
+import {canImportProjects,mayAct} from './menu-access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -36,7 +37,7 @@ function amount(value:unknown){
   if(!Number.isSafeInteger(rounded)||Math.abs(converted-rounded)>Math.max(1e-6,Math.abs(converted)*Number.EPSILON*2))throw new BadRequestException('Nilai sumber harus dapat dikonversi ke Rupiah utuh.');
   return String(rounded);
 }
-function allowed(u:User){if(u.role!=='admin'&&u.access_group?.menus.includes('finance')!==true)throw new ForbiddenException();}
+function allowed(u:User){if(u.role!=='admin'&&(!u.access_group||!mayAct(u.access_group,'finance','read')))throw new ForbiddenException();}
 const scope="($1='admin' OR ("+visibleProjects+"))";
 function validatedRows(input:SourceInput){
     // Bound both preview and historical JSON callers, not just binary metadata.
@@ -176,14 +177,14 @@ export class PortfolioSnapshotController{
   }
   @Post('portfolio-snapshot') async save(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     // Retain the existing JSON-only API for older clients/revisions. It must
     // never claim to have an original file or bypass the file screening route.
     return this.publish(u,parse(payload,body));
   }
   @Post('portfolio-publication-preview') @HttpCode(200) async previewPublication(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     const input=parse(previewPayload,body),rows=validatedRows(input);
     return transaction(this.db,async c=>{
       if(input.integrateProjects)await c.query('SELECT pg_advisory_xact_lock(736492031)');
@@ -198,7 +199,7 @@ export class PortfolioSnapshotController{
   }
   @Post('portfolio-snapshot/import') async importOriginal(@Req() req:Request){
     checkOrigin(req);const u=await currentUser(this.db,req);
-    if(u.role!=='admin')throw new ForbiddenException();
+    if(!canImportProjects(u))throw new ForbiddenException();
     if(String(req.headers['content-type']||'').split(';')[0]!=='application/octet-stream')
       throw new BadRequestException('Format unggahan workbook tidak didukung.');
     const name=uploadName(req);

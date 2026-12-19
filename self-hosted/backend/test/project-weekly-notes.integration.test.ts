@@ -137,14 +137,9 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
     assert.equal(beforeRollover.count,3);assert.equal(beforeRollover.replaced,1);
     assert.equal((await preview(ac)).count,4);
     assert.equal((await preview(xc)).count,1);
-    // Legacy ungrouped accounts retain mayUse compatibility, not global
-    // project access. The preview and no-op confirmation must be empty.
-    const legacyImpact=await preview(lc);
-    assert.equal(legacyImpact.count,0);
-    assert.equal(legacyImpact.replaced,0);
-    assert.notEqual(legacyImpact.token,beforeRollover.token);
-    assert.deepEqual(await (await apply(legacyImpact.token,lc)).json(),{count:0});
-    assert.equal((await apply(beforeRollover.token,lc)).status,409);
+    // Ungrouped accounts must be denied even if they know a rollover token.
+    assert.equal((await call(rollover,'GET',undefined,lc)).status,403);
+    assert.equal((await apply(beforeRollover.token,lc)).status,403);
     assert.equal((await apply(beforeRollover.token,xc)).status,409);
     assert.equal((await apply(beforeRollover.token,oc,'https://invalid.example.test')).status,403);
     assert.equal((await apply('bad')).status,400);

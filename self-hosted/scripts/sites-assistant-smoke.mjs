@@ -20,6 +20,7 @@ const db=new Pool({connectionString:process.env.DATABASE_URL});
 const schema='test_'+randomUUID().replaceAll('-','');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
 const password=randomUUID();
+const temporaryPassword=randomUUID();
 const originalStorageDir=process.env.STORAGE_DIR;
 const testStorage=await mkdtemp(resolve(tmpdir(),'shockwave-sites-workbook-'));
 process.env.STORAGE_DIR=testStorage;
@@ -27,7 +28,7 @@ let app,browser;
 try {
   await db.query('CREATE SCHEMA '+schema);
   await migrate(pool);
-  await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('sites@example.test','Sites QA',$1,'admin')",[await argon2.hash(password)]);
+  await pool.query("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES('sites@example.test','Sites QA',$1,'admin',true)",[await argon2.hash(temporaryPassword)]);
   // Synthetic unit fixture for C318, in the disposable test schema only.
   const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
   await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
@@ -82,6 +83,78 @@ try {
     throw error;
   }
   assert.deepEqual(startupErrors,[],'Login must render without uncaught browser errors');
+  // Compare the mandatory password screen to the real login page at identical sizes.
+  const authViewports=[{width:1366,height:768},{width:390,height:844}];
+  const originalViewport=page.viewportSize();
+  const authVisualTokens=async()=>{
+    // Compare resting styles, not transient hover/focus states after submitting login.
+    await page.mouse.move(0,0);
+    return page.evaluate(()=>{
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+    const screen=document.querySelector('main.login-screen');
+    const brand=screen.querySelector('.login-brand');
+    const pane=screen.querySelector('.login-form-pane');
+    const form=pane.querySelector('form.fields.login-form');
+    const input=form.querySelector('input[type="password"]');
+    const button=form.querySelector('.button.primary');
+    const properties=(element,names)=>Object.fromEntries(names.map(name=>[name,getComputedStyle(element).getPropertyValue(name)]));
+    return {
+      logo:brand.querySelector('img').getAttribute('src'),
+      grid:properties(screen,['display','grid-template-columns']),
+      brand:properties(brand,['background-image','padding','justify-content']),
+      pane:properties(pane,['background-color','padding','justify-items']),
+      form:properties(form,['width','display','gap','font-family','color']),
+      heading:properties(form.querySelector('h1'),['font-family','font-size','font-weight','color']),
+      input:properties(input,['height','border-radius','border-color','background-color','font-size']),
+      button:properties(button,['height','border-radius','background-color','color','font-size']),
+      formLeft:form.getBoundingClientRect().left
+    };
+    });
+  };
+  const loginVisuals=[];
+  for(const viewport of authViewports){
+    await page.setViewportSize(viewport);
+    loginVisuals.push(await authVisualTokens());
+  }
+  if(originalViewport)await page.setViewportSize(originalViewport);
+  await page.locator('#login-password').fill(temporaryPassword);
+  await page.getByRole('button',{name:'Masuk',exact:true}).click();
+  await page.getByRole('heading',{name:'Ganti kata sandi sementara'}).waitFor();
+  for(const [index,viewport] of authViewports.entries()){
+    await page.setViewportSize(viewport);
+    assert.deepEqual(await authVisualTokens(),loginVisuals[index],'Mandatory password change must match the actual login visual tokens');
+    const layout=await page.evaluate(()=>{
+      const screen=document.querySelector('main.login-screen');
+      const brand=screen?.querySelector('.login-brand');
+      const pane=screen?.querySelector('.login-form-pane');
+      const form=pane?.querySelector('form.fields.login-form');
+      if(!screen||!brand||!pane||!form)return null;
+      const b=brand.getBoundingClientRect(),p=pane.getBoundingClientRect(),f=form.getBoundingClientRect();
+      return {grid:getComputedStyle(screen).display,brandWidth:b.width,brandBottom:b.bottom,paneLeft:p.left,paneTop:p.top,formLeft:f.left,formRight:f.right,centerDelta:Math.abs((p.left+p.right-f.left-f.right)/2),overflow:document.documentElement.scrollWidth>innerWidth};
+    });
+    assert.ok(layout,'Required password screen uses the branded authentication layout');
+    assert.equal(layout.grid,'grid');
+    assert.ok(layout.brandWidth>0&&layout.centerDelta<3&&!layout.overflow,'Responsive form is centered without horizontal overflow');
+    if(viewport.width>900)assert.ok(layout.paneLeft>0,'Desktop branding is beside the form');
+    else assert.ok(layout.paneTop>=layout.brandBottom-1,'Mobile branding is above the form');
+    await capture('required-password-'+viewport.width);
+  }
+  if(originalViewport)await page.setViewportSize(originalViewport);
+  await page.locator('input[name="old"]').fill(temporaryPassword);
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="confirm"]').fill(randomUUID());
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Kedua kata sandi harus sama.'}).waitFor();
+  await page.locator('input[name="password"]').fill(temporaryPassword);
+  await page.locator('input[name="confirm"]').fill(temporaryPassword);
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Gunakan kata sandi baru yang berbeda.'}).waitFor();
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="confirm"]').fill(password);
+  await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
+  await page.getByRole('heading',{name:'Masuk',exact:true}).waitFor();
+  assert.equal((await pool.query("SELECT must_change_password FROM users WHERE email='sites@example.test'")).rows[0].must_change_password,false);
+  await page.locator('#login-id').fill('sites@example.test');
   await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
@@ -1026,10 +1099,34 @@ try {
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
+  // Real file downloads must work without a model request or any project records.
+  const summaryResponse=await page.request.get(origin+'/api/assistant/report?kind=all');
+  assert.equal(summaryResponse.status(),200);
+  const summaryReport=await summaryResponse.json();
+  assert.equal(summaryReport.source,'authorized-project-database');
+  assert.equal(summaryReport.count,0);
+  assert.equal(summaryReport.scope_count,0);
+  assert.equal((await page.request.get(origin+'/api/assistant/report?kind=unknown')).status(),400);
+  await page.getByLabel('Jenis laporan ekspor').selectOption('all');
+  for(const [name,extension,signature] of [
+    ['PDF (.pdf)','.pdf','%PDF-'],['Excel (.xlsx)','.xlsx','PK'],['Word (.docx)','.docx','PK'],
+  ]){
+    await page.getByRole('button',{name:'Ekspor laporan',exact:true}).click();
+    const downloadPending=page.waitForEvent('download');
+    await page.getByRole('menuitem',{name,exact:true}).click();
+    const artifact=await downloadPending;
+    assert.ok(artifact.suggestedFilename().endsWith(extension));
+    const bytes=await buffer(await artifact.createReadStream());
+    assert.ok(bytes.length>300,'Export must produce non-empty '+extension+' file');
+    assert.ok(bytes.subarray(0,signature.length).toString().startsWith(signature));
+  }
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
-  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/ask'));
+  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/stream'));
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
-  assert.equal((await pending).postDataJSON().model,undefined);
+  const assistantStreamRequest=(await pending).postDataJSON();
+  assert.equal(assistantStreamRequest.model,undefined);
+  assert.equal(assistantStreamRequest.question,'Ringkas progres');
+  assert.deepEqual(assistantStreamRequest.history,[]);
   // The empty portfolio avoids a paid request while exercising the authenticated backend.
   await page.getByRole('log').getByText(/belum ada proyek|Portofolio:|tidak ada proyek/i).first().waitFor();
   const denied=await page.request.post(origin+'/api/assistant/ask',{headers:{Origin:origin},data:{question:'Ringkas progres',model:'unconfigured'}});
@@ -1037,7 +1134,7 @@ try {
   // Published v133 groups the sample MoM participants by party in the actual Word file.
   // The deterministic sample must not send any question or project data to an AI provider.
   const momRequests=[];
-  const trackMomRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')momRequests.push(request.url())};
+  const trackMomRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))momRequests.push(request.url())};
   page.on('request',trackMomRequest);
   try{
     await page.getByLabel('Pesan',{exact:true}).fill('Buatkan contoh notulen rapat (MOM) proyek dalam file Word.');
@@ -1063,7 +1160,7 @@ try {
   }finally{page.off('request',trackMomRequest)}
   // A project written by one session is readable by a member and hidden from an unrelated user.
   const members=await pool.query(
-    "INSERT INTO users(email,name,password_hash,role) VALUES ('member@example.test','Member',$1,'pm'),('other@example.test','Other',$1,'pm') RETURNING id,email",
+    "INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('member@example.test','Member',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('other@example.test','Other',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')) RETURNING id,email",
     [await argon2.hash(password)]);
   await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
   const financialBeforeNative=await snapshot.locator('.snapshot-portfolio-summary .hero-number, .snapshot-portfolio-summary .overview-stat strong').allTextContents();
@@ -1114,7 +1211,7 @@ try {
   const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
   await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
   const revenueRequests=[];
-  const trackRevenueRequest=request=>{if(new URL(request.url()).pathname==='/api/assistant/ask')revenueRequests.push(request.url())};
+  const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
   try{
     await page.reload();
@@ -1127,7 +1224,7 @@ try {
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
       const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
       await downloadButton.waitFor();
-      assert.match(await result.locator('p.pre-wrap').innerText(),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      assert.match((await result.locator('.assistant-markdown').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
       const paper=result.locator('article.paper');
       const excel=format==='Excel';
       const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
@@ -1343,20 +1440,10 @@ try {
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
     assert.ok(nonFinanceProjects.every(p=>!Object.hasOwn(p,'weekly_notes')));
     assert.equal(await memberPage.getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true}).count(),0);
-    // The first fixture has an explicit read-only group without Finance.
-    // The second retains the legacy ungrouped PM policy, but has no visible
-    // projects. Its valid preview must therefore reveal zero candidates.
+    // Both explicitly assigned groups lack Finance. Neither may obtain a
+    // rollover token, even when there are zero visible projects.
     const memberPreview=await memberPage.request.get(origin+'/api/v1/projects/weekly-notes/rollover');
-    assert.equal(memberPreview.status(),index===0?403:200,await memberPreview.text());
-    if(index!==0){
-      const impact=await memberPreview.json();
-      assert.equal(impact.count,0);
-      assert.equal(impact.replaced,0);
-      assert.match(impact.token,/^[a-f0-9]{64}$/);
-      const noChange=await memberPage.request.post(origin+'/api/v1/projects/weekly-notes/rollover',{headers:{Origin:origin},data:{token:impact.token}});
-      assert.equal(noChange.status(),200,await noChange.text());
-      assert.deepEqual(await noChange.json(),{count:0});
-    }
+    assert.equal(memberPreview.status(),403,await memberPreview.text());
     assert.equal((await memberPage.request.patch(origin+'/api/v1/projects/'+project.id+'/weekly-notes',{headers:{Origin:origin},data:{lastWeek:'forbidden',weeklyBaseline:{lastWeek:'',currentWeek:''}}})).status(),403);
     assert.equal(await memberPage.getByRole('button',{name:'Hapus Proyek Bersama QA',exact:true}).count(),0);
     assert.equal((await memberPage.request.get(origin+'/api/admin/archives')).status(),403);
@@ -1535,6 +1622,24 @@ try {
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
     await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
+    if(title==='Daftar risiko'){
+      const author=page.getByRole('button',{name:/^Disusun oleh:/});
+      await author.click();
+      const authorList=page.getByRole('listbox',{name:'Disusun oleh',exact:true});
+      const selectedAuthor=authorList.getByRole('option',{selected:true});
+      await selectedAuthor.waitFor();
+      const authorName=await selectedAuthor.innerText();
+      assert.ok(await authorList.getByRole('option').count()>1);
+      const searchAuthor=page.getByRole('combobox',{name:'Cari disusun oleh',exact:true});
+      assert.equal(await searchAuthor.getAttribute('aria-activedescendant'),await selectedAuthor.getAttribute('id'));
+      await searchAuthor.press('Enter');
+      await authorList.waitFor({state:'hidden'});
+      await author.click();
+      await selectedAuthor.waitFor();
+      assert.equal(await selectedAuthor.innerText(),authorName);
+      await searchAuthor.press('Escape');
+      await authorList.waitFor({state:'hidden'});
+    }
     if(title==='Operasional'){
       await page.getByRole('button',{name:'Arsip operasional',exact:true}).click();
       const archive=page.getByRole('dialog',{name:'Arsip operasional',exact:true});
@@ -1551,6 +1656,27 @@ try {
     }
   }
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
+  const unsavedBast=page.getByRole('textbox',{name:'Nama pekerjaan',exact:true});
+  const dashboardLink=page.getByRole('button',{name:'Dashboard',exact:true});
+  const discardBast=page.getByRole('dialog',{name:'Buang perubahan BAST',exact:true});
+  await unsavedBast.fill('Perubahan BAST sementara');
+  for(const cancel of [
+    ()=>discardBast.getByRole('button',{name:'Batal',exact:true}).click(),
+    ()=>discardBast.getByRole('button',{name:'Tutup',exact:true}).click(),
+    ()=>page.keyboard.press('Escape'),
+  ]){
+    await dashboardLink.click();
+    await discardBast.waitFor();
+    await cancel();
+    await discardBast.waitFor({state:'hidden'});
+    assert.equal(await unsavedBast.inputValue(),'Perubahan BAST sementara');
+  }
+  await dashboardLink.click();
+  await discardBast.getByRole('button',{name:'Buang perubahan',exact:true}).click();
+  await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
+  await page.getByRole('button',{name:'BAST',exact:true}).click();
+  await unsavedBast.waitFor();
+  assert.equal(await unsavedBast.inputValue(),'');
   const savedBast=[];
   for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
     await page.getByRole('tab',{name:template,exact:true}).click();
@@ -1739,7 +1865,7 @@ try {
   await temporary.locator('input[name=old]').fill(password);
   await temporary.locator('input[name=password]').fill(replacement);
   await temporary.locator('input[name=confirm]').fill(replacement);
-  await temporary.getByRole('button',{name:'Simpan',exact:true}).click();
+  await temporary.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
   await temporary.locator('#login-id').fill(members.rows[0].email);
   await temporary.locator('#login-password').fill(replacement);
   await temporary.getByRole('button',{name:'Masuk',exact:true}).click();

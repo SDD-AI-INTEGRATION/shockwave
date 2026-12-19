@@ -12,6 +12,8 @@ Ikuti [panduan instalasi dan update terjadwal](deploy/debian13/README.md) untuk 
 .\scripts\start-production.ps1
 ```
 
+Sumber UI build Docker berada di `ShockwavePMO/workspace-app`. Launcher memakai folder lokal ini, tanpa membaca checkout OneDrive. Jalankan kembali `./scripts/start-production.ps1` setelah mengubah UI agar image diperbarui.
+
 Buka **http://localhost:8080**. Backend, frontend, PostgreSQL, dan OCR berjalan di Docker; Node/Python tidak perlu dipasang di host untuk menjalankan aplikasi. Docker Desktop harus aktif. Sumber disalin ke `%LOCALAPPDATA%\ShockwavePMO`; password database dibuat acak dan disimpan di `.env` runtime. Database dan dokumen memakai volume yang persisten. Launcher tidak menghapus data.
 
 Untuk akses teman pada jaringan yang sama, jalankan `./scripts/start-production.ps1 -Lan`; alamat IP host dicetak setelah deployment. Panduan firewall, akun teman, dan pengembalian ke mode lokal tersedia di [docs/LAN.md](docs/LAN.md).

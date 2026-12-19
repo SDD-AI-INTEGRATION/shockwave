@@ -42,6 +42,7 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
    RETURNING id,email`,[await argon2.hash(password),readerGroup.id,blockedGroup.id]);
   const {rows:[project,hidden]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date) VALUES('B001','Visible','Client',$1,'2027-01-01','2027-12-31'),('B002','Hidden','Other',$2,'2027-01-01','2027-12-31') RETURNING id",[staff.id,other.id]);
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)',[project.id,reader.id,blocked.id]);
+  await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,staff.id]);
   await app.listen(0,'127.0.0.1');const url=await app.getUrl();
   const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
   async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const cookie=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(cookie);return cookie}

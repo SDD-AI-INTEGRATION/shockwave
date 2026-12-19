@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -57,6 +58,7 @@ test("integrated workflow atomically reconciles draft queues and preserves revie
         cookies.set(role, "sw_session=" + token);
       }
       app = await createApp(pool);
+      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl();
       const call = (path: string, method = "GET", body?: unknown, role = "admin") => fetch(base + "/api" + path, {

@@ -83,6 +83,7 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
       ('WF-C','Workflow C','Operational customer',$1,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note'),
       ('WF-D','Workflow D','Operational customer',$3,'2026-02-01','2026-12-31','Software Development','Operational sub','active',987654321,12345,67890,'Operational contract note')
       RETURNING id,code,name`,[staff.id,admin.id,outsider.id]);
+    await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$3),($2,$3)',[a.id,c.id,staff.id]);
     const projectIds=[a.id,b.id,c.id,d.id].sort();
     const originalProjects=(await pool.query('SELECT * FROM projects ORDER BY code')).rows;
     await app.listen(0,'127.0.0.1');const base=await app.getUrl();
@@ -261,7 +262,7 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
         assert.equal(response.status,200,await response.clone().text());assert.deepEqual(Buffer.from(await response.arrayBuffer()),publication.bytes);
       }
       assert.equal(scans,4);
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n,0,'Workflow membership must not grant project access.');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members')).rows[0].n,2,'Workflow membership must not grant additional project access.');
     });
   }finally{
     await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();

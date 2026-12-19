@@ -1,3 +1,4 @@
+import {configureFixtureAccess} from './explicit-access-fixture.js';
 import "dotenv/config";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ test(
       const hash = await argon2.hash("correct-pmo-test-password", { memoryCost: 65536, timeCost: 3, parallelism: 1 });
       for (const [email, role] of [["admin", "admin"], ["pm", "pm"], ["pm2", "pm"], ["viewer", "viewer"], ["outsider", "pm"]])
         await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$4)", [`${email}@pmo.test`, email, hash, role]);
+      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl(),
         origin = process.env.APP_ORIGIN || "http://localhost:3000";

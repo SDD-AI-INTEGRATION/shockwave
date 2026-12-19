@@ -14,5 +14,44 @@ test('per-menu CRUD cannot grant writes in a separate read-only menu',()=>{
   assert.equal(mayAct(group,'bast','update'),true);
   assert.equal(groupAllows(group,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
   assert.equal(groupAllows(group,'/api/meetings','POST'),false);
-  assert.equal(groupAllows({...group,permissions:null},'/api/meetings','POST'),true);
+  assert.equal(groupAllows({...group,permissions:null},'/api/meetings','POST'),false);
+});
+
+test('existing Staff PMO and Manager PMO permissions stay distinct',()=>{
+  const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['dashboard','meetings','risks','operations','mom','bast','closure','documents','approvals','changes','actions'],edit:true,approve:false,permissions:{dashboard:['read'],meetings:['read','create','update','delete'],risks:['read','create','update','delete'],operations:['read','create','update'],mom:['read','create','update','delete'],bast:['read','create','update'],closure:['read','create','update']}};
+  const manager:GroupPermissions={...staff,id:'manager',name:'Manager PMO',menus:[...staff.menus,'projects','assignments','finance','portfolio','assistant'],approve:true,permissions:{...staff.permissions,projects:['read','create','update','delete'],assignments:['read','create','update','delete'],assistant:['read'],finance:['read','create','update','delete']}};
+  assert.equal(groupAllows(staff,'/api/v1/projects','POST'),false);
+  assert.equal(groupAllows(manager,'/api/v1/projects','POST'),true);
+  assert.equal(groupAllows(staff,'/api/meetings/:id/finalize','POST'),false);
+  assert.equal(groupAllows(manager,'/api/meetings/:id/finalize','POST'),true);
+  assert.equal(groupAllows(staff,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
+  assert.equal(groupAllows(manager,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
+  assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-target','GET'),false);
+  assert.equal(groupAllows(manager,'/api/v1/projects/portfolio-target','GET'),true);
+  assert.equal(groupAllows(manager,'/api/v1/workspace/groups','POST'),false);
+});
+
+test('explicit legacy-module CRUD cannot be bypassed by global edit',()=>{
+  const group:GroupPermissions={id:'qa',name:'QA',menus:['documents','approvals','changes'],edit:true,approve:true,permissions:{documents:['read'],approvals:['read','update'],changes:['read']}};
+  assert.equal(groupAllows(group,'/api/documents','POST'),false);
+  assert.equal(groupAllows(group,'/api/approvals/:id/decision','POST'),true);
+  assert.equal(groupAllows(group,'/api/approvals','POST'),false);
+  assert.equal(groupAllows(group,'/api/change-requests','POST'),false);
+});
+test('PMO administrator can import but cannot administer users or archive',()=>{
+  const group:GroupPermissions={id:'5eb6e5ba-d2f4-45b9-95b5-cb7666e61247',name:'Administrator PMO',menus:['projects','finance'],edit:true,approve:false,permissions:{projects:['read','create','update'],finance:['read']}};
+  assert.equal(groupAllows(group,'/api/v1/projects/portfolio-snapshot/import','POST'),true);
+  assert.equal(groupAllows(group,'/api/v1/workspace/master','POST'),true);
+  assert.equal(groupAllows(group,'/api/v1/workspace/groups','POST'),false);
+  assert.equal(groupAllows(group,'/api/admin/archives','GET'),false);
+  assert.equal(groupAllows(group,'/api/projects/:id','DELETE'),false);
+});
+
+test('explicit CRUD fails closed for omitted keys and honors global edit restriction',()=>{
+  const group:GroupPermissions={id:'qa',name:'QA',menus:['finance','projects','documents'],edit:true,approve:false,permissions:{finance:['read'],projects:['read','update']}};
+  assert.equal(groupAllows(group,'/api/projects/:id/contract','PUT'),false);
+  assert.equal(groupAllows(group,'/api/documents','POST'),false);
+  assert.equal(groupAllows(group,'/api/documents/:id','GET'),false);
+  assert.equal(groupAllows(group,'/api/projects/:id/members/:userId','DELETE'),true);
+  assert.equal(mayAct({...group,edit:false},'projects','update'),false);
 });

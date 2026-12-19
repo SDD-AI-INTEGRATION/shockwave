@@ -5,7 +5,7 @@ import { z } from "zod";
 import { checkOrigin, currentUser, writeAccess } from "./access.js";
 import type { BrandingScope } from "./appearance.js";
 import { transaction } from "./db.js";
-import { mayUse } from "./menu-access.js";
+import { mayAct } from "./menu-access.js";
 import { tokenHash, type User } from "./security.js";
 import { sessionCookie } from "./sessions.js";
 
@@ -32,8 +32,8 @@ export async function sessionLogo(db: Pool | PoolClient, req: Request, scope: Br
   return rows.find((row) => row.scope === scope)?.logo ?? rows[0]?.logo ?? "";
 }
 
-function allow(user: User, scope: BrandingScope) {
-  if (scope === "global" ? user.role !== "admin" : !mayUse(user.access_group, scope))
+function allow(user: User, scope: BrandingScope, action:'read'|'update'='read') {
+  if (scope === "global" ? user.role !== "admin" : user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group, scope,action)))
     throw new ForbiddenException("Anda tidak memiliki akses ke pengaturan logo ini.");
 }
 
@@ -58,7 +58,7 @@ export class DocumentBrandingController {
     const scope = scopes.safeParse(value);
     const input = z.object({ logo: z.string().max(maxLogoLength).refine(isValidLogo) }).strict().safeParse(body);
     if (!scope.success || !input.success) throw new BadRequestException("Logo PNG tidak valid.");
-    allow(user, scope.data);
+    allow(user, scope.data,'update');
     return transaction(this.db, async (client) => {
       const { rows: [session] } = await client.query<{ public_id: string }>(
         "SELECT public_id FROM sessions WHERE token_hash=$1 AND expires_at>now() FOR UPDATE", [tokenHash(req.cookies[sessionCookie])],

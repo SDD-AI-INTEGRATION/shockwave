@@ -3,6 +3,7 @@ import type {Request} from 'express';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {checkOrigin,currentUser} from './access.js';
+import {isPmoAdministrator} from './menu-access.js';
 import {audit,parse,transaction} from './db.js';
 
 const kind=z.enum(['pm','sales','customer','unit']);
@@ -29,18 +30,19 @@ async function directory(db:Pool|PoolClient){
 @Controller('api/v1/workspace')
 export class MasterDataController{
   constructor(@Inject('DB') private readonly db:Pool){}
-  private async admin(req:Request){
+  private async admin(req:Request,allowPmo=false){
     if(req.method!=='GET')checkOrigin(req);
     const user=await currentUser(this.db,req);
-    if(user.role!=='admin')throw new ForbiddenException();
+    if(user.role!=='admin'&&!(allowPmo&&isPmoAdministrator(user)))throw new ForbiddenException();
     return user;
   }
   @Get('master') async list(@Req() req:Request){
-    await this.admin(req);
+    await this.admin(req,true);
     return directory(this.db);
   }
   private async change(req:Request,body:unknown,method:'POST'|'PUT'|'PATCH'|'DELETE'){
-    const user=await this.admin(req);
+    const user=await this.admin(req,true);
+    if(isPmoAdministrator(user)&&(!body||typeof body!=='object'||!('kind' in body)||body.kind!=='customer'))throw new ForbiddenException('Administrator PMO hanya mengelola master Customer.');
     return transaction(this.db,async c=>{
       // Serialize master writes, including unit assignments and uniqueness checks.
       await c.query('SELECT pg_advisory_xact_lock(736492031)');
@@ -56,7 +58,7 @@ export class MasterDataController{
           await audit(c,user,'master.status',row.id);
         }else{
           if(row.kind==='unit'){
-            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 UNION ALL SELECT 1 FROM projects WHERE owner_department_id=$1 LIMIT 1',[row.id])).rowCount)
+            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 UNION ALL SELECT 1 FROM projects WHERE owner_department_id=$1 UNION ALL SELECT 1 FROM access_groups WHERE master_unit_id=$1 LIMIT 1',[row.id])).rowCount)
               throw new ConflictException('Department masih digunakan.');
           }else{
             // Preserve existing project snapshots; archived projects also count.
@@ -120,6 +122,8 @@ export class MasterDataController{
       if(!existing.rowCount)throw new NotFoundException('Pengguna tidak ditemukan.');
       if(p.unitId&&existing.rows[0].master_unit_id!==p.unitId&&!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[p.unitId])).rowCount)
         throw new BadRequestException('Pilih Unit yang aktif.');
+      if((await c.query('SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id WHERE u.id=$1 AND g.master_unit_id IS NOT NULL AND g.master_unit_id IS DISTINCT FROM $2::uuid',[p.userId,p.unitId||null])).rowCount)
+        throw new ConflictException('Ubah role akses pengguna agar sesuai dengan Department baru.');
       await c.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[p.userId,p.unitId||null]);
       await audit(c,user,'master.user_unit',p.userId);
       return {ok:true};
