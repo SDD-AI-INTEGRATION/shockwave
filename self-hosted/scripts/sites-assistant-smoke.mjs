@@ -1832,7 +1832,48 @@ try {
   await temporary.getByRole('button',{name:'Masuk',exact:true}).click();
   await temporary.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
   await temporary.close();
-  console.log('Sites login, project creation and visibility across three accounts, document versions, access groups, Excel download, authenticated chat and model validation passed.');
+  // WebAuthn acceptance: exercise the real Sites login, registration, logout and
+  // passwordless login with a virtual platform authenticator on a secure-context
+  // localhost origin. Keep the production-like HTTPS requirement unchanged.
+  const smokeOrigin=new URL(origin);
+  if(smokeOrigin.protocol==='http:'&&['127.0.0.1','localhost'].includes(smokeOrigin.hostname)){
+    const passkeyOrigin='http://localhost:'+smokeOrigin.port;
+    process.env.APP_ORIGIN=passkeyOrigin;
+    const passkeyPage=await browser.newPage();
+    const virtual=await passkeyPage.context().newCDPSession(passkeyPage);
+    await virtual.send('WebAuthn.enable');
+    await virtual.send('WebAuthn.addVirtualAuthenticator',{options:{
+      protocol:'ctap2',transport:'internal',hasResidentKey:true,
+      hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,
+    }});
+    try{
+      await passkeyPage.goto(passkeyOrigin);
+      const passkeyLogin=passkeyPage.getByRole('button',{name:'Masuk dengan passkey',exact:true});
+      await passkeyLogin.waitFor();
+      await passkeyPage.locator('#login-id').fill('sites@example.test');
+      await passkeyPage.locator('#login-password').fill(password);
+      await passkeyPage.getByRole('button',{name:'Masuk',exact:true}).click();
+      await passkeyPage.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+      await passkeyPage.getByRole('button',{name:'Pengaturan',exact:true}).click();
+      await passkeyPage.getByRole('button',{name:'Tambah passkey',exact:true}).click();
+      const registration=passkeyPage.getByRole('dialog',{name:'Daftarkan passkey',exact:true});
+      await registration.locator('#passkey-device-label').fill('Chromium virtual QA');
+      await registration.locator('input[name="password"]').fill(password);
+      await registration.getByRole('button',{name:'Daftarkan passkey',exact:true}).click();
+      await passkeyPage.getByRole('button',{name:'Hapus Chromium virtual QA'}).waitFor();
+      const keys=(await pool.query("SELECT label,octet_length(public_key) AS key_bytes FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='sites@example.test')")).rows;
+      assert.equal(keys.length,1);
+      assert.equal(keys[0].label,'Chromium virtual QA');
+      assert.ok(keys[0].key_bytes>0);
+      await passkeyPage.locator('button.rail-profile').click();
+      await passkeyPage.locator('button.logout-button').click();
+      await passkeyLogin.waitFor();
+      await passkeyLogin.click();
+      await passkeyPage.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
+      assert.ok((await pool.query("SELECT 1 FROM audit_logs WHERE action='auth.login.passkey' AND user_id=(SELECT id FROM users WHERE email='sites@example.test')")).rowCount,'Passkey login must create an audited user session');
+    }finally{await passkeyPage.close()}
+  }
+  console.log('Sites login, passkeys, project creation and visibility across three accounts, document versions, access groups, Excel download, authenticated chat and model validation passed.');
 } finally {
   await browser?.close();
   await app?.close();

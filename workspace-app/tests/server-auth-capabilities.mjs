@@ -97,3 +97,44 @@ test('frontend honors explicit read and stable delegation authority',async()=>{
   assert.equal(renamed.canAssignStaff,false);assert.equal(renamed.canManageProjectDepartment,false);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test('passkey capability and user-selected device labels are forwarded without weakening auth',async()=>{
+  const originalFetch=globalThis.fetch;
+  const requests=[];
+  globalThis.fetch=async(path,options={})=>{
+    requests.push({path,options});
+    if(path==='/api/auth/methods')return Response.json({google:false,passkey:true});
+    if(path==='/api/auth/me')return Response.json({message:'Not signed in'},{status:401});
+    if(path==='/api/auth/passkeys/register/options')return Response.json({challenge:'synthetic-only'});
+    if(path==='/api/auth/passkeys')return Response.json({keys:[
+      {id:'test-credential',label:'Laptop kantor - Windows Hello',created_at:'2026-12-19T00:00:00.000Z'},
+    ]});
+    throw Error('Unexpected call: '+path);
+  };
+  try{
+    const methods=await (await serverAuth('/auth/me','GET')).json();
+    assert.equal(methods.user,null);
+    assert.equal(methods.passkeyAvailable,true);
+    const response=await serverAuth('/auth/passkeys/register/options','POST',{
+      password:'test-password',label:'Laptop kantor - Windows Hello',
+    });
+    assert.equal(response.status,200);
+    const registration=requests.find(x=>x.path==='/api/auth/passkeys/register/options');
+    assert.deepEqual(JSON.parse(registration.options.body),{
+      password:'test-password',label:'Laptop kantor - Windows Hello',
+    });
+    const keys=await (await serverAuth('/auth/passkeys','GET')).json();
+    assert.deepEqual(keys,[{id:'test-credential',label:'Laptop kantor - Windows Hello',createdAt:'2026-12-19T00:00:00.000Z'}]);
+  }finally{globalThis.fetch=originalFetch}
+});
+
+test('passkey availability remains false when not advertised by the backend',async()=>{
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async path=>path==='/api/auth/methods'
+    ?Response.json({google:false,passkey:false})
+    :Response.json({message:'Not signed in'},{status:401});
+  try{
+    const methods=await (await serverAuth('/auth/me','GET')).json();
+    assert.equal(methods.passkeyAvailable,false);
+  }finally{globalThis.fetch=originalFetch}
+});
