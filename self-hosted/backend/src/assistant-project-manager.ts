@@ -138,17 +138,13 @@ export async function summarizeProjectsByManager(
 ) {
   if(!allowedIds.length&&!includePublishedSnapshot)
     return {answer:'Tidak ada proyek yang tersedia dalam cakupan akses Anda.',sources:[],total:0};
+  // Dashboard refreshes a linked row with the operational PM label.
+  // Do not prefer the historical workbook PM here: that would count P228
+  // differently in the numerator and the diagnostic operational subtotal.
   const {rows}=await db.query<AssistantManagerProject>(`SELECT p.id,p.code,p.name,p.status,
-    coalesce(nullif(btrim(published.snapshot_pm),''), ${projectPmLabel}) AS pm_name
+    ${projectPmLabel} AS pm_name
     FROM projects p
     ${projectPmUnitJoins}
-    LEFT JOIN LATERAL (
-      SELECT r.source_values->>28 AS snapshot_pm
-      FROM portfolio_active_publication a
-      JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id
-      WHERE a.singleton AND r.project_id=p.id
-      ORDER BY r.source_row LIMIT 1
-    ) published ON true
     WHERE p.id=ANY($1::uuid[]) AND p.archived_at IS NULL
     ORDER BY p.code`,[allowedIds]);
   const selected=selectProjectsByManager(rows,requested);
@@ -202,7 +198,8 @@ export async function summarizeProjectsByManager(
       const label=published.rows[0]?.pm_name??selected.rows[0]?.pm_name??requested;
       const rawSnapshotCount=snapshotRows.filter(row=>row.link_state!=='current_only'&&row.link_state!=='out_of_scope'&&row.source_pm_name&&aliasMatch(requested,row.source_pm_name)).length;
       const nativeCount=published.rows.filter(row=>row.link_state==='current_only').length;
-      const changedPm=published.rows.filter(row=>row.link_state==='linked'&&row.source_pm_name!==row.pm_name);
+      const changedPm=published.rows.filter(row=>row.link_state==='linked'&&
+        (row.source_pm_name?words(row.source_pm_name).join(' '):'')!==(row.pm_name?words(row.pm_name).join(' '):''));
       const list=published.rows.slice(0,50).map((row,i)=>{
         const state=row.link_state==='linked'?'terhubung ke proyek':
           row.link_state==='unlinked'?'BELUM TERHUBUNG ke proyek':
@@ -211,9 +208,11 @@ export async function summarizeProjectsByManager(
         return `${i+1}. ${row.project_code} — ${row.name??'Nama belum tercatat'} (${state})`;
       }).join('\n');
       const tail=published.total>50?`\nDitampilkan 50 dari ${published.total} baris.`:'';
+      const mismatchDetails=changedPm.slice(0,10).map(row=>
+        `- ${row.project_code}: PM workbook = "${row.source_pm_name||'Belum diisi'}"; PM operasional = "${row.pm_name||'Belum diisi'}"`).join('\n');
       const warning=published.unlinked||published.unavailable||nativeCount||changedPm.length||
         published.total!==operationalCount?
-          `\nPerlu rekonsiliasi: ${published.unlinked} baris belum terhubung dan ${published.unavailable} proyek tidak tersedia/diarsipkan. Total proyek operasional dengan PM ini dalam scope: ${operationalCount}. Dashboard memakai PM operasional untuk proyek terhubung; ${nativeCount} proyek hanya ada di daftar operasional dan ${changedPm.length} proyek memiliki label PM snapshot berbeda. Jangan menyamakan jumlah baris workbook dengan jumlah proyek terhubung.`:'';
+          `\nRekonsiliasi: ${published.unlinked} baris belum terhubung, ${published.unavailable} proyek tidak tersedia/diarsipkan, ${nativeCount} proyek operasional tambahan. Total proyek operasional berdasarkan PM efektif: ${operationalCount}. Ada ${changedPm.length} label PM yang berbeda antara workbook dan data operasional.${mismatchDetails?'\n'+mismatchDetails:''}${changedPm.length>10?'\nDitampilkan 10 dari '+changedPm.length+' perbedaan.':''}\nPeriksa apakah penugasan PM tersebut benar; perubahan ini tidak memperbarui data master atau workbook.`:'';
       const answer=`Tampilan portofolio aktif memuat ${published.total} proyek/baris untuk Project Manager ${label} (PM dari workbook mentah: ${rawSnapshotCount} baris); ${published.linked} terhubung ke proyek dan ${nativeCount} merupakan proyek operasional tambahan.\n${list||'Tidak ada baris yang cocok.'}${tail}${warning}\nSumber: data dashboard portofolio aktif (PM operasional mengesampingkan PM workbook pada proyek terhubung), dibatasi RBAC; bukan sampel GPT.`;
       const allowed=new Set(allowedIds);
       return {answer,sources:published.rows.slice(0,50)
