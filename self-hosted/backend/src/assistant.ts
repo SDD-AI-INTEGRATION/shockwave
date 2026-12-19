@@ -11,7 +11,7 @@ import type { User } from "./security.js";
 import { askOpenAI, selectableModels, selectResponseModel, openAIEnabled, openAIModel, openAIFailure, openAIErrorStatus, streamOpenAI, assistantEstimatedCost } from './openai-assistant.js';
 import { mayUse } from "./menu-access.js";
 import { assistantReportKinds, buildAssistantReport } from './assistant-report.js';
-import { requestedProjectManager, summarizeProjectsByManager } from './assistant-project-manager.js';
+import { requestedProjectManager, summarizeProjectsByManager, needsManagerClarification, ambiguousManagerReply } from './assistant-project-manager.js';
 import { assistantPolicyRefusal, assistantSocialAnswer, normalizeAssistantInput, safeAssistantAnswer, formatPortfolioAggregate, type PortfolioAggregate } from "./assistant-policy.js";
 
 
@@ -481,9 +481,16 @@ export class AssistantController {
       res.write(assistantJsonLine({type:'delta',text:result.answer}));
       res.end(assistantJsonLine({type:'done',mode:'database',sources:result.sources}));return;
     }
+    if(needsManagerClarification(input.question)){
+      await audit(this.db,user,'assistant.asked','manager-clarification');
+      this.prepareAssistantStream(res);
+      res.write(assistantJsonLine({type:'delta',text:ambiguousManagerReply}));
+      res.end(assistantJsonLine({type:'done',mode:'database',sources:[]}));
+      return;
+    }
     const managerName=requestedProjectManager(input.question);
     if(managerName){
-      const result=await summarizeProjectsByManager(this.db,ids,managerName);
+      const result=await summarizeProjectsByManager(this.db,ids,managerName,user.role==='admin');
       await audit(this.db,user,'assistant.asked','manager-project-count');
       this.prepareAssistantStream(res);
       res.write(assistantJsonLine({type:'delta',text:result.answer}));
@@ -623,9 +630,13 @@ export class AssistantController {
       await audit(this.db,user,'assistant.asked','finance-aggregate');
       return {...data,mode:'database'};
     }
+    if(needsManagerClarification(input.question)&&!input.attachments.length){
+      await audit(this.db,user,'assistant.asked','manager-clarification');
+      return {answer:ambiguousManagerReply,mode:'database',sources:[]};
+    }
     const managerName=requestedProjectManager(input.question);
     if(managerName&&!input.attachments.length){
-      const result=await summarizeProjectsByManager(this.db,ids,managerName);
+      const result=await summarizeProjectsByManager(this.db,ids,managerName,user.role==='admin');
       await audit(this.db,user,'assistant.asked','manager-project-count');
       return {answer:result.answer,mode:'database',sources:result.sources,
         coverage:{selected:ids.length,accessible:ids.length}};
