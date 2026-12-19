@@ -24,6 +24,13 @@ export function selectResponseModel(question: string, hasAttachments: boolean, s
   return hasAttachments || analysisRequest
     ? analysisModel() : standardModel();
 }
+/** Reasoning effort is selected by task complexity; models remain administrator-controlled. */
+export function selectReasoningEffort(question:string,hasAttachments=false):'low'|'medium'|'high'{
+  if(/\b(root cause|akar masalah|analisis mendalam|analisa mendalam|evaluasi menyeluruh|bandingkan|perbandingan|strategi mitigasi|proaktif|deteksi dini)\b/i.test(question))return 'high';
+  if(hasAttachments||/\b(analisis|analisa|mengapa|kenapa|penyebab|risiko|rekomendasi|mitigasi|terhambat|terlambat|dampak)\b/i.test(question))return 'medium';
+  return 'low';
+}
+
 export function openAIEnabled() {
   return process.env.ASSISTANT_AI !== 'off' && !!process.env.OPENAI_API_KEY?.trim();
 }
@@ -48,7 +55,7 @@ export async function askOpenAI(
     model,
     instructions,
     input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
-    reasoning: { effort: 'low' },
+    reasoning: { effort: selectReasoningEffort(question,context.some(item => typeof item==='object' && item!==null && 'lampiran_pengguna' in item)) },
     max_output_tokens: 2000,
     store: false,
   });
@@ -105,7 +112,7 @@ export async function streamOpenAI(
     model,
     instructions,
     input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
-    reasoning: { effort: 'low' },
+    reasoning: { effort: selectReasoningEffort(question,context.some(item => typeof item==='object' && item!==null && 'lampiran_pengguna' in item)) },
     max_output_tokens: 2000,
     store: false,
     stream: true,

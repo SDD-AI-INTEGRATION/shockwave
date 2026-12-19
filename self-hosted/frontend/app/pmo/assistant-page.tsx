@@ -7,13 +7,15 @@ import { Field } from "./ui";
 import { assistantFileReply, downloadAssistantFile, type AssistantFile } from "./assistant-files";
 import { readAssistantAttachment, type Attachment } from "./assistant-attachment";
 
-type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile; coverage?: {selected:number;accessible:number}; usage?: {input_tokens:number;output_tokens:number;total_tokens:number;cost_usd:number|null}; fallback_reason?:string };
+type ConversationListItem = { id:string; title:string; updated_at:string };
+type Turn = { question: string; answer: string; citations?: {code:string;section:string;source:string;excerpt:string;citation:string}[]; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile; coverage?: {selected:number;accessible:number}; usage?: {input_tokens:number;output_tokens:number;total_tokens:number;cost_usd:number|null}; fallback_reason?:string };
 const suggestions = [
   "Proyek mana yang berisiko terlambat bulan ini?",
   "Apa blocker proyek yang paling kritis?",
   "Ringkas progres minggu ini",
   "Termin mana yang belum ditagih atau belum dibayar?",
   "Dokumen apa yang masih menunggu verifikasi?",
+  "Radar proyek: deteksi dini risiko dan rekomendasi tindak lanjut",
 ];
 
 export function AssistantPage({ projects, allowFinance = true }: { projects: Project[]; allowFinance?: boolean }) {
@@ -22,10 +24,12 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     [turns, setTurns] = useState<Turn[]>([]),
     [busy, setBusy] = useState(false),
     [streaming, setStreaming] = useState(""),
-    [status, setStatus] = useState<{ mode: string; model: string | null; models?: string[] } | null>(null),
+    [status, setStatus] = useState<{ mode: string; model: string | null; models?: string[]; memory?:boolean } | null>(null),
     [model, setModel] = useState(""),
     [fallback, setFallback] = useState(''),
     [error, setError] = useState("");
+  const [conversationId,setConversationId]=useState<string|null>(null);
+  const [conversations,setConversations]=useState<ConversationListItem[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [reading, setReading] = useState(false);
@@ -33,6 +37,42 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
   useEffect(() => {
     api("/assistant/status").then(setStatus).catch(() => setStatus(null));
   }, []);
+  useEffect(() => {
+    if(status?.memory) void refreshConversations();
+  },[status?.memory]);
+  async function refreshConversations(){
+    const response=await api("/assistant/conversations") as {conversations:ConversationListItem[]};
+    setConversations(response.conversations||[]);
+  }
+  async function openConversation(id:string){
+    if(busy)return;
+    try{
+      const response=await api("/assistant/conversations/detail?id="+encodeURIComponent(id)) as {turns:{question:string;answer:string;mode:string}[]};
+      setProjectId("");
+      setTurns(response.turns.map(turn=>({...turn,sources:[]})));
+      setConversationId(id);
+      setError("");
+    }catch(failure){setError((failure as Error).message);}
+  }
+  async function deleteConversation(){
+    if(!conversationId||busy)return;
+    try{
+      await api("/assistant/conversations/delete",{method:"POST",body:JSON.stringify({id:conversationId})});
+      setConversationId(null);setTurns([]);await refreshConversations();
+    }catch(failure){setError((failure as Error).message);}
+  }
+  async function persistTurn(q:string,answer:string,mode:string){
+    if(!status?.memory||!answer.trim())return;
+    try{
+      const result=await api("/assistant/conversations/append",{
+        method:"POST",body:JSON.stringify({
+          conversation_id:conversationId,question:q,answer,mode,
+        }),
+      }) as {conversation_id:string|null};
+      if(result.conversation_id)setConversationId(result.conversation_id);
+      await refreshConversations();
+    }catch(failure){setError("Jawaban berhasil ditampilkan, namun riwayat tidak tersimpan: "+(failure as Error).message);}
+  }
   useEffect(() => {
     // scrollIntoView returns a Promise in current browsers; never return it as a cleanup.
     void end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -46,6 +86,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
       if (result) {
         setFallback("");
         setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
+        await persistTurn(q,result.answer,"document");
         setQuestion("");
         return;
       }
@@ -55,6 +96,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
             model:model||undefined,question:q,project_id:projectId||null,
+            conversation_id:conversationId,
             history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
               {role:'user',content:t.question.slice(0,2000)},
               {role:'assistant',content:t.answer.slice(0,2000)},
@@ -71,6 +113,8 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           if(!line.trim())return;
           const event=JSON.parse(line);
           if(event.type==='delta'){answer+=event.text;setStreaming(answer);}
+          if(event.type==='replace'){answer=event.text;setStreaming(answer);}
+          if(event.type==='coverage'){meta.coverage=event.coverage;}
           if(event.type==='sources'){meta.sources=event.sources;meta.coverage=event.coverage;}
           if(event.type==='done'){meta={...meta,...event};completed=true;}
         };
@@ -91,17 +135,19 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
         if(!completed)throw new Error('Koneksi streaming terputus sebelum jawaban selesai.');
         setFallback(meta.fallback_reason||'');
         setTurns(t=>[...t,{question:q,answer,mode:meta.mode||'partial',model:meta.model,provider:meta.provider,
-          sources:meta.sources||[],coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
+          sources:meta.sources||[],citations:meta.citations,coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
         setStreaming('');
         setQuestion('');
+        await persistTurn(q,answer,meta.mode||'partial');
         return;
       }
       const r = await api("/assistant/ask", {
         method: "POST",
-        body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
+        body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, conversation_id:conversationId, attachments, attachment_ai_consent: shareAttachmentText }),
       });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
+      await persistTurn(q,r.answer,r.mode);
       setQuestion("");
       setShareAttachmentText(false);
     } catch (e) {
@@ -144,8 +190,22 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
         <div className="pmo-toolbar">
           {status?.mode === "ai" && !!status.models?.length && <Field label="Model GPT" value={model || status.model || "auto"} onChange={setModel}
             options={status.models.map(id => [id, id === "auto" ? "Otomatis" : id])} />}
-          <Field label="Cakupan" value={projectId} onChange={setProjectId} options={[["", "Seluruh portofolio saya"], ...projects.map((p) => [p.id, `${p.code} · ${p.name}`] as [string, string])]} />
+          <Field label="Cakupan" value={projectId} onChange={(value)=>{setProjectId(value);setConversationId(null);setTurns([]);}} options={[["", "Seluruh portofolio saya"], ...projects.map((p) => [p.id, `${p.code} · ${p.name}`] as [string, string])]} />
         </div>
+        {status?.memory && <div className="pmo-toolbar">
+          <label className="pmo-hint" htmlFor="assistant-conversations">Riwayat percakapan</label>
+          <select id="assistant-conversations" aria-label="Riwayat percakapan"
+            value={conversationId||""} disabled={busy}
+            onChange={(event)=>{if(event.target.value)void openConversation(event.target.value);
+              else {setConversationId(null);setTurns([]);}}}>
+            <option value="">Percakapan baru</option>
+            {conversations.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+          <button type="button" className="secondary" disabled={busy}
+            onClick={()=>{setConversationId(null);setTurns([]);setQuestion("");}}>Chat baru</button>
+          {conversationId && <button type="button" className="secondary" disabled={busy}
+            onClick={()=>void deleteConversation()}>Hapus riwayat</button>}
+        </div>}
         <details className="pmo-section">
           <summary>Contoh prompt</summary>
           <div className="pmo-suggestions">
@@ -172,6 +232,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
                 {t.file && <button className="secondary" onClick={() =>
                   downloadAssistantFile(t.file!).catch((failure) => setError(failure.message))}>Unduh {t.file.format}</button>}
                 <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} </small>
+                {!!t.citations?.length && <details><summary>Bukti dan referensi ({t.citations.length})</summary><ul>{t.citations.map((citation,i)=><li key={citation.citation+'-'+i}><strong>{citation.code}</strong> · {citation.source}: {citation.excerpt}</li>)}</ul></details>}
                 {!!t.sources.length && <details><summary>Sumber konteks ({t.sources.length} proyek)</summary><small>{t.sources.join(", ")}</small></details>}
                 {t.coverage && <small>Cakupan analisis: {t.coverage.selected} dari {t.coverage.accessible} proyek yang dapat diakses.</small>}
                 {t.usage && <small>Token: {t.usage.input_tokens} input · {t.usage.output_tokens} output · biaya belum dihitung</small>}
