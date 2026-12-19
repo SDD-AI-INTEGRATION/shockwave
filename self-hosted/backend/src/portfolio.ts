@@ -15,6 +15,7 @@ import { z } from "zod";
 import { checkOrigin, currentUser, validId } from "./access.js";
 import { audit, parse, visibleProjects } from "./db.js";
 import { projectHealth, workload } from "./insights.js";
+import {mayAct} from './menu-access.js';
 import type { User } from "./security.js";
 
 export async function visibleProjectIds(db: Pool, user: User) {
@@ -33,22 +34,27 @@ export class PortfolioController {
   @Get("portfolio/health") async health(@Req() req: Request) {
     const user = await currentUser(this.db, req);
     const projects = await projectHealth(this.db, await visibleProjectIds(this.db, user));
+    const financeRead=mayAct(user.access_group,'finance','read');
+    if(!financeRead)for(const project of projects){
+      project.warnings=project.warnings.filter(w=>!/^(bast_|billing_|invoice_|milestone_)/.test(w.code));
+      project.rag=project.warnings.some(w=>w.level==='red')?'red':project.warnings.length?'amber':'green';
+    }
     const order = { red: 0, amber: 1, green: 2 };
     projects.sort((a, b) => order[a.rag] - order[b.rag] || a.code.localeCompare(b.code));
     const sum = (f: (p: (typeof projects)[number]) => number) =>
       projects.reduce((s, p) => s + f(p), 0);
     return {
-      projects,
+      projects:financeRead?projects:projects.map(({finance,...project})=>({...project,finance:null})),
       summary: {
         total: projects.length,
         red: projects.filter((p) => p.rag === "red").length,
         amber: projects.filter((p) => p.rag === "amber").length,
         green: projects.filter((p) => p.rag === "green").length,
         late: projects.filter((p) => p.days_late > 0).length,
-        contract_value: sum((p) => p.finance.contract_value),
-        billed: sum((p) => p.finance.billed),
-        paid: sum((p) => p.finance.paid),
-        outstanding: sum((p) => p.finance.outstanding),
+        contract_value: financeRead?sum((p) => p.finance.contract_value):null,
+        billed: financeRead?sum((p) => p.finance.billed):null,
+        paid: financeRead?sum((p) => p.finance.paid):null,
+        outstanding: financeRead?sum((p) => p.finance.outstanding):null,
         high_risks: sum((p) => p.risks.high),
         overdue_actions: sum((p) => p.actions.overdue),
         documents_review: sum((p) => p.documents.needs_review),

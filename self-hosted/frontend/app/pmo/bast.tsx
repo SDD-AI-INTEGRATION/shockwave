@@ -28,6 +28,34 @@ const percentage = (value: number | null) =>
   value === null ? "—" : `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value)}%`;
 const date = (value: string) => value ? labelDate(value) : "—";
 const shown = (value: string) => value.trim() || "—";
+type PreviewTemplate = "existing" | "software" | "infrastructure" | "managed-service";
+type SoftwareKind = "fsd" | "sit" | "uat" | "go-live" | "pir";
+const softwareKinds: [SoftwareKind, string][] = [["fsd", "BA FSD"], ["sit", "BA SIT"], ["uat", "BA UAT"], ["go-live", "BA Go Live"], ["pir", "BA PIR"]];
+const softwareTitles: Record<SoftwareKind, string> = {
+  fsd: "FUNCTIONAL SPECIFICATION DOCUMENT / FSD", sit: "SYSTEM INTEGRATION TEST / SIT",
+  uat: "USER ACCEPTANCE TEST / UAT", "go-live": "GO LIVE", pir: "POST IMPLEMENTATION REVIEW (PIR)",
+};
+function softwarePaper(draft: BastDocument, project: Project, template: SoftwareKind): Paper {
+  const f = draft.fields;
+  const name = shown(f.work || project.name);
+  const customer = shown(f.customer || project.customer);
+  const provider = shown(f.provider);
+  const statements: Record<SoftwareKind, string> = {
+    fsd: `PIHAK KEDUA telah menyelesaikan dan menyerahkan dokumen FSD untuk ${name}. PIHAK PERTAMA telah menerima dan memeriksa dokumen FSD sesuai kebutuhan.`,
+    sit: `Pada tanggal tersebut telah dilakukan System Integration Test (SIT) untuk ${name}. Hasil pengujian dicatat dalam lampiran.`,
+    uat: `PIHAK PERTAMA dan PIHAK KEDUA menyatakan telah dilakukan User Acceptance Test (UAT) untuk ${name}. Hasil pengujian dicatat dalam lampiran.`,
+    "go-live": `PIHAK PERTAMA dan PIHAK KEDUA menyatakan ${name} telah memenuhi kebutuhan dan dipromosikan ke lingkungan production.`,
+    pir: `PIHAK PERTAMA dan PIHAK KEDUA menyatakan ${name} telah berjalan dengan baik berdasarkan hasil Post Implementation Review (PIR).`,
+  };
+  return { title: `BERITA ACARA ${softwareTitles[template]}`, subtitle: `${project.code} · ${name}`, status: "DRAF", sections: [
+    { heading: "Dasar pekerjaan", text: `SPK: ${shown(f.spk)} · ${date(f.spkDate)}\nPKS: ${shown(f.pks)} · ${date(f.pksDate)}\nNama proyek: ${name}` },
+    { heading: "Para pihak", text: `Pada ${date(f.date)} di ${shown(f.city)}, para pihak yang bertanda tangan:\nPIHAK PERTAMA: ${customer}, ${shown(f.customerSigner)} (${shown(f.customerRole)}).\nPIHAK KEDUA: ${provider}, ${shown(f.providerSigner)} (${shown(f.providerRole)}).` },
+    { heading: "Pernyataan", text: statements[template] },
+    ...(f.attachments ? [{ heading: "Lampiran", text: f.attachments }] : []),
+    { heading: "Penutup", text: "Berita acara ini berlaku setelah ditandatangani oleh wakil sah masing-masing pihak." },
+    { heading: "Tanda tangan", text: `${shown(f.city)}, ${date(f.date)}`, columns: ["PIHAK PERTAMA", "PIHAK KEDUA"], rows: [[`${customer}\n${shown(f.customerSigner)}\n${shown(f.customerRole)}`, `${provider}\n${shown(f.providerSigner)}\n${shown(f.providerRole)}`]] },
+  ] };
+}
 function PercentageField({ label, value, onChange, disabled }: {
   label: string; value: number | null; onChange: (value: number | null) => void; disabled: boolean;
 }) {
@@ -123,6 +151,8 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
   readonly: boolean; saving: boolean; onError: (error: string) => void;
 }) {
   const [kind, setKind] = useState<Kind>("pekerjaan");
+  const [previewTemplate, setPreviewTemplate] = useState<PreviewTemplate>("existing");
+  const [softwareKind, setSoftwareKind] = useState<SoftwareKind>("fsd");
   const draft = data.documents.find((item) => item.kind === kind) || blank(kind, project);
   const change = (item: BastDocument) => setData({ documents: [...data.documents.filter((document) => document.kind !== kind), item] });
   const setFields = (fields: Partial<Fields>) => change({ ...draft, fields: { ...draft.fields, ...fields } });
@@ -135,6 +165,12 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
       <div className="panel pmo-toolbar">
         <Field label="Templat BAST" value={kind} options={bastKinds.map((key) => [key, bastTemplates[key].label])}
           onChange={(value) => setKind(value as Kind)} />
+        <Field label="Template pratinjau" value={previewTemplate} options={[
+          ["existing", "BAST saat ini"], ["software", "BA Template Software"],
+          ["infrastructure", "BA Template Infrastructure"], ["managed-service", "BA Template Managed Service"],
+        ]} onChange={(value) => setPreviewTemplate(value as PreviewTemplate)} />
+        {previewTemplate === "software" && <Field label="Jenis BA Software" value={softwareKind}
+          options={softwareKinds} onChange={(value) => setSoftwareKind(value as SoftwareKind)} />}
         {!readonly && <>
           <button className="secondary" disabled={saving} onClick={() => {
             if (!data.documents.some((item) => item.kind === kind) || confirm("Ganti draf templat ini dengan data contoh?"))
@@ -180,9 +216,11 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
               })}>Tambah rincian</button>}
           </div>}
         </section>
-      } preview={
-        <PaperView paper={bastPaper(draft, project)} onError={onError} />
-      } />
+      } preview={previewTemplate === "infrastructure" || previewTemplate === "managed-service" ?
+        <section className="panel pmo-preview" role="status">
+          <h2>{previewTemplate === "infrastructure" ? "BA Template Infrastructure" : "BA Template Managed Service"}</h2>
+          <p>Template pratinjau akan disiapkan setelah format dokumennya ditentukan.</p>
+        </section> : <PaperView paper={previewTemplate === "software" ? softwarePaper(draft, project, softwareKind) : bastPaper(draft, project)} onError={onError} />} />
     </>
   );
 }

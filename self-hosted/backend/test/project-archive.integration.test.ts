@@ -47,9 +47,9 @@ test('G5.9 project archive and restore are Super Admin only, including for the o
     const ids=(rows:{id:string}[])=>rows.map(row=>row.id);
     // Prove both PMs genuinely own and can see their respective projects.
     assert.deepEqual(ids(await list(oc)),[p.id]);
-    assert.deepEqual(ids(await list(lc)),[legacyProject.id]);
+    assert.equal((await call('/projects','GET',lc)).status,403);
     assert.deepEqual(ids(await list(mc)),[p.id]);
-    assert.deepEqual(ids(await list(xc)),[]);
+    assert.equal((await call('/projects','GET',xc)).status,403);
     const ownerPermissions=(await (await call('/auth/me','GET',oc)).json()).user.access_group;
     assert.equal(ownerPermissions.edit,true);
     assert.equal(ownerPermissions.approve,true);

@@ -7,7 +7,7 @@ import { Field } from "./ui";
 import { assistantFileReply, downloadAssistantFile, type AssistantFile } from "./assistant-files";
 import { readAssistantAttachment, type Attachment } from "./assistant-attachment";
 
-type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile };
+type Turn = { question: string; answer: string; mode: string; model?: string; provider?: string; sources: string[]; file?: AssistantFile; coverage?: {selected:number;accessible:number}; usage?: {input_tokens:number;output_tokens:number;total_tokens:number;cost_usd:number|null}; fallback_reason?:string };
 const suggestions = [
   "Proyek mana yang berisiko terlambat bulan ini?",
   "Apa blocker proyek yang paling kritis?",
@@ -21,6 +21,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     [question, setQuestion] = useState(""),
     [turns, setTurns] = useState<Turn[]>([]),
     [busy, setBusy] = useState(false),
+    [streaming, setStreaming] = useState(""),
     [status, setStatus] = useState<{ mode: string; model: string | null; models?: string[] } | null>(null),
     [model, setModel] = useState(""),
     [fallback, setFallback] = useState(''),
@@ -48,6 +49,53 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
         setQuestion("");
         return;
       }
+      if (!attachments.length) {
+        const response = await fetch('/api/assistant/stream', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            model:model||undefined,question:q,project_id:projectId||null,
+            history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
+              {role:'user',content:t.question.slice(0,2000)},
+              {role:'assistant',content:t.answer.slice(0,2000)},
+            ]),
+          }),
+        });
+        if(!response.ok || !response.body) throw new Error('Streaming Tanya Asisten tidak tersedia.');
+        const reader=response.body.getReader();
+        const decoder=new TextDecoder();
+        let buffer='',answer='';
+        let meta:Partial<Turn>={sources:[],mode:'partial'};
+        let completed=false;
+        const processLine=(line:string)=>{
+          if(!line.trim())return;
+          const event=JSON.parse(line);
+          if(event.type==='delta'){answer+=event.text;setStreaming(answer);}
+          if(event.type==='sources'){meta.sources=event.sources;meta.coverage=event.coverage;}
+          if(event.type==='done'){meta={...meta,...event};completed=true;}
+        };
+        try {
+          while(true){
+            const chunk=await reader.read();
+            if(chunk.done)break;
+            buffer+=decoder.decode(chunk.value,{stream:true});
+            let index;
+            while((index=buffer.indexOf('\n'))>=0){
+              const line=buffer.slice(0,index);buffer=buffer.slice(index+1);
+              processLine(line);
+            }
+          }
+          buffer+=decoder.decode();
+          if(buffer.trim())processLine(buffer);
+        }finally{reader.releaseLock();}
+        if(!completed)throw new Error('Koneksi streaming terputus sebelum jawaban selesai.');
+        setFallback(meta.fallback_reason||'');
+        setTurns(t=>[...t,{question:q,answer,mode:meta.mode||'partial',model:meta.model,provider:meta.provider,
+          sources:meta.sources||[],coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
+        setStreaming('');
+        setQuestion('');
+        return;
+      }
       const r = await api("/assistant/ask", {
         method: "POST",
         body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
@@ -59,6 +107,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      setStreaming("");
       setBusy(false);
     }
   }
@@ -119,14 +168,18 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
             <div key={i} className="pmo-turn">
               <p className="q">{t.question}</p>
               <div className="a">
-                <p>{t.answer}</p>
+                <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.answer}</p>
                 {t.file && <button className="secondary" onClick={() =>
                   downloadAssistantFile(t.file!).catch((failure) => setError(failure.message))}>Unduh {t.file.format}</button>}
-                <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} · sumber: {t.sources.length ? t.sources.slice(0, 12).join(", ") + (t.sources.length > 12 ? ", …" : "") : "—"}</small>
+                <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} </small>
+                {!!t.sources.length && <details><summary>Sumber konteks ({t.sources.length} proyek)</summary><small>{t.sources.join(", ")}</small></details>}
+                {t.coverage && <small>Cakupan analisis: {t.coverage.selected} dari {t.coverage.accessible} proyek yang dapat diakses.</small>}
+                {t.usage && <small>Token: {t.usage.input_tokens} input · {t.usage.output_tokens} output · biaya belum dihitung</small>}
+                {t.fallback_reason && <small>Mode cadangan: {t.fallback_reason}</small>}
               </div>
             </div>
           ))}
-          {busy && <p className="pmo-hint">Membaca data proyek…</p>}
+          {busy && <div className="pmo-hint" role="status">{streaming ? <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{streaming}</p> : "Membaca data proyek…"}</div>}
           <div ref={end} />
         </div>
         {error && <div className="error" role="alert">{error}</div>}

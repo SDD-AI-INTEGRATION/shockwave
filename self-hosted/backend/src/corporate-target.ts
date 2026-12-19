@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {currentUser,checkOrigin} from './access.js';
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
+import {mayAct} from './menu-access.js';
 
 const year=z.number().int().min(2000).max(2099);
 const weight=z.number().min(0).max(100).refine(v=>Math.abs(v*100-Math.round(v*100))<1e-8);
@@ -21,7 +22,7 @@ function dto(row:TargetRow){
 async function list(db:Pool|PoolClient){
   return (await db.query<TargetRow>('SELECT year,amount,weights,monthly,version FROM corporate_targets ORDER BY year DESC')).rows.map(dto);
 }
-function canRead(user:User){return user.role==='admin'||user.access_group?.menus.includes('finance')===true;}
+function canRead(user:User){return user.role==='admin'||!!user.access_group&&mayAct(user.access_group,'finance','read');}
 
 @Controller('api/v1')
 export class CorporateTargetController{

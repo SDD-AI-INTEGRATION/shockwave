@@ -2,6 +2,8 @@ import {clamd,scanEnabled} from './clamav.js';
 import {QuotaResponse} from './quota-response.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
+import {AuditController} from './audit-controller.js';
+import {RecycleBinController} from './recycle-bin.js';
 import {MasterDataController} from "./master-data.js";
 import {CorporateTargetController} from "./corporate-target.js";
 import {PortfolioSnapshotController} from "./portfolio-snapshot.js";
@@ -47,7 +49,7 @@ import { insertProject } from "./project-create.js";
 import {ProjectWorkflowController} from "./project-workflow-controller.js";
 import {lockWorkflowScope,touchWorkflowScope} from "./project-workflow.js";
 import {syncWorkflowMeetings} from "./meeting-project-sync.js";
-import { mayUse } from "./menu-access.js";
+import { mayUse, mayAct, canImportProjects } from "./menu-access.js";
 import {currentUser,checkOrigin,projectAccess as requireProjectAccess} from './access.js';
 import {randomUUID} from 'node:crypto';
 
@@ -99,7 +101,7 @@ class ApiController {
   @Get('projects') async projects(@Req() req: Request) {
     const user = await this.user(req);
     const notes=mayReadWeeklyNotes(user);
-    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit,${projectOwnerDepartmentSelect} AS owner_department${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY p.created_at DESC`,[user.role,user.id]);
+    const result = await this.db.query(`SELECT p.*,u.name AS manager_name,${projectPmUnitSelect} AS pm_unit,${projectOwnerDepartmentSelect} AS owner_department${notes?', '+weeklyNotesSelect+' AS weekly_notes':''} FROM projects p JOIN users u ON u.id=p.manager_id ${projectPmUnitJoins} ${projectOwnerDepartmentJoin} ${notes?weeklyNotesJoins:''} WHERE p.archived_at IS NULL AND ($1='admin' OR rbac_project_access($2,p.id,p.manager_id,p.owner_department_id)) ORDER BY p.created_at DESC`,[user.role,user.id]);
     if (mayUse(user.access_group, "finance")) return { projects: result.rows };
     return { projects: result.rows.map(({ revenue_forecast, revenue_actual, contract_number, contract_value, billing_terms, contract_notes, ...project }) => project) };
   }
@@ -108,7 +110,7 @@ class ApiController {
     if (user.role === 'viewer') throw new ForbiddenException('Akses hanya baca.');
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map(i=>i.message).join(' '));
-    if (!mayUse(user.access_group, "finance") && (parsed.data.billing_terms || parsed.data.contract_notes))
+    if (!mayAct(user.access_group, "finance","create") && (parsed.data.billing_terms || parsed.data.contract_notes))
       throw new ForbiddenException('Grup Anda tidak memiliki akses ke informasi kontrak.');
     const client = await this.db.connect();
     try {
@@ -121,7 +123,7 @@ class ApiController {
   @Post('projects/import') async importProjects(@Req() req: Request, @Body() body: unknown) {
     this.origin(req);
     const user = await this.user(req);
-    if (user.role !== 'admin') throw new ForbiddenException('Hanya admin yang dapat mengimpor proyek.');
+    if (!canImportProjects(user)) throw new ForbiddenException('Hanya admin yang dapat mengimpor proyek.');
     const input = z.object({ projects: z.array(importedProjectSchema).min(1).max(200) }).safeParse(body);
     if (!input.success)
       throw new BadRequestException(input.error.issues.map((issue) =>
@@ -163,6 +165,7 @@ class ApiController {
     try {
       await client.query('BEGIN');
       await lockWorkflowScope(client);
+      await requireProjectAccess(client,user,id);
       await client.query('UPDATE projects SET progress=$1 WHERE id=$2',[input.data.progress,id]);
       await client.query('INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,$2,$3)',[id,input.data.progress,user.id]);
       await client.query(`INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'project.progress_updated',$2)`,[user.id,id]);
@@ -179,11 +182,33 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [ProjectWorkflowController, PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [RecycleBinController,AuditController,ProjectWorkflowController, PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
   app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());
   app.use(rateLimiter(pool));
+  app.use((req:Request,res:Response,next:()=>void)=>{
+    const path=req.path;
+    const method=req.method.toUpperCase();
+    const isExport=method==='GET'&&/(?:export|download|\.xlsx|\.csv|\.pdf)(?:[/.]|$)/i.test(path);
+    const isRead=method==='GET'&&!isExport&&path.startsWith('/api/')&&
+      !/^\/api\/(?:v1\/)?(?:auth|audit-logs|notifications|activity)(?:\/|$)/.test(path)&&path!=='/api/health';
+    const isMutation=['POST','PUT','PATCH','DELETE'].includes(method)&&
+      !/^\/api\/(?:v1\/)?(?:auth|audit-logs)(?:\/|$)/.test(path)&&
+      !/(?:\/import\/check|\/preview|\/search)$/.test(path);
+    if((isExport||isRead||isMutation)&&path.startsWith('/api/'))res.on('finish',()=>{
+      if(res.statusCode<200||res.statusCode>=300)return;
+      const token=req.cookies?.[COOKIE];
+      if(typeof token!=='string'||token.length>100)return;
+      const action=isExport?'request.export':/\/import(?:\/|$)/.test(path)?'request.import':
+        method==='GET'?'request.read':method==='POST'?'request.create':method==='DELETE'?'request.delete':'request.update';
+      void pool.query(`INSERT INTO audit_logs(user_id,action,resource_id)
+        SELECT s.user_id,$2,$3 FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active`,
+        [tokenHash(token),action,path]).catch(error=>console.error('Audit permintaan gagal:',error));
+    });
+    next();
+  });
   app.use('/api/v1/documents', express.json({limit:'25mb'}));
   app.use('/api/lessons', express.json({limit:'4mb'}));
   app.useBodyParser('json',{limit:'2mb'});

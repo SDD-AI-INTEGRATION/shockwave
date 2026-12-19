@@ -25,7 +25,7 @@ import {
 import { audit, parse, transaction } from "./db.js";
 import { projectHealth } from "./insights.js";
 import type { User } from "./security.js";
-import { mayUse } from "./menu-access.js";
+import { mayAct } from "./menu-access.js";
 
 const money = z.number().min(0).max(1e14);
 const optionalDate = z.union([z.iso.date(), z.null()]).default(null);
@@ -157,7 +157,7 @@ export async function applyVerifiedDocument(
   apply: { contract?: boolean; milestones?: boolean; milestone_id?: string | null },
 ) {
   const applied: string[] = [];
-  if ((apply.contract || apply.milestones || apply.milestone_id) && !mayUse(user.access_group, "finance"))
+  if ((apply.contract&&!mayAct(user.access_group,'finance','update'))||(apply.milestones&&!mayAct(user.access_group,'finance','create'))||(apply.milestone_id&&!mayAct(user.access_group,'finance','update')))
     throw new ForbiddenException("Grup Anda tidak dapat menerapkan dokumen ke keuangan.");
   const project = await lockBilling(client, doc.project_id);
   if ((apply.contract || apply.milestones) && !["pks", "spk"].includes(category))

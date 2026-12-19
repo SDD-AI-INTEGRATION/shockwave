@@ -27,6 +27,7 @@ import { audit, parse, transaction } from "./db.js";
 import type { Operations } from "./pmo-models.js";
 import type { User } from "./security.js";
 import { lockBilling, validateContractValue } from "./finance.js";
+import {mayAct,isManagerPmo} from './menu-access.js';
 
 const changeSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -110,13 +111,16 @@ async function applyChange(client: PoolClient, crId: string, user: User) {
     ]);
   }
   if (c.new_contract_value !== undefined) {
+    if(!mayAct(user.access_group,'finance','update'))throw new ForbiddenException('Izin ubah keuangan diperlukan untuk menyetujui perubahan nilai kontrak.');
     await validateContractValue(client, cr.project_id, c.new_contract_value);
     await client.query("UPDATE projects SET contract_value=$1 WHERE id=$2", [
       c.new_contract_value,
       cr.project_id,
     ]);
   }
-  if (c.new_manager_id) {
+  if (c.new_manager_id && c.new_manager_id!==project.manager_id) {
+    if(user.role!=='admin'&&(!isManagerPmo(user)||!mayAct(user.access_group,'projects','update')))
+      throw new ForbiddenException('Perubahan pemilik akses proyek memerlukan persetujuan Manager PMO dengan izin ubah proyek atau Super Admin.');
     const ok = await client.query(
       "SELECT id FROM users WHERE id=$1 AND active AND role IN ('admin','pm')",
       [c.new_manager_id],
@@ -206,6 +210,7 @@ export class ChangesController {
     writeAccess(user);
     await projectAccess(this.db, user, id);
     const input = parse(changeSchema, body);
+    if(input.changes.new_contract_value!==undefined&&!mayAct(user.access_group,'finance','read'))throw new ForbiddenException('Akses baca keuangan diperlukan untuk mengusulkan perubahan biaya.');
     return transaction(this.db, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
         `cr:${id}`,
@@ -249,6 +254,7 @@ export class ChangesController {
     if (cr.status !== "draft")
       throw new ConflictException("Hanya draf yang dapat diubah.");
     const input = parse(changeSchema, body);
+    if(input.changes.new_contract_value!==undefined&&!mayAct(user.access_group,'finance','read'))throw new ForbiddenException('Akses baca keuangan diperlukan untuk mengusulkan perubahan biaya.');
     await this.db.query(
       "UPDATE change_requests SET title=$1,type=$2,description=$3,reason=$4,impact=$5,changes=$6 WHERE id=$7",
       [

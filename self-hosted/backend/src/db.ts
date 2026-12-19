@@ -45,7 +45,7 @@ export function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 }
 
 /** SQL fragment: projects visible to user ($1 role, $2 user id), alias p. */
-export const visibleProjects = `p.archived_at IS NULL AND ($1='admin' OR p.manager_id=$2 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$2))`;
+export const visibleProjects = `p.archived_at IS NULL AND ($1='admin' OR rbac_project_access($2,p.id,p.manager_id,p.owner_department_id))`;
 
 export async function notify(
   client: Pool | PoolClient,

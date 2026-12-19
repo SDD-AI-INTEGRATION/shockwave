@@ -63,6 +63,18 @@ export async function askOpenAI(
     : text;
 }
 
+/** Optional versioned price catalogue; unknown prices are never guessed. */
+export function assistantEstimatedCost(model:string,usage:{input_tokens:number;output_tokens:number}|null){
+  const config=process.env.ASSISTANT_MODEL_PRICING_JSON;
+  if(!usage||!config||!process.env.ASSISTANT_PRICING_VERSION)return null;
+  try{
+    const catalog=JSON.parse(config) as Record<string,{input_usd_per_million:number;output_usd_per_million:number}>;
+    const price=catalog[model];
+    if(!price||![price.input_usd_per_million,price.output_usd_per_million].every(v=>Number.isFinite(v)&&v>=0&&v<=1000))return null;
+    return Math.round((usage.input_tokens*price.input_usd_per_million+usage.output_tokens*price.output_usd_per_million)/1_000_000*1e8)/1e8;
+  }catch{return null;}
+}
+
 /** Provider errors can contain credentials or input; never expose their raw message. */
 export function openAIFailure(error: unknown) {
   if (error instanceof OpenAI.AuthenticationError) return 'kunci OpenAI tidak valid';
@@ -76,4 +88,44 @@ export function openAIFailure(error: unknown) {
 }
 export function openAIErrorStatus(error: unknown) {
   return error instanceof OpenAI.APIError ? error.status : undefined;
+}
+
+/** Streaming uses the same fixed OpenAI endpoint and server-owned instructions. */
+export async function streamOpenAI(
+  question: string,
+  context: unknown[],
+  instructions: string,
+  model: string,
+  onDelta: (delta: string) => void,
+  onUsage: (usage: { input_tokens: number; output_tokens: number }) => void,
+  signal?: AbortSignal,
+  client: Pick<OpenAI, 'responses'> = createOpenAIClient(),
+) {
+  const stream = await client.responses.create({
+    model,
+    instructions,
+    input: [{ role: 'user', content: `<data>\n${JSON.stringify(context)}\n</data>\n\nPertanyaan: ${question}` }],
+    reasoning: { effort: 'low' },
+    max_output_tokens: 2000,
+    store: false,
+    stream: true,
+  }, { signal });
+  let answer = '';
+  let refused = false;
+  for await (const event of stream) {
+    if (event.type === 'response.output_text.delta') {
+      answer += event.delta;
+      if (answer.length > 32000) throw new Error('AI output exceeded safety limit');
+      onDelta(event.delta);
+    } else if (event.type === 'response.refusal.delta') {
+      refused = true;
+    } else if (event.type === 'response.completed') {
+      const usage = event.response.usage;
+      if (usage) onUsage({ input_tokens: usage.input_tokens, output_tokens: usage.output_tokens });
+    } else if (event.type === 'response.failed') {
+      throw new Error('OpenAI streaming failed');
+    }
+  }
+  if (refused || !answer.trim()) throw new Error('OpenAI stream refused or empty');
+  return answer;
 }

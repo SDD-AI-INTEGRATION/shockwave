@@ -10,12 +10,20 @@ export const menuOptions = [
 export type Menu = (typeof menuOptions)[number][0];
 export type AccessMenu = Menu;
 export type AccessAction = 'read' | 'create' | 'update' | 'delete';
-export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
+export const pmoAdministratorGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
+export const dataScopes=['assigned','department','all','pm_sales'] as const;
+export type DataScope=typeof dataScopes[number];
+export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; pmoAuthority?: 'none'|'staff'|'manager'; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
-  !group || group.menus.includes(menu);
-const actionMenus=new Set<Menu>(['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant']);
+  !group || group.menus.includes(menu)&&group.permissions?.[menu]?.includes('read')===true;
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
-  mayUse(group,menu)&&(!group?.permissions||!actionMenus.has(menu)||group.permissions[menu]?.includes(action)===true);
+  mayUse(group,menu)&&(!group||action==='read'||group.edit)&&(!group||group.permissions?.[menu]?.includes(action)===true);
+export const isPmoAdministrator=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.id===pmoAdministratorGroupId;
+export const canImportProjects=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='admin'||isPmoAdministrator(user);
+// Manager PMO is a delegated membership administrator, not a system admin.
+export const isManagerPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.pmoAuthority==='manager';
+export const isStaffPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role!=='admin'&&user.access_group?.pmoAuthority==='staff';
+export const mayManagePmoMembers=(user:{role:string;access_group?:GroupPermissions|null})=>isManagerPmo(user)&&user.access_group?.edit===true&&mayAct(user.access_group,'projects','update');
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
 const sharedRoutes = new Set(["/api/projects", "/api/project-workflow-scope", "/api/activity", "/api/notifications"]);
@@ -35,8 +43,8 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
   const path = route.toLowerCase().replace(/\/+$/, "");
   if (path.startsWith("/api/auth/") || path === "/api/notifications" || path.startsWith("/api/notifications/"))
     return true;
-  const reading = method === "GET" || method === "HEAD" || path === "/api/assistant/ask";
-  const modifying = /\/finalize$|\/executive-memo$|\/weekly-notes\/rollover$/.test(path);
+  const reading = method === "GET" || method === "HEAD" || ["/api/assistant/ask","/api/assistant/stream","/api/assistant/feedback","/api/assistant/metrics"].includes(path);
+  const modifying = /\/finalize$|\/executive-memo$|\/weekly-notes\/rollover$|\/decision$|\/cancel$|\/verify$|\/submit$/.test(path);
   const action:AccessAction=reading?'read':method==='DELETE'?'delete':method==='POST'&&!modifying?'create':'update';
   const allow=(menu:AccessMenu)=>mayAct(group,menu,action);
   if (!reading && !group.edit) return false;
@@ -49,19 +57,26 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     /^\/api\/projects\/[^/]+\/closure\/submit$/.test(path) ||
     (method === "DELETE" && /^\/api\/projects\/[^/]+$/.test(path))
   )) return false;
+  if(group.id===pmoAdministratorGroupId){
+    if(path==='/api/v1/workspace/master')return reading||group.edit;
+    if(path==='/api/v1/projects/import'||path==='/api/projects/import'||path==='/api/v1/projects/portfolio-snapshot/import'||path==='/api/v1/projects/portfolio-publication-preview'||path==='/api/v1/projects/portfolio-snapshot'&&!reading)
+      return method==='POST'&&mayAct(group,'projects','create');
+  }
+  // Membership mutations update access to an existing project, not create/delete the project itself.
+  if(/^\/api\/projects\/[^/]+\/(members(?:\/[^/]+)?|member-options)$/.test(path))return mayAct(group,'projects',reading?'read':'update');
   if (path.startsWith("/api/v1/documents/")) {
     if(!kind||!Object.hasOwn(workspaceDocumentMenus,kind))return false;
     const menu=workspaceDocumentMenus[kind];
     // The save controller checks create vs. update after locking the record.
     return method==='PUT'?mayAct(group,menu,'create')||mayAct(group,menu,'update'):allow(menu);
   }
-  if (path === "/api/v1/document-directory") return reading && (group.menus.includes("assignments") || group.menus.includes("risks"));
-  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && group.menus.includes("finance");
-  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && group.menus.includes("finance");
+  if (path === "/api/v1/document-directory") return reading && (mayAct(group,'assignments','read') || mayAct(group,'risks','read'));
+  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && mayAct(group,'finance','read');
+  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && mayAct(group,'finance','read');
   if (/^\/api\/v1\/projects\/[^/]+\/portfolio-detail$/.test(path))
-    return reading && group.menus.includes("finance") && (allow('projects') || allow('dashboard'));
+    return reading && mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'));
   if (path.startsWith("/api/v1/projects")) return allow('projects');
-  if (path === "/api/meetings/moderators") return group.menus.includes("meetings");
+  if (path === "/api/meetings/moderators") return reading&&mayAct(group,'meetings','read');
   if (reading && sharedRoutes.has(path)) return true;
   const [, , root, , section] = path.split("/");
   if (root === "projects") {
