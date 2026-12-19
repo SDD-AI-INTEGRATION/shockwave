@@ -210,8 +210,10 @@ export async function summarizeProjectsByManager(
         published.total!==operationalCount?
           `\nPerlu rekonsiliasi: ${published.unlinked} baris belum terhubung dan ${published.unavailable} proyek tidak tersedia/diarsipkan. Total proyek operasional dengan PM ini dalam scope: ${operationalCount}. Dashboard memakai PM operasional untuk proyek terhubung; ${nativeCount} proyek hanya ada di daftar operasional dan ${changedPm.length} proyek memiliki label PM snapshot berbeda. Jangan menyamakan jumlah baris workbook dengan jumlah proyek terhubung.`:'';
       const answer=`Tampilan portofolio aktif memuat ${published.total} proyek/baris untuk Project Manager ${label} (PM dari workbook mentah: ${rawSnapshotCount} baris); ${published.linked} terhubung ke proyek dan ${nativeCount} merupakan proyek operasional tambahan.\n${list||'Tidak ada baris yang cocok.'}${tail}${warning}\nSumber: data dashboard portofolio aktif (PM operasional mengesampingkan PM workbook pada proyek terhubung), dibatasi RBAC; bukan sampel GPT.`;
-      const allowed=new Set(selected.rows.map(row=>row.code.toUpperCase()));
-      return {answer,sources:published.rows.slice(0,50).filter(row=>row.link_state==='linked'&&allowed.has(row.project_code.toUpperCase())).map(row=>row.project_code),total:published.total};
+      const allowed=new Set(allowedIds);
+      return {answer,sources:published.rows.slice(0,50)
+        .filter(row=>(row.link_state==='linked'||row.link_state==='current_only')&&row.project_id&&allowed.has(row.project_id))
+        .map(row=>row.project_code),total:published.total};
     }
   }
   if(!operationalCount)return {answer:`Tidak ditemukan proyek dengan Project Manager "${requested}" dalam cakupan akses Anda. Periksa mapping PM pada data master dan penugasan proyek.`,sources:[],total:0};
