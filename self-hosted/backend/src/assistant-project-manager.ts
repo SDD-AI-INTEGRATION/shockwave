@@ -4,6 +4,15 @@ import {projectPmLabel,projectPmUnitJoins} from './project-pm-unit.js';
 export type AssistantManagerProject = {
   id:string;code:string;name:string;status:string;pm_name:string|null;
 };
+export type PublishedManagerRow = {
+  project_code:string;name:string|null;status:string|null;pm_name:string|null;
+  project_id:string|null;link_state:'linked'|'unlinked'|'unavailable'|'out_of_scope';
+};
+export type PublishedManagerSummary = {
+  rows:PublishedManagerRow[];ambiguous:string[];total:number;
+  linked:number;unlinked:number;unavailable:number;
+};
+
 /** Normalize and tokenize without a backtracking regular expression. */
 function words(value:string):string[] {
   const tokens:string[]=[];
@@ -86,9 +95,34 @@ export function selectProjectsByManager(projects:AssistantManagerProject[],reque
   return {rows:projects.filter(p=>p.pm_name&&matching.includes(p.pm_name)),ambiguous:[]};
 }
 
+/** Reconcile PM counts to the same published workbook rows visible to Superadmin.
+ * Unlinked rows are reportable as snapshot records, NEVER as accessible operational projects.
+ * Linked records outside the current workflow scope are excluded.
+ */
+export function summarizePublishedManagerRows(rows:PublishedManagerRow[],requested:string):PublishedManagerSummary {
+  const eligible=rows.filter(row=>row.link_state!=='out_of_scope');
+  const names=[...new Set(eligible.map(row=>row.pm_name).filter((name):name is string=>Boolean(name)))];
+  const matching=names.filter(name=>aliasMatch(requested,name));
+  const fullNames=[...new Set(matching.filter(name=>words(name).every(word=>word.length>1)))];
+  if(fullNames.length>1)return {rows:[],ambiguous:fullNames.sort(),total:0,linked:0,unlinked:0,unavailable:0};
+  const unique=new Map<string,PublishedManagerRow>();
+  for(const row of eligible){
+    const code=row.project_code.trim().toUpperCase();
+    if(!code||!row.pm_name||!matching.includes(row.pm_name))continue;
+    if(!unique.has(code))unique.set(code,row);
+  }
+  const selected=[...unique.values()];
+  return {rows:selected,ambiguous:[],total:selected.length,
+    linked:selected.filter(row=>row.link_state==='linked').length,
+    unlinked:selected.filter(row=>row.link_state==='unlinked').length,
+    unavailable:selected.filter(row=>row.link_state==='unavailable').length};
+}
 /** Query is re-scoped from server ACL. Never rely on the 16-project GPT context. */
-export async function summarizeProjectsByManager(db:Pool,allowedIds:string[],requested:string) {
-  if(!allowedIds.length)return {answer:'Tidak ada proyek yang tersedia dalam cakupan akses Anda.',sources:[],total:0};
+export async function summarizeProjectsByManager(
+  db:Pool,allowedIds:string[],requested:string,includePublishedSnapshot=false,
+) {
+  if(!allowedIds.length&&!includePublishedSnapshot)
+    return {answer:'Tidak ada proyek yang tersedia dalam cakupan akses Anda.',sources:[],total:0};
   const {rows}=await db.query<AssistantManagerProject>(`SELECT p.id,p.code,p.name,p.status,
     coalesce(nullif(btrim(published.snapshot_pm),''), ${projectPmLabel}) AS pm_name
     FROM projects p
@@ -107,12 +141,49 @@ export async function summarizeProjectsByManager(db:Pool,allowedIds:string[],req
     answer:`Nama "${requested}" cocok dengan beberapa Project Manager: ${selected.ambiguous.join(', ')}. Mohon gunakan nama lengkap agar tidak terjadi salah hitung.`,
     sources:[],total:0,
   };
-  const count=selected.rows.length;
-  if(!count)return {answer:`Tidak ditemukan proyek dengan Project Manager "${requested}" dalam cakupan akses Anda. Periksa mapping PM pada data master dan penugasan proyek.`,sources:[],total:0};
+  const operationalCount=selected.rows.length;
+  if(includePublishedSnapshot){
+    // Only callers with the backend administrative role can enable this.
+    const {rows:snapshotRows}=await db.query<PublishedManagerRow>(`SELECT
+      r.project_code,r.source_values->>2 AS name,r.source_values->>24 AS status,
+      r.source_values->>28 AS pm_name,r.project_id,
+      CASE
+        WHEN r.project_id IS NULL THEN 'unlinked'
+        WHEN p.id IS NULL OR p.archived_at IS NOT NULL THEN 'unavailable'
+        WHEN p.id=ANY($1::uuid[]) THEN 'linked'
+        ELSE 'out_of_scope'
+      END AS link_state
+      FROM portfolio_active_publication a
+      JOIN portfolio_snapshot_rows r ON r.snapshot_id=a.snapshot_id
+      LEFT JOIN projects p ON p.id=r.project_id
+      WHERE a.singleton ORDER BY r.source_row`,[allowedIds]);
+    if(snapshotRows.length){
+      const published=summarizePublishedManagerRows(snapshotRows,requested);
+      if(published.ambiguous.length)return {
+        answer:`Nama "${requested}" cocok dengan beberapa PM di snapshot: ${published.ambiguous.join(', ')}. Gunakan nama lengkap.`,
+        sources:[],total:0,
+      };
+      const label=published.rows[0]?.pm_name??selected.rows[0]?.pm_name??requested;
+      const list=published.rows.slice(0,50).map((row,i)=>{
+        const state=row.link_state==='linked'?'terhubung ke proyek':
+          row.link_state==='unlinked'?'BELUM TERHUBUNG ke proyek':
+          'proyek tidak tersedia/diarsipkan';
+        return `${i+1}. ${row.project_code} — ${row.name??'Nama belum tercatat'} (${state})`;
+      }).join('\n');
+      const tail=published.total>50?`\nDitampilkan 50 dari ${published.total} baris.`:'';
+      const warning=published.unlinked||published.unavailable||
+        published.total!==operationalCount?
+          `\nPerlu rekonsiliasi: ${published.unlinked} baris belum terhubung dan ${published.unavailable} proyek tidak tersedia/diarsipkan. Total proyek operasional dengan PM ini dalam scope: ${operationalCount}. Jangan menyamakan jumlah baris workbook dengan jumlah proyek terhubung.`:'';
+      const answer=`Snapshot portofolio terpublikasi memuat ${published.total} baris untuk Project Manager ${label}; ${published.linked} terhubung ke proyek aktif/selesai dalam cakupan.\n${list||'Tidak ada baris yang cocok.'}${tail}${warning}\nSumber: snapshot portofolio yang terpublikasi dan data proyek dalam scope, bukan sampel GPT.`;
+      const allowed=new Set(selected.rows.map(row=>row.code.toUpperCase()));
+      return {answer,sources:published.rows.slice(0,50).filter(row=>row.link_state==='linked'&&allowed.has(row.project_code.toUpperCase())).map(row=>row.project_code),total:published.total};
+    }
+  }
+  if(!operationalCount)return {answer:`Tidak ditemukan proyek dengan Project Manager "${requested}" dalam cakupan akses Anda. Periksa mapping PM pada data master dan penugasan proyek.`,sources:[],total:0};
   const preview=selected.rows.slice(0,50);
   const names=[...new Set(preview.map(p=>p.pm_name).filter(Boolean))];
-  const heading=`Ada ${count} proyek dengan Project Manager ${names.join(' / ')} dalam cakupan akses Anda:`;
+  const heading=`Ada ${operationalCount} proyek dengan Project Manager ${names.join(' / ')} dalam cakupan akses Anda:`;
   const details=preview.map((p,i)=>`${i+1}. ${p.code} — ${p.name} (${p.status})`).join('\n');
-  const tail=count>preview.length?`\nDitampilkan ${preview.length} dari ${count} proyek. Gunakan ekspor untuk seluruh daftar.`:'';
-  return {answer:`${heading}\n${details}${tail}\nSumber: kolom PM snapshot portofolio terpublikasi (fallback master PM), dibatasi RBAC; bukan sampel GPT.`,sources:preview.map(p=>p.code),total:count};
+  const tail=operationalCount>preview.length?`\nDitampilkan ${preview.length} dari ${operationalCount} proyek. Gunakan ekspor untuk seluruh daftar.`:'';
+  return {answer:`${heading}\n${details}${tail}\nSumber: kolom PM snapshot portofolio terpublikasi (fallback master PM), dibatasi RBAC; bukan sampel GPT.`,sources:preview.map(p=>p.code),total:operationalCount};
 }
