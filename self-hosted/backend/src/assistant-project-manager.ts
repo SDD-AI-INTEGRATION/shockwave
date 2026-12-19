@@ -58,6 +58,20 @@ function removePrefixWord(value:string,prefix:string):string|null {
   return lower.startsWith(prefix)&&wordBoundary(lower,prefix.length)
     ? value.slice(prefix.length).trimStart():null;
 }
+/** A relative reference such as "PM lain" has no stable identity. Ask for a
+ * manager name instead of sending the request to an LLM's sampled context. */
+export function needsManagerClarification(question:string):boolean {
+  if(question.length>2000)return false;
+  const tokens=words(question);
+  if(!tokens.some(v=>['proyek','project','projek'].includes(v))||
+     !tokens.some(v=>['berapa','jumlah','banyak','daftar','mana'].includes(v))||
+     !tokens.some(v=>['lain','lainnya'].includes(v)))return false;
+  return tokens.some((v,i)=>v==='pm'&&['lain','lainnya'].includes(tokens[i+1]))||
+    tokens.some((v,i)=>v==='project'&&tokens[i+1]==='manager'&&['lain','lainnya'].includes(tokens[i+2]))||
+    tokens.some((v,i)=>v==='manajer'&&tokens[i+1]==='proyek'&&['lain','lainnya'].includes(tokens[i+2]));
+}
+export const ambiguousManagerReply='Sebutkan nama Project Manager yang ingin dihitung atau dibandingkan. Jika ingin rekap seluruh PM, tanyakan secara eksplisit; saya tidak akan menghitung dari sampel 16 proyek.';
+
 /** Recognize explicit Project Manager project-list/count requests without ReDoS. */
 export function requestedProjectManager(question:string):string|null {
   if(question.length>2000)return null;
