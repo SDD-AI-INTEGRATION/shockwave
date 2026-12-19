@@ -5,7 +5,8 @@ import { PasswordField, TextInput, Select } from './form-controls';
 import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings';
 import { MasterSettings } from './master-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Moon, Plus, Sun } from 'lucide-react';
+import { Fingerprint, Moon, Plus, Sun } from 'lucide-react';
+import { PasskeySettings, canUsePasskeys, loginWithPasskey } from './passkeys';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
 import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, type Appearance, type User } from './ui';
@@ -64,9 +65,9 @@ function AuthHeading({title,description,id}:{title:string;description:string;id?
   return <header><h1 id={id}>{title}</h1><p className="muted">{description}</p></header>;
 }
 
-export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean}) {
+export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean;passkeyAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
-  const [pending,setPending]=useState<'login'|'reset'|'demo'|null>(null);
+  const [pending,setPending]=useState<'login'|'reset'|'demo'|'passkey'|null>(null);
   const working=useRef(false);
   const [error,setError]=useState(startupError);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
@@ -74,6 +75,8 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
   const [notice,setNotice]=useState('');
   const [feedback,setFeedback]=useState<{action:'recovery';message:string}|null>(null);
   const busy=pending!==null;
+  const [passkeyPhase,setPasskeyPhase]=useState<'device'|'verify'|null>(null);
+  const passkeyReady=import.meta.env.MODE==='self-hosted'&&passkeyAvailable&&canUsePasskeys();
 
   function clearFeedback() {
     setError('');
@@ -120,6 +123,15 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
       if('mfa' in result)setChallenge(result);else loggedIn(result.user);
     } catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
+  async function signInWithPasskey(){
+    if(working.current||!passkeyReady)return;
+    working.current=true;setPending('passkey');setPasskeyPhase(null);clearFeedback();
+    try{
+      const result=await loginWithPasskey<{user:User}>(setPasskeyPhase);
+      loggedIn(result.user);
+    }catch(error){setError((error as Error).message)}
+    finally{working.current=false;setPending(null);setPasskeyPhase(null)}
+  }
   async function openDemo() {
     if(working.current)return;
     working.current=true;setPending('demo');
@@ -128,7 +140,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
     catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
 
-  const status = pending==='login'?'Sedang masuk…':pending==='reset'
+  const status = pending==='passkey'?(passkeyPhase==='verify'?'Memverifikasi passkey…':passkeyPhase==='device'?'Konfirmasi PIN, sidik jari, atau wajah pada perangkat…':'Menyiapkan passkey…'):pending==='login'?'Sedang masuk…':pending==='reset'
     ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
   return <AuthScreen status={status}>
@@ -157,6 +169,14 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
         {error&&<ErrorBox message={error}/>}
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
+        {passkeyReady&&<div className="login-alternatives">
+          <div className="login-divider"><span>atau</span></div>
+          <Button type="button" className="button" disabled={busy} onClick={()=>void signInWithPasskey()}>
+            <Fingerprint size={18} aria-hidden="true"/>
+            {pending==='passkey'?'Memverifikasi perangkat…':'Masuk dengan passkey'}
+          </Button>
+          <small className="muted">Gunakan Windows Hello (PIN, sidik jari, atau pengenalan wajah), Face ID, Touch ID, atau passkey perangkat lain. Daftarkan passkey dari Pengaturan setelah login menggunakan kata sandi.</small>
+        </div>}
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
   </AuthScreen>;
@@ -207,7 +227,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
+export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings,passkeyAvailable}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void;passkeyAvailable:boolean}) {
   type Category='personal'|'access'|'master'|'documents'|'target';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
@@ -245,11 +265,12 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
       <section className="panel padded">
-        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun."/>
+        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun dan metode masuk yang didukung."/>
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
       </section>
+      {selfHosted&&passkeyAvailable&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
