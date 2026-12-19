@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type {Pool} from 'pg';
 import {
   requestedProjectManager,selectProjectsByManager,summarizeProjectsByManager,
-  type AssistantManagerProject,
+  summarizePublishedManagerRows,needsManagerClarification,
+  type AssistantManagerProject,type PublishedManagerRow,
 } from '../src/assistant-project-manager.js';
 
 const row=(i:number,pm_name:string|null):AssistantManagerProject=>({
@@ -66,4 +67,63 @@ test('PM project count is computed from all authorized DB rows, not sampled 16 n
 
   const small=selectProjectsByManager(allowed.slice(0,2),'Dian R. P');
   assert.equal(small.rows.length,2);
+});
+
+test('relative PM questions request clarification instead of falling through to GPT sample',()=>{
+  assert.equal(needsManagerClarification('Berapa proyek yang dikelola PM lain?'),true);
+  assert.equal(needsManagerClarification('Berapa jumlah proyek project manager lainnya?'),true);
+  assert.equal(needsManagerClarification('Berapa proyek PM Dian R. P?'),false);
+  assert.equal(needsManagerClarification('Berapa jumlah seluruh proyek aktif?'),false);
+});
+test('Superadmin reconciliation separates 16 published PM rows from 15 linked operational projects',async()=>{
+  const operational=Array.from({length:15},(_,i)=>row(i+1,'Dian R.P'));
+  const snapshot:PublishedManagerRow[]=[
+    ...operational.map(p=>({
+      project_code:p.code,name:p.name,status:p.status,pm_name:'Dian R.P',project_id:p.id,
+      link_state:'linked' as const,
+    })),
+    {project_code:'C001-999999999',name:'Proyek belum tersinkronisasi',status:'Active',
+      pm_name:'Dian R.P',project_id:null,link_state:'unlinked'},
+    {project_code:'C999-999999998',name:'Di luar scope',status:'Active',
+      pm_name:'Dian R.P',project_id:'00000000-0000-0000-0000-888888888888',link_state:'out_of_scope'},
+  ];
+  const summary=summarizePublishedManagerRows(snapshot,'Dian Rosa Pratama');
+  assert.equal(summary.total,16);
+  assert.equal(summary.linked,15);
+  assert.equal(summary.unlinked,1);
+  assert.equal(summary.rows.some(r=>r.project_code==='C999-999999998'),false);
+  let queries=0;
+  const db={query:async(sql:string,values:unknown[])=>{
+    queries++;
+    assert.deepEqual(values,[operational.map(p=>p.id)]);
+    assert.match(sql,/portfolio_active_publication/);
+    return {rows:queries===1?operational:snapshot};
+  }} as unknown as Pool;
+  const result=await summarizeProjectsByManager(db,operational.map(p=>p.id),'Dian R. P',true);
+  assert.equal(queries,2);
+  assert.equal(result.total,16);
+  assert.equal(result.sources.length,15);
+  assert.match(result.answer,/16 baris/);
+  assert.match(result.answer,/15 terhubung/);
+  assert.match(result.answer,/C001-999999999/);
+  assert.match(result.answer,/BELUM TERHUBUNG/);
+  assert.match(result.answer,/proyek operasional.*15/);
+});
+test('staff PM queries never include unlinked publication rows',async()=>{
+  const projects=[row(1,'Dian R.P')];
+  let queries=0;
+  const db={query:async()=>{queries++;return {rows:projects};}} as unknown as Pool;
+  const result=await summarizeProjectsByManager(db,[projects[0].id],'Dian R. P');
+  assert.equal(queries,1);
+  assert.equal(result.total,1);
+  assert.deepEqual(result.sources,[projects[0].code]);
+});
+test('snapshot reconciliation cannot merge distinct full PM names with identical initials',()=>{
+  const rows:PublishedManagerRow[]=[
+    {project_code:'A',name:'a',status:'Active',pm_name:'Dian Rosa Pratama',project_id:null,link_state:'unlinked'},
+    {project_code:'B',name:'b',status:'Active',pm_name:'Dian Ratna Putri',project_id:null,link_state:'unlinked'},
+  ];
+  const summary=summarizePublishedManagerRows(rows,'Dian R.P');
+  assert.equal(summary.total,0);
+  assert.equal(summary.ambiguous.length,2);
 });
