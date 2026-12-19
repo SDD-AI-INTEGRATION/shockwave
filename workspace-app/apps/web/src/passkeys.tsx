@@ -1,6 +1,6 @@
 import { NavIcon } from './nav-icon';
 import { SettingsSectionHeading } from './settings-section';
-import { PasswordField } from './form-controls';
+import { PasswordField, TextInput } from './form-controls';
 import { Fingerprint, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -52,12 +52,14 @@ export function PasskeySettings({notify}: {notify:(message:string)=>void}) {
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!action||busy)return;
-    const password=String(new FormData(event.currentTarget).get('password')||'');
+    const data=new FormData(event.currentTarget);
+    const password=String(data.get('password')||'');
+    const label=String(data.get('label')||'').trim();
     const adding=action==='register';
     setBusy(true);setError('');
     try{
       if(adding){
-        const optionsJSON=await api<PublicKeyCredentialCreationOptionsJSON>('/auth/passkeys/register/options','POST',{password});
+        const optionsJSON=await api<PublicKeyCredentialCreationOptionsJSON>('/auth/passkeys/register/options','POST',{password,label});
         const response=await startRegistration({optionsJSON});
         await api('/auth/passkeys/register/verify','POST',response);
       }else{
@@ -76,14 +78,19 @@ export function PasskeySettings({notify}: {notify:(message:string)=>void}) {
   return <section className="panel padded">
     <SettingsSectionHeading topic="passkey" description={import.meta.env.MODE==='self-hosted'?'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk.':'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk. Pendaftaran Preview berlaku di browser ini.'}/>
     {loadError&&<ErrorBox message={loadError}/>}
+    <p className="muted">Tambahkan passkey di perangkat yang terpercaya. Anda dapat mendaftarkan lebih dari satu perangkat; simpan metode login kata sandi sebagai cadangan.</p>
     {keys.map(key=><div className="history-row" key={key.id}><span><Fingerprint size={16}/> {key.label}<small className="block muted">{dateLabel(key.createdAt,'short')}</small></span><button className="icon-button danger-text" type="button" aria-label={'Hapus '+key.label} onClick={()=>open(key)}><NavIcon name="trash"/></button></div>)}
     <Button className="button space-top" type="button" disabled={!supported} onClick={()=>open('register')}><Plus size={16}/> Tambah passkey</Button>
     {!supported&&<p className="muted">Browser ini tidak mendukung pendaftaran passkey.</p>}
     {action&&<Dialog title={action==='register'?'Daftarkan passkey':'Hapus passkey'} close={()=>{if(!busy)setAction(null)}}>
       <form onSubmit={submit}>
         <div className="dialog-content fields">
-          <p className="muted">{action==='register'?'Konfirmasi kata sandi, lalu ikuti petunjuk perangkat untuk membuat passkey.':'Konfirmasi kata sandi untuk mencabut akses dengan passkey ini.'}</p>
-          <PasswordField label="Kata sandi saat ini" autoFocus name="password" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password" required maxLength={512}/>
+          <p className="muted">{action==='register'?'Setelah konfirmasi kata sandi, perangkat Anda akan meminta PIN, sidik jari, atau pengenalan wajah. Shockwave hanya menyimpan public key, bukan data biometrik atau PIN.':'Konfirmasi kata sandi untuk mencabut akses dengan passkey ini.'}</p>
+          {action==='register'&&<label htmlFor="passkey-device-label">
+            Nama passkey
+            <TextInput id="passkey-device-label" type="text" name="label" placeholder="Contoh: Laptop kantor - Windows Hello" autoFocus required minLength={1} maxLength={80} autoComplete="off"/>
+          </label>}
+          <PasswordField label="Kata sandi saat ini" autoFocus={action!=='register'} name="password" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password" required maxLength={128}/>
           {error&&<ErrorBox message={error}/>}
         </div>
         <div className="dialog-actions">
