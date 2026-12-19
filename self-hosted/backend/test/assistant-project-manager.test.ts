@@ -103,7 +103,7 @@ test('Superadmin reconciliation separates 16 published PM rows from 15 linked op
   assert.equal(queries,2);
   assert.equal(result.total,16);
   assert.equal(result.sources.length,15);
-  assert.match(result.answer,/16 baris/);
+  assert.match(result.answer,/16 proyek\/baris/);
   assert.match(result.answer,/15 terhubung/);
   assert.match(result.answer,/C001-999999999/);
   assert.match(result.answer,/BELUM TERHUBUNG/);
@@ -126,4 +126,55 @@ test('snapshot reconciliation cannot merge distinct full PM names with identical
   const summary=summarizePublishedManagerRows(rows,'Dian R.P');
   assert.equal(summary.total,0);
   assert.equal(summary.ambiguous.length,2);
+});
+
+test('Dashboard PM override can add a sixteenth project absent from raw PM snapshot selection',async()=>{
+  const operational=Array.from({length:16},(_,i)=>row(i+1,'Dian R.P'));
+  const snapshot:PublishedManagerRow[]=operational.map((p,i)=>({
+    project_code:p.code,name:p.name,status:p.status,project_id:p.id,
+    pm_name:'Dian R.P',source_pm_name:i===15?'PM Lain':'Dian R.P',link_state:'linked',
+  }));
+  let queries=0;
+  const ids=operational.map(p=>p.id);
+  const db={query:async(sql:string,values:unknown[])=>{
+    queries++;
+    assert.deepEqual(values,[ids]);
+    if(queries===2){
+      assert.match(sql,/WITH report AS/);
+      assert.match(sql,/native AS/);
+      assert.match(sql,/projectPmUnitJoins|pm_master/);
+      return {rows:snapshot};
+    }
+    return {rows:operational};
+  }} as unknown as Pool;
+  const result=await summarizeProjectsByManager(db,ids,'Dian R. P',true);
+  assert.equal(result.total,16);
+  assert.equal(result.sources.length,16);
+  assert.match(result.answer,/workbook mentah: 15 baris/);
+  assert.match(result.answer,/1 proyek memiliki label PM snapshot berbeda/);
+  assert.match(result.answer,/C001-000000016/);
+});
+test('Dashboard native workflow project counts when absent from published workbook',async()=>{
+  const operational=Array.from({length:16},(_,i)=>row(i+1,'Dian R.P'));
+  const snapshot:PublishedManagerRow[]=[
+    ...operational.slice(0,15).map(p=>({
+      project_code:p.code,name:p.name,status:p.status,project_id:p.id,
+      pm_name:'Dian R.P',source_pm_name:'Dian R.P',link_state:'linked' as const,
+    })),
+    {project_code:operational[15].code,name:operational[15].name,
+      status:'active',project_id:operational[15].id,pm_name:'Dian R.P',
+      source_pm_name:null,link_state:'current_only'},
+  ];
+  let queries=0;
+  const ids=operational.map(p=>p.id);
+  const db={query:async()=>{
+    queries++;
+    return {rows:queries===1?operational:snapshot};
+  }} as unknown as Pool;
+  const result=await summarizeProjectsByManager(db,ids,'Dian R. P',true);
+  assert.equal(result.total,16);
+  assert.equal(result.sources.length,16);
+  assert.match(result.answer,/workbook mentah: 15 baris/);
+  assert.match(result.answer,/1 merupakan proyek operasional tambahan/);
+  assert.match(result.answer,/proyek operasional belum ada di snapshot/);
 });
