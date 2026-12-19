@@ -52,8 +52,8 @@ test('PM project count is computed from all authorized DB rows, not sampled 16 n
     called++;
     assert.match(sql,/p\.id=ANY\(\$1::uuid\[\]\)/);
     assert.match(sql,/master_pm_id/);
-    assert.match(sql,/source_values->>28/);
-    assert.match(sql,/portfolio_active_publication/);
+    assert.doesNotMatch(sql,/portfolio_active_publication/);
+    assert.doesNotMatch(sql,/portfolio_snapshot_rows/);
     assert.match(sql,/p\.archived_at IS NULL/);
     assert.deepEqual(values,[allowed.map(x=>x.id)]);
     return {rows:allowed};
@@ -79,11 +79,11 @@ test('Superadmin reconciliation separates 16 published PM rows from 15 linked op
   const operational=Array.from({length:15},(_,i)=>row(i+1,'Dian R.P'));
   const snapshot:PublishedManagerRow[]=[
     ...operational.map(p=>({
-      project_code:p.code,name:p.name,status:p.status,pm_name:'Dian R.P',project_id:p.id,
+      project_code:p.code,name:p.name,status:p.status,pm_name:'Dian R.P',source_pm_name:'Dian R.P',project_id:p.id,
       link_state:'linked' as const,
     })),
     {project_code:'C001-999999999',name:'Proyek belum tersinkronisasi',status:'Active',
-      pm_name:'Dian R.P',project_id:null,link_state:'unlinked'},
+      pm_name:'Dian R.P',source_pm_name:'Dian R.P',project_id:null,link_state:'unlinked'},
     {project_code:'C999-999999998',name:'Di luar scope',status:'Active',
       pm_name:'Dian R.P',project_id:'00000000-0000-0000-0000-888888888888',link_state:'out_of_scope'},
   ];
@@ -96,7 +96,17 @@ test('Superadmin reconciliation separates 16 published PM rows from 15 linked op
   const db={query:async(sql:string,values:unknown[])=>{
     queries++;
     assert.deepEqual(values,[operational.map(p=>p.id)]);
-    assert.match(sql,/portfolio_active_publication/);
+    if(queries===1){
+      // Canonical operational PM count must not inherit stale workbook labels.
+      assert.match(sql,/master_pm_id/);
+      assert.match(sql,/p\.id=ANY\(\$1::uuid\[\]\)/);
+      assert.doesNotMatch(sql,/portfolio_active_publication/);
+    }else{
+      // The second query reconciles linked and unlinked published workbook rows.
+      assert.match(sql,/portfolio_active_publication/);
+      assert.match(sql,/native AS/);
+      assert.match(sql,/source_values->>28 AS source_pm_name/);
+    }
     return {rows:queries===1?operational:snapshot};
   }} as unknown as Pool;
   const result=await summarizeProjectsByManager(db,operational.map(p=>p.id),'Dian R. P',true);
@@ -128,8 +138,10 @@ test('snapshot reconciliation cannot merge distinct full PM names with identical
   assert.equal(summary.ambiguous.length,2);
 });
 
-test('Dashboard PM override can add a sixteenth project absent from raw PM snapshot selection',async()=>{
-  const operational=Array.from({length:16},(_,i)=>row(i+1,'Dian R.P'));
+test('Dashboard PM override reconciles P228 without inflating operational PM mismatch',async()=>{
+  const operational=Array.from({length:16},(_,i)=>i===15
+    ? {...row(i+1,'Dian R.P'),code:'P228',name:'Shockwave'}
+    : row(i+1,'Dian R.P'));
   const snapshot:PublishedManagerRow[]=operational.map((p,i)=>({
     project_code:p.code,name:p.name,status:p.status,project_id:p.id,
     pm_name:'Dian R.P',source_pm_name:i===15?'PM Lain':'Dian R.P',link_state:'linked',
@@ -151,8 +163,11 @@ test('Dashboard PM override can add a sixteenth project absent from raw PM snaps
   assert.equal(result.total,16);
   assert.equal(result.sources.length,16);
   assert.match(result.answer,/workbook mentah: 15 baris/);
-  assert.match(result.answer,/1 proyek memiliki label PM snapshot berbeda/);
-  assert.match(result.answer,/C001-000000016/);
+  assert.match(result.answer,/Total proyek operasional berdasarkan PM efektif: 16/);
+  assert.match(result.answer,/Ada 1 label PM yang berbeda/);
+  assert.match(result.answer,/P228: PM workbook = "PM Lain"; PM operasional = "Dian R.P"/);
+  assert.doesNotMatch(result.answer,/Total proyek operasional dengan PM ini dalam scope: 15/);
+  assert.ok(result.sources.includes('P228'));
 });
 test('Dashboard native workflow project counts when absent from published workbook',async()=>{
   const operational=Array.from({length:16},(_,i)=>row(i+1,'Dian R.P'));
