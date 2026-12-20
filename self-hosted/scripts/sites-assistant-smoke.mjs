@@ -1671,8 +1671,8 @@ try {
   const savedBast=[];
   const bastTemplates=[
     {label:'BAST Pekerjaan',category:'Managed Service',kind:'pekerjaan'},
-    {label:'Laporan Monitoring PDN',category:'Lain-lain',kind:'monitoring'},
-    {label:'Pernyataan Verifikasi PDN',category:'Lain-lain',kind:'verifikasi'},
+    {label:'BA MONITORING PDN',category:'Lain-lain',kind:'monitoring'},
+    {label:'BA CAPAIAN PDN',category:'Lain-lain',kind:'verifikasi'},
   ];
   for(const {label:template,category,kind} of bastTemplates){
     const selectors=page.locator('.bast-template-selectors select');
@@ -1693,7 +1693,7 @@ try {
         'Jabatan Pihak Pertama':'Manajer Pengujian',
       }:{
         'PDN komitmen (%)':'80',
-        ...(template==='Laporan Monitoring PDN'?{'Progres pekerjaan (%)':'75','PDN capaian sementara (%)':'82'}:{'PDN hasil verifikasi (%)':'84'}),
+        ...(kind==='monitoring'?{'Progres pekerjaan (%)':'75','PDN capaian sementara (%)':'82'}:{'PDN hasil verifikasi (%)':'84'}),
       }),
     };
     const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
