@@ -393,8 +393,6 @@ async function selfHostedProtections(surface,restricted,users,projects){
   const lessonData={projectId,projectName:'Zulu acceptance',preparedByName:'Synthetic author',projectManagerName:'Synthetic manager Z',documentDate:'2027-09-30',
     categories:[{id:randomUUID(),name:'Synthetic acceptance',items:[{id:randomUUID(),prompt:'Was the synthetic project reviewed?',answer:'YES'}]}],description:'Synthetic completed checklist'};
   await json(surface.page,'/api/lessons/'+lessonId,'PUT',{expectedVersion:0,requestId:randomUUID(),status:'DRAFT',data:lessonData});
-  assert.equal((await api(surface.page,'/api/lessons/'+lessonId,'PUT',{expectedVersion:1,requestId:randomUUID(),status:'FINAL',data:lessonData})).status,403,
-    'Lesson finalization requires approval capability');
   const meeting=await json(surface.page,'/api/meetings','POST',{title:'Phase 5 ready meeting',date:'2027-09-30',moderatorId:users.admin.id,moderator:'Phase 5 Admin',notes:'Synthetic acceptance',project_ids:[...projects.values()]},201);
   let version=meeting.version;
   for(const id of projects.values()){
@@ -437,6 +435,9 @@ async function selfHostedProtections(surface,restricted,users,projects){
     await navigate(actor,'Proyek');
   }
   const staff=users.editor.surface.page;
+  const editableLesson=await json(staff,'/api/lessons/'+lessonId);
+  assert.equal((await api(staff,'/api/lessons/'+lessonId,'PUT',{expectedVersion:editableLesson.version,requestId:randomUUID(),status:'FINAL',data:editableLesson.data})).status,403,
+    'Lesson finalization requires approval capability');
   assert.equal((await api(staff,'/api/meetings/'+meeting.id+'/finalize','POST',{version})).status,403);
   const assignment=await json(staff,'/api/v1/documents/assignment/'+assignmentId);
   assert.equal((await api(staff,'/api/v1/documents/assignment/'+assignmentId,'PUT',{version:assignment.version,data:assignment.data,publish:true})).status,403);
