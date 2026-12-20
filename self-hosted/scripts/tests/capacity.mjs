@@ -40,7 +40,7 @@ try {
   const bast=await ctx.newPage();
   await bast.goto(origin+'/#bast');
   await bast.getByRole('heading',{name:'BAST',exact:true}).waitFor();
-  await bast.getByLabel('Jenis berita acara',{exact:true}).selectOption('pekerjaan');
+  await bast.locator('.bast-template-selectors select').nth(1).selectOption('pekerjaan');
   const editor=bast.getByRole('region',{name:'Isi dokumen',exact:true});
   const fields={
     'Nama pekerjaan':'Uji kapasitas BAST',
