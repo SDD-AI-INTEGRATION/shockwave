@@ -1710,7 +1710,7 @@ try {
     assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
     if(template==='BAST Pekerjaan')assert.equal(row.data.billing[0].amount,'1.234.567');
     await page.getByText('Draf BAST disimpan.',{exact:true}).waitFor();
-    savedBast.push({template,title,row});
+    savedBast.push({template,title,row,kind});
     for(const format of ['Word','PDF']){
       await page.getByRole('button',{name:'Unduh',exact:true}).click();
       const pendingFile=page.waitForEvent('download');
@@ -1724,7 +1724,7 @@ try {
   }
   await page.reload();
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
-  for(const {template,title,row} of savedBast){
+  for(const {template,title,row,kind} of savedBast){
     // Every reopening must complete a fresh archive request before checking rendered rows.
     const archiveResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast');
     await page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
@@ -1738,7 +1738,7 @@ try {
     const saved=archive.getByRole('button',{name:new RegExp('^'+title+' '+template+' · Draf')});
     await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
     await saved.click();await archive.waitFor({state:'hidden'});
-    assert.equal(await page.getByRole('tab',{name:template,exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await page.locator('.bast-template-selectors select').nth(1).inputValue(),kind);
     assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),title);
     const historyResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+row.id+'/revisions');
     await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
