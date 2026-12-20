@@ -1604,7 +1604,11 @@ try {
       await page.goto(origin+'/#'+modulePaths[title]);
     }
     await page.locator('main').waitFor();
-    await page.locator('main.content-'+modulePaths[title]+' h1').waitFor();
+    const moduleHeading=page.locator('main.content-'+modulePaths[title]+' h1');
+    try{await moduleHeading.waitFor()}catch(error){
+      console.error('Module navigation diagnostic',title,await page.evaluate(()=>location.hash),await page.locator('main').first().getAttribute('class'),(await page.locator('main').first().innerText()).slice(0,1200));
+      throw error;
+    }
     await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
     if(title==='Daftar risiko'){
       const author=page.getByRole('button',{name:/^Disusun oleh:/});
