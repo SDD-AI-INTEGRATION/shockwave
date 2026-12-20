@@ -499,11 +499,12 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap terbit':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
           disabled={!data.projectId||Boolean(record&&!dirty)||Boolean(saving)||exporting} onClick={()=>void save('DRAFT')}>{error?'Coba simpan lagi':'Simpan draf'}</Button>
-        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting}
-          aria-describedby="ll-readiness" pending={saving==='Menerbitkan…'?saving:undefined} onClick={()=>{
+        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting||user.approvalAccess===false}
+          aria-describedby={user.approvalAccess===false?'ll-approval-permission':'ll-readiness'} pending={saving==='Menerbitkan…'?saving:undefined} onClick={()=>{
           if(check('FINAL'))setConfirmation({title:'Terbitkan Lesson Learned',object:data.projectName,
             consequence:'Isian akan disimpan sebagai dokumen terbit yang terkunci dan tersedia di arsip.',label:'Terbitkan dokumen',run:()=>void save('FINAL')});
         }}>Terbitkan</Button>
+        {user.approvalAccess===false&&<p id="ll-approval-permission" className="muted space-small">Penerbitan Lesson Learned memerlukan hak persetujuan.</p>}
       </DocumentEditorFooter>}
     </DocumentWorkspace>
     </div>
