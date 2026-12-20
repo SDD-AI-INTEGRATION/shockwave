@@ -97,6 +97,13 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const [editorEpoch,setEditorEpoch]=useState(0);
   const writing=useRef(false);
   const {items:records,setItems:setRecords,loading,error:loadError,retry}=useLoadingList<BastRecord>(archive?endpoint:undefined);
+  const category = bastTemplates[kind].category;
+  const availableTemplates = templateKeys.filter(id => bastTemplates[id].category === category);
+  function selectTemplate(next: BastKind) {
+    setKind(next);
+    setError('');
+  }
+
   const record=opened[kind];
   const allowDraft=!record?.data.published&&(record?canUpdate:canCreate);
   const savedRows=records.filter(({data,updated})=>{
@@ -213,7 +220,24 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         {record&&<DocumentRevisions key={record.id} path={endpoint+'/'+record.id} version={record.version}/>}
       </>}/>
     </div>
-    <div className="bast-template-selectors no-print"><label>BA Template — Kategori<Select value={bastTemplates[kind].category} disabled={busy} onChange={event=>{const next=templateKeys.find(id=>bastTemplates[id].category===event.target.value);if(next){setKind(next);setError('')}}}>{templateCategories.map(category=><option key={category}>{category}</option>)}</Select></label><label>Jenis berita acara<Select value={kind} disabled={busy} onChange={event=>{setKind(event.target.value as BastKind);setError('')}}>{templateKeys.filter(id=>bastTemplates[id].category===bastTemplates[kind].category).map(id=><option key={id} value={id}>{bastTemplates[id].label}</option>)}</Select></label></div>
+    <div className="bast-template-selectors no-print">
+      <label>BA Template — Kategori
+        <Select value={category} disabled={busy} onChange={event=>{
+          const next = templateKeys.find(id => bastTemplates[id].category === event.currentTarget.value);
+          if(next)selectTemplate(next);
+        }}>
+          {templateCategories.map(value => <option key={value}>{value}</option>)}
+        </Select>
+      </label>
+      <label>Jenis berita acara
+        <Select value={kind} disabled={busy} onChange={event=>{
+          const next = availableTemplates.find(id => id === event.currentTarget.value);
+          if(next)selectTemplate(next);
+        }}>
+          {availableTemplates.map(id => <option key={id} value={id}>{bastTemplates[id].label}</option>)}
+        </Select>
+      </label>
+    </div>
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
