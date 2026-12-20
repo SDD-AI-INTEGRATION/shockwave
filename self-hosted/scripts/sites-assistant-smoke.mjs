@@ -1669,8 +1669,15 @@ try {
   await unsavedBast.waitFor();
   assert.equal(await unsavedBast.inputValue(),'');
   const savedBast=[];
-  for(const template of ['BAST Pekerjaan','Laporan Monitoring PDN','Pernyataan Verifikasi PDN']){
-    await page.getByRole('tab',{name:template,exact:true}).click();
+  const bastTemplates=[
+    {label:'BAST Pekerjaan',category:'Managed Service',kind:'pekerjaan'},
+    {label:'Laporan Monitoring PDN',category:'Lain-lain',kind:'monitoring'},
+    {label:'Pernyataan Verifikasi PDN',category:'Lain-lain',kind:'verifikasi'},
+  ];
+  for(const {label:template,category,kind} of bastTemplates){
+    const selectors=page.locator('.bast-template-selectors select');
+    await selectors.nth(0).selectOption(category);
+    await selectors.nth(1).selectOption(kind);
     const title='QA '+template;
     const details={
       'Nama pekerjaan':title,
