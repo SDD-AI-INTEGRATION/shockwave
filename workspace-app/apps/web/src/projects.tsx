@@ -41,9 +41,9 @@ import { snapshotViewRows } from '../../../packages/shared/snapshot-view';
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canArchive=canImport,canManage,canCreate=canManage,canSetDepartment=true,canCreateFinance=true,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
-  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean;canArchive?:boolean; canManage:boolean;canCreate?:boolean;canSetDepartment?:boolean;canCreateFinance?:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
+  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
@@ -104,7 +104,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
     return ()=>window.removeEventListener('scroll',remember);
   },[scroll]);
   const [overlay,setOverlay]=useState<'add'|'import'|'archive'>();
-  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canArchive;
+  const archiveAllowed=import.meta.env.MODE==='self-hosted'&&canImport;
   const [remove,setRemove]=useState<ProjectRow>();
   const [removePending,setRemovePending]=useState(false);
   const [removeError,setRemoveError]=useState('');
@@ -255,7 +255,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
       {showPortfolio?<div className="heading-actions" ref={setPortfolioDownloadTarget}/>:operationalExport}
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
       {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
-      {canCreate&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
+      {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
     </>}/>
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
     {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
@@ -328,7 +328,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
           <span>{currentProjects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
           {currentProjects.length?(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>):
           <div className="heading-actions">{canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
-            {canCreate&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
+            {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah proyek</Button>}</div>}</>}/>
     </section>
     </>}
     {renderProjectDetails(filtered)}
@@ -339,7 +339,7 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
       onCancel={()=>{if(!rolloverWork.current){setRollover(undefined);setRolloverError('');setRolloverStale(false)}}}
       onConfirm={()=>{if(rolloverStale){setRollover(undefined);setRolloverError('');setRolloverStale(false)}else void moveWeeklyNotes()}}/>}
     {dashboard&&!financeAccess&&<FilterDock choices={activeChoices} label="Filter aktif proyek" resetLabel="Reset semua filter proyek" reset={clear}/>}
-    {canCreate&&catalog&&overlay==='add'&&<ProjectForm canSetDepartment={canSetDepartment} canWriteFinance={canCreateFinance} showWeeklyNotes={hasPortfolio} catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
+    {catalog&&overlay==='add'&&<ProjectForm showWeeklyNotes={hasPortfolio} catalog={catalog} close={()=>setOverlay(undefined)} saved={async()=>{
       try{await reloadOperationalProjects();notify('Proyek ditambahkan.')}
       catch{notify('Proyek tersimpan. Daftar belum diperbarui.')}
       finally{setOverlay(undefined)}
@@ -371,7 +371,7 @@ function validateForm(form:HTMLFormElement,draft:ProjectDraft,catalog:ProjectCat
   return result.errors;
 }
 
-function ProjectForm({catalog,close,saved,showWeeklyNotes,canSetDepartment,canWriteFinance}: {canSetDepartment:boolean;canWriteFinance:boolean;showWeeklyNotes:boolean;catalog:ProjectCatalog;close:()=>void;saved:()=>Promise<void>}) {
+function ProjectForm({catalog,close,saved,showWeeklyNotes}: {showWeeklyNotes:boolean;catalog:ProjectCatalog;close:()=>void;saved:()=>Promise<void>}) {
   const [draft,setDraft]=useState(()=>projectDraft());
   const [errors,setErrors]=useState<ProjectErrors>({});
   const [error,setError]=useState('');
@@ -400,7 +400,7 @@ function ProjectForm({catalog,close,saved,showWeeklyNotes,canSetDepartment,canWr
   return <Dialog restoreFocus title="Tambah proyek" initialFocus={nameField} close={exit} className="project-modal">
     <form className="project-drawer-form" onSubmit={submit} noValidate>
       <div className="dialog-content">
-        <ProjectFields canManageDepartment={canSetDepartment} canWriteFinance={canWriteFinance} showWeeklyNotes={showWeeklyNotes} draft={draft} errors={errors} catalog={catalog} disabled={busy} nameField={nameField}
+        <ProjectFields showWeeklyNotes={showWeeklyNotes} draft={draft} errors={errors} catalog={catalog} disabled={busy} nameField={nameField}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}
           update={(key,value)=>{setDraft(previous=>({...previous,[key]:value}));setErrors(previous=>({...previous,[key]:undefined}));setError('')}}/>
         {error&&<ErrorBox message={error}/>}
@@ -421,14 +421,11 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, canAssignStaff=false, canManageDepartment=true, canWriteFinance=true, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
+export function ProjectDrawer({project, ordered, catalog, canManage, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
   canManage:boolean;
-  canAssignStaff?:boolean;
-  canManageDepartment?:boolean;
-  canWriteFinance?:boolean;
   close:()=>void;
   navigate:(project:ProjectRow)=>void;
   saved:(project:ProjectRow)=>void;
@@ -509,7 +506,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
     if(Object.keys(validation).length)return;
     if(!event.currentTarget.reportValidity())return;
     if(!dirty){toView();return;}
-    const portfolio=canWriteFinance&&portfolioChanged&&record?readProjectPortfolioFields(event.currentTarget,record):undefined;
+    const portfolio=portfolioChanged&&record?readProjectPortfolioFields(event.currentTarget,record):undefined;
     pending.current=true;
     setBusy(true);
     setError('');
@@ -557,9 +554,9 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
           <FormField label="Nomor proyek" required><TextInput name="projectCode" required pattern={'.*\\S.*'} maxLength={200} value={projectCode} onChange={event=>setProjectCode(event.target.value)}/></FormField>
           <FormField label="Subpilar"><TextInput name="subpillar" maxLength={100} value={subpillar} onChange={event=>setSubpillar(event.target.value)}/></FormField>
         </fieldset>}
-        <ProjectFields canManageDepartment={canManageDepartment} canWriteFinance={canWriteFinance} showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
+        <ProjectFields showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
-        {record&&<ProjectPortfolioFields record={record} disabled={busy||!canWriteFinance} onChange={()=>setPortfolioChanged(true)}/>}
+        {record&&<ProjectPortfolioFields record={record} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions project-drawer-footer">
@@ -597,7 +594,6 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
           <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
           {canManage&&<Button type="button" className="button" onClick={()=>{setSavedId(null);weeklyBaseline.current={...project.weeklyNotes!};setWeeklyDraft({...weeklyBaseline.current})}}>Ubah keterangan mingguan</Button>}
         </section>}
-        {canAssignStaff&&import.meta.env.MODE==='self-hosted'&&<ProjectAccessMembers key={project.id} projectId={project.id}/>}
         <ProjectFacts title="Informasi tambahan" facts={[
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],
@@ -619,34 +615,3 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canAssignSt
   </Dialog>;
 }
 
-
-// Authorization controls only: use the existing project_members endpoints.
-function ProjectAccessMembers({projectId}:{projectId:string}){
-  type Member={id:string;name:string;email:string};
-  const [members,setMembers]=useState<Member[]>([]),[options,setOptions]=useState<Member[]>([]);
-  const [selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState('');
-  const [remove,setRemove]=useState<Member>();
-  const base='/projects/'+encodeURIComponent(projectId);
-  async function load(){
-    const [a,b]=await Promise.all([api<{members:Member[]}>(base+'/members'),api<{users:Member[]}>(base+'/member-options')]);
-    setMembers(a.members);setOptions(b.users);setReady(true);
-  }
-  useEffect(()=>{void load().catch(e=>setError((e as Error).message))},[projectId]);
-  const allowed=new Set(options.map(o=>o.id));
-  const candidates=options.filter(o=>!members.some(m=>m.id===o.id));
-  async function mutate(id:string,method:'POST'|'DELETE'){
-    if(busy)return;setBusy(true);setError('');
-    try{await api(base+'/members'+(method==='DELETE'?'/'+encodeURIComponent(id):''),method,method==='POST'?{user_id:id}:undefined);setSelected('');setRemove(undefined);await load()}
-    catch(e){setError((e as Error).message)}finally{setBusy(false)}
-  }
-  return <section className="project-facts" aria-label="Akses proyek"><h3>Akses proyek</h3>
-    <p className="muted">Kelola penugasan dan pencabutan akses anggota proyek.</p>
-    {error&&<ErrorBox message={error}/>}
-    {!ready?<Button type="button" className="button" onClick={()=>void load().catch(e=>setError((e as Error).message))}>Muat akses proyek</Button>:<>
-      {members.map(member=><div className="split" key={member.id}><span>{member.name}</span>{allowed.has(member.id)&&<Button type="button" className="button compact" disabled={busy} onClick={()=>setRemove(member)}>Cabut akses</Button>}</div>)}
-      <FormField label="Tugaskan pengguna"><select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih pengguna</option>{candidates.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></FormField>
-      <Button type="button" className="button" disabled={!selected||busy} onClick={()=>void mutate(selected,'POST')}>Tugaskan</Button>
-      {remove&&<ConfirmDialog title="Cabut akses proyek?" object={remove.name} consequence="Pengguna tidak lagi dapat membuka proyek melalui penugasan ini." confirmLabel="Cabut akses" danger pending={busy?'Mencabut akses…':undefined} error={error} onCancel={()=>{if(!busy)setRemove(undefined)}} onConfirm={()=>void mutate(remove.id,'DELETE')}/>}
-    </>}
-  </section>;
-}

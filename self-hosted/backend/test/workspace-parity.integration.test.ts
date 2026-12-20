@@ -37,12 +37,12 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
     const app = await createApp(pool);
     try {
       await migrate(pool);
+      await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
       const hash = await argon2.hash("fixture-verification-password");
       const { rows: [admin, staff, manager] } = await pool.query(
-        `INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-          ('admin@pmo.test','Admin','admin',$1,NULL),
-          ('staff@pmo.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-          ('manager@pmo.test','Manager','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'))
+        `INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@pmo.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@pmo.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('manager@pmo.test','Manager','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO')))
           RETURNING id,email`, [hash],
       );
       await app.listen(0, "127.0.0.1");
@@ -85,7 +85,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal(customer.status,201,await customer.clone().text());
         const customerId=(await customer.json()).entries.find((e:{kind:string;code:string})=>e.kind==="customer"&&e.code==="C-FIX").id;
         assert.equal((await request("PUT",{...fixture,kind:"customer",id:customerId,name:"Customer Updated",code:"C-FIX",shortName:"CF"})).status,200);
-        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:staff.id,unitId:unit.id},adminCookie)).status,200);
+        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:admin.id,unitId:unit.id},adminCookie)).status,200);
         assert.equal((await request("DELETE",{kind:"unit",id:unit.id})).status,409);
         assert.equal((await request("PATCH",{kind:"unit",id:unit.id,active:false})).status,200);
         assert.equal((await request("POST",{...person,name:"PM Other"})).status,400);
@@ -93,12 +93,12 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         const fresh=await request("GET");
         const state=await fresh.json();
         assert.equal(state.entries.find((e:{id:string})=>e.id===unit.id).active,false);
-        assert.equal(state.people.find((p:{id:string})=>p.id===staff.id).unitId,unit.id);
+        assert.equal(state.people.find((p:{id:string})=>p.id===admin.id).unitId,unit.id);
         assert.equal(state.entries.find((e:{id:string})=>e.id===customerId).name,"Customer Updated");
         assert.equal((await pool.query("SELECT count(*)::int AS n FROM master_entries WHERE id=$1",[pm.id])).rows[0].n,1);
         assert.equal((await pool.query("SELECT role FROM users WHERE id=$1",[staff.id])).rows[0].role,"pm");
         assert.equal((await request("DELETE",{kind:"pm",id:pm.id})).status,200);
-        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:staff.id,unitId:""},adminCookie)).status,200);
+        assert.equal((await call("/v1/workspace/user-unit","PATCH",{userId:admin.id,unitId:""},adminCookie)).status,200);
         assert.equal((await request("DELETE",{kind:"unit",id:unit.id})).status,200);
         assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'master.%' AND user_id=$1",[admin.id])).rows[0].n,10);
       });
@@ -196,8 +196,8 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       // A legacy project-scoped approver cannot act as the PMO stage.
       assert.equal((await call(decide, "POST", { decision: "approved" }, managerCookie)).status, 403);
       const {rows:[previousManager]}=await pool.query('SELECT access_group_id,master_unit_id FROM users WHERE id=$1',[manager.id]);
-      const {rows:[pmoUnit]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO approval fixture','PMO') RETURNING id");
-      const {rows:[pmoGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,data_scope,pmo_authority) SELECT 'Manager PMO',menus,true,true,'all','manager' FROM access_groups WHERE id=$1 RETURNING id",[previousManager.access_group_id]);
+      const {rows:[pmoUnit]}=await pool.query("SELECT id FROM master_units WHERE code='PMO'");
+      const {rows:[pmoGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,data_scope,pmo_authority,master_unit_id) SELECT 'Manager PMO',menus,true,true,'all','manager',master_unit_id FROM access_groups WHERE id=$1 RETURNING id",[previousManager.access_group_id]);
       await pool.query('UPDATE users SET access_group_id=$1,master_unit_id=$2 WHERE id=$3',[pmoGroup.id,pmoUnit.id,manager.id]);
       assert.equal((await call(decide, "POST", { decision: "approved" }, managerCookie)).status, 200);
       await pool.query('UPDATE users SET access_group_id=$1,master_unit_id=$2 WHERE id=$3',[previousManager.access_group_id,previousManager.master_unit_id,manager.id]);
@@ -251,6 +251,10 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
 
       await t.test("lesson archives are project-scoped, versioned and locked on finalization", async () => {
         const path = `/lessons/${randomUUID()}`;
+        const availableLessons = await call('/lessons', 'GET', undefined, staffCookie);
+        assert.equal(availableLessons.status, 200, await availableLessons.clone().text());
+        assert.ok((await availableLessons.json()).projects.some((row:{id:string})=>row.id===project.id),
+          'Lesson Learned must offer accessible projects even without the Projects menu');
         const draft = {
           expectedVersion: 0, requestId: randomUUID(), status: "DRAFT",
           data: {
@@ -265,8 +269,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal(initial.status, 200, await initial.clone().text());
         assert.equal((await call(path, "PUT", draft, staffCookie)).status, 200);
         const final = { ...draft, expectedVersion: 1, requestId: randomUUID(), status: "FINAL" };
-        assert.equal((await call(path, "PUT", final, staffCookie)).status, 403);
-        assert.equal((await call(path, "PUT", final, managerCookie)).status, 200);
+        assert.equal((await call(path, "PUT", final, staffCookie)).status, 200);
         assert.equal((await call(path, "PUT", { ...draft, expectedVersion: 2 }, managerCookie)).status, 409);
         assert.equal((await (await call(path, "GET", undefined, staffCookie)).json()).status, "FINAL");
         const history=await call(path+"/revisions","GET",undefined,staffCookie);
@@ -303,7 +306,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       assert.match(reply.answer, /mulai UAT/);
       assert.ok(reply.sources.includes("fixture.txt"));
       assert.equal((await call("/admin/groups", "GET", undefined, staffCookie)).status, 403);
-      const group = await (await call("/admin/groups", "POST", { name: "Pembaca WBS", menus: ["operations"], edit: false }, adminCookie)).json();
+      const group = await (await call("/admin/groups", "POST", { name: "Pembaca WBS", menus: ["operations"], edit: false,master_unit_id:previousManager.master_unit_id }, adminCookie)).json();
       assert.equal((await call(`/admin/users/${staff.id}/group`, "PUT", { group_id: group.id }, adminCookie)).status, 200);
       assert.equal((await call(modulePath, "GET", undefined, staffCookie)).status, 403);
       assert.equal((await call(operations, "GET", undefined, staffCookie)).status, 200);
@@ -347,9 +350,9 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
       await t.test("C316 logical deletion revokes sessions and preserves references; groups with members cannot be removed", async()=>{
         const root="/v1/workspace";
         const remove=(path:string,cookie=adminCookie)=>call(root+path,"DELETE",undefined,cookie);
-        const occupied=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('C316 occupied',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
-        const empty=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('C316 empty',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
-        const victim=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('c316@pmo.test','C316 Fixture',$1,'pm',$2) RETURNING id,email",[hash,occupied])).rows[0];
+        const occupied=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('C316 occupied',ARRAY['projects'],false,false,(SELECT id FROM master_units WHERE code='PMO')) RETURNING id")).rows[0].id;
+        const empty=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('C316 empty',ARRAY['projects'],false,false,(SELECT id FROM master_units WHERE code='PMO')) RETURNING id")).rows[0].id;
+        const victim=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES('c316@pmo.test','C316 Fixture',$1,'pm',$2,(SELECT master_unit_id FROM access_groups WHERE id=$2)) RETURNING id,email",[hash,occupied])).rows[0];
         const victimCookie=await login(victim.email);
         const historicalProject=(await pool.query("SELECT id FROM projects WHERE code='SIM-1'")).rows[0].id;
         await pool.query("INSERT INTO project_members(project_id,user_id) VALUES($1,$2)",[historicalProject,victim.id]);

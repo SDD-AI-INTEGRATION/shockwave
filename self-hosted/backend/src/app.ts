@@ -2,6 +2,8 @@ import {clamd,scanEnabled} from './clamav.js';
 import {QuotaResponse} from './quota-response.js';
 import {rateLimiter} from './rate-limit.js';
 import {SitesDirectoryController} from "./sites-directory.js";
+import {AuditController} from './audit-controller.js';
+import {RecycleBinController} from './recycle-bin.js';
 import {MasterDataController} from "./master-data.js";
 import {CorporateTargetController} from "./corporate-target.js";
 import {PortfolioSnapshotController} from "./portfolio-snapshot.js";
@@ -180,11 +182,33 @@ class ApiController {
 }
 
 export async function createApp(pool: Pool) {
-  @Module({ controllers: [ProjectWorkflowController, PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
+  @Module({ controllers: [RecycleBinController,AuditController,ProjectWorkflowController, PortfolioSnapshotController, CorporateTargetController, DocumentDirectoryController, MasterDataController, SitesDirectoryController, SitesDocumentsController, SitesProjectsController, ApiController,PmoController,AdministrationController,DocumentsController,ApprovalsController,ChangesController,ActionsController,FinanceController,NotificationsController,PortfolioController,ClosureController,AssistantController,GroupsController,AuthMethodsController,SimproController,AccountSettingsController,DocumentBrandingController,LessonsController], providers: [{ provide: 'DB', useValue: pool }] }) class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error','warn','log'] });
   app.useGlobalFilters(new QuotaResponse());
   app.use(cookieParser());
   app.use(rateLimiter(pool));
+  app.use((req:Request,res:Response,next:()=>void)=>{
+    const path=req.path;
+    const method=req.method.toUpperCase();
+    const isExport=method==='GET'&&/(?:export|download|\.xlsx|\.csv|\.pdf)(?:[/.]|$)/i.test(path);
+    const isRead=method==='GET'&&!isExport&&path.startsWith('/api/')&&
+      !/^\/api\/(?:v1\/)?(?:auth|audit-logs|notifications|activity)(?:\/|$)/.test(path)&&path!=='/api/health';
+    const isMutation=['POST','PUT','PATCH','DELETE'].includes(method)&&
+      !/^\/api\/(?:v1\/)?(?:auth|audit-logs)(?:\/|$)/.test(path)&&
+      !/(?:\/import\/check|\/preview|\/search)$/.test(path);
+    if((isExport||isRead||isMutation)&&path.startsWith('/api/'))res.on('finish',()=>{
+      if(res.statusCode<200||res.statusCode>=300)return;
+      const token=req.cookies?.[COOKIE];
+      if(typeof token!=='string'||token.length>100)return;
+      const action=isExport?'request.export':/\/import(?:\/|$)/.test(path)?'request.import':
+        method==='GET'?'request.read':method==='POST'?'request.create':method==='DELETE'?'request.delete':'request.update';
+      void pool.query(`INSERT INTO audit_logs(user_id,action,resource_id)
+        SELECT s.user_id,$2,$3 FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active`,
+        [tokenHash(token),action,path]).catch(error=>console.error('Audit permintaan gagal:',error));
+    });
+    next();
+  });
   app.use('/api/v1/documents', express.json({limit:'25mb'}));
   app.use('/api/lessons', express.json({limit:'4mb'}));
   app.useBodyParser('json',{limit:'2mb'});

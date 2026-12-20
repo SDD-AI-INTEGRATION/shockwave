@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Signature } from './signature';
-import { DocumentRevisions } from './document-revisions';
 import { lessonAnswers, lessonCounts, lessonDataSchema, lessonDateValid, lessonDateLabel, lessonFinalErrors, lessonSeed, lessonToday,
   moveLessonEntry, moveLessonQuestion, type LessonCategory, type LessonData, type LessonIndex, type LessonItem,
   type LessonProject, type LessonRecord, type LessonStatus, type LessonWrite } from '../../../packages/shared/lesson-learned';
@@ -28,7 +27,7 @@ const blank=(user:User):LessonData=>({
   projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',
 });
 type EditorState={id:string;data:LessonData;record?:LessonRecord;initial:LessonData};
-type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;also?:()=>void;danger?:boolean};
+type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;danger?:boolean};
 const canCreate=(user:User)=>user.lessonPermissions?.create??user.role!=='VIEWER';
 const normalizeSearch=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('id').trim();
 const errorMessage=(error:unknown)=>(error as Error).message||'Terjadi kesalahan. Coba lagi.';
@@ -146,6 +145,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
 function LessonEditor({first,projects,user,notify,archive,createNew}:{first:EditorState;projects:LessonProject[];user:User;
   notify:(message:string)=>void;archive:()=>void;createNew:()=>void}){
   const [state,setState]=useState(first);
+  const [logoPreviewOverride,setLogoPreviewOverride]=useState<boolean>();
   const [error,setError]=useState('');
   const [errors,setErrors]=useState<string[]>([]);
   const [invalidPaths,setInvalidPaths]=useState<string[]>([]);
@@ -155,6 +155,8 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   const [saving,setSaving]=useState('');
   const [exporting,setExporting]=useState(false);
   const [confirmation,setConfirmation]=useState<Confirmation>();
+  const [projectChange,setProjectChange]=useState<LessonProject>();
+  const [keepProjectIdentity,setKeepProjectIdentity]=useState(false);
   const [notice,setNotice]=useState('');
   const [answerPrompts,setAnswerPrompts]=useState<Record<string,string>>({});
   const pending=useRef(false);
@@ -183,6 +185,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   const invalidStructure=!schemaResult.success&&schemaResult.error.issues.some(issue=>issue.path[0]==='categories');
   const ready=!readonly&&!dateInvalid&&!pendingReviews&&schemaResult.success&&lessonFinalErrors(data).length===0;
   const logo=record?.logo??defaultDocumentLogo;
+  const showDocumentLogo=logoPreviewOverride??data.layout?.showLogo!==false;
 
   useEffect(()=>title.current?.focus(),[]);
   function focus(id:string,fallback?:string){
@@ -228,16 +231,20 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   function chooseProject(id:string){
     const project=projects.find(value=>value.id===id);
     if(!project||project.id===data.projectId)return;
-    const choose=(prefill:boolean)=>patch({
-      projectId:id,...(prefill?{projectName:project.name,projectManagerName:project.pm}:{}),
-    });
-    const old=projects.find(value=>value.id===data.projectId);
-    const overridden=data.projectName!==(old?.name??'')||data.projectManagerName!==(old?.pm??'');
-    if(overridden||dirty&&data.projectId){
-      setConfirmation({title:'Ganti proyek terkait',object:project.name,
-        consequence:'Checklist, narasi, penyusun, dan tanggal tetap disimpan dalam isian. Nama proyek dan Project Manager akan diisi dari proyek yang dipilih.',
-        label:'Ganti dan isi ulang',run:()=>choose(true),also:()=>choose(false)});
-    }else choose(true);
+    if(!data.projectId){patch({projectId:id,projectName:project.name,projectManagerName:project.pm});return}
+    setKeepProjectIdentity(false);
+    setProjectChange(project);
+  }
+  function confirmProjectChange(){
+    if(!projectChange)return;
+    const next={...data,projectId:projectChange.id,signatures:undefined,
+      ...(!keepProjectIdentity?{projectName:projectChange.name,projectManagerName:projectChange.pm}:{})};
+    if(record){
+      setState({id:crypto.randomUUID(),data:next,initial:data});
+      lastAttempt.current=undefined;
+      setError('');setConflict(false);setErrors([]);setInvalidPaths([]);
+    }else patch(next);
+    setProjectChange(undefined);
   }
   function addCategory(){
     const id=crypto.randomUUID();
@@ -298,7 +305,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     return true;
   }
   async function save(target:LessonStatus){
-    if(pending.current||readonly||target==='FINAL'&&user.approvalAccess===false||!check(target))return;
+    if(pending.current||readonly||!check(target))return;
     pending.current=true;setSaving(target==='FINAL'?'Menerbitkan…':'Menyimpan…');setError('');setConflict(false);
     const candidate={expectedVersion:record?.version??0, data,status:target};
     const previous=lastAttempt.current;
@@ -333,7 +340,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     exportPending.current=true;setExporting(true);setError('');
     const name='Lesson Learned - '+(record.data.projectName||record.id).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-')+(record.status==='DRAFT'?' - Draf':'');
     try{
-      if(format)await downloadLesson(format,record.data,record.logo,paper.current,name);
+      if(format)await downloadLesson(format,{...record.data,layout:{font:record.data.layout?.font??'Arial',size:record.data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}},record.logo,paper.current,name);
       else await printDocument(paper.current,name);
     }catch(error){setError(errorMessage(error));focus('ll-save-error')}
     finally{exportPending.current=false;setExporting(false)}
@@ -351,7 +358,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
           <Button className="table-link" onClick={()=>focus('ll-readiness')}>Lihat kelengkapan dokumen</Button>}
       </span>}
     </>} actions={<>
-      <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button><DocumentRevisions path={endpoint+'/'+state.id} version={record?.version??0}/>
+      <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button>
       {canCreate(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
     </>}/>
     <h2 ref={title} className="sr-only" tabIndex={-1}>Editor Lesson Learned</h2>
@@ -363,15 +370,18 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
     </div>}
     <DocumentWorkspace userId={user.id} className="lesson-workspace" preview={
       <DocumentPreview paper={paper} toolbar={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}</Pill>
+        <label className="check"><input type="checkbox" checked={showDocumentLogo}
+          onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan logo</label>
         {!readonly&&<span className="muted">{ready?'Siap terbit':counts.answered+'/'+counts.total+' terjawab'}</span>}</>}
         actions={canOutput?<><DownloadMenu available={['Word','Excel','PDF']} busy={exporting} download={format=>void output(format)}/>
           <Button className="button" disabled={exporting} onClick={()=>void output()}>Cetak</Button></>:undefined}>
-        <LessonPaper data={data} logo={logo} paper={paper}/>
+        <LessonPaper data={{...data,layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}}} logo={logo} paper={paper}/>
       </DocumentPreview>
     }>
       <div className="lesson-editor">
         <section className="card lesson-card">
           <h3>Identitas dokumen</h3>
+          {!readonly&&<label className="check"><input type="checkbox" checked={showDocumentLogo} onChange={event=>patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan logo dokumen</label>}
           <div className="lesson-identity-grid">
             <div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
               <SearchableSelect id="ll-project" label="Proyek terkait" options={projects.map(project=>({id:project.id,label:project.name,keywords:[project.id,project.pm].join(' ')}))}
@@ -479,7 +489,6 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
               {invalidStructure&&<li><Button className="table-link" onClick={()=>{setStructure(true);focus('ll-checklist')}}>Periksa nama kategori dan teks pertanyaan</Button></li>}
               {pendingReviews&&<li><Button className="table-link" onClick={()=>jumpToAnswer(true)}>Tinjau jawaban yang redaksinya berubah</Button></li>}
             </ul>}
-            {user.approvalAccess===false&&<p id="ll-approval-permission" className="muted">Penerbitan memerlukan hak persetujuan.</p>}
           </div>
         </section>}
       </div>
@@ -490,23 +499,32 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap terbit':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
           disabled={!data.projectId||Boolean(record&&!dirty)||Boolean(saving)||exporting} onClick={()=>void save('DRAFT')}>{error?'Coba simpan lagi':'Simpan draf'}</Button>
-        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting||user.approvalAccess===false}
-          aria-describedby={user.approvalAccess===false?'ll-approval-permission':'ll-readiness'} pending={saving==='Menerbitkan…'?saving:undefined} onClick={()=>{
+        <Button className="button primary" disabled={!ready||Boolean(saving)||exporting||user.approvalAccess===false&&!user.staffPmo}
+          aria-describedby={user.approvalAccess===false&&!user.staffPmo?'ll-approval-permission':'ll-readiness'} pending={saving==='Menerbitkan…'?saving:undefined} onClick={()=>{
           if(check('FINAL'))setConfirmation({title:'Terbitkan Lesson Learned',object:data.projectName,
             consequence:'Isian akan disimpan sebagai dokumen terbit yang terkunci dan tersedia di arsip.',label:'Terbitkan dokumen',run:()=>void save('FINAL')});
         }}>Terbitkan</Button>
+        {user.approvalAccess===false&&!user.staffPmo&&<p id="ll-approval-permission" className="muted space-small">Penerbitan Lesson Learned memerlukan hak persetujuan.</p>}
       </DocumentEditorFooter>}
     </DocumentWorkspace>
     </div>
-    {confirmation?.also&&<Dialog title={confirmation.title} close={()=>setConfirmation(undefined)} restoreFocus>
-      <p><strong>{confirmation.object}</strong></p><p>{confirmation.consequence}</p>
-      <div className="dialog-actions">
-        <Button className="button" onClick={()=>setConfirmation(undefined)}>Batal</Button>
-        <Button className="button" onClick={()=>{confirmation.also?.();setConfirmation(undefined)}}>Ganti dan pertahankan identitas</Button>
-        <Button className="button primary" onClick={()=>{confirmation.run();setConfirmation(undefined)}}>{confirmation.label}</Button>
+    {projectChange&&<Dialog title="Ganti proyek terkait" className="lesson-project-dialog" close={()=>setProjectChange(undefined)} restoreFocus>
+      <div className="lesson-project-dialog-content">
+        <div className="lesson-project-route"><div><small>Proyek saat ini</small><strong>{projects.find(value=>value.id===data.projectId)?.name||data.projectName}</strong></div>
+          <span aria-hidden="true">→</span><div><small>Proyek tujuan</small><strong>{projectChange.name}</strong></div></div>
+        <p>Checklist, deskripsi, penyusun, dan tanggal tetap ada. Tanda tangan perlu diisi ulang untuk proyek tujuan.</p>
+        {record&&<p className="lesson-project-copy-note">Perubahan akan disiapkan sebagai draf baru yang belum disimpan. Tekan Simpan draf setelah mengganti proyek. Draf lama tetap di arsip.</p>}
+        <fieldset className="lesson-project-options"><legend>Nama pada dokumen</legend>
+          <label className="lesson-project-option"><input type="radio" name="lesson-project-identity" checked={!keepProjectIdentity} onChange={()=>setKeepProjectIdentity(false)}/>
+            <span><strong>Gunakan data proyek tujuan</strong><small>Nama proyek: {projectChange.name}<br/>Project Manager: {projectChange.pm||'belum tersedia, isi manual setelah mengganti'}</small></span></label>
+          <label className="lesson-project-option"><input type="radio" name="lesson-project-identity" checked={keepProjectIdentity} onChange={()=>setKeepProjectIdentity(true)}/>
+            <span><strong>Pertahankan nama pada dokumen</strong><small>Nama proyek dan Project Manager yang sudah Anda isi tidak berubah.</small></span></label>
+        </fieldset>
       </div>
+      <div className="dialog-actions"><Button className="button" onClick={()=>setProjectChange(undefined)}>Batal</Button>
+        <Button className="button primary" onClick={confirmProjectChange}>{record?'Lanjutkan sebagai draf baru':'Ganti proyek'}</Button></div>
     </Dialog>}
-    {confirmation&&!confirmation.also&&<ConfirmDialog title={confirmation.title} object={confirmation.object} consequence={confirmation.consequence}
+    {confirmation&&<ConfirmDialog title={confirmation.title} object={confirmation.object} consequence={confirmation.consequence}
       confirmLabel={confirmation.label} cancelLabel="Batal" danger={confirmation.danger} deleteAction={confirmation.danger}
       pending={saving||undefined} onCancel={()=>{if(!pending.current)setConfirmation(undefined)}} onConfirm={()=>{
         if(pending.current)return;

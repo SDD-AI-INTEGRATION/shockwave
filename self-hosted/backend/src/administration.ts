@@ -29,7 +29,7 @@ import {
 } from "./access.js";
 import { passwordSchema, projectSchema, type User } from "./security.js";
 import {isPmoAdministrator,isManagerPmo,isStaffPmo,mayManagePmoMembers} from './menu-access.js';
-const staffPmoPredicate="u.role='pm' AND u.active AND g.pmo_authority='staff' AND g.data_scope='assigned' AND lower(trim(d.code))='pmo' AND d.active";
+const staffPmoPredicate="u.role='pm' AND u.active AND g.pmo_authority='staff' AND lower(trim(d.code))='pmo' AND d.active";
 async function membershipAuthority(db:Pool|PoolClient,u:User,owner:string){
   if(u.role==='admin')return 'all';
   if(isPmoAdministrator(u)||u.role==='viewer')throw new ForbiddenException('Tidak memiliki izin penugasan proyek.');
@@ -62,6 +62,8 @@ const person = z.object({
   name: z.string().trim().min(2).max(100),
   role: z.enum(["admin", "pm", "viewer"]),
   active: z.boolean(),
+  master_unit_id: z.uuid().nullable().optional(),
+  access_group_id: z.uuid().nullable().optional(),
 });
 const hash = (password: string) =>
   argon2.hash(password, { memoryCost: 65536, timeCost: 3, parallelism: 1 });
@@ -97,6 +99,11 @@ export class AdministrationController {
       [u.id, action, id],
     );
   }
+  private async validateDepartment(c:PoolClient,role:string,unit:string|null,group:string|null){
+    if(role!=='admin'&&(!unit||!group))throw new BadRequestException('Pengguna harus memiliki Department dan role akses.');
+    if(group&&!(await c.query('SELECT 1 FROM access_groups g JOIN master_units d ON d.id=g.master_unit_id WHERE g.id=$1 AND d.id=$2 AND d.active',[group,unit])).rowCount)
+      throw new BadRequestException('Role akses harus sesuai dengan Department pengguna.');
+  }
   @Get("admin/users") async users(@Req() req: Request) {
     await this.admin(req);
     return {
@@ -115,10 +122,11 @@ export class AdministrationController {
       p = input(person.extend({ password: passwordSchema }), body),
       password = await hash(p.password);
     return this.tx(async (c) => {
+      await this.validateDepartment(c,p.role,p.master_unit_id??null,p.access_group_id??null);
       const row = (
         await c.query(
-          "INSERT INTO users(email,name,role,active,password_hash,must_change_password) VALUES($1,$2,$3,$4,$5,true) RETURNING id,email,name,role,active",
-          [p.email, p.name, p.role, p.active, password],
+          "INSERT INTO users(email,name,role,active,password_hash,must_change_password,master_unit_id,access_group_id) VALUES($1,$2,$3,$4,$5,true,$6,$7) RETURNING id,email,name,role,active",
+          [p.email, p.name, p.role, p.active, password,p.master_unit_id??null,p.access_group_id??null],
         )
       ).rows[0];
       await this.audit(c, u, "user.created", row.id);
@@ -139,6 +147,8 @@ export class AdministrationController {
         await c.query("SELECT * FROM users WHERE id=$1 FOR UPDATE", [id])
       ).rows[0];
       if (!old) throw new BadRequestException("Pengguna tidak ditemukan.");
+      const unit=p.master_unit_id===undefined?old.master_unit_id:p.master_unit_id;
+      const group=p.access_group_id===undefined?old.access_group_id:p.access_group_id;
       if (
         old.active &&
         old.role === "admin" &&
@@ -155,9 +165,10 @@ export class AdministrationController {
         throw new ConflictException(
           "Minimal satu administrator aktif harus dipertahankan.",
         );
+      await this.validateDepartment(c,p.role,unit,group);
       await c.query(
-        "UPDATE users SET email=$1,name=$2,role=$3,active=$4,google_subject=CASE WHEN email<>$1 THEN NULL ELSE google_subject END WHERE id=$5",
-        [p.email, p.name, p.role, p.active, id],
+        "UPDATE users SET email=$1,name=$2,role=$3,active=$4,google_subject=CASE WHEN email<>$1 THEN NULL ELSE google_subject END,master_unit_id=$6,access_group_id=$7 WHERE id=$5",
+        [p.email, p.name, p.role, p.active, id,unit,group],
       );
       await c.query("DELETE FROM sessions WHERE user_id=$1", [id]);
       await this.audit(c, u, "user.updated", id);

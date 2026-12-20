@@ -71,10 +71,9 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
   try{
     await migrate(pool);
     const password=randomUUID();
-    const {rows:[admin,staff,outsider]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@workflow.test','Admin','admin',$1,NULL),
-      ('staff@workflow.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-      ('outsider@workflow.test','Other owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'))
+    const {rows:[admin,staff,outsider]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@workflow.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@workflow.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('outsider@workflow.test','Other owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO')))
       RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[a,b,c,d]}=await pool.query<Project>(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,
       pillar,sub_pillar,status,contract_value,revenue_actual,revenue_forecast,contract_notes)

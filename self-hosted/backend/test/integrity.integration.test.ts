@@ -17,15 +17,15 @@ test("Regression: finance, document references and closure integrity", { skip: !
   const app = await createApp(pool);
   try {
     await migrate(pool);
+    await configureFixtureAccess(pool);
     const password = randomUUID() + "Aa1!";
     const hash = await argon2.hash(password);
     const ids: Record<string, string> = {};
     for (const [name, role] of [["admin", "admin"], ["manager", "pm"], ["member", "pm"]]) {
-      ids[name] = (await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id", [`${name}@integrity.test`, name, hash, role])).rows[0].id;
+      ids[name] = (await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES($1,$2,$3,$4,(SELECT id FROM access_groups WHERE name='Synthetic ' || $4::text),(SELECT id FROM master_units WHERE code='PMO')) RETURNING id", [`${name}@integrity.test`, name, hash, role])).rows[0].id;
     }
-    await configureFixtureAccess(pool);
     // Member can edit documents but is not an approver or project owner.
-    const {rows:[memberGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) SELECT 'Synthetic member',menus,true,false FROM access_groups WHERE name='Synthetic pm' RETURNING id");
+    const {rows:[memberGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) SELECT 'Synthetic member',menus,true,false,master_unit_id FROM access_groups WHERE name='Synthetic pm' RETURNING id");
     await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[memberGroup.id,ids.member]);
     await app.listen(0, "127.0.0.1");
     const base = await app.getUrl(), origin = process.env.APP_ORIGIN || "http://localhost:3000";

@@ -16,25 +16,27 @@ if($Lan){
 $taskSource=Split-Path $PSScriptRoot -Parent
 $taskRuntime=Join-Path $env:LOCALAPPDATA 'ShockwavePMO'
 New-Item -ItemType Directory -Path $taskRuntime -Force | Out-Null
+if($taskSource -ne $taskRuntime){
 foreach($taskDir in @('backend','frontend','database','ocr','deploy','scripts','docs')) {
  Get-ChildItem -LiteralPath (Join-Path $taskSource $taskDir) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](node_modules|dist|\.next|__pycache__)[\\/]' -and $_.Name -ne '.env' -and $_.Name -notlike '*.tsbuildinfo' } | ForEach-Object {
-  $taskDest=Join-Path $taskRuntime ([IO.Path]::GetRelativePath($taskSource,$_.FullName))
+  $taskDest=Join-Path $taskRuntime ($_.FullName.Substring($taskSource.Length+1))
   New-Item -ItemType Directory -Path (Split-Path $taskDest -Parent) -Force | Out-Null
   Copy-Item -LiteralPath $_.FullName -Destination $taskDest -Force
  }
 }
 foreach($taskFile in @('package.json','package-lock.json','compose.production.yaml','.dockerignore','README.md')){Copy-Item -LiteralPath (Join-Path $taskSource $taskFile) -Destination $taskRuntime -Force}
+}
 Push-Location $taskRuntime
 try{
  if(-not(Test-Path '.env')){$taskBytes=[byte[]]::new(32);[Security.Cryptography.RandomNumberGenerator]::Fill($taskBytes);Set-Content -LiteralPath '.env' -Value ('POSTGRES_PASSWORD='+[Convert]::ToHexString($taskBytes).ToLower()+"`nWEB_PORT=8080")}
  function Set-RuntimeSetting([string]$Key,[string]$Value){
-  $taskContent=Get-Content -LiteralPath '.env' -Raw
+  $taskContent=Get-Content -LiteralPath '.env' -Raw -Encoding UTF8
   $taskPattern='(?m)^'+[regex]::Escape($Key)+'=[^\r\n]*'
   if([regex]::IsMatch($taskContent,$taskPattern)){$taskContent=[regex]::Replace($taskContent,$taskPattern,"$Key=$Value")}else{$taskContent=$taskContent.TrimEnd()+"`n$Key=$Value`n"}
-  Set-Content -LiteralPath '.env' -Value $taskContent -NoNewline
+  [IO.File]::WriteAllText((Join-Path $taskRuntime '.env'),$taskContent,(New-Object Text.UTF8Encoding($false)))
  }
- $taskSites=Join-Path (Split-Path $taskSource -Parent) 'workspace-app'
- if(-not(Test-Path -LiteralPath (Join-Path $taskSites 'vite.config.ts'))){throw 'Jalankan launcher dari checkout GitHub yang berisi self-hosted dan workspace-app.'}
+ $taskSites=Join-Path $taskSource 'workspace-app'
+ if(-not(Test-Path -LiteralPath (Join-Path $taskSites 'vite.config.ts'))){throw 'Folder workspace-app lokal belum ada di ShockwavePMO.'}
  Set-RuntimeSetting 'SHOCKWAVE_SITES_SOURCE' ($taskSites.Replace('\','/'))
  $taskPortLine=Get-Content '.env' | Where-Object {$_ -match '^WEB_PORT=\d+$'} | Select-Object -Last 1
  $taskPort=if($env:WEB_PORT){[int]$env:WEB_PORT}elseif($taskPortLine){[int]($taskPortLine -split '=',2)[1]}else{8080}

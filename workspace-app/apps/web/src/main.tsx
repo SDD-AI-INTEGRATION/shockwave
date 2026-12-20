@@ -1,11 +1,7 @@
 import './csp-runtime';
-import {AssistantSafeMarkdown} from './assistant-safe-markdown';
-import { DownloadMenu, type DownloadFormat } from './download-menu';
-import { assistantReportOptions, assistantReportKind, exportRequest, downloadAssistantReport, type AssistantReportKind } from './assistant-export';
-import {streamAssistant, type AssistantTurn} from './assistant-stream';
 import { defaultDocumentBranding, type DocumentBranding, type DocumentLogoMenu } from '../../../packages/shared/document-branding';
 import { DocumentBrandingContext } from './document-branding';
-import { TextInput, Select } from './form-controls';
+import { TextInput } from './form-controls';
 import './styles.css';
 import { NavIcon } from './nav-icon';
 import { ShellBackTarget } from './shell-back';
@@ -73,7 +69,6 @@ function App() {
   const [user,setUser]=useState<User|null>(null);
   const [demo,setDemo]=useState(false);
   const [resetAvailable,setResetAvailable]=useState(false);
-  const [passkeyAvailable,setPasskeyAvailable]=useState(false);
 
 
   const [booting,setBooting]=useState(true);
@@ -207,9 +202,9 @@ function App() {
     let live=true;
     (async()=>{
       try {
-        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean;passkeyAvailable?:boolean}>('/auth/me');
+        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean}>('/auth/me');
         const current=session.user || (session.demoEnabled && location.hash!=='#login' && !location.hash.startsWith('#reset/') ? (await api<{user:User}>('/auth/demo','POST')).user : null);
-        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);setPasskeyAvailable(Boolean(session.passkeyAvailable));}
+        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);}
       } catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBooting(false)}
     })();
@@ -233,7 +228,7 @@ function App() {
     if(!user||user.mustChangePassword){setReady(false);return}
     setError('');
     let live=true;
-    Promise.all([user.accessUnassigned?Promise.resolve():reload(),api<Appearance&{collapsed:boolean;documentBranding?:DocumentBranding}>('/me/preferences'),user.accessUnassigned?Promise.resolve([] as Meeting[]):api<Meeting[]>('/meetings')])
+    Promise.all([reload(),api<Appearance&{collapsed:boolean;documentBranding?:DocumentBranding}>('/me/preferences'),api<Meeting[]>('/meetings')])
       .then(([,preferences,meetings])=>{
         if(!live)return;
         setCollapsed(Boolean(preferences.collapsed));
@@ -283,10 +278,9 @@ function App() {
     try{await api('/me/preferences','PATCH',{collapsed:next})}
     catch(error){setCollapsed(value=>value===next?!next:value);notify((error as Error).message)}
   }
-  const showAuthScreen=showLogin||Boolean(user?.mustChangePassword);
-  const {theme,accent}=showAuthScreen?defaultAppearance:appearance;
+  const {theme,accent}=showLogin?defaultAppearance:appearance;
   useLayoutEffect(()=>{
-    if(booting||(!showAuthScreen&&!ready))return;
+    if(booting||(!showLogin&&!ready))return;
     const {dataset}=document.documentElement;
     const os=matchMedia('(prefers-color-scheme: dark)');
     const apply=()=>{
@@ -303,7 +297,7 @@ function App() {
     }
     os.addListener(apply);
     return ()=>os.removeListener(apply);
-  },[theme,accent,booting,showAuthScreen,ready]);
+  },[theme,accent,booting,showLogin,ready]);
   useEffect(()=>{
     if(!ready||showLogin)return;
     try{localStorage.setItem('shockwave:appearance',JSON.stringify(stableAppearance.current))}catch{}
@@ -336,11 +330,10 @@ function App() {
     projectScroll.current=0;
   }
   if(booting) return <div className="boot"><img src="/brand/shockwave-mark.png" alt=""/><PendingStatus message="Memeriksa sesi…"/></div>;
-  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable} passkeyAvailable={passkeyAvailable}/>;
+  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable}/>;
   if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
-  const canCreateProject=canManage&&(user.projectPermissions?.create??true);
   const canUpdateProject=canManage&&(user.projectPermissions?.update??true);
   const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
     !user.menus||user.menus.some(menu=>menu===id||(id==='dashboard'&&import.meta.env.MODE!=='self-hosted'&&menu==='projects')));
@@ -352,15 +345,14 @@ function App() {
   function renderProjectDrawer(ordered:ProjectRow[]=[],context?:SnapshotDetailContext|null) {
     if(!detail||(!available('projects')&&!(currentPage==='dashboard'&&available('dashboard'))))return null;
     const current=projects.find(project=>project.id===detail.id);
-    if(import.meta.env.MODE==='self-hosted'&&!current)return null;
     const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
     return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canUpdateProject} canAssignStaff={currentPage==='projects'&&Boolean(user.canAssignStaff)} canManageDepartment={user.canManageProjectDepartment??true} canWriteFinance={user.financePermissions?.update??true}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={['projects','operations'].includes(currentPage)&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
-  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin||user.pmoAdmin)} canArchive={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canUpdateProject} canCreate={!dashboard&&canCreateProject} canSetDepartment={user.canSetProjectDepartment??true} canCreateFinance={user.financePermissions?.create??true} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
+  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
   return <DocumentBrandingContext.Provider value={{branding:documentBranding,update:updateDocumentBranding}}><ProjectExitGuard.Provider value={projectExitGuard}><div className={'app-shell '+(animateRail?'motion-shell ':'')+(collapsed?'rail-collapsed ':'')+(showAssistant?'with-assistant':'')}
@@ -395,7 +387,7 @@ function App() {
             </div>
             <button className={user.demo?undefined:'logout-button'} onClick={logout}><NavIcon name="signout"/>{user.demo?'Masuk dengan akun':'Keluar'}</button>
           </div>}
-          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':(user.accessGroupName??roleNames[user.role])}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
+          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':roleNames[user.role]}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
         </div>
       </div>
     </aside>
@@ -416,14 +408,14 @@ function App() {
         {ready&&currentPage==='dashboard'&&projectView(true)}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
+        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify} openProject={setDetail} canEditProject={canUpdateProject&&available('projects')}/>}
         {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} notify={notify}
           allowLogoChange={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canCreate={!user.demo&&(user.bastPermissions?.create??user.role!=='VIEWER')}
           canUpdate={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canDelete={!user.demo&&(user.bastPermissions?.delete??user.role==='SUPER_ADMIN')}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify} passkeyAvailable={passkeyAvailable}/>}
+        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
       </main></ShellBackTarget.Provider>
     </div>
@@ -470,19 +462,12 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 }
 
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
-type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData;mode?:string;usage?:{total_tokens?:number;input_tokens?:number;output_tokens?:number;cost_usd?:number|null};elapsed_ms?:number;coverage?:{selected:number;accessible:number};feedback?:'good'|'bad';reportKind?:AssistantReportKind;reportCode?:string};
+type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
 function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
   width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
 }) {
   const [query,setQuery]=useState('');
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
-  const [reportKind,setReportKind]=useState<AssistantReportKind>('all');
-  const [exportBusy,setExportBusy]=useState(false);
-  const requestStart=useRef(0);
-  const [errorDetail,setErrorDetail]=useState('');
-  const [assistantMetrics,setAssistantMetrics]=useState<{action:string;count:number}[]>([]);
-  const [assistantTotals,setAssistantTotals]=useState<{input_tokens:string;output_tokens:string;average_latency_ms:number;known_cost_usd:number}|null>(null);
-  const [metricsOpen,setMetricsOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [shareText,setShareText]=useState(false);
   const [assistantStatus,setAssistantStatus]=useState<AssistantStatus>({gateway:false,proposalPrompts:[]});
@@ -497,36 +482,6 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   const activeAttachments=useAttachments?files:[];
   const [fileBusy,setFileBusy]=useState(false);
   const [fileError,setFileError]=useState('');
-  async function exportAssistantReport(kind:AssistantReportKind,format:DownloadFormat,code?:string) {
-    setExportBusy(true);
-    try{
-      const result=await downloadAssistantReport(kind,format,code);
-      notify('Laporan '+result.title+' ('+result.count+' proyek) berhasil diunduh sebagai '+format+'.');
-      return result;
-    }catch(error){setErrorDetail((error as Error).message);throw error}
-    finally{setExportBusy(false)}
-  }
-  function reportForResponse(index:number){
-    const response=messages[index];
-    if(response.reportKind)return {kind:response.reportKind,code:response.reportCode};
-    const origin=messages.slice(0,index).reverse().find(m=>m.mine)?.text||'';
-    // The generic report API does not yet support PM filters.
-    // Do not offer an unfiltered "all projects" export beside a PM-specific answer.
-    if(/\bpm\b|\bproject\s+manager\b|\bmanajer\s+proyek\b/i.test(origin))return null;
-    const kind=assistantReportKind(origin);
-    if(!kind)return null;
-    return {kind,code:kind==='project'?origin.match(/\bC\d{3}-\d{9}\b/i)?.[0]?.toUpperCase():undefined};
-  }
-  async function showAssistantMetrics(){
-    try{
-      const response=await fetch('/api/assistant/metrics',{credentials:'same-origin'});
-      if(!response.ok)throw new Error('Metrik AI tidak tersedia.');
-      const data=await response.json() as {events:{action:string;count:number}[];totals?:{input_tokens:string;output_tokens:string;average_latency_ms:number;known_cost_usd:number}};
-      setAssistantMetrics(data.events||[]);
-      setAssistantTotals(data.totals||null);
-      setMetricsOpen(v=>!v);
-    }catch(error){setErrorDetail((error as Error).message)}
-  }
   async function attach(list:FileList|null) {
     if(!list?.length||fileBusy)return;
     setFileError('');
@@ -543,21 +498,9 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   useEffect(()=>{api<AssistantStatus>('/assistant/status').then(setAssistantStatus).catch(()=>{})},[]);
   async function send(value:string, attachments=activeAttachments) {
     const text=value.trim();if(!text||busy||fileBusy)return;
-    setErrorDetail('');
     setPromptsOpen(false);
     setMessages(m=>[...m,{mine:true,text,files:attachments.map(file=>file.name)}]);setQuery('');setUseAttachments(true);setBusy(true);
     try{
-      if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
-        const request=exportRequest(text,messages.filter(m=>m.mine).map(m=>m.text));
-        if(request){
-          const report=await exportAssistantReport(request.kind,request.format,request.code);
-          setMessages(m=>[...m,{mine:false,
-            text:'Laporan "'+report.title+'" berhasil dibuat dan diunduh sebagai '+request.format+' ('+report.count+' proyek dari '+report.scope_count+' proyek yang diizinkan).',
-            reportKind:request.kind,reportCode:request.code,mode:'database'}]);
-          setShareText(false);
-          return;
-        }
-      }
       let documentReply:Reply|null=null;
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
@@ -572,24 +515,8 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      if(!documentReply&&import.meta.env.MODE==='self-hosted'&&!attachments.length){
-        const prior:AssistantTurn[]=messages.filter(m=>m.text?.trim()).slice(-8).map(m=>({
-          role:m.mine?'user' as const:'assistant' as const,content:m.text.slice(0,2000),
-        }));
-        setMessages(m=>[...m,{mine:false,text:''}]);
-        requestStart.current=Date.now();
-        await streamAssistant(text,prior,
-          delta=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,text:msg.text+delta}:msg)),
-          done=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,mode:done.mode,model:done.mode==='ai'?done.model:undefined,
-            references:done.sources||[],usage:done.usage,elapsed_ms:done.elapsed_ms??Date.now()-requestStart.current,coverage:done.coverage}:msg)),
-          warning=>setErrorDetail(warning),
-          replacement=>setMessages(m=>m.map((msg,i)=>i===messages.length+1?{...msg,text:replacement}:msg)),
-        );
-      }else{
-        const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
-        setMessages(m=>[...m,{mine:false,...result}]);
-      }
-      setShareText(false);
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
     }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
@@ -635,29 +562,15 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       <h2>Tanya asisten</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
-        <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span><button type="button" className="table-link" onClick={()=>void showAssistantMetrics()} aria-expanded={metricsOpen}>Metrik AI</button>
+        <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>
         <Button className="button" type="button" disabled={busy||fileBusy||!messages.length&&!query&&!files.length}
-          onClick={()=>{setMessages([]);setErrorDetail('');setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
+          onClick={()=>{setMessages([]);setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
       </div>
     </header>
     <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
-    {errorDetail&&<p role="alert" className="muted">{errorDetail}</p>}
-    {metricsOpen&&<aside className="assistant-metrics" aria-label="Metrik AI 30 hari"><strong>Aktivitas AI 30 hari (akun Anda)</strong>{assistantTotals&&<p>Input {assistantTotals.input_tokens} token · Output {assistantTotals.output_tokens} token · Rata-rata {assistantTotals.average_latency_ms} ms · Biaya terukur ${assistantTotals.known_cost_usd.toFixed(4)} (hanya bila tarif dikonfigurasi)</p>}{assistantMetrics.length?assistantMetrics.map(item=><div key={item.action}>{item.action}: {item.count}</div>):<p>Belum ada aktivitas yang tercatat.</p>}</aside>}
-    {import.meta.env.MODE==='self-hosted'&&<div className="assistant-report-export" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',padding:'8px 0'}}>
-      <label htmlFor="assistant-report-kind" className="muted">Laporan</label>
-      <Select id="assistant-report-kind" aria-label="Jenis laporan ekspor" value={reportKind}
-        onChange={event=>setReportKind(event.target.value as AssistantReportKind)}>
-        {assistantReportOptions.filter(option=>option.value!=='project').map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-      </Select>
-      <DownloadMenu available={['PDF','Excel','Word']} busy={exportBusy} disabled={busy||fileBusy}
-        label="Ekspor laporan" download={format=>void exportAssistantReport(reportKind,format).catch(()=>{})}/>
-    </div>}
     <AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} open={promptsOpen} setOpen={setPromptsOpen} disabled={busy||fileBusy} select={selectPrompt}/>
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
-    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><AssistantSafeMarkdown text={m.text}/>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{!m.mine&&m.usage?.total_tokens!==undefined&&<small className="muted">Token {m.usage.total_tokens} · {m.elapsed_ms??'-'} ms{m.usage.cost_usd!==null&&m.usage.cost_usd!==undefined?' · USD '+m.usage.cost_usd.toFixed(6):''}</small>}{!m.mine&&m.coverage&&m.coverage.selected<m.coverage.accessible&&<small className="muted">Analisis terbatas pada {m.coverage.selected} dari {m.coverage.accessible} proyek yang diizinkan.</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.some(Boolean)?<details className="assistant-source-details"><summary>Sumber jawaban ({m.references.length})</summary><ol className="assistant-sources">{m.references.filter(Boolean).map(source=><li key={source}><span>Proyek: {source}</span> <button type="button" className="table-link" aria-label={'Buka proyek '+source} onClick={()=>{const p=projects.find(p=>p.code?.toUpperCase()===source.toUpperCase()||p.id===source);if(p)open(p);else notify('Proyek sumber tidak tersedia dalam daftar yang dapat Anda akses.')}}>Buka</button></li>)}</ol></details>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{!m.mine&&m.text&&import.meta.env.MODE==='self-hosted'&&reportForResponse(i)&&<div className="assistant-report-actions" style={{marginTop:8}}>
-        <DownloadMenu available={['PDF','Excel','Word']} busy={exportBusy} disabled={busy||fileBusy}
-          label="Unduh laporan" download={format=>{const selected=reportForResponse(i);if(selected)void exportAssistantReport(selected.kind,format,selected.code).catch(()=>{})}}/>
-      </div>}{m.mom&&<AssistantMomFile mom={m.mom}/>}
+    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
@@ -681,3 +594,4 @@ const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
 const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
 startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
+

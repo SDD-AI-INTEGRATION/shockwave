@@ -187,7 +187,10 @@ const templatePhases = {
 function buildTemplate(type) {
   const data = defaultWbs();
   if (projectName) data.project.name = projectName;
-  if (type === 'application') return data;
+  if (type === 'application') {
+    data.phases.forEach(phase => phase.items.forEach(item => { item.actual = {}; }));
+    return data;
+  }
   const phases = templatePhases[type] || [];
   data.phases = phases.map(([name, items], index) => ({
     uid: newUid(), name, color: PALETTE[index], items: items.map(([name, weight]) => ({
@@ -1357,7 +1360,7 @@ class Component extends DCLogic {
       saved: !!st.saved && balanced,
       msg: st.msg || null,
       rulerLabel: 'Weight allocation per sub activity, total ' + fmtNum(total) + '% of 100%',
-      reset: () => { WBS.reset(); this.setState({ saved: false, closed: {}, msg: msgOk('WBS restored to the template', ['Activities, weights, schedules, actuals and the project period are back to the selected project template data.']) }); },
+      reset: () => { WBS.reset(); this.setState({ saved: false, closed: {}, msg: msgOk('WBS restored to the template', ['Activities, weights, schedules and the project period are back to the selected template. Actual progress is empty until reported.']) }); },
       save: () => { WBS.persist(); this.setState({ saved: true }); },
       addPhaseEnd: () => this.mut((dd) => { dd.phases.push(WBS.newPhase()); }),
     }, xlActions(this, 'wbs', 'wbs-import-file'));

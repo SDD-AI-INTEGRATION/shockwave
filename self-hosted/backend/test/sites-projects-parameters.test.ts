@@ -84,8 +84,8 @@ test('project import rejects invalid collection shapes before any write transact
       error instanceof BadRequestException && error.getStatus()===400 &&
       error.message==='Data impor harus berupa daftar proyek.');
   }
-  // The explicit array boundary retains per-row validation and the 200-row limit.
-  for(const rows of [[],[{...body,name:['invalid']}],Array.from({length:201},()=>body)]){
+  // The explicit array boundary retains per-row validation and the 1000-row limit.
+  for(const rows of [[],[{...body,name:['invalid']}],Array.from({length:1001},()=>body)]){
     await assert.rejects(controller.bulk(req(),rows),error=>
       error instanceof BadRequestException && error.getStatus()===400);
   }

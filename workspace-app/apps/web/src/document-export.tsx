@@ -230,6 +230,9 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
     const breaks=[...new Set(Array.from(copy.querySelectorAll('h3,h4,p,tbody tr,figure,figure svg,dl,li,.paper-photos,.signature-preview,.assignment-signature,footer'),offset))]
       .filter(position=>!keepTogether.some(block=>position>block.start&&position<block.end)).sort((a,b)=>b-a);
     const forcedBreaks=Array.from(copy.querySelectorAll('[data-document-page-break]'),offset).sort((a,b)=>a-b);
+    const fitPages=Array.from(copy.querySelectorAll('[data-document-fit-page]'),node=>({
+      start:offset(node),end:node.nextElementSibling?offset(node.nextElementSibling):height,
+    }));
     const withheld=new Set(Array.from(copy.querySelectorAll('[data-keep-with-next]'),row=>row.nextElementSibling?offset(row.nextElementSibling):-1));
     const textBreaks=Array.from(copy.querySelectorAll('[data-document-text] p')).flatMap(paragraph=>{
       const box=paragraph.getBoundingClientRect();
@@ -278,7 +281,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
         }
       },
     });
-    async function renderSlice(start:number,length:number,y:number,isHeader=false){
+    async function renderSlice(start:number,length:number,y:number,isHeader=false,fit=1){
       let canvas=isHeader?headers.get(start):undefined;
       if(!canvas){
         if(!batch||start<batch.start||start+length>batch.end){
@@ -301,9 +304,17 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
         if(isHeader&&canvas)headers.set(start,canvas);
       }
       if(!canvas)throw new Error('Bagian dokumen tidak dapat dirender.');
-      pdf.addImage(canvas.toDataURL('image/png'),'PNG',margin+(pageWidth-renderWidth)/2,y,renderWidth,length*mmPerPixel,undefined,'FAST');
+      pdf.addImage(canvas.toDataURL('image/png'),'PNG',margin+(pageWidth-renderWidth*fit)/2,y,renderWidth*fit,length*mmPerPixel*fit,undefined,'FAST');
     }
     for(let top=0;top<height;){
+      const fitPage=fitPages.find(page=>page.start===top);
+      if(fitPage){
+        if(top)pdf.addPage('a4',orientation);
+        const length=fitPage.end-top;
+        await renderSlice(top,length,margin,false,Math.min(1,nominalLimit/length));
+        top=fitPage.end;
+        continue;
+      }
       const header=tableHeaders.find(table=>top>=table.firstRow&&top<table.bottom);
       const capacity=Math.max(1,limit-(header?.headHeight??0));
       const max=Math.min(height,top+capacity);

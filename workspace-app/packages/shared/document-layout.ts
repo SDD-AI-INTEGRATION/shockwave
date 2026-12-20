@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const documentLayoutSchema=z.object({
   font:z.enum(['Arial','Georgia','Times New Roman']),
   size:z.number().int().min(9).max(16),
-  margin:z.number().int().min(10).max(25),
+  margin:z.number().min(10).max(25.4),
   showLogo:z.boolean(),
 });
 export type DocumentLayout=z.infer<typeof documentLayoutSchema>;

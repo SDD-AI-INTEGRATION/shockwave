@@ -38,9 +38,11 @@ try {
     await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   }
   const bast=await ctx.newPage();
-  await bast.goto(origin);
-  await bast.getByRole('button',{name:'BAST',exact:true}).first().click();
-  await bast.getByRole('tab',{name:'BAST Pekerjaan'}).click();
+  await bast.goto(origin+'/#bast');
+  await bast.getByRole('heading',{name:'BAST',exact:true}).waitFor();
+  const bastSelectors=bast.locator('.bast-template-selectors select');
+  await bastSelectors.nth(0).selectOption('Managed Service');
+  await bastSelectors.nth(1).selectOption('pekerjaan');
   const editor=bast.getByRole('region',{name:'Isi dokumen',exact:true});
   const fields={
     'Nama pekerjaan':'Uji kapasitas BAST',

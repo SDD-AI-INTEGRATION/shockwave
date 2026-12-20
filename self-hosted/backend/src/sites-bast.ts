@@ -8,7 +8,7 @@ import {parse} from './db.js';
 const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final'] as const;
 const fieldShape=Object.fromEntries(fieldNames.map(k=>[k,z.string().max(['location','attachments','address'].includes(k)?3000:250)])) as Record<typeof fieldNames[number],z.ZodString>;
 const draftSchema=z.strictObject({
-  kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),
+  kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
   fields:z.strictObject(fieldShape),
   billing:z.array(z.strictObject({id:z.uuid(),document:z.string().max(250),description:z.string().max(3000),amount:z.string().max(32)})).max(50)
 });
@@ -27,9 +27,13 @@ export function validateSitesBast(input:unknown,publish=false){
   parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
   if(publish){
+    const workKinds=['pekerjaan','bast1','bast2','parsial','manualBook'];
+    const monitoringKinds=['monitoring','monitoringTkdn'];
+    const verificationKinds=['verifikasi','capaianTkdn'];
     const required=['work','date','city','provider','providerSigner','providerRole',
-      ...(draft.kind==='pekerjaan'?['customer','customerSigner','customerRole','start','end'] as const:
-        draft.kind==='monitoring'?['commitment','progress','interim'] as const:['commitment','final'] as const)] as const;
+      ...(workKinds.includes(draft.kind)?['customer','customerSigner','customerRole','start','end'] as const:
+        monitoringKinds.includes(draft.kind)?['commitment','progress','interim'] as const:
+          verificationKinds.includes(draft.kind)?['commitment','final'] as const:[])] as const;
     if(required.some(key=>!f[key].trim()))throw new BadRequestException('Lengkapi isian wajib sebelum menerbitkan BAST.');
   }
   return draft;

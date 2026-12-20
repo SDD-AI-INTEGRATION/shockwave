@@ -17,14 +17,15 @@ test('G5.9 project archive and restore are Super Admin only, including for the o
   const app=await createApp(pool);
   try{
     await migrate(pool);
+    await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
-    const {rows:[admin,owner,legacy,member,viewer,outsider]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@archive.test','Admin','admin',$1,NULL),
-      ('owner@archive.test','Owner PM','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('legacy@archive.test','Legacy PM','pm',$1,NULL),
-      ('member@archive.test','Member PM','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('viewer@archive.test','Viewer','viewer',$1,NULL),
-      ('outsider@archive.test','Outside PM','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[admin,owner,legacy,member,viewer,outsider]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@archive.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('owner@archive.test','Owner PM','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('legacy@archive.test','Legacy PM','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))),
+('member@archive.test','Member PM','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('viewer@archive.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))),
+('outsider@archive.test','Outside PM','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))) RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[p,legacyProject]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date)
       VALUES('ARCH-001','Archive Fixture','Customer',$1,'2027-01-01','2027-12-31'),
       ('ARCH-002','Legacy Owner Fixture','Customer',$2,'2027-01-01','2027-12-31') RETURNING id,code`,[owner.id,legacy.id]);
@@ -47,14 +48,15 @@ test('G5.9 project archive and restore are Super Admin only, including for the o
     const ids=(rows:{id:string}[])=>rows.map(row=>row.id);
     // Prove both PMs genuinely own and can see their respective projects.
     assert.deepEqual(ids(await list(oc)),[p.id]);
-    assert.equal((await call('/projects','GET',lc)).status,403);
+    assert.deepEqual(ids(await list(lc)),[]);
     assert.deepEqual(ids(await list(mc)),[p.id]);
-    assert.equal((await call('/projects','GET',xc)).status,403);
+    assert.deepEqual(ids(await list(xc)),[]);
     const ownerPermissions=(await (await call('/auth/me','GET',oc)).json()).user.access_group;
     assert.equal(ownerPermissions.edit,true);
     assert.equal(ownerPermissions.approve,true);
     const legacyPermissions=(await (await call('/auth/me','GET',lc)).json()).user.access_group;
-    assert.equal(legacyPermissions,null);
+    assert.deepEqual(legacyPermissions.menus,[]);
+    assert.deepEqual(legacyPermissions.permissions,{});
     const state=async()=>({
       projects:(await pool.query('SELECT * FROM projects ORDER BY id')).rows,
       members:(await pool.query('SELECT * FROM project_members ORDER BY project_id,user_id')).rows,

@@ -6,7 +6,7 @@ const raster=z.string().regex(/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9
 export const documentSignatures=z.record(z.string(),z.union([raster,z.literal('')]));
 const options=z.object({
   layout:z.object({font:z.enum(['Arial','Georgia','Times New Roman']),size:z.number().int().min(9).max(16),
-    margin:z.number().int().min(10).max(25),showLogo:z.boolean()}).optional(),
+    margin:z.number().min(10).max(25.4),showLogo:z.boolean()}).optional(),
   photos:z.array(raster).max(10).optional(),
   signatures:documentSignatures.optional(),
   followups:z.array(z.object({id:z.string(),side:z.string(),note:z.string(),pic:z.string(),due:z.iso.date().or(z.literal(''))})).optional(),

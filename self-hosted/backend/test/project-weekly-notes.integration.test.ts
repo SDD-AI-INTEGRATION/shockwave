@@ -16,14 +16,15 @@ test('G5.3 weekly notes persist by UUID with baseline, existing ACL and immutabl
   const app=await createApp(pool);
   try{
     await migrate(pool);
+    await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
-    const {rows:[admin,owner,staff,other,viewer,legacy]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@weekly.test','Admin','admin',$1,NULL),
-      ('owner@weekly.test','Owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('staff@weekly.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-      ('other@weekly.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('viewer@weekly.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('legacy@weekly.test','Legacy ungrouped PM','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[admin,owner,staff,other,viewer,legacy]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@weekly.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('owner@weekly.test','Owner','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('staff@weekly.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('other@weekly.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('viewer@weekly.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('legacy@weekly.test','Legacy ungrouped PM','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))) RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[p,manual]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date)
       VALUES('W-001','Weekly Project','Client',$1,'2027-01-01','2027-12-31'),
       ('W-002','Manual Project','Client',$1,'2027-01-01','2027-12-31') RETURNING id,code`,[owner.id]);

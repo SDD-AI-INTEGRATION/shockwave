@@ -52,11 +52,12 @@ test('G5.2 original XLSX upload is screened, atomic, immutable and Super Admin o
   const app=await createApp(pool);
   try{
     await migrate(pool);
+    await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
-    await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@workbook.test','Admin','admin',$1,NULL),
-      ('finance@workbook.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('viewer@workbook.test','Viewer','viewer',$1,NULL)`,[await argon2.hash(password)]);
+    await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@workbook.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('finance@workbook.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('viewer@workbook.test','Viewer','viewer',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture')))`,[await argon2.hash(password)]);
     await app.listen(0,'127.0.0.1');const base=await app.getUrl();
     const endpoint='/api/v1/projects/portfolio-snapshot/import',history='/api/v1/projects/master-project-history';
     async function login(who:string){

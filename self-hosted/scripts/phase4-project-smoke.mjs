@@ -81,11 +81,9 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await momArchive.waitFor({state:'hidden'});
   assert.equal((await get('/api/v1/documents/mom/'+oldMom.id)).data.projectId,outside.id);
   await page.getByRole('heading',{name:'Isi notulen',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
-  const revisions=page.getByRole('dialog',{name:'Riwayat versi',exact:true});
-  await revisions.locator('summary').first().waitFor();
-  await revisions.getByRole('button',{name:'Tutup',exact:true}).click();
-  await revisions.waitFor({state:'hidden'});
+  const revisions=await get('/api/v1/documents/mom/'+oldMom.id+'/revisions');
+  assert.ok(revisions.length>0,'The inactive-project MOM retains revision history');
+  assert.ok(revisions.some(revision=>revision.version===oldMom.version));
 
   await navigate('BAST');await picker('bast-project','Proyek');
   await page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();

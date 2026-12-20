@@ -9,13 +9,11 @@ import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
 import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { superAdminId, groupPermissions, workspaceMenus, workspaceRbacMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspaceRbacMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
+import { superAdminId, groupPermissions, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
 
 type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[];units:MasterEntry[]};
-const selfHosted=import.meta.env.MODE==='self-hosted';
-const rbacMenus=selfHosted?workspaceRbacMenus:workspaceMenus;
-const blankGroup={name:'',menus:[] as WorkspaceRbacMenu[],edit:false,approve:false,dataScope:'assigned' as 'assigned'|'department'|'all',permissions:{} as WorkspacePermissions};
+const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false,permissions:{} as WorkspacePermissions};
 
 export function DocumentSettings(){
   return <section className="panel padded settings-document">
@@ -50,12 +48,12 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
     finally{working.current=false;setBusy(false)}
   }
   function startGroup(value:WorkspaceGroup|null){
-    setError('');setEditGroup(value);setGroup(value?{name:value.name,menus:value.menus,edit:value.edit,approve:value.approve??false,dataScope:value.dataScope??'assigned',permissions:groupPermissions(value)}:blankGroup);
+    setError('');setEditGroup(value);setGroup(value?{name:value.name,menus:value.menus,edit:value.edit,permissions:groupPermissions(value)}:blankGroup);
   }
   function saveGroup(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     setError('');
-    const menus=rbacMenus.map(([id])=>id).filter(id=>group.permissions[id]?.includes('read'));
+    const menus=workspaceMenus.map(([id])=>id).filter(id=>group.permissions[id]?.includes('read'));
     const permissions=Object.fromEntries(menus.map(id=>[id,group.permissions[id]]));
     const edit=menus.some(id=>permissions[id]?.some(action=>action!=='read'));
     setPending({
@@ -63,7 +61,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       object:group.name.trim(),confirmLabel:editGroup?'Simpan hak akses':'Buat grup',
       consequence:editGroup?'Hak akses baru akan berlaku untuk seluruh anggota grup ini.':'Grup baru akan tersedia saat mengatur akses pengguna.',
       run:async()=>{
-        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',{name:group.name,menus,edit,permissions,...(selfHosted?{approve:edit&&group.approve,dataScope:group.dataScope}:{})});
+        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',{name:group.name,menus,edit,permissions});
         setPending(undefined);setEditGroup(undefined);notify('Hak akses grup disimpan.');await refresh();
       },
     });
@@ -140,9 +138,9 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   const [groupQuery,setGroupQuery]=useState('');
   const people=(directory?.people??[]).filter(person=>matchesSettingsSearch(userQuery,person.name,person.email,
     groups.find(group=>group.id===person.groupId)?.name,directory?.units.find(unit=>unit.id===person.unitId)?.name));
-  const matchedGroups=groups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...rbacMenus
+  const matchedGroups=groups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...workspaceMenus
     .filter(([id])=>group.menus.includes(id)).map(([,label])=>label)));
-  const allMenus=rbacMenus.every(([id])=>group.permissions[id]?.includes('read'));
+  const allMenus=workspaceMenus.every(([id])=>group.permissions[id]?.includes('read'));
   return <div className="settings-sections settings-admin">
     {error&&!openUser&&!activation&&!unitOwner&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
     {directory&&<MasterList kind="unit" directory={{entries:directory.units,people:directory.people.map(person=>({...person,unitId:person.unitId??''}))}}
@@ -156,7 +154,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
         {matchedGroups.map(item=><div className="history-row" key={item.id}>
           <div className="workspace-group-info"><strong>{item.name}</strong>
             <span>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.menus.length?'Izin diatur per menu':'Tanpa akses menu'}</span>
-            <small className="muted">{item.menus.map(id=>rbacMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
+            <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
           </div>
           {!item.builtin&&<div className="row-actions">
             <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
@@ -253,13 +251,12 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       <div className="dialog-content fields"><label><FieldLabel label="Nama grup" required/><TextInput required maxLength={80} placeholder="Tim Infrastruktur" value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
         <fieldset><legend>Izin per menu</legend>
           <p className="muted">Persetujuan dan tindakan khusus administrator tetap mengikuti aturan modul.</p>
-          {selfHosted&&<><FormField label="Cakupan proyek"><Select disabled={editGroup?.pmoAuthority==='staff'} value={group.dataScope} onChange={e=>{const value=e.target.value;if(value==='assigned'||value==='department'||value==='all')setGroup(current=>({...current,dataScope:value}))}}><option value="assigned">Proyek yang ditugaskan</option><option value="department">Department sendiri</option><option value="all">Seluruh proyek</option></Select></FormField><Checkbox checked={group.approve} onChange={e=>setGroup(current=>({...current,approve:e.target.checked}))}>Izin persetujuan dan finalisasi sesuai menu</Checkbox></>}
           <Checkbox checked={allMenus} onChange={event=>setGroup(current=>({...current,permissions:event.target.checked
-            ?Object.fromEntries(rbacMenus.map(([id])=>[id,[...new Set<WorkspaceAction>(['read',...(current.permissions[id]??[])])]]))
+            ?Object.fromEntries(workspaceMenus.map(([id])=>[id,[...new Set<WorkspaceAction>(['read',...(current.permissions[id]??[])])]]))
             :{}}))}>Pilih semua menu</Checkbox>
           <div className="table-scroll"><table className="data-table">
             <thead><tr><th scope="col">Menu</th>{['Lihat','Tambah','Ubah','Hapus'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-            <tbody>{rbacMenus.map(([id,label])=>{
+            <tbody>{workspaceMenus.map(([id,label])=>{
               const actions=group.permissions[id]??[];
               const supported=workspaceMenuActions(id).map(([action])=>action);
               return <tr key={id}><th scope="row">{label}</th>{(['read','create','update','delete'] as WorkspaceAction[]).map(action=><td key={action}>

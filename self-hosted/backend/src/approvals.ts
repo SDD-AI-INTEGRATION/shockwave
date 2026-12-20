@@ -68,7 +68,7 @@ async function approversFor(
         g.can_edit AND g.can_approve AND 'approvals'=ANY(g.menus) AND
           (g.permissions->'approvals') ? 'update' AND (g.permissions->'approvals') ? 'read' AND
           rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id) AND
-          (($2='project_manager' AND p.manager_id=u.id) OR ($2='pmo' AND g.data_scope='all' AND g.pmo_authority='manager' AND EXISTS(SELECT 1 FROM master_units d WHERE d.id=u.master_unit_id AND d.active AND lower(trim(d.code))='pmo')))
+          (($2='project_manager' AND p.manager_id=u.id) OR ($2='pmo' AND g.pmo_authority='manager' AND EXISTS(SELECT 1 FROM master_units d WHERE d.id=u.master_unit_id AND d.active AND lower(trim(d.code))='pmo')))
       )
      ))`,
     [projectId, role],
@@ -168,7 +168,7 @@ async function canDecide(
     return !!(await db.query(
       `SELECT 1 FROM projects p WHERE p.id=$1 AND rbac_project_access($2,p.id,p.manager_id,p.owner_department_id) AND
         (($3='project_manager' AND p.manager_id=$2) OR ($3='pmo' AND $4::boolean AND EXISTS(SELECT 1 FROM users actor JOIN master_units d ON d.id=actor.master_unit_id WHERE actor.id=$2 AND actor.active AND d.active AND lower(trim(d.code))='pmo')))`,
-      [approval.project_id, user.id,step.approver_role,user.access_group.dataScope==='all'&&user.access_group.pmoAuthority==='manager'],
+      [approval.project_id, user.id,step.approver_role,user.access_group.pmoAuthority==='manager'],
     )).rowCount;
   }
   return false;

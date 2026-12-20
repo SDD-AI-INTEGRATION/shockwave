@@ -58,7 +58,7 @@ export class MasterDataController{
           await audit(c,user,'master.status',row.id);
         }else{
           if(row.kind==='unit'){
-            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 UNION ALL SELECT 1 FROM projects WHERE owner_department_id=$1 LIMIT 1',[row.id])).rowCount)
+            if((await c.query('SELECT 1 FROM users WHERE master_unit_id=$1 UNION ALL SELECT 1 FROM master_entries WHERE unit_id=$1 UNION ALL SELECT 1 FROM projects WHERE owner_department_id=$1 UNION ALL SELECT 1 FROM access_groups WHERE master_unit_id=$1 LIMIT 1',[row.id])).rowCount)
               throw new ConflictException('Department masih digunakan.');
           }else{
             // Preserve existing project snapshots; archived projects also count.
@@ -122,6 +122,8 @@ export class MasterDataController{
       if(!existing.rowCount)throw new NotFoundException('Pengguna tidak ditemukan.');
       if(p.unitId&&existing.rows[0].master_unit_id!==p.unitId&&!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[p.unitId])).rowCount)
         throw new BadRequestException('Pilih Unit yang aktif.');
+      if((await c.query('SELECT 1 FROM users u JOIN access_groups g ON g.id=u.access_group_id WHERE u.id=$1 AND g.master_unit_id IS NOT NULL AND g.master_unit_id IS DISTINCT FROM $2::uuid',[p.userId,p.unitId||null])).rowCount)
+        throw new ConflictException('Ubah role akses pengguna agar sesuai dengan Department baru.');
       await c.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[p.userId,p.unitId||null]);
       await audit(c,user,'master.user_unit',p.userId);
       return {ok:true};

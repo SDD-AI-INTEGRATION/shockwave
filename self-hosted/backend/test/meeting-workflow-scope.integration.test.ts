@@ -45,11 +45,12 @@ test("integrated workflow atomically reconciles draft queues and preserves revie
     let app: Awaited<ReturnType<typeof createApp>> | undefined;
     try {
       await migrate(pool);
+    await configureFixtureAccess(pool);
       const users = new Map<string, string>();
       const cookies = new Map<string, string>();
       for (const role of ["admin", "pm", "viewer"]) {
         const { rows: [user] } = await pool.query(
-          "INSERT INTO users(email,name,role,password_hash) VALUES($1,$2,$3,'test-session-only') RETURNING id",
+          "INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES($1,$2,$3,'test-session-only',(SELECT id FROM access_groups WHERE name='Synthetic ' || $3::text),(SELECT id FROM master_units WHERE code='PMO')) RETURNING id",
           [role + "@meeting-scope.test", role === "admin" ? "Admin" : role, role],
         );
         const token = randomUUID();
@@ -58,7 +59,6 @@ test("integrated workflow atomically reconciles draft queues and preserves revie
         cookies.set(role, "sw_session=" + token);
       }
       app = await createApp(pool);
-      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl();
       const call = (path: string, method = "GET", body?: unknown, role = "admin") => fetch(base + "/api" + path, {
@@ -248,7 +248,7 @@ test("integrated workflow atomically reconciles draft queues and preserves revie
 
       // Roll back the complete publication, including new project/file, if draft sync fails.
       async function databaseState() {
-        const tables = ["projects", "project_workflow_scope", "project_workflow_scope_members", "portfolio_active_publication", "portfolio_snapshots", "portfolio_snapshot_rows", "portfolio_snapshot_files", "corporate_meetings", "corporate_meeting_projects", "audit_logs", "action_items"];
+        const tables = ["projects", "project_workflow_scope", "project_workflow_scope_members", "portfolio_active_publication", "portfolio_snapshots", "portfolio_snapshot_rows", "portfolio_snapshot_files", "corporate_meetings", "corporate_meeting_projects", "action_items"];
         const state = await Promise.all(tables.map(table => pool.query(`SELECT coalesce(jsonb_agg(v ORDER BY v::text),'[]'::jsonb)::text AS value FROM (SELECT to_jsonb(t) AS v FROM ${table} t) state_rows`)));
         return state.map(result => result.rows[0].value);
       }

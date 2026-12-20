@@ -8,8 +8,8 @@ import { CurrencyInput } from './money-input';
 import { NumberInput } from './number-input';
 import { FieldLabel } from './ui';
 
-export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,showWeeklyNotes,onInvalidDate,canManageDepartment=true,canWriteFinance=true}:{
-  canManageDepartment?:boolean;canWriteFinance?:boolean;showWeeklyNotes:boolean;draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
+export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,showWeeklyNotes,onInvalidDate}:{
+  showWeeklyNotes:boolean;draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
   onInvalidDate:(key:'start'|'end',invalid:boolean)=>void;
   update:<K extends keyof ProjectDraft>(key:K,value:ProjectDraft[K])=>void;
 }){
@@ -23,7 +23,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
       {errors[key]&&<small id={prefix+key+'-error'} className="project-field-error" role="alert">{errors[key]}</small>}
     </div>;
   }
-  const text=(key:'name'|'billing')=><TextInput {...props(key)} disabled={key==='billing'&&!canWriteFinance} required={key==='name'} placeholder={key==='name'?'Pengembangan Portal Layanan':'Bulanan atau per milestone'} maxLength={key==='name'?500:16000}
+  const text=(key:'name'|'billing')=><TextInput {...props(key)} required={key==='name'} placeholder={key==='name'?'Pengembangan Portal Layanan':'Bulanan atau per milestone'} maxLength={key==='name'?500:16000}
     ref={key==='name'?nameField:undefined} value={draft[key]} onChange={event=>update(key,event.target.value)}/>;
   function master(key:keyof typeof masterLabels){
     const options=key==='pmId'&&draft.departmentId?catalog.pmId.filter(pm=>pm.departmentId===draft.departmentId):catalog[key];
@@ -47,7 +47,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
       {field('status','Status proyek',<Select {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>
         {projectStatuses.map(status=><option key={status}>{status}</option>)}
       </Select>)}
-      {catalog.departments&&field('departmentId','Department pemegang proyek',<Select {...props('departmentId')} disabled={!canManageDepartment} value={draft.departmentId??''} onChange={event=>{
+      {catalog.departments&&field('departmentId','Department pemegang proyek',<Select {...props('departmentId')} value={draft.departmentId??''} onChange={event=>{
         const departmentId=event.target.value;
         update('departmentId',departmentId);
         if(departmentId&&!catalog.pmId.some(pm=>pm.id===draft.pmId&&pm.departmentId===departmentId))update('pmId','');
@@ -64,7 +64,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
       {date('start','Tanggal mulai kontrak')}{date('end','Tanggal akhir kontrak')}
       {previous?.detail.period&&!previous.contractDates&&!parseContractDates(previous.detail.period)&&<p className="muted span-full">Periode tercatat: {previous.detail.period}</p>}
       {field('value','Nilai kontrak',<div className="project-money-input"><span aria-hidden="true">Rp</span>
-        <CurrencyInput {...props('value')} disabled={!canWriteFinance} placeholder="125.000.000,00" value={draft.value} onValue={value=>update('value',value)}/>
+        <CurrencyInput {...props('value')} placeholder="125.000.000,00" value={draft.value} onValue={value=>update('value',value)}/>
       </div>)}
       {field('billing','Ketentuan penagihan',text('billing'))}
       {previous?.detail.value&&contractAmount(previous.detail.value)===null&&<p className="muted span-full">Nilai tercatat: {previous.detail.value}</p>}
@@ -75,7 +75,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
         value={draft.resourceCount} onValue={value=>update('resourceCount',value)}/>)}
       {previous?.detail.resourceCount&&!/^\d+$/.test(String(previous.detail.resourceCount).trim())&&
         <p className="muted span-full">Sumber daya tercatat: {previous.detail.resourceCount}</p>}
-      {field('notes','Catatan SPK/PKS',<Textarea grow="note" {...props('notes')} disabled={!canWriteFinance} placeholder="SPK/DEMO/014/2026, termin pertama setelah UAT." value={draft.notes} onChange={e=>update('notes',e.target.value)}/>,true)}
+      {field('notes','Catatan SPK/PKS',<Textarea grow="note" {...props('notes')} placeholder="SPK/DEMO/014/2026, termin pertama setelah UAT." value={draft.notes} onChange={e=>update('notes',e.target.value)}/>,true)}
     </section>
     {showWeeklyNotes&&<section className="field-grid project-fields-section" aria-labelledby={prefix+'weekly'}>
       <h3 className="span-full" id={prefix+'weekly'}>Keterangan mingguan</h3>

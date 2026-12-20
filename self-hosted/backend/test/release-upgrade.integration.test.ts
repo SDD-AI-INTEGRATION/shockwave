@@ -8,8 +8,8 @@ import { migrate } from '../src/migrate.js';
 import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
-const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql'];
-const newFiles=['009-master-data.sql','010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql'];
+const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -18,7 +18,9 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
   try{
     await db.query('CREATE SCHEMA '+schema);
     await applyHistoricalMigrations(pool,oldFiles);
+    const {rows:[department]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO','PMO') RETURNING id");
     const {rows:[owner,member]}=await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('owner@upgrade.test','Legacy owner','synthetic hash','pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('member@upgrade.test','Legacy member','synthetic hash','viewer',NULL) RETURNING id");
+    await pool.query('UPDATE users SET master_unit_id=$1',[department.id]);
     const {rows:[project]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,sales_contact,progress) VALUES('RC-LEGACY','Legacy project','Legacy customer',$1,'2026-01-01','2027-01-01','Legacy sales',37) RETURNING id",[owner.id]);
     await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,member.id]);
     await pool.query("INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,37,$2)",[project.id,owner.id]);
@@ -38,7 +40,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify({...legacyLesson,version:'invalid'})]);
     await assert.rejects(migrate(pool));
     assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,applied);
-    assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.master_units'])).rows[0].name,null);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM master_units')).rows[0].n,1);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.portfolio_snapshot_files'])).rows[0].name,null);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.project_weekly_notes'])).rows[0].name,null);
     assert.equal((await pool.query("SELECT to_regclass($1) AS name",[schema+'.portfolio_active_publication'])).rows[0].name,null);
@@ -51,7 +53,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     const addedGroups=after.access_groups.filter(row=>!before.access_groups.some(old=>old.id===row.id));
     assert.equal(addedGroups.length,1,'exactly one new built-in access group');
     assert.deepEqual(addedGroups[0],{
-      id:pmoGroupId,name:'Administrator PMO',version:1,can_edit:true,can_approve:false,data_scope:'all',pmo_authority:'none',
+      master_unit_id:department.id,id:pmoGroupId,name:'Administrator PMO',version:1,can_edit:true,can_approve:false,data_scope:'all',pmo_authority:'none',
       menus:['dashboard','projects','meetings','assignments','risks','operations','mom','bast','closure','assistant','finance'],
       permissions:{dashboard:['read'],projects:['read','create','update'],meetings:['read','create','update','delete'],
         assignments:['read','create','update','delete'],risks:['read','create','update','delete'],
@@ -62,14 +64,15 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     for(const name of tables){
       const preserved=name==='access_groups'?after[name].filter(row=>row.id!==pmoGroupId):after[name];
       assert.equal(preserved.length,before[name].length,name);
-      const keys=Object.keys(before[name][0]).filter(key=>name!=='access_groups'||key!=='menus');
+      const keys=Object.keys(before[name][0]).filter(key=>name!=='access_groups'||!['menus','version'].includes(key));
       assert.deepEqual(ordered(preserved.map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name].map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),name);
     }
     for(const old of before.access_groups){
       const group=after.access_groups.find(row=>row.id===old.id)!;
       const menus=old.menus.includes('projects')&&!old.menus.includes('dashboard')?[...old.menus,'dashboard']:old.menus;
       assert.deepEqual(group.menus,menus);
-      assert.equal(group.data_scope,'assigned');
+      assert.equal(group.data_scope,old.name==='Staff PMO'?'assigned':'pm_sales');
+      assert.equal(group.master_unit_id,department.id);
       assert.equal(group.pmo_authority,old.name==='Staff PMO'?'staff':'none');
       assert.deepEqual(group.permissions,Object.fromEntries(menus.map((menu:string)=>[menu,!old.can_edit||['dashboard','assistant','portfolio'].includes(menu)?['read']:menu==='operations'?['read','create','update']:['read','create','update','delete']])));
     }

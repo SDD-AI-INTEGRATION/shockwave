@@ -7,6 +7,7 @@ import {Pool} from 'pg';
 import {createApp} from '../src/app.js';
 import {migrate} from '../src/migrate.js';
 import {validateSitesBast} from '../src/sites-bast.js';
+import {bastKinds} from '../src/bast-model.js';
 const fields={work:'BAST QA',location:'Jakarta',date:'2027-06-01',city:'Jakarta',attachments:'Report',start:'2027-01-01',end:'2027-06-01',
  customer:'Client',division:'IT',customerSigner:'Client signer',customerRole:'Manager',provider:'Provider',providerSigner:'PM',providerRole:'Project Manager',address:'Office',
  spk:'SPK-QA',spkDate:'2027-01-01',pks:'PKS-QA',pksDate:'2027-01-01',ppn:'Termasuk PPN',commitment:'80',progress:'75',interim:'82,5',final:'84'};
@@ -14,6 +15,8 @@ const billing=[{id:randomUUID(),document:'BAST',description:'QA',amount:'145.000
 const draft={kind:'pekerjaan',projectId:'',fields,billing};
 test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
  assert.deepEqual(validateSitesBast(draft),draft);
+ assert.deepEqual(validateSitesBast({...draft,showLogo:false}),{...draft,showLogo:false});
+ assert.throws(()=>validateSitesBast({...draft,showLogo:'false'}));
  for(const data of [
    {...draft,fields:{...fields,date:'2027-02-30'}},
    {...draft,fields:{...fields,end:'2026-01-01'}},
@@ -27,6 +30,21 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
 });
+test('all 20 BA templates publish with fields relevant to their form',()=>{
+ const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook']);
+ const monitoring=new Set(['monitoring','monitoringTkdn']);
+ const verification=new Set(['verifikasi','capaianTkdn']);
+ assert.equal(bastKinds.length,20);
+ for(const kind of bastKinds){
+  const relevant={...fields,commitment:'',progress:'',interim:'',final:''};
+  if(monitoring.has(kind))Object.assign(relevant,{commitment:'80',progress:'75',interim:'82,5'});
+  if(verification.has(kind))Object.assign(relevant,{commitment:'80',final:'84'});
+  const data={...draft,kind,fields:relevant,billing:[]};
+  assert.deepEqual(validateSitesBast(data,true),data,kind);
+  const required=work.has(kind)?'customer':monitoring.has(kind)||verification.has(kind)?'commitment':'providerSigner';
+  assert.throws(()=>validateSitesBast({...data,fields:{...relevant,[required]:''}},true),undefined,kind);
+ }
+});
 test('BAST persistence: three templates, project and menu isolation, conflict, audit and revision history', {skip:!process.env.DATABASE_URL},async()=>{
  const schema='test_'+randomUUID().replaceAll('-','');
  const db=new Pool({connectionString:process.env.DATABASE_URL});await db.query('CREATE SCHEMA '+schema);
@@ -35,10 +53,12 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
  try{
   await migrate(pool);
   const password=randomUUID();
-  const {rows:[readerGroup,blockedGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('BAST reader',ARRAY['bast'],false,false),('BAST blocked',ARRAY['projects'],true,false) RETURNING id");
-  const {rows:[admin,staff,other,reader,blocked]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-   ('admin@bast.test','Admin','admin',$1,NULL),('staff@bast.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-   ('other@bast.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),('reader@bast.test','Reader','pm',$1,$2),('blocked@bast.test','Blocked','pm',$1,$3)
+  const {rows:[readerGroup,blockedGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('BAST reader',ARRAY['bast'],false,false,(SELECT id FROM master_units WHERE code='PMO')),('BAST blocked',ARRAY['projects'],true,false,(SELECT id FROM master_units WHERE code='PMO')) RETURNING id");
+  const {rows:[admin,staff,other,reader,blocked]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@bast.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@bast.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('other@bast.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('reader@bast.test','Reader','pm',$1,$2,(SELECT master_unit_id FROM access_groups WHERE id=$2)),
+('blocked@bast.test','Blocked','pm',$1,$3,(SELECT master_unit_id FROM access_groups WHERE id=$3))
    RETURNING id,email`,[await argon2.hash(password),readerGroup.id,blockedGroup.id]);
   const {rows:[project,hidden]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date) VALUES('B001','Visible','Client',$1,'2027-01-01','2027-12-31'),('B002','Hidden','Other',$2,'2027-01-01','2027-12-31') RETURNING id",[staff.id,other.id]);
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)',[project.id,reader.id,blocked.id]);

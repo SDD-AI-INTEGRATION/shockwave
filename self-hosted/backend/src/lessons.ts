@@ -7,7 +7,7 @@ import { lessonWriteSchema, publicLesson, writeLesson, type LessonIndex } from "
 
 import {recordRevision} from './document-workflow.js';
 import {workflowScope,lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
-import {mayAct,mayUse} from './menu-access.js';
+import {mayAct} from './menu-access.js';
 
 type StoredLesson = Parameters<typeof publicLesson>[0];
 
@@ -19,9 +19,9 @@ export class LessonsController {
   async list(@Req() req: Request): Promise<LessonIndex> {
     const user = await currentUser(this.db, req);
     const scope=await workflowScope(this.db,user);
-    const projects = mayUse(user.access_group,'projects')?await this.db.query<LessonIndex["projects"][number]>(
+    const projects = await this.db.query<LessonIndex["projects"][number]>(
       `SELECT p.id,p.name,CASE WHEN p.master_pm_id IS NOT NULL THEN p.master_pm_name WHEN p.pm_unassigned THEN '' ELSE u.name END AS pm FROM projects p JOIN users u ON u.id=p.manager_id WHERE ${visibleProjects} AND p.id=ANY($3::uuid[]) ORDER BY array_position($3::uuid[],p.id)`, [user.role, user.id,scope.projectIds],
-    ):{rows:[]};
+    );
     const documents = await this.db.query<{ record: StoredLesson }>(
       `SELECT d.record FROM lesson_documents d JOIN projects p ON p.id=d.project_id WHERE ${visibleProjects} AND d.deleted_at IS NULL ORDER BY d.record->>'updatedAt' DESC`, [user.role, user.id],
     );
@@ -61,8 +61,8 @@ export class LessonsController {
     writeAccess(user);
     const input = lessonWriteSchema.safeParse(body);
     if (!input.success) throw new BadRequestException(input.error.issues[0]?.message || "Dokumen tidak valid.");
-    if (input.data.status === "FINAL" && user.access_group?.approve === false)
-      throw new ForbiddenException("Finalisasi memerlukan hak persetujuan.");
+    if(input.data.status==='FINAL'&&user.role!=='admin'&&user.access_group?.pmoAuthority!=='staff'&&(!user.access_group?.edit||user.access_group?.approve!==true))
+      throw new ForbiddenException("Penerbitan Lesson Learned memerlukan hak persetujuan.");
     const project = await projectAccess(this.db, user, input.data.data.projectId);
     validId(id);
     return transaction(this.db, async (client) => {
@@ -72,7 +72,7 @@ export class LessonsController {
         "SELECT project_id,record,deleted_at FROM lesson_documents WHERE id=$1", [id],
       );
       if(previous?.deleted_at)throw new NotFoundException("Dokumen Lesson Learned tidak ditemukan.");
-      if(!mayAct(user.access_group,'closure',previous?'update':'create')||(!previous&&!mayUse(user.access_group,'projects')))
+      if(!mayAct(user.access_group,'closure',previous?'update':'create'))
         throw new ForbiddenException("Anda tidak memiliki izin untuk menyimpan dokumen ini.");
       if (previous && previous.project_id !== project.id)
         throw new ConflictException("Proyek dokumen yang tersimpan tidak dapat diganti.");

@@ -98,7 +98,7 @@ export async function applyWeeklyRollover(c:PoolClient,user:User,token:string){
   // Lock any membership that gives this caller access until commit, so a
   // concurrent membership removal cannot authorize a stale bulk write.
   if(user.role!=='admin')for(const row of rows){
-    if(user.access_group?.dataScope==='all'||user.access_group?.dataScope==='department'){
+    if(user.access_group?.dataScope==='all'||user.access_group?.dataScope==='department'||user.access_group?.dataScope==='pm_sales'){
       await projectAccess(c,user,row.id);
       continue;
     }

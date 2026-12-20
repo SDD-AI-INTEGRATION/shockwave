@@ -22,8 +22,9 @@ test('Workflow document master references, server numbering, histories and ACL',
  const origin='http://localhost:3000';process.env.APP_ORIGIN=origin;const app=await createApp(pool);
  try{
   await migrate(pool);const password=randomUUID();
-  const {rows:[admin,staff,other]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-  ('admin@workflow.test','Admin','admin',$1,NULL),('staff@workflow.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),('other@workflow.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')) RETURNING id,email`,[await argon2.hash(password)]);
+  const {rows:[admin,staff,other]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@workflow.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@workflow.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('other@workflow.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))) RETURNING id,email`,[await argon2.hash(password)]);
   const {rows:[project]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date) VALUES('WF001','Workflow project','Client',$1,'2027-01-01','2027-12-31') RETURNING id",[staff.id]);
   const {rows:[pm]}=await pool.query("INSERT INTO master_entries(kind,name) VALUES('pm','Master PM') RETURNING id");
   await app.listen(0,'127.0.0.1');const url=await app.getUrl();

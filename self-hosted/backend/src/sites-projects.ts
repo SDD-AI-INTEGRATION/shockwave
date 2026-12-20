@@ -133,7 +133,12 @@ export class SitesProjectsController {
     const vals=[p.name,p.customer,manager,p.sales,p.pillar,p.status==='Selesai'?'completed':'active',p.start,p.end,p.value,p.resource,p.billing,p.notes,!p.start,!p.pm];
     if(!id){
       let code:string;
-      do{const {rows:[r]}=await c.query("SELECT nextval('workspace_project_codes') AS n");code='P'+String(r.n).padStart(3,'0');}
+      if(p.projectCode){
+        code=p.projectCode;
+        await c.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),2))',[code]);
+        if((await c.query('SELECT 1 FROM projects WHERE lower(code)=lower($1)',[code])).rowCount)
+          throw new ConflictException('Nomor proyek sudah digunakan.');
+      }else do{const {rows:[r]}=await c.query("SELECT nextval('workspace_project_codes') AS n");code='P'+String(r.n).padStart(3,'0');}
       while((await c.query('SELECT 1 FROM projects WHERE code=$1',[code])).rowCount);
       const {rows:[r]}=await c.query(`INSERT INTO projects(name,customer,manager_id,sales_contact,pillar,status,start_date,end_date,contract_value,resource_count,billing_terms,contract_notes,contract_dates_unset,pm_unassigned,code,source,revenue_forecast,revenue_actual)
         VALUES($1,$2,$3,$4,$5,$6,coalesce($7,current_date),coalesce($8,current_date),coalesce($9::numeric,0),$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[...vals,code,source,p.plan??0,p.actual??0]);
@@ -185,11 +190,20 @@ export class SitesProjectsController {
     const projectId=validId(id);
     return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),projectId,'manual');await syncWorkflowMeetings(c,u);return saved});
   }
+  @Post('import/check') async checkImport(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);const u=await currentUser(this.db,req);
+    if(!canImportProjects(u))throw new ForbiddenException();
+    const names=parse(z.array(text.min(1).max(500)).min(1).max(1000),body);
+    const {rows}=await this.db.query<{name:string}>(
+      'SELECT name FROM projects WHERE archived_at IS NULL AND lower(btrim(name))=ANY($1::text[])',
+      [names.map(name=>name.trim().toLowerCase())]);
+    return {names:rows.map(row=>row.name)};
+  }
   @Post('import') async bulk(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);
     if(!canImportProjects(u))throw new ForbiddenException();
     if(!Array.isArray(body))throw new BadRequestException('Data impor harus berupa daftar proyek.');
-    const rows=parse(z.array(input).min(1).max(200),body);
+    const rows=parse(z.array(input).min(1).max(1000),body);
     return transaction(this.db,async c=>{for(const row of rows)await this.write(c,u,row,null,'excel');await syncWorkflowMeetings(c,u);return {count:rows.length}});
   }
 }

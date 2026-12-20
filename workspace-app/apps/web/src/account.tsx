@@ -5,8 +5,7 @@ import { PasswordField, TextInput, Select } from './form-controls';
 import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings';
 import { MasterSettings } from './master-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Fingerprint, Moon, Plus, Sun } from 'lucide-react';
-import { PasskeySettings, canUsePasskeys, loginWithPasskey } from './passkeys';
+import { Moon, Plus, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
 import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, type Appearance, type User } from './ui';
@@ -48,26 +47,9 @@ function MfaForm({challenge,done,cancel}: {challenge:MfaChallenge;done:(user:Use
   </form>;
 }
 
-// All authentication views use the same shell, branding and responsive CSS.
-function AuthScreen({children,status}:{children:ReactNode;status?:string}){
-  return <main className="login-screen">
-    <section className="login-brand">
-      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
-    </section>
-    <section className="login-form-pane" aria-label="Autentikasi">
-      <PendingStatus hidden message={status}/>
-      {children}
-    </section>
-  </main>;
-}
-
-function AuthHeading({title,description,id}:{title:string;description:string;id?:string}){
-  return <header><h1 id={id}>{title}</h1><p className="muted">{description}</p></header>;
-}
-
-export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean;passkeyAvailable:boolean}) {
+export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
-  const [pending,setPending]=useState<'login'|'reset'|'demo'|'passkey'|null>(null);
+  const [pending,setPending]=useState<'login'|'reset'|'demo'|null>(null);
   const working=useRef(false);
   const [error,setError]=useState(startupError);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
@@ -75,8 +57,6 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
   const [notice,setNotice]=useState('');
   const [feedback,setFeedback]=useState<{action:'recovery';message:string}|null>(null);
   const busy=pending!==null;
-  const [passkeyPhase,setPasskeyPhase]=useState<'device'|'verify'|null>(null);
-  const passkeyReady=import.meta.env.MODE==='self-hosted'&&passkeyAvailable&&canUsePasskeys();
 
   function clearFeedback() {
     setError('');
@@ -123,15 +103,6 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
       if('mfa' in result)setChallenge(result);else loggedIn(result.user);
     } catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
-  async function signInWithPasskey(){
-    if(working.current||!passkeyReady)return;
-    working.current=true;setPending('passkey');setPasskeyPhase(null);clearFeedback();
-    try{
-      const result=await loginWithPasskey<{user:User}>(setPasskeyPhase);
-      loggedIn(result.user);
-    }catch(error){setError((error as Error).message)}
-    finally{working.current=false;setPending(null);setPasskeyPhase(null)}
-  }
   async function openDemo() {
     if(working.current)return;
     working.current=true;setPending('demo');
@@ -140,10 +111,15 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
     catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
 
-  const status = pending==='passkey'?(passkeyPhase==='verify'?'Memverifikasi passkey…':passkeyPhase==='device'?'Konfirmasi PIN, sidik jari, atau wajah pada perangkat…':'Menyiapkan passkey…'):pending==='login'?'Sedang masuk…':pending==='reset'
+  const status = pending==='login'?'Sedang masuk…':pending==='reset'
     ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
-  return <AuthScreen status={status}>
+  return <main className="login-screen">
+    <section className="login-brand">
+      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
+    </section>
+    <section className="login-form-pane" aria-label="Autentikasi">
+      <PendingStatus hidden message={status}/>
       {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)}/></div>:
       mode!=='login'?<form className="login-form fields" onSubmit={reset}>
         <h1>{mode==='reset'?'Buat kata sandi baru':'Lupa kata sandi'}</h1>
@@ -158,7 +134,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
         <Button type="button" className="button" disabled={busy} onClick={()=>switchMode('login')}>Kembali</Button>
       </form>:
       <form className="fields login-form" onSubmit={submit}>
-        <AuthHeading title="Masuk" description="Gunakan akun Anda untuk melanjutkan."/>
+        <header><h1>Masuk</h1><p className="muted">Gunakan akun Anda untuk melanjutkan.</p></header>
         {notice&&<p role="status" className="notice-box">{notice}</p>}
         <label htmlFor="login-id"><FieldLabel label="Email" required/><TextInput id="login-id" type="email" required name="id" autoComplete="username" placeholder="nama@perusahaan.com"/></label>
         <PasswordField label="Kata sandi" id="login-password" name="password" autoComplete="current-password"
@@ -169,17 +145,10 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
         {error&&<ErrorBox message={error}/>}
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
-        {passkeyReady&&<div className="login-alternatives">
-          <div className="login-divider"><span>atau</span></div>
-          <Button type="button" className="button" disabled={busy} onClick={()=>void signInWithPasskey()}>
-            <Fingerprint size={18} aria-hidden="true"/>
-            {pending==='passkey'?'Memverifikasi perangkat…':'Masuk dengan passkey'}
-          </Button>
-          <small className="muted">Gunakan Windows Hello (PIN, sidik jari, atau pengenalan wajah), Face ID, Touch ID, atau passkey perangkat lain. Daftarkan passkey dari Pengaturan setelah login menggunakan kata sandi.</small>
-        </div>}
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
-  </AuthScreen>;
+    </section>
+  </main>;
 }
 
 const accents=[['shockwave','Biru','#1e31ae'],['violet','Ungu','#6b4ce6'],['teal','Toska','#138e82'],['green','Hijau','#16915f'],['orange','Oranye','#be6218'],['red','Merah','#bf4444'],['graphite','Grafit','#545e78']];
@@ -192,7 +161,7 @@ function SettingsProfile({user}:{user:User}){
     <div className="settings-profile-content">
       <div className="settings-profile">
         <span className="avatar" aria-hidden="true">{initials}</span>
-        <div><strong>{user.name}</strong><span>{user.accessGroupName??roleNames[user.role]}</span></div>
+        <div><strong>{user.name}</strong><span>{roleNames[user.role]}</span></div>
       </div>
       <dl className="detail-grid settings-profile-details">
         <div><dt>Email</dt><dd>{user.email||'—'}</dd></div>
@@ -227,7 +196,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings,passkeyAvailable}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void;passkeyAvailable:boolean}) {
+export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
   type Category='personal'|'access'|'master'|'documents'|'target';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
@@ -236,7 +205,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
     settingsTabs.push({id:'access',label:'Pengguna'});
     settingsTabs.push({id:'documents',label:'Dokumen'});
   }
-  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin||user.pmoAdmin);
+  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin);
   if(canManageMaster||projectContent)settingsTabs.push({id:'master',label:'Master'});
   // Keep the existing read-only target access for finance users without admin access.
   const canReadTarget=selfHosted&&Boolean(user.financeAccess);
@@ -257,7 +226,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
   const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
-    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} canManageSystemMaster={Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
+    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
@@ -265,12 +234,11 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
       <section className="panel padded">
-        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun dan metode masuk yang didukung."/>
+        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun."/>
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
       </section>
-      {selfHosted&&passkeyAvailable&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
@@ -317,28 +285,25 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
 export function RequiredPasswordChange({done}:{done:()=>void}){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  const working=useRef(false);
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(working.current)return;
-    setError('');
     const fields=Object.fromEntries(new FormData(event.currentTarget));
     if(fields.password!==fields.confirm){setError('Kedua kata sandi harus sama.');return}
-    if(fields.old===fields.password){setError('Gunakan kata sandi baru yang berbeda.');return}
-    working.current=true;setBusy(true);
+    setBusy(true);
     try{await api('/auth/password','PATCH',{old:fields.old,password:fields.password});done()}
     catch(e){setError((e as Error).message)}
-    finally{working.current=false;setBusy(false)}
+    finally{setBusy(false)}
   }
-  return <AuthScreen status={busy?'Menyimpan kata sandi…':undefined}>
-      <form className="fields login-form" onSubmit={save} aria-labelledby="required-password-title">
-        <AuthHeading id="required-password-title" title="Ganti kata sandi sementara" description="Untuk keamanan akun, buat kata sandi baru sebelum mengakses Shockwave."/>
-        <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password" placeholder="Masukkan kata sandi sementara" maxLength={128} autoFocus disabled={busy}/>
-        <PasswordField label="Kata sandi baru" required minLength={12} maxLength={128} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter" hint="Minimal 12 karakter dan berbeda dari kata sandi saat ini." disabled={busy}/>
-        <PasswordField label="Konfirmasi kata sandi" required minLength={12} maxLength={128} name="confirm" autoComplete="new-password" placeholder="Ulangi kata sandi baru" disabled={busy}/>
-        {error&&<ErrorBox message={error}/>}
-        <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan kata sandi</PendingButton>
-        <p className="login-footnote">Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
-      </form>
-  </AuthScreen>;
+  return <main className="login-screen">
+    <section className="login-brand"><img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/></section>
+    <section className="login-form-pane" aria-label="Autentikasi"><form className="fields login-form" onSubmit={save}>
+    <h1>Ganti kata sandi sementara</h1>
+    <p>Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
+    <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password"/>
+    <PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password"/>
+    <PasswordField label="Konfirmasi kata sandi" required name="confirm" autoComplete="new-password"/>
+    {error&&<ErrorBox message={error}/>}
+    <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan kata sandi</PendingButton>
+    </form></section>
+  </main>;
 }
