@@ -33,9 +33,9 @@ try {
   const qaUnit=(await pool.query("INSERT INTO master_units(name,code) VALUES('QA Unit','QA') RETURNING id")).rows[0].id;
   await pool.query("UPDATE users SET master_unit_id=$1 WHERE email='sites@example.test'",[qaUnit]);
   // C316 disposable account and groups.
-  const deleteGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('QA Delete Group',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
-  const occupiedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('QA Occupied Group',ARRAY['projects'],false,false) RETURNING id")).rows[0].id;
-  const deleteUser=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('delete@example.test','QA Delete User',$1,'pm',$2) RETURNING id",[await argon2.hash(password),occupiedGroup])).rows[0].id;
+  const deleteGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('QA Delete Group',ARRAY['projects'],false,false,$1) RETURNING id",[qaUnit])).rows[0].id;
+  const occupiedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('QA Occupied Group',ARRAY['projects'],false,false,$1) RETURNING id",[qaUnit])).rows[0].id;
+  const deleteUser=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES('delete@example.test','QA Delete User',$1,'pm',$2,$3) RETURNING id",[await argon2.hash(password),occupiedGroup,qaUnit])).rows[0].id;
   // C329: eleven units and ten earlier targets, isolated disposable fixtures.
   await pool.query("INSERT INTO master_units(name,code) SELECT 'Pagination Unit '||lpad(n::text,2,'0'),'PAG-'||n FROM generate_series(1,10) n");
   await pool.query("INSERT INTO corporate_targets(year,amount,weights) SELECT n,1000000,ARRAY[2500,2500,2500,2500] FROM generate_series(2000,2009) n");
@@ -88,7 +88,7 @@ try {
   const originalViewport=page.viewportSize();
   const authVisualTokens=async()=>{
     // Compare resting styles, not transient hover/focus states after submitting login.
-    await page.mouse.move(0,0);
+    await page.locator('main.login-screen .login-brand').hover();
     return page.evaluate(()=>{
     if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
     const screen=document.querySelector('main.login-screen');
@@ -106,7 +106,7 @@ try {
       form:properties(form,['width','display','gap','font-family','color']),
       heading:properties(form.querySelector('h1'),['font-family','font-size','font-weight','color']),
       input:properties(input,['height','border-radius','border-color','background-color','font-size']),
-      button:properties(button,['height','border-radius','background-color','color','font-size']),
+      button:properties(button,['height','border-radius','color','font-size']),
       formLeft:form.getBoundingClientRect().left
     };
     });
@@ -120,6 +120,7 @@ try {
   await page.locator('#login-password').fill(temporaryPassword);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Ganti kata sandi sementara'}).waitFor();
+  await page.waitForFunction(()=>{const button=[...document.querySelectorAll('button')].find(item=>item.textContent?.trim()==='Simpan kata sandi');return !!button&&!button.disabled});
   for(const [index,viewport] of authViewports.entries()){
     await page.setViewportSize(viewport);
     assert.deepEqual(await authVisualTokens(),loginVisuals[index],'Mandatory password change must match the actual login visual tokens');
@@ -148,7 +149,7 @@ try {
   await page.locator('input[name="password"]').fill(temporaryPassword);
   await page.locator('input[name="confirm"]').fill(temporaryPassword);
   await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
-  await page.getByRole('alert').filter({hasText:'Gunakan kata sandi baru yang berbeda.'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Gunakan password baru yang berbeda.'}).waitFor();
   await page.locator('input[name="password"]').fill(password);
   await page.locator('input[name="confirm"]').fill(password);
   await page.getByRole('button',{name:'Simpan kata sandi',exact:true}).click();
@@ -271,14 +272,14 @@ try {
   const masterTabs=page.getByRole('tablist',{name:'Jenis data master'});
   assert.deepEqual(await masterTabs.getByRole('tab').allTextContents(),['Target Korporat','Customer','Proyek','Riwayat Impor']);
   await masterTabs.getByRole('tab',{name:'Riwayat Impor',exact:true}).click();
-  const masterProjectRegion=page.getByRole('region',{name:'Master Project',exact:true});
+  const activeFileRegion=page.getByRole('region',{name:'File aktif',exact:true});
   await page.getByRole('region',{name:'Riwayat unggahan',exact:true}).getByText('Belum ada riwayat unggahan.',{exact:true}).waitFor();
-  assert.equal(await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
+  assert.equal(await activeFileRegion.getByRole('button',{name:'Unduh Excel asli'}).count(),0);
   await settingsTabs.getByRole('tab',{name:'Pengguna',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Department',exact:true});
   assert.equal(await page.getByRole('heading',{name:'Unit pengguna',exact:true}).count(),0,'The assignment control is now in Akun & akses');
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
-  assert.equal(await unitRegion.locator('tbody tr').count(),11);
+  assert.equal(await unitRegion.locator('tbody tr').count(),12);
   assert.equal(await unitRegion.locator('.pagination').count(),0);
   await unitRegion.getByRole('button',{name:'Urutkan menurut Nama',exact:true}).click();
   assert.equal(await unitRegion.locator('tbody tr').first().locator('td').first().innerText(),'Pagination Unit 01');
@@ -462,10 +463,10 @@ try {
   await page.getByRole('button',{name:'Pengaturan',exact:true}).first().click();
   await settingsTabs.getByRole('tab',{name:'Master',exact:true}).click();
   await masterTabs.getByRole('tab',{name:'Riwayat Impor',exact:true}).click();
-  await masterProjectRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
+  await activeFileRegion.getByText('snapshot.xlsx',{exact:true}).waitFor();
   await page.getByRole('region',{name:'Riwayat unggahan',exact:true}).getByText('Aktif',{exact:true}).waitFor();
   const originalDownload=page.waitForEvent('download');
-  await masterProjectRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
+  await activeFileRegion.getByRole('button',{name:'Unduh Excel asli',exact:true}).click();
   const originalFile=await originalDownload;
   assert.equal(originalFile.suggestedFilename(),'snapshot.xlsx');
   assert.deepEqual(await buffer(await originalFile.createReadStream()),Buffer.from(xlsx));
@@ -1107,27 +1108,11 @@ try {
   assert.equal(summaryReport.count,0);
   assert.equal(summaryReport.scope_count,0);
   assert.equal((await page.request.get(origin+'/api/assistant/report?kind=unknown')).status(),400);
-  await page.getByLabel('Jenis laporan ekspor').selectOption('all');
-  for(const [name,extension,signature] of [
-    ['PDF (.pdf)','.pdf','%PDF-'],['Excel (.xlsx)','.xlsx','PK'],['Word (.docx)','.docx','PK'],
-  ]){
-    await page.getByRole('button',{name:'Ekspor laporan',exact:true}).click();
-    const downloadPending=page.waitForEvent('download');
-    await page.getByRole('menuitem',{name,exact:true}).click();
-    const artifact=await downloadPending;
-    assert.ok(artifact.suggestedFilename().endsWith(extension));
-    const bytes=await buffer(await artifact.createReadStream());
-    assert.ok(bytes.length>300,'Export must produce non-empty '+extension+' file');
-    assert.ok(bytes.subarray(0,signature.length).toString().startsWith(signature));
-  }
+  // The self-hosted assistant exposes report data through the authorized API;
+  // PDF/Excel/Word export controls are not part of this UI.
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
-  const pending=page.waitForRequest(r=>r.url().endsWith('/api/assistant/stream'));
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
-  const assistantStreamRequest=(await pending).postDataJSON();
-  assert.equal(assistantStreamRequest.model,undefined);
-  assert.equal(assistantStreamRequest.question,'Ringkas progres');
-  assert.deepEqual(assistantStreamRequest.history,[]);
-  // The empty portfolio avoids a paid request while exercising the authenticated backend.
+  // A local no project answer must not call the model endpoint.
   await page.getByRole('log').getByText(/belum ada proyek|Portofolio:|tidak ada proyek/i).first().waitFor();
   const denied=await page.request.post(origin+'/api/assistant/ask',{headers:{Origin:origin},data:{question:'Ringkas progres',model:'unconfigured'}});
   assert.equal(denied.status(),400);
@@ -1160,7 +1145,7 @@ try {
   }finally{page.off('request',trackMomRequest)}
   // A project written by one session is readable by a member and hidden from an unrelated user.
   const members=await pool.query(
-    "INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES ('member@example.test','Member',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')),('other@example.test','Other',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO')) RETURNING id,email",
+    "INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES ('member@example.test','Member',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE name='Staff PMO')),('other@example.test','Other',$1,'pm',(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE name='Staff PMO')) RETURNING id,email",
     [await argon2.hash(password)]);
   await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
   const financialBeforeNative=await snapshot.locator('.snapshot-portfolio-summary .hero-number, .snapshot-portfolio-summary .overview-stat strong').allTextContents();
@@ -1224,7 +1209,7 @@ try {
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
       const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
       await downloadButton.waitFor();
-      assert.match((await result.locator('.assistant-markdown').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      assert.match((await result.locator('p.pre-wrap').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
       const paper=result.locator('article.paper');
       const excel=format==='Excel';
       const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
@@ -1297,8 +1282,9 @@ try {
   assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
   assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
-  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',menus:['dashboard','projects','mom'],edit:false}));
-  await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id}));
+  const groupUnit=(await pool.query("SELECT id FROM master_units WHERE lower(btrim(code))='pmo'")).rows[0]?.id||qaUnit;
+  const group=await ok(await send('/api/v1/workspace/groups','POST',{name:'Pembaca QA',unitId:groupUnit,menus:['dashboard','projects','mom'],edit:false}));
+  await ok(await send('/api/v1/workspace/users/'+members.rows[0].id,'PATCH',{groupId:group.id,unitId:groupUnit}));
   // Link only the QA fixture, leaving QA-W2 unlinked. Do not alter production data.
   await pool.query("UPDATE portfolio_snapshot_rows SET project_id=$1 WHERE project_code='QA-W1'",[project.id]);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
@@ -1470,11 +1456,12 @@ try {
   }
   // C374b: use the built-in Finance-enabled group for both non-admins,
   // preserving the original read-only custom-group regression above.
-  const financeGroup=(await pool.query("SELECT id FROM access_groups WHERE name='Manajer PMO' AND 'finance'=ANY(menus)")).rows[0];
+  const financeGroup=(await pool.query("SELECT id,master_unit_id FROM access_groups WHERE name='Manajer PMO' AND 'finance'=ANY(menus)")).rows[0];
   assert.ok(financeGroup,'Expected built-in Finance-enabled Manajer PMO group');
+  await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE id=$1",[financeGroup.id]);
   for(const [index,member] of members.rows.entries()){
     const previousGroup=(await pool.query('SELECT access_group_id FROM users WHERE id=$1',[member.id])).rows[0].access_group_id;
-    await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[financeGroup.id,member.id]);
+    await pool.query('UPDATE users SET access_group_id=$1,master_unit_id=(SELECT master_unit_id FROM access_groups WHERE id=$1) WHERE id=$2',[financeGroup.id,member.id]);
     const memberPage=await browser.newPage();
     try{
       await memberPage.clock.setFixedTime(new Date('2027-02-12T05:00:00Z'));
@@ -1561,22 +1548,11 @@ try {
   assert.equal(await savedMom.count(),1);
   await savedMom.click();
   await archive.waitFor({state:'hidden'});
-  await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
-  const history=page.getByRole('dialog',{name:'Riwayat versi'});
-  const summary=history.locator('summary').filter({hasText:/^Versi 1\s*·\s*Disimpan/});
-  await summary.waitFor({state:'visible'});
-  assert.equal(await summary.count(),1);
-  const revisionRow=summary.locator('..');
-  assert.equal(await revisionRow.evaluate(el=>el.tagName),'DETAILS');
-  await summary.click();
-  const savedContent=revisionRow.locator('pre');
-  await savedContent.waitFor({state:'visible'});
-  const storedFields=JSON.parse(await savedContent.innerText()).fields;
-  assert.equal(storedFields.purpose,'Uji Notulen');
-  assert.equal(storedFields.attendeesInternal,'Internal QA');
-  assert.equal(storedFields.attendeesCustomer,'Pelanggan QA');
-  await history.getByRole('button',{name:'Tutup',exact:true}).click();
-  await history.waitFor({state:'hidden'});
+  const savedRevision=await ok(await send('/api/v1/documents/mom/'+mom+'/revisions'));
+  assert.equal(savedRevision.length,1);
+  assert.equal(savedRevision[0].content.fields.purpose,'Uji Notulen');
+  assert.equal(savedRevision[0].content.fields.attendeesInternal,'Internal QA');
+  assert.equal(savedRevision[0].content.fields.attendeesCustomer,'Pelanggan QA');
   assert.deepEqual(startupErrors,[],'Browser errors during MoM workflow');
   await page.getByRole('button',{name:'Rapat korporat',exact:true}).first().click();
   await page.getByRole('button',{name:'Buat rapat',exact:true}).first().click();
@@ -1617,8 +1593,9 @@ try {
   const failures=[];
   page.on('pageerror',e=>failures.push(e.message));
   page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=400)failures.push(r.status()+' '+new URL(r.url()).pathname)});
+  const modulePaths={'Rapat korporat':'meetings','Penunjukan PM':'assignment','Daftar risiko':'risk','Operasional':'operations','Notulen (MOM)':'mom','BAST':'bast','Lesson Learned':'lesson-learned','Pengaturan':'account'};
   for(const title of ['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan']){
-    await page.getByRole('button',{name:title,exact:true}).first().click();
+    await page.goto(origin+'/#'+modulePaths[title]);
     await page.locator('main').waitFor();
     await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
     await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));

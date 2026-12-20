@@ -294,13 +294,16 @@ export function RequiredPasswordChange({done}:{done:()=>void}){
     catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
   }
-  return <main className="login-page"><form className="login-form" onSubmit={save}>
+  return <main className="login-screen">
+    <section className="login-brand"><img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/></section>
+    <section className="login-form-pane" aria-label="Autentikasi"><form className="fields login-form" onSubmit={save}>
     <h1>Ganti kata sandi sementara</h1>
     <p>Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
     <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password"/>
     <PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password"/>
     <PasswordField label="Konfirmasi kata sandi" required name="confirm" autoComplete="new-password"/>
     {error&&<ErrorBox message={error}/>}
-    <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton>
-  </form></main>;
+    <PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan kata sandi</PendingButton>
+    </form></section>
+  </main>;
 }

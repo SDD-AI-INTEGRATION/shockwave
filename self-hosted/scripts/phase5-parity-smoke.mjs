@@ -647,17 +647,18 @@ try{
   db=new Pool({connectionString:process.env.DATABASE_URL});schema='test_'+randomUUID().replaceAll('-','');await db.query('CREATE SCHEMA '+schema);
   pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});await migrate(pool);
   const password=randomUUID();const passwordHash=await argon2.hash(password);
+  await pool.query("INSERT INTO master_units(name,code) VALUES('Project Management Office','PMO') ON CONFLICT DO NOTHING");
+  const qaUnit=(await pool.query("SELECT id FROM master_units WHERE lower(btrim(code))='pmo'")).rows[0].id;
   const users={admin:(await pool.query("INSERT INTO users(email,name,password_hash,role) VALUES('phase5-admin@example.test','Phase 5 Admin',$1,'admin') RETURNING id,email",[passwordHash])).rows[0]};
   for(const role of roles){
     const menus=role.key==='denied-menu'?['dashboard','projects','finance']:serverMenus;
-    const group=(await pool.query('INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,$4) RETURNING id',[role.name,menus,role.edit,role.approve])).rows[0].id;
-    users[role.key]=(await pool.query('INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES($1,$2,$3,$4,$5) RETURNING id,email',
-      ['phase5-'+role.key+'@example.test',role.name,passwordHash,role.edit?'pm':'viewer',group])).rows[0];users[role.key].group=group;
+    const group=(await pool.query('INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES($1,$2,$3,$4,$5) RETURNING id',[role.name,menus,role.edit,role.approve,qaUnit])).rows[0].id;
+    users[role.key]=(await pool.query('INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,email',
+      ['phase5-'+role.key+'@example.test',role.name,passwordHash,role.edit?'pm':'viewer',group,qaUnit])).rows[0];users[role.key].group=group;
   }
-  const restrictedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('Phase 5 Restricted',$1,true,false) RETURNING id",[serverMenus.filter(menu=>menu!=='finance')])).rows[0].id;
-  users.restricted=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id) VALUES('phase5-restricted@example.test','Phase 5 Restricted',$1,'pm',$2) RETURNING id,email",[passwordHash,restrictedGroup])).rows[0];
+  const restrictedGroup=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Phase 5 Restricted',$1,true,false,$2) RETURNING id",[serverMenus.filter(menu=>menu!=='finance'),qaUnit])).rows[0].id;
+  users.restricted=(await pool.query("INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES('phase5-restricted@example.test','Phase 5 Restricted',$1,'pm',$2,$3) RETURNING id,email",[passwordHash,restrictedGroup,qaUnit])).rows[0];
   await pool.query("INSERT INTO master_entries(kind,name) VALUES('pm','Synthetic manager Z'),('pm','Synthetic manager A')");
-  await pool.query("INSERT INTO master_units(name,code) VALUES('Project Management Office','PMO') ON CONFLICT DO NOTHING");
   for (const [index, {values}] of phase5Fixture.rows.entries()){
     await pool.query("INSERT INTO master_entries(kind,name,code) VALUES('customer',$1,$2)",[values[4],'PHASE5-'+index]);
     await pool.query("INSERT INTO master_entries(kind,name) VALUES('sales',$1)",[values[27]]);
