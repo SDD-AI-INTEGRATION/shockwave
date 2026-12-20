@@ -1596,6 +1596,9 @@ try {
   const modulePaths={'Rapat korporat':'meetings','Penunjukan PM':'assignment','Daftar risiko':'risk','Operasional':'operations','Notulen (MOM)':'mom','BAST':'bast','Lesson Learned':'lesson-learned','Pengaturan':'account'};
   for(const title of ['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan']){
     await page.goto(origin+'/#'+modulePaths[title]);
+    // A same-document hash navigation can be held by the previous module's
+    // unsaved-change guard. Reload so every module assertion starts on its URL.
+    await page.reload();
     if(await page.locator('#login-id').count()){
       await page.locator('#login-id').fill('sites@example.test');
       await page.locator('#login-password').fill(password);
