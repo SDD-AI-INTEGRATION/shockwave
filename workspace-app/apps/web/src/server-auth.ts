@@ -35,6 +35,7 @@ function sessionUser(user:ServerUser) {
     riskPermissions:documentPermissions('risks'),assignmentPermissions:documentPermissions('assignments'),
     operationsPermissions:documentPermissions('operations'),meetingPermissions:documentPermissions('meetings'),
     approvalAccess:admin||user.role!=='viewer'&&group?.edit===true&&group.approve===true,
+    staffPmo,
     workspaceAdmin:admin,pmoAdmin,accessUnassigned,canAssignStaff:admin||managerPmo&&projectPermissions.update,
     canManageProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.update,
     canSetProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.create,
