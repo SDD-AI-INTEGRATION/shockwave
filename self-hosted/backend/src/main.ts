@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { migrate } from "./migrate.js";
 import { validateTransport } from './network.js';
 import { startEarlyWarning } from "./notifications.js";
+import { startAssistantEmbeddingSync } from "./assistant-knowledge.js";
 async function main() {
   if (!process.env.DATABASE_URL)
     throw new Error("DATABASE_URL wajib diisi di backend/.env.");
@@ -25,6 +26,7 @@ async function main() {
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 4000), "0.0.0.0");
   startEarlyWarning(pool);
+  startAssistantEmbeddingSync(pool);
 }
 main().catch((error) => {
   console.error(error.message);

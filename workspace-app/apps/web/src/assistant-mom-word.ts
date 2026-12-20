@@ -77,7 +77,7 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
   const metadataWidths=[4953,4953];
   const metadata:Row[][]=[
     [{label:'Tanggal',value:docDate(f.date)},{label:'Waktu',value:[f.start,f.end].filter(Boolean).join('–')+(f.start||f.end?' WIB':'')}],
-    [{label:'Lokasi',value:f.location||f.online},{label:'Divisi',value:f.division}],
+    [{label:'Lokasi',value:f.location||f.online}],
   ];
   const followupWidths=[520,3936,1480,1690,2280];
   const followupHeaders=['No.','Tindak lanjut','Pihak','PIC','Tenggat'];

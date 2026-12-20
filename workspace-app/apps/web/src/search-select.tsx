@@ -14,7 +14,7 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
   const trigger=useRef<HTMLButtonElement>(null);
   const [open,setOpen]=useState(false);
   const [query,setQuery]=useState('');
-  const [active,setActive]=useState(0);
+  const [active,setActive]=useState(-1);
   const search=normalizedProjectName(query);
   const visible=search?options.filter(option=>normalizedProjectName([option.label,option.group,option.keywords].filter(Boolean).join(' ')).includes(search)):options;
   const current=options.find(option=>option.id===value);
@@ -23,7 +23,7 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
   function close(){
     setOpen(false);
     setQuery('');
-    setActive(0);
+    setActive(-1);
   }
 
   function choose(id:string){
@@ -33,14 +33,15 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
   }
 
   function show(){
-    if(!searchable)setActive(Math.max(0,options.findIndex(option=>option.id===value)));
+    setActive(options.findIndex(option=>option.id===value));
     setOpen(true);
   }
   const activeId=visible[active]?listId+'-'+active:undefined;
   function navigate(event:KeyboardEvent<HTMLElement>){
     if(event.key==='Enter'||!searchable&&event.key===' '){
       event.preventDefault();
-      if(visible[active])choose(visible[active].id);
+      const option=visible[active]??(search?visible[0]:undefined);
+      if(option)choose(option.id);
       return;
     }
     const steps:Record<string,number>={ArrowDown:active+1,ArrowUp:active-1};
@@ -69,7 +70,7 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
         <TextInput type="search" data-popover-focus=""
           role="combobox" aria-label={'Cari '+label.toLowerCase()} aria-expanded="true" aria-controls={listId}
           aria-autocomplete="list" aria-activedescendant={activeId}
-          placeholder={example||'Cari '+label.toLowerCase()} value={query} onChange={event=>{setQuery(event.target.value);setActive(0)}}
+          placeholder={example||'Cari '+label.toLowerCase()} value={query} onChange={event=>{setQuery(event.target.value);setActive(-1)}}
           onKeyDown={navigate}/>
       </div>}
       <ul id={listId} role="listbox" aria-label={label}

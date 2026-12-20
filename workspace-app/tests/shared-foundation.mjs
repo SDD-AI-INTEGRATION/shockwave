@@ -296,6 +296,24 @@ test('v133 snapshot presentation normalizes status, document and pillar labels w
   assert.equal(values[24],'Open');assert.equal(values[6],'Infrastructure');
 });
 
+test('v140: published document, search and dashboard interactions remain in the server-backed UI',async()=>{
+  const root=new URL('../apps/web/src/',import.meta.url);
+  const [mom,history,select,invoice]=await Promise.all([
+    readFile(new URL('assistant-mom-word.ts',root),'utf8'),
+    readFile(new URL('master-project-settings.tsx',root),'utf8'),
+    readFile(new URL('search-select.tsx',root),'utf8'),
+    readFile(new URL('snapshot-invoice-chart.tsx',root),'utf8'),
+  ]);
+  assert.ok(mom.includes("[{label:'Lokasi',value:f.location||f.online}],"));
+  assert.ok(!mom.includes("{label:'Divisi',value:f.division}"));
+  assert.ok(history.includes('<SettingsSearch label="Cari riwayat impor"'));
+  assert.ok(history.includes('rows={rows} searchKey={query}'));
+  assert.ok(select.includes('const [active,setActive]=useState(-1)'));
+  assert.ok(select.includes('const option=visible[active]??(search?visible[0]:undefined)'));
+  assert.ok(invoice.includes("<span>{year} · juta</span>"));
+  assert.ok(invoice.includes('<strong>{dashboardRupiah(value)}</strong>'));
+});
+
 
 
 import './snapshot-phase3.mjs';

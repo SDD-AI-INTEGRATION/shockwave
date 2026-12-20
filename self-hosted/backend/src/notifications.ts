@@ -15,6 +15,8 @@ import { checkOrigin, currentUser } from "./access.js";
 import { notify } from "./db.js";
 import { projectHealth, todayIso } from "./insights.js";
 import { mayUse } from "./menu-access.js";
+import { proactiveSignals } from "./assistant-intelligence.js";
+import { createHash } from "node:crypto";
 
 const LOCK = 736492020;
 
@@ -108,6 +110,32 @@ export async function runEarlyWarning(db: Pool) {
           if (w.level === "red" && inserted.length)
             teams.push(`**${p.code} ${p.name}** — ${w.message}`);
         }
+      if (process.env.ASSISTANT_RADAR_NOTIFICATIONS==='true') {
+        const radar=proactiveSignals(health,today);
+        const byCode=new Map(health.map(p=>[p.code,p]));
+        for(const alert of radar) {
+          const project=byCode.get(alert.code);
+          if(!project)continue;
+          const candidates=[project.manager_id,
+            ...members.filter(member=>member.project_id===project.id).map(member=>String(member.user_id)),
+            ...admins];
+          const {rows:permitted}=await client.query<{id:string}>(
+            "SELECT u.id FROM users u JOIN projects p ON p.id=$1 "+
+            "WHERE u.id=ANY($2::uuid[]) AND u.active AND "+
+            "rbac_project_access(u.id,p.id,p.manager_id,p.owner_department_id)",
+            [project.id,[...new Set(candidates)]]);
+          if(!permitted.length)continue;
+          const signature=createHash('sha256').update(alert.source+'|'+alert.indicator).digest('hex').slice(0,12);
+          const inserted=await notify(client,permitted.map(row=>row.id),{
+            project_id:project.id,
+            level:alert.severity==='critical'?'red':'amber',
+            title:alert.code+' · '+alert.indicator,
+            body:alert.recommendation+' · Sumber: '+alert.source,
+            key:'assistant-radar:'+project.id+':'+signature+':'+week,
+          });
+          created+=inserted.length;
+        }
+      }
       return { skipped: false, notifications: created, teams: await postTeams(teams) };
     } finally {
       await client.query("SELECT pg_advisory_unlock($1)", [LOCK]);
