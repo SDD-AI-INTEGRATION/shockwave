@@ -1597,7 +1597,7 @@ try {
   for(const title of ['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan']){
     await page.goto(origin+'/#'+modulePaths[title]);
     await page.locator('main').waitFor();
-    await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
+    await page.locator('main.content-'+modulePaths[title]+' h1').waitFor();
     await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
     if(title==='Daftar risiko'){
       const author=page.getByRole('button',{name:/^Disusun oleh:/});
