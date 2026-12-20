@@ -28,16 +28,16 @@ test(
     const app = await createApp(pool);
     try {
       await migrate(pool);
+    await configureFixtureAccess(pool);
       const hash = await argon2.hash("test-password-original", {
         memoryCost: 65536,
         timeCost: 3,
         parallelism: 1,
       });
       await pool.query(
-        "INSERT INTO users(email,name,password_hash,role) VALUES('admin@docs.test','Admin',$1,'admin'),('viewer@docs.test','Viewer',$1,'viewer'),('pm@docs.test','PM',$1,'pm')",
+        "INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES('admin@docs.test','Admin',$1,'admin',NULL,NULL),('viewer@docs.test','Viewer',$1,'viewer',(SELECT id FROM access_groups WHERE name='Synthetic viewer'),(SELECT id FROM master_units WHERE code='PMO')),('pm@docs.test','PM',$1,'pm',(SELECT id FROM access_groups WHERE name='Synthetic pm'),(SELECT id FROM master_units WHERE code='PMO'))",
         [hash],
       );
-      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl(),
         origin = process.env.APP_ORIGIN || "http://localhost:3000";
@@ -86,12 +86,15 @@ test(
         ).status,
         409,
       );
+      const denied=(await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO')) RETURNING id,master_unit_id")).rows[0];
       const created = await call(
         "/admin/users",
         "POST",
         {
           email: "new@docs.test",
           name: "New PM",
+          master_unit_id: denied.master_unit_id,
+          access_group_id: denied.id,
           role: "pm",
           active: true,
           password: "temporary-password-value",
@@ -124,10 +127,9 @@ test(
         401,
       );
       newCookie = await login("new@docs.test", "new-strong-password-value");
-      assert.equal(
-        (await call("/projects", "GET", undefined, newCookie)).status,
-        403,
-      );
+      const deniedProjects=await call("/projects", "GET", undefined, newCookie);
+      assert.equal(deniedProjects.status,200);
+      assert.deepEqual((await deniedProjects.json()).projects,[]);
       const group=(await pool.query("SELECT id FROM access_groups WHERE name='Synthetic pm'")).rows[0];
       assert.equal((await call('/admin/users/'+person.id+'/group','PUT',{group_id:group.id},admin)).status,200);
       assert.equal((await call('/projects','GET',undefined,newCookie)).status,200);

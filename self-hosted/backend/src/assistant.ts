@@ -294,7 +294,7 @@ function verifiedAnswer(answer:string, data:Context[], user:User):string {
 export function resolveAssistantQuestion(question:string, history:{role:'user'|'assistant';content:string}[]=[]):string {
   const currentCode=question.match(/\bC\d{3}-\d{9}\b/i)?.[0]?.toUpperCase();
   if(currentCode)return question;
-  const followup=/\b(rekomendasi|tindak lanjut|langkah berikut|apa yang harus dilakukan|mitigasi)\b/i.test(question);
+  const followup=/\b(rekomendasi|tindak lanjut|langkah berikut|apa yang harus dilakukan|mitigasi|kenapa|mengapa|penyebab|alasannya|pic|siapa yang bertanggung jawab|proyek itu|proyek tadi|bagaimana progresnya|risikonya|kendalanya|statusnya)\b/i.test(question);
   if(!followup)return question;
   for(const entry of [...history].reverse()){
     if(entry.role!=='user')continue;

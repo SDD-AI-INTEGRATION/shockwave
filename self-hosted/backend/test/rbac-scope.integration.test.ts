@@ -20,18 +20,18 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     await migrate(pool);
     const password=randomUUID(),hash=await argon2.hash(password);
     const {rows:[a,b]}=await pool.query("INSERT INTO master_units(name,code) VALUES('Department A','AA'),('Department B','BB') RETURNING id");
-    const {rows:[assigned,department,all,empty]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,permissions) VALUES
-      ('Scope assigned',ARRAY['dashboard','projects'],'assigned',false,'{"dashboard":["read"],"projects":["read"]}'),
-      ('Scope department',ARRAY['dashboard','projects'],'department',false,'{"dashboard":["read"],"projects":["read"]}'),
-      ('Scope all',ARRAY['dashboard','projects'],'all',false,'{"dashboard":["read"],"projects":["read"]}'),
-      ('Scope empty',ARRAY[]::text[],'all',false,'{}') RETURNING id`);
+    const {rows:[assigned,department,all,empty]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,permissions,master_unit_id) VALUES
+      ('Scope assigned',ARRAY['dashboard','projects'],'assigned',false,'{"dashboard":["read"],"projects":["read"]}',$1),
+      ('Scope department',ARRAY['dashboard','projects'],'department',false,'{"dashboard":["read"],"projects":["read"]}',$1),
+      ('Scope all',ARRAY['dashboard','projects'],'all',false,'{"dashboard":["read"],"projects":["read"]}',$1),
+      ('Scope empty',ARRAY[]::text[],'all',false,'{}',$1) RETURNING id`,[a.id]);
     const {rows:[owner,staff,manager,global,none,pmo]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES
       ('owner@scope.test','Owner','admin',$1,NULL,$2),
       ('staff@scope.test','Staff','pm',$1,$3,$2),
       ('manager@scope.test','Manager','pm',$1,$4,$2),
       ('global@scope.test','Global','pm',$1,$5,$2),
       ('none@scope.test','None','pm',$1,$6,$2),
-      ('pmo@scope.test','PMO admin','pm',$1,$7,$2) RETURNING id,email`,[hash,a.id,assigned.id,department.id,all.id,empty.id,pmoAdministratorGroupId]);
+      ('pmo@scope.test','PMO admin','pm',$1,$7,(SELECT master_unit_id FROM access_groups WHERE id=$7)) RETURNING id,email`,[hash,a.id,assigned.id,department.id,all.id,empty.id,pmoAdministratorGroupId]);
     const {rows:[pa,pb,pnull]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,owner_department_id,start_date,end_date) VALUES
       ('SCOPE-A','Scope A','Customer',$1,$2,'2027-01-01','2027-12-31'),
       ('SCOPE-B','Scope B','Customer',$1,$3,'2027-01-01','2027-12-31'),
@@ -62,14 +62,15 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await call('/admin/archives',pc)).status,403);
     assert.equal((await call('/projects/'+pa.id,pc,'DELETE')).status,403);
     // Production-like group names, PMO department and existing staff assignment table.
-    const {rows:[pmoUnit]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO fixture','PMO') RETURNING id");
+    const {rows:[pmoUnit]}=await pool.query("SELECT id FROM master_units WHERE code='PMO'");
     const {rows:[staffGroup]}=await pool.query("UPDATE access_groups SET menus=ARRAY['dashboard','operations','mom'],permissions='{\"dashboard\":[\"read\"],\"operations\":[\"read\",\"update\"],\"mom\":[\"read\"]}'::jsonb WHERE name='Staff PMO' RETURNING id");
-    const {rows:[managerGroup]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,can_approve,permissions,pmo_authority)
-      VALUES('Manager PMO',ARRAY['dashboard','projects','approvals','finance'],'all',true,true,'{"dashboard":["read"],"projects":["read","update"],"approvals":["read","update"],"finance":["read"]}','manager') RETURNING id`);
+    const {rows:[managerGroup]}=await pool.query(`INSERT INTO access_groups(name,menus,data_scope,can_edit,can_approve,permissions,pmo_authority,master_unit_id)
+      VALUES('Manager PMO',ARRAY['dashboard','projects','approvals','finance'],'all',true,true,'{"dashboard":["read"],"projects":["read","update"],"approvals":["read","update"],"finance":["read"]}','manager',$1) RETURNING id`,[pmoUnit.id]);
+    const {rows:[denied]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,$1) RETURNING id",[pmoUnit.id]);
     const {rows:[delegator,delegate,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES
       ('delegator@scope.test','Manager PMO','pm',$1,$2,$3),
       ('delegate@scope.test','Staff PMO','pm',$1,$4,$3),
-      ('ungrouped@scope.test','Ungrouped','pm',$1,NULL,$3) RETURNING id,email`,[hash,managerGroup.id,pmoUnit.id,staffGroup.id]);
+      ('ungrouped@scope.test','No business permissions','pm',$1,$5,$3) RETURNING id,email`,[hash,managerGroup.id,pmoUnit.id,staffGroup.id,denied.id]);
     const [dc,tc,uc]=await Promise.all([delegator,delegate,ungrouped].map(u=>login(u.email)));
     assert.deepEqual(await ids(dc),[pa.id,pb.id,pnull.id].sort());
     assert.deepEqual(await ids(tc),[]);
@@ -79,8 +80,8 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     await pool.query('UPDATE projects SET manager_id=$1 WHERE id=$2',[owner.id,pnull.id]);
     await pool.query("UPDATE access_groups SET name='Renamed PMO Manager' WHERE id=$1",[managerGroup.id]);
     await pool.query("UPDATE access_groups SET name='Renamed PMO Staff' WHERE id=$1",[staffGroup.id]);
-    assert.equal((await call('/projects',uc)).status,403);
-    assert.equal((await call('/project-workflow-scope',uc)).status,403);
+    assert.deepEqual(await ids(uc),[]);
+    assert.equal((await call('/project-workflow-scope',uc)).status,200);
     assert.equal((await call('/auth/me',uc)).status,200);
     const members='/projects/'+pb.id+'/members', options='/projects/'+pb.id+'/member-options';
     assert.equal((await call(options,dc)).status,200);

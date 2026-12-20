@@ -53,10 +53,12 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
  try{
   await migrate(pool);
   const password=randomUUID();
-  const {rows:[readerGroup,blockedGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES('BAST reader',ARRAY['bast'],false,false),('BAST blocked',ARRAY['projects'],true,false) RETURNING id");
-  const {rows:[admin,staff,other,reader,blocked]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-   ('admin@bast.test','Admin','admin',$1,NULL),('staff@bast.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-   ('other@bast.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),('reader@bast.test','Reader','pm',$1,$2),('blocked@bast.test','Blocked','pm',$1,$3)
+  const {rows:[readerGroup,blockedGroup]}=await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('BAST reader',ARRAY['bast'],false,false,(SELECT id FROM master_units WHERE code='PMO')),('BAST blocked',ARRAY['projects'],true,false,(SELECT id FROM master_units WHERE code='PMO')) RETURNING id");
+  const {rows:[admin,staff,other,reader,blocked]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@bast.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@bast.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('other@bast.test','Other','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('reader@bast.test','Reader','pm',$1,$2,(SELECT master_unit_id FROM access_groups WHERE id=$2)),
+('blocked@bast.test','Blocked','pm',$1,$3,(SELECT master_unit_id FROM access_groups WHERE id=$3))
    RETURNING id,email`,[await argon2.hash(password),readerGroup.id,blockedGroup.id]);
   const {rows:[project,hidden]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,start_date,end_date) VALUES('B001','Visible','Client',$1,'2027-01-01','2027-12-31'),('B002','Hidden','Other',$2,'2027-01-01','2027-12-31') RETURNING id",[staff.id,other.id]);
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2),($1,$3)',[project.id,reader.id,blocked.id]);

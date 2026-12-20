@@ -310,8 +310,8 @@ test('v140: published document, search and dashboard interactions remain in the 
   assert.ok(history.includes('rows={rows} searchKey={query}'));
   assert.ok(select.includes('const [active,setActive]=useState(-1)'));
   assert.ok(select.includes('const option=visible[active]??(search?visible[0]:undefined)'));
-  assert.ok(invoice.includes("<span>{year} · juta</span>"));
-  assert.ok(invoice.includes('<strong>{dashboardRupiah(value)}</strong>'));
+  assert.ok(invoice.includes("<span>{year} · Rp juta</span>"));
+  assert.ok(invoice.includes('<strong>{rupiahJuta(value)}</strong>'));
 });
 
 

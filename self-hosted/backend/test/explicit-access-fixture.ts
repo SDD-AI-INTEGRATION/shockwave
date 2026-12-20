@@ -5,8 +5,7 @@ import {menuOptions} from '../src/menu-access.js';
 // Production never auto-assigns an ungrouped account.
 export async function configureFixtureAccess(pool:Pool){
   for(const role of ['pm','viewer']){
-    const {rows:[group]}=await pool.query('INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,$3) RETURNING id',
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES($1,$2,$3,$3,(SELECT id FROM master_units WHERE code='PMO'))",
       ['Synthetic '+role,menuOptions.map(([id])=>id),role==='pm']);
-    await pool.query('UPDATE users SET access_group_id=$1 WHERE role=$2 AND access_group_id IS NULL',[group.id,role]);
   }
 }

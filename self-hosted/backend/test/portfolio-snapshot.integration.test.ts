@@ -16,12 +16,13 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
   const app=await createApp(pool);
   try{
     await migrate(pool);
+    await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
-    const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@snapshot.test','Admin','admin',$1,NULL),
-      ('staff@snapshot.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-      ('finance@snapshot.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('none@snapshot.test','No group','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@snapshot.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@snapshot.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('finance@snapshot.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('none@snapshot.test','No group','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))) RETURNING id,email`,[await argon2.hash(password)]);
     const {rows:[linked,hidden]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,revenue_actual,revenue_forecast,contract_value)
       VALUES('S001','Visible project','A',$1,'2027-01-01','2027-12-31',700,800,100000000),
       ('S002','Hidden project','B',$2,'2027-01-01','2027-12-31',900,1000,100000000) RETURNING id,code`,[finance.id,admin.id]);
@@ -121,9 +122,11 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     assert.equal((await pool.query('SELECT name FROM projects WHERE id=$1',[linked.id])).rows[0].name,'Visible project renamed');
 
     // G5.7: current master unit comes from the explicit business PM, not the ACL owner.
-    const {rows:[pmo,ops]}=await pool.query("INSERT INTO master_units(name,code) VALUES('PMO Fixture','PMO'),('Operations Fixture','OPR') RETURNING id,name,code");
+    const {rows:[pmo]}=await pool.query("SELECT id,name,code FROM master_units WHERE code='PMO'");
+    const {rows:[ops]}=await pool.query("INSERT INTO master_units(name,code) VALUES('Operations Fixture','OPR') RETURNING id,name,code");
     const unitShape=(u:{name:string;code:string})=>({name:u.name,code:u.code});
-    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[finance.id,ops.id]);
+    const {rows:[opsRole]}=await pool.query("INSERT INTO access_groups(name,menus,permissions,can_edit,can_approve,data_scope,master_unit_id) SELECT 'Operations finance fixture',menus,permissions,can_edit,can_approve,data_scope,$1 FROM access_groups WHERE name='Manajer PMO' RETURNING id",[ops.id]);
+    await pool.query('UPDATE users SET master_unit_id=$2,access_group_id=$3 WHERE id=$1',[finance.id,ops.id,opsRole.id]);
     await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,pmo.id]);
     const {rows:[standalone,accountPm]}=await pool.query("INSERT INTO master_entries(kind,name,unit_id,user_id) VALUES('pm','Standalone PM',$1,NULL),('pm','Account PM',NULL,$2) RETURNING id",[pmo.id,staff.id]);
     const list=async(cookie=ac)=>(await (await call('/projects','GET',undefined,cookie)).json()).projects;
@@ -149,7 +152,8 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     await pool.query('UPDATE projects SET master_pm_id=$2,master_pm_name=$3 WHERE id=$1',[linked.id,accountPm.id,'Staff']);
     assert.deepEqual(await pmOf(),unitShape(pmo));
     assert.equal((await mappedRead())[0].pm_unit,null,'Old workbook PM label must not inherit new PM unit');
-    await pool.query('UPDATE users SET master_unit_id=$2 WHERE id=$1',[staff.id,ops.id]);
+    const {rows:[opsStaff]}=await pool.query("INSERT INTO access_groups(name,menus,permissions,can_edit,can_approve,data_scope,pmo_authority,master_unit_id) SELECT 'Operations staff fixture',menus,permissions,can_edit,can_approve,data_scope,pmo_authority,$1 FROM access_groups WHERE name='Staff PMO' RETURNING id",[ops.id]);
+    await pool.query('UPDATE users SET master_unit_id=$2,access_group_id=$3 WHERE id=$1',[staff.id,ops.id,opsStaff.id]);
     assert.deepEqual(await pmOf(),unitShape(ops));
     await pool.query('UPDATE projects SET master_pm_id=NULL,master_pm_name=$2 WHERE id=$1',[linked.id,'']);
     assert.equal(await pmOf(),null,'Unassigned PM must not inherit ACL owner unit');

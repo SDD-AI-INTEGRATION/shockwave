@@ -26,7 +26,7 @@ services:
       context: .
       dockerfile: deploy/Dockerfile
       additional_contexts:
-        sites_ui: ${SHOCKWAVE_SITES_SOURCE:-./workspace-app}
+        sites_ui: ${SHOCKWAVE_SITES_SOURCE:-../workspace-app}
     command: ["node","backend/dist/main.js"]
     environment:
       DATABASE_URL: postgresql://shockwave:${POSTGRES_PASSWORD}@database:5432/shockwave

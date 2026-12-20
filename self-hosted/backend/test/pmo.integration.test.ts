@@ -24,6 +24,7 @@ test(
       app = await createApp(pool);
     try {
       await migrate(pool);
+    await configureFixtureAccess(pool);
       await migrate(pool);
       const migrations=(await readdir(new URL("../../database/",import.meta.url))).filter(name=>/^\d+.*\.sql$/.test(name)).sort();
       const applied=await pool.query("SELECT name FROM schema_migrations ORDER BY name");
@@ -35,10 +36,9 @@ test(
       });
       for (const role of ["admin", "pm", "viewer"])
         await pool.query(
-          "INSERT INTO users(email,name,password_hash,role) VALUES($1,$2,$3,$2)",
+          "INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id) VALUES($1,$2,$3,$2,(SELECT id FROM access_groups WHERE name='Synthetic ' || $2::text),(SELECT id FROM master_units WHERE code='PMO'))",
           [`${role}@pmo.test`, role, hash],
         );
-      await configureFixtureAccess(pool);
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl(),
         origin = process.env.APP_ORIGIN || "http://localhost:3000";

@@ -17,12 +17,12 @@ test('Corporate target persistence, finance RBAC, optimistic locking and audit',
   const app=await createApp(pool);
   try{
     await migrate(pool);
+    await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
-    const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id) VALUES
-      ('admin@target.test','Admin','admin',$1,NULL),
-      ('staff@target.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO')),
-      ('finance@target.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO')),
-      ('none@target.test','No group','pm',$1,NULL) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@target.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
+('staff@target.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
+('finance@target.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
+('none@target.test','No group','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))) RETURNING id,email`,[await argon2.hash(password)]);
     await app.listen(0,'127.0.0.1');
     const url=await app.getUrl();
     const endpoint='/v1/workspace/corporate-targets';

@@ -1,5 +1,6 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Post, Put, Req } from "@nestjs/common";
 import type { Request } from "express";
+import {BadRequestException} from '@nestjs/common';
 import type { Pool } from "pg";
 import { z } from "zod";
 import { checkOrigin, currentUser, validId } from "./access.js";
@@ -29,17 +30,18 @@ export class GroupsController {
   @Get("groups") async list(@Req() req: Request) {
     await this.admin(req);
     return { groups: (await this.db.query(
-      "SELECT id,name,menus,can_edit AS edit,can_approve AS approve,version,permissions,data_scope,pmo_authority FROM access_groups ORDER BY name",
+      "SELECT id,name,menus,can_edit AS edit,can_approve AS approve,version,permissions,data_scope,pmo_authority,master_unit_id FROM access_groups ORDER BY name",
     )).rows };
   }
 
   @Post("groups") async create(@Req() req: Request, @Body() body: unknown) {
     const user = await this.admin(req, true);
-    const group = parse(groupSchema, body);
+    const group = parse(groupSchema.extend({master_unit_id:z.uuid()}), body);
     return transaction(this.db, async (client) => {
+      if(!(await client.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[group.master_unit_id])).rowCount)throw new BadRequestException('Department aktif diperlukan.');
       const { rows: [row] } = await client.query<{ id: string }>(
-        "INSERT INTO access_groups(name,menus,can_edit,can_approve) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",
-        [group.name, group.menus, group.edit, group.edit && group.approve],
+        "INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id",
+        [group.name, group.menus, group.edit, group.edit && group.approve,group.master_unit_id],
       );
       if (!row) throw new ConflictException("Nama grup sudah dipakai.");
       await audit(client, user, "group.created", row.id);
