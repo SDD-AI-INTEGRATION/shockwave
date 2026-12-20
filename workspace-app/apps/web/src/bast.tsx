@@ -2,7 +2,6 @@ import { useLoadingList, LoadingArea } from './loading-list';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
-import { TabWorkspace } from './choice-bar';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { NumberInput } from './number-input';
 import { TextInput, Textarea, Select } from './form-controls';
@@ -15,6 +14,7 @@ import { DocumentPreview, DocumentWorkspace } from './document-workspace';
 import { SearchableSelect } from './search-select';
 import { DateInput } from './date-input';
 import { DocumentExport } from './document-export';
+import { paperLayout } from './document-layout';
 import { DocumentRevisions } from './document-revisions';
 import { useProjectEditGuard } from './project-edit-guard';
 import { api, Button, ConfirmDialog, dateLabel, Dialog, Empty, ErrorBox, Heading, Pill } from './ui';
@@ -40,13 +40,14 @@ const reference:Field[]=[
   {key:'spk',label:'Nomor SPK'},{key:'spkDate',label:'Tanggal SPK',type:'date'},
   {key:'pks',label:'Nomor PKS'},{key:'pksDate',label:'Tanggal PKS',type:'date'},
 ];
-const monitoring:Field[]=[
-  {key:'commitment',label:'PDN komitmen (%)',type:'percentage'},{key:'progress',label:'Progres pekerjaan (%)',type:'percentage'},
-  {key:'interim',label:'PDN capaian sementara (%)',type:'percentage'},
+const monitoring=(subject:'PDN'|'TKDN'):Field[]=>[
+  {key:'commitment',label:`${subject} komitmen (%)`,type:'percentage'},{key:'progress',label:'Progres pekerjaan (%)',type:'percentage'},
+  {key:'interim',label:`${subject} capaian sementara (%)`,type:'percentage'},
 ];
-const verification:Field[]=[
-  {key:'commitment',label:'PDN komitmen (%)',type:'percentage'},{key:'final',label:'PDN hasil verifikasi (%)',type:'percentage'},
+const verification=(subject:'PDN'|'TKDN'):Field[]=>[
+  {key:'commitment',label:`${subject} komitmen (%)`,type:'percentage'},{key:'final',label:`${subject} hasil verifikasi (%)`,type:'percentage'},
 ];
+const bastSubject=(kind:BastKind):'PDN'|'TKDN'=>kind==='monitoringTkdn'||kind==='capaianTkdn'?'TKDN':'PDN';
 const examples:Record<Field['key'],string>={
   work:'Pengembangan Portal Layanan',date:'24/11/2026',city:'Jakarta',location:'Kantor pusat, Jakarta Selatan',
   attachments:'Berita acara pengujian\nLaporan penyelesaian pekerjaan',customer:'PT Nusantara Digital',division:'Divisi Teknologi Informasi',
@@ -56,6 +57,7 @@ const examples:Record<Field['key'],string>={
   commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
+const templateCategories=['Infrastructure','Software','Managed Service','Lain-lain'] as const;
 const dayName=new Intl.DateTimeFormat('id-ID',{weekday:'long',timeZone:'UTC'});
 const monthName=new Intl.DateTimeFormat('id-ID',{month:'long',timeZone:'UTC'});
 const valueOrDash=(value:string)=>value.trim()||'—';
@@ -70,18 +72,18 @@ function introduction(date:string){
 
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
-const recordDraft=({data:{projectId,fields,billing}}:BastRecord):BastDraft=>({projectId,fields,billing});
+const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields,billing,showLogo:showLogo??true});
 function hasInput(draft:BastDraft){
-  return Boolean(draft.projectId)||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
+  return Boolean(draft.projectId)||draft.showLogo===false||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
 }
 
 export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCreate,canUpdate,canDelete,notify}:{
   projects:ProjectRow[];allProjects?:ProjectRow[];userId:string;allowLogoChange:boolean;canCreate:boolean;canUpdate:boolean;canDelete:boolean;notify:(message:string)=>void;
 }){
-  const [kind,setKind]=useState<BastKind>('pekerjaan');
+  const [kind,setKind]=useState<BastKind>('bast1');
   const [drafts,setDrafts]=useState(()=>({
-    pekerjaan:newBastDraft('pekerjaan'),monitoring:newBastDraft('monitoring'),verifikasi:newBastDraft('verifikasi'),
+    ...Object.fromEntries(templateKeys.map(id=>[id,newBastDraft(id)])) as Record<BastKind,BastDraft>,
   }));
   const [error,setError]=useState('');
   const [opened,setOpened]=useState<Partial<Record<BastKind,BastRecord>>>({});
@@ -105,15 +107,17 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   });
 
   const paper=useRef<HTMLElement>(null);
+  const editor=useRef<HTMLElement>(null);
   const draft=drafts[kind];
+  const showLogo=draft.showLogo!==false;
   const fields=draft.fields;
-  const isWork=kind==='pekerjaan';
+  const isWork=bastTemplates[kind].form==='work';
   const invalidPeriod=isWork&&Boolean(fields.start&&fields.end&&fields.end<fields.start);
   const billingAmount=(raw:string)=>{
     const parsed=parseRupiahInput(raw);
     return parsed!==null&&Number.isInteger(parsed)&&parsed<=maxBillingAmount?parsed:null;
   };
-  const invalidPercent=(kind==='monitoring'?monitoring:kind==='verifikasi'?verification:[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
+  const invalidPercent=(bastTemplates[kind].form==='monitoring'?monitoring(bastSubject(kind)):bastTemplates[kind].form==='verification'?verification(bastSubject(kind)):[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
@@ -139,6 +143,8 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     setEditorEpoch(value=>value+1);
     setOpened(previous=>({...previous,[nextKind]:next}));
     setArchive(false);setReplace(undefined);setError('');
+    if(!next)notify('Formulir dokumen baru siap diisi.');
+    requestAnimationFrame(()=>{editor.current?.scrollIntoView({block:'start',behavior:'smooth'});editor.current?.querySelector('input')?.focus()});
   }
   function open(next?:BastRecord){
     if(writing.current)return;
@@ -201,21 +207,21 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
 
   return <div className="print-scope bast-page">
     <div className="no-print">
-      <Heading title="BAST" description="Susun berita acara pekerjaan dan dokumen capaian Produk Dalam Negeri (PDN)." actions={<>
+      <Heading title="BAST" description="Susun berita acara Infrastructure, Software, Managed Service, dan dokumen lainnya." actions={<>
         <Button className="button" disabled={busy} onClick={()=>{setError('');setArchive(true);retry()}}><FolderOpen size={16}/> Arsip dokumen</Button>
         {canCreate&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> Dokumen baru</Button>}
         {record&&<DocumentRevisions key={record.id} path={endpoint+'/'+record.id} version={record.version}/>}
       </>}/>
     </div>
-    <TabWorkspace label="Jenis dokumen" tabs={templateKeys.map(id=>({id,label:bastTemplates[id].label}))} value={kind}
-      onChange={id=>{if(!busy){setKind(id);setError('')}}}>
+    <div className="bast-template-selectors no-print"><label>BA Template — Kategori<Select value={bastTemplates[kind].category} disabled={busy} onChange={event=>{const next=templateKeys.find(id=>bastTemplates[id].category===event.target.value);if(next){setKind(next);setError('')}}}>{templateCategories.map(category=><option key={category}>{category}</option>)}</Select></label><label>Jenis berita acara<Select value={kind} disabled={busy} onChange={event=>{setKind(event.target.value as BastKind);setError('')}}>{templateKeys.filter(id=>bastTemplates[id].category===bastTemplates[kind].category).map(id=><option key={id} value={id}>{bastTemplates[id].label}</option>)}</Select></label></div>
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
-      toolbar={<Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>}
+      toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
+        <label className="check"><input type="checkbox" checked={showLogo} disabled={!allowDraft} onChange={event=>patch({showLogo:event.target.checked})}/> Tampilkan logo</label></>}
       actions={<>{<DocumentExport disabled={blocked} paper={paper} name={bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'')} formats={['Word','PDF']} onError={setError}/>}</>}>
-      <article ref={paper} className="paper bast-paper"><BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo}/></article>
+      <article ref={paper} className="paper bast-paper" {...paperLayout({font:'Arial',size:11,margin:25.4,showLogo})}><BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/></article>
     </DocumentPreview>}>
-      {allowDraft&&<section className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset">
+      {allowDraft&&<section ref={editor} tabIndex={-1} className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset">
         <h2>Isi dokumen</h2>
         <EditGroup title="Identitas dokumen">
           {(projects.length>0||Boolean(draft.projectId))&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
@@ -226,6 +232,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {inputs(common.slice(0,3))}
           {isWork&&inputs([{key:'start',label:'Awal periode pekerjaan',type:'date'},{key:'end',label:'Akhir periode pekerjaan',type:'date'}])}
           {inputs(common.slice(3))}
+          {inputs([{key:'attachments',label:'Catatan dan lampiran',type:'textarea'}])}
         </EditGroup>
         {isWork&&<EditGroup title="Pihak Pertama">{inputs(customer)}</EditGroup>}
         <EditGroup title={isWork?'Pihak Kedua':'Penyedia barang dan/atau jasa'}>
@@ -252,9 +259,9 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               <Button className="button compact" disabled={draft.billing.length>=billingLimit} onClick={()=>patch({billing:[...draft.billing,blankBillingRow()]})}><Plus size={15}/> Tambah tagihan</Button>
               <strong>{invalidBilling?'Periksa nilai tagihan':currencyLabel(total)}</strong>
             </div>
-          </EditGroup></>:<EditGroup title="Capaian PDN">
-          {inputs(kind==='monitoring'?monitoring:verification)}
-          {kind==='verifikasi'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields)}</p>}
+        </EditGroup></>:<EditGroup title={bastTemplates[kind].form==='process'?'Pelaksanaan dan hasil':'Capaian '+bastSubject(kind)}>
+          {bastTemplates[kind].form==='monitoring'?inputs(monitoring(bastSubject(kind))):bastTemplates[kind].form==='verification'?inputs(verification(bastSubject(kind))):<p className="span-full muted">{bastTemplates[kind].narrative}</p>}
+          {bastTemplates[kind].form==='verification'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields,bastSubject(kind))}</p>}
         </EditGroup>}
         {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
         <div className="heading-actions">
@@ -263,7 +270,6 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         </div>
       </fieldset></section>}
     </DocumentWorkspace>
-    </TabWorkspace>
     {archive&&<Dialog title="Arsip dokumen BAST" restoreFocus close={()=>{if(!busy)setArchive(false)}}>
       <div className="dialog-content fields">
         <SettingsSearch label="Cari arsip BAST" placeholder="Cari proyek, pelanggan, jenis, atau status…" value={query} change={setQuery} count={savedRows.length} total={records.length}/>
@@ -287,7 +293,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
       onCancel={()=>setReplace(undefined)} onConfirm={()=>install(replace.record)}/>}
     {guard.confirming&&<ConfirmDialog title="Buang perubahan BAST" object={bastTemplates[kind].label}
       consequence="Perubahan draf yang belum disimpan akan dibuang." confirmLabel="Buang perubahan"
-      onCancel={guard.cancel} onConfirm={guard.discard}/>}
+      onCancel={guard.continueEditing} onConfirm={guard.discardChanges}/>}
 
   </div>;
 }
@@ -298,10 +304,10 @@ function EditGroup({title,children}:{title:string;children:ReactNode}){
   </section>;
 }
 
-function BastDocument({kind,draft,total,savedLogo}:{kind:BastKind;draft:BastDraft;total:number;savedLogo?:string}){
+function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft:BastDraft;total:number;savedLogo?:string;showLogo:boolean}){
   const logo=useDocumentLogo('bast');
   const f=draft.fields;
-  const isWork=kind==='pekerjaan';
+  const isWork=bastTemplates[kind].form==='work';
   const refs=[
     {label:'SPK',number:f.spk,date:f.spkDate},{label:'PKS',number:f.pks,date:f.pksDate},
   ].filter(item=>item.number||item.date);
@@ -309,7 +315,7 @@ function BastDocument({kind,draft,total,savedLogo}:{kind:BastKind;draft:BastDraf
   const ppn=f.ppn==='Tanpa keterangan'?'':' ('+f.ppn+')';
   return <>
     <header className="document-letterhead">
-      <img className="paper-logo" src={savedLogo??logo} alt="Logo dokumen"/>
+      {showLogo&&<img className="paper-logo" src={savedLogo??logo} alt="Logo dokumen"/>}
       <h2>{bastTemplates[kind].title}</h2>
       <p className="bast-work-title"><strong>{valueOrDash(f.work)}</strong></p>
       {isWork&&period&&<p>Periode pekerjaan {period}</p>}
@@ -330,6 +336,7 @@ function BastDocument({kind,draft,total,savedLogo}:{kind:BastKind;draft:BastDraf
           {refs.map(({label,number,date})=><div key={label}><dt>{label}</dt><dd>{[number,date&&'tanggal '+dateLabel(date)].filter(Boolean).join(' · ')}</dd></div>)}
         </dl>
       </section>}
+      <p>{bastTemplates[kind].narrative}</p>
       <p>Pihak Pertama telah menerima hasil pekerjaan <strong>{valueOrDash(f.work)}</strong> yang diserahkan oleh Pihak Kedua{f.spk?' sesuai dengan Surat Perintah Kerja '+f.spk:''}{f.spk&&f.spkDate?' tanggal '+dateLabel(f.spkDate):''}.</p>
       <section className="paper-section">
         <h3>Rincian tagihan</h3>
@@ -345,19 +352,21 @@ function BastDocument({kind,draft,total,savedLogo}:{kind:BastKind;draft:BastDraf
           <div><dt>Perusahaan</dt><dd>{valueOrDash(f.provider)}</dd></div><div><dt>Alamat</dt><dd className="pre-wrap">{valueOrDash(f.address)}</dd></div>
         </dl>
         <section className="paper-section">
-          <h3>{kind==='monitoring'?'Hasil monitoring':'Hasil verifikasi akhir'}</h3>
-          <p>{kind==='monitoring'?'Monitoring Capaian PDN':'Verifikasi Akhir Capaian PDN'} untuk pekerjaan <strong>{valueOrDash(f.work)}</strong> oleh <strong>{valueOrDash(f.provider)}</strong> memperoleh hasil berikut.</p>
+          <h3>{bastTemplates[kind].form==='monitoring'?'Hasil monitoring':bastTemplates[kind].form==='verification'?'Hasil verifikasi':'Pelaksanaan dan hasil'}</h3>
+          <p>{bastTemplates[kind].narrative} Objek pekerjaan: <strong>{valueOrDash(f.work)}</strong>.</p>
+          {bastTemplates[kind].form==='monitoring'||bastTemplates[kind].form==='verification'?<>
           <ol>
-            <li>Nilai PDN komitmen sebesar <strong>{percentLabel(f.commitment)}</strong>.</li>
-            {kind==='monitoring'?<li>Pada progres pekerjaan <strong>{percentLabel(f.progress)}</strong>, nilai PDN capaian sementara sebesar <strong>{percentLabel(f.interim)}</strong>.</li>:<>
-              <li>Nilai PDN hasil verifikasi sebesar <strong>{percentLabel(f.final)}</strong>.</li>
-              <li>{verificationComparison(f)}</li>
+            <li>Nilai {bastSubject(kind)} komitmen sebesar <strong>{percentLabel(f.commitment)}</strong>.</li>
+            {bastTemplates[kind].form==='monitoring'?<li>Pada progres pekerjaan <strong>{percentLabel(f.progress)}</strong>, nilai {bastSubject(kind)} capaian sementara sebesar <strong>{percentLabel(f.interim)}</strong>.</li>:<>
+              <li>Nilai {bastSubject(kind)} hasil verifikasi sebesar <strong>{percentLabel(f.final)}</strong>.</li>
+              <li>{verificationComparison(f,bastSubject(kind))}</li>
             </>}
           </ol>
-          {kind==='verifikasi'&&<p>{valueOrDash(f.provider)} menyatakan bahwa Verifikasi Akhir Capaian PDN telah dilaksanakan sesuai dengan prosedur dan ketentuan yang berlaku.</p>}
+          {bastTemplates[kind].form==='verification'&&<p>{valueOrDash(f.provider)} menyatakan capaian telah diperiksa berdasarkan bukti pendukung yang dilampirkan.</p>}
+          </>:<p>Pelaksana: <strong>{valueOrDash(f.provider)}</strong>. Catatan dan bukti pelaksanaan: <span className="pre-wrap">{valueOrDash(f.attachments)}</span></p>}
         </section>
       </>}
-      <p>Demikian {isWork?'Berita Acara ini':kind==='monitoring'?'laporan ini':'pernyataan ini'} dibuat dan ditandatangani di {valueOrDash(f.city)} pada tanggal tersebut di atas dalam rangkap secukupnya untuk dipergunakan sebagaimana mestinya.</p>
+      <p>Demikian {isWork||bastTemplates[kind].form==='process'?'berita acara ini':'pernyataan ini'} dibuat dan ditandatangani di {valueOrDash(f.city)} pada tanggal tersebut di atas untuk menjadi bukti pelaksanaan, hasil pemeriksaan, dan tindak lanjut para pihak.</p>
     </div>
     <div className="bast-signatures">
       <table aria-label="Penanda tangan">

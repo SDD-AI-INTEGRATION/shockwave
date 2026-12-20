@@ -40,9 +40,9 @@ function WeeklyPreviewCurve({metrics}: {metrics:Metrics}){
   const max=Math.max(100,...metrics.plan,...metrics.actual,...spi.map(value=>value??0));
   const y=(value:number)=>top+height-height*value/max;
   const series=[{name:'Rencana',values:metrics.plan,color:'#2656df'},{name:'Aktual',values:metrics.actual,color:'#138e82'}];
-  const perChart=14;
   const count=Math.max(metrics.plan.length,metrics.actual.length);
-  const segments=Array.from({length:Math.max(1,Math.ceil((count-1)/(perChart-1)))},(_,i)=>i*(perChart-1));
+  const perChart=Math.max(1,count);
+  const segments=[0];
   return <figure className="weekly-preview-chart">
     {segments.map(from=>{
       const to=Math.min(count,from+perChart);
@@ -99,7 +99,7 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
   const {gantt,dates,week,plan,actual,reportedWeeks}=metrics;
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
   if(!gantt?.length)return null;
-  const blockSize=compact?9:Math.max(1,dates.length);
+  const blockSize=Math.max(1,dates.length);
   const blocks=Array.from({length:Math.ceil(dates.length/blockSize)},(_,block)=>
     dates.slice(block*blockSize,(block+1)*blockSize).map((date,index)=>({date,index:block*blockSize+index})));
   const format=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
@@ -161,18 +161,14 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
               </tr>)}
             </Fragment>})}
           </Fragment>})}</tbody>
+          <tfoot><tr className="gantt-cumulative-row"><th colSpan={4} scope="row">Progres kumulatif berbobot</th>
+            {columns.map(({index})=><td key={index} className={index===week?'gantt-current':undefined}>
+              <div className="gantt-bars"><span className="gantt-plan" title={'Plan '+label(plan[index]??0)} style={{height:(plan[index]??0)+'%'}}/>
+                {reportedWeeks?.[index]&&<span className="gantt-actual" title={'Aktual '+label(actual[index]??0)} style={{height:(actual[index]??0)+'%'}}/>}</div>
+              <strong>W{index}</strong><small>{label(plan[index]??0)} / {reportedWeeks?.[index]?label(actual[index]??0):'—'}</small>
+            </td>)}
+          </tr></tfoot>
         </table>
-      </div>
-      <div className="gantt-scroll" tabIndex={compact?undefined:0} role="region" aria-label="Progres kumulatif berbobot">
-        <div className="gantt-progress" style={{gridTemplateColumns:'repeat('+columns.length+', minmax('+(compact?'0':'4.5rem')+', 1fr))'}}>
-          {columns.map(({index})=><div key={index} className={index===week?'gantt-current':undefined}>
-            <div className="gantt-bars">
-              <span className="gantt-plan" title={'Plan '+label(plan[index]??0)} style={{height:(plan[index]??0)+'%'}}/>
-              {reportedWeeks?.[index]&&<span className="gantt-actual" title={'Aktual '+label(actual[index]??0)} style={{height:(actual[index]??0)+'%'}}/>}
-            </div>
-            <strong>W{index}</strong><small>{label(plan[index]??0)} / {reportedWeeks?.[index]?label(actual[index]??0):'—'}</small>
-          </div>)}
-        </div>
       </div>
     </div>)}
     <p><strong>Progres kumulatif berbobot W{week}</strong> · Plan {label(plan[week]??0)} · Aktual {latest===undefined?'—':label(latest)}
@@ -184,10 +180,19 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
   const operationsLogo=useDocumentLogo('operations');
   const {week,dates,plan,actual}=metrics;
   const noteImages=(metrics.noteImages??[]).filter(rasterData);
+  const tasks=(metrics.gantt??[]).flatMap(phase=>phase.rows.map(row=>({
+    id:row.id,name:row.name,weight:row.weight,planned:row.plan[week]??0,done:row.actual[week]??0,
+    next:row.plan[week+1]??row.plan[week]??0,
+  })));
+  const work=tasks.length?tasks:(metrics.activities??[]).map((row,index)=>({
+    id:String(index),name:row.name,weight:row.weight,planned:row.plan,done:row.actual,next:row.plan,
+  }));
+  const workTable=(rows:typeof work,empty:string)=><>{rows.length?<table><thead><tr><th>Aktivitas</th><th>Bobot</th><th>Rencana</th><th>Aktual</th></tr></thead>
+    <tbody>{rows.map(row=><tr key={row.id}><td>{row.name}</td><td>{percent(row.weight)}</td><td>{percent(row.planned)}</td><td>{percent(row.done)}</td></tr>)}</tbody></table>:<p>{empty}</p>}</>;
   return <article ref={paper} className="paper weekly-paper weekly-landscape" {...paperLayout(layout??defaultLayout,true)}>
-    <header className="document-letterhead">
+    <section className="weekly-report-page" data-document-fit-page><header className="document-letterhead">
       {layout?.showLogo!==false&&<img src={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
-      <h2>Laporan mingguan</h2>
+      <h2>Detail Proyek</h2>
       <p><strong>{project}</strong></p>
       <p>Minggu {week} · {dates[week]||'—'}</p>
       {source&&<p>{source}</p>}
@@ -197,12 +202,19 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
       <div><dt>Aktual</dt><dd>{percent(actual[week])}</dd></div>
       <div><dt>{scheduleIndexLabel}</dt><dd>{index(plan[week],actual[week])}</dd></div>
     </dl>
-    <section className="paper-section"><h3>Kurva S</h3><WeeklyPreviewCurve metrics={metrics}/></section>
-    <WeeklyGantt metrics={metrics} compact/>
-    <section className="paper-section"><h3>Riwayat kemajuan</h3><table><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section>
-    {metrics.activities?.length?<section className="paper-section"><h3>Aktivitas minggu ini</h3><table><thead><tr>{['Aktivitas','Bobot','Rencana','Aktual'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{metrics.activities.map((activity,i)=><tr key={i}><td>{activity.name}</td><td>{percent(activity.weight)}</td><td>{percent(activity.plan)}</td><td>{percent(activity.actual)}</td></tr>)}</tbody></table></section>:null}
-    {entries.length>0&&<section className="paper-section">
-      <h3>Log Book</h3>
+    <section className="paper-section"><h3>Riwayat kemajuan</h3><table><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section></section>
+    <section className="weekly-report-page weekly-chart-page" data-document-page-break data-document-fit-page><h2>Kurva S</h2><WeeklyPreviewCurve metrics={metrics}/></section>
+    <section className="weekly-report-page weekly-chart-page" data-document-page-break data-document-fit-page><h2>Gantt Chart Proyek</h2><WeeklyGantt metrics={metrics} compact/></section>
+    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Completed</h2>{workTable(work.filter(row=>row.done>=100),'Belum ada pekerjaan yang selesai.')}</section>
+    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Not Done Yet</h2>{workTable(work.filter(row=>row.done<100),'Tidak ada pekerjaan yang belum selesai.')}</section>
+    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Planned Next Week</h2>{workTable(work.filter(row=>row.next>row.planned&&row.done<100),'Belum ada pekerjaan yang direncanakan untuk minggu berikutnya.')}</section>
+    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Issue List</h2>
+      {metrics.issues?.length?<table><thead><tr><th>ID</th><th>Kendala</th><th>Status</th><th>PIC</th></tr></thead><tbody>{metrics.issues.map(issue=><tr key={issue.id}><td>{issue.id}</td><td>{issue.description}</td><td>{issue.status}</td><td>{issue.owner||'—'}</td></tr>)}</tbody></table>:<p>Belum ada kendala tercatat.</p>}</section>
+    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Notes</h2>
+      {metrics.notes?<p className="pre-wrap">{metrics.notes}</p>:!noteImages.length&&<p>Belum ada catatan mingguan.</p>}
+      {noteImages.map((src,i)=><img className="weekly-report-photo" key={i} src={src} alt={'Gambar catatan '+(i+1)}/>)}</section>
+    <section className="weekly-report-page" data-document-page-break><h2>Log Book</h2>
+      {entries.length>0?<>
       <table><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>PIC</th><th>Hasil / catatan</th><th>Lampiran</th></tr></thead>
         <tbody>{sortedLogbook(entries).map(entry=><tr key={entry.id}><td>{dateLabel(entry.date)}</td><td>{entry.activity}</td><td>{entry.owner||'—'}</td><td>{entry.result||'—'}</td><td>{entry.files?.length?entry.files.map(file=>{
           const src=logbookImage(file.data);
@@ -212,13 +224,7 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
           </div>;
         }):'—'}</td></tr>)}</tbody>
       </table>
-    </section>}
-    {metrics.issues?.length?<section className="paper-section"><h3>Kendala</h3><table><thead><tr><th>ID</th><th>Kendala</th><th>Status</th><th>PIC</th></tr></thead><tbody>{metrics.issues.map(issue=><tr key={issue.id}><td>{issue.id}</td><td>{issue.description}</td><td>{issue.status}</td><td>{issue.owner||'—'}</td></tr>)}</tbody></table></section>:null}
-    {(metrics.notes||noteImages.length>0)&&<section className="paper-section">
-      <h3>Catatan mingguan</h3>
-      {metrics.notes&&<p className="pre-wrap">{metrics.notes}</p>}
-      {noteImages.map((src,i)=><img className="weekly-report-photo" key={i} src={src} alt={'Gambar catatan '+(i+1)}/>)}
-    </section>}
+      </>:<p>Belum ada catatan Log Book.</p>}</section>
   </article>;
 }
 

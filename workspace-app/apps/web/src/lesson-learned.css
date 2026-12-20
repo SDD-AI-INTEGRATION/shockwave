@@ -61,6 +61,28 @@
 .lesson-answer-option input:disabled+span{opacity:.65}
 .lesson-structure-actions{grid-column:2/-1}
 .lesson-readiness ul{padding-inline-start:1.25rem;margin-block:.25rem 0}
+.lesson-project-dialog:modal{width:min(640px,calc(100vw - 28px))}
+.lesson-project-dialog-content{display:grid;gap:1rem;padding:var(--space-6);overflow-wrap:anywhere}
+.lesson-project-dialog-content p{margin:0;line-height:1.5}
+.lesson-project-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.75rem}
+.lesson-project-route>div{display:grid;gap:.25rem;min-width:0;padding:.75rem;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel)}
+.lesson-project-route small{color:var(--muted)}
+.lesson-project-route strong{overflow-wrap:anywhere}
+.lesson-project-route>span{color:var(--muted);font-size:1.25rem}
+.lesson-project-copy-note{padding:.75rem;border-radius:var(--control-radius);background:var(--active)}
+.lesson-project-options{display:grid;gap:.5rem;min-width:0;margin:0;padding:0;border:0}
+.lesson-project-options legend{font-weight:700;margin-bottom:.5rem}
+.lesson-project-option{display:flex;align-items:flex-start;gap:.75rem;padding:.75rem;border:1px solid var(--line);border-radius:var(--control-radius);cursor:pointer}
+.lesson-project-option:has(input:checked){border-color:var(--focus);background:var(--active)}
+.lesson-project-option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.lesson-project-option input{flex:none;width:auto;margin-top:.2rem;accent-color:var(--focus)}
+.lesson-project-option span{display:grid;gap:.25rem;min-width:0}
+.lesson-project-option small{color:var(--muted);line-height:1.45}
+@media (max-width:640px){
+  .lesson-project-route{grid-template-columns:minmax(0,1fr)}
+  .lesson-project-route>span{justify-self:center;transform:rotate(90deg)}
+  .lesson-project-dialog .dialog-actions>.button{flex:1 1 100%}
+}
 @container workspace (max-width:1200px){
   .lesson-question{grid-template-columns:auto minmax(0,1fr)}
   .lesson-question-answer{grid-column:2}

@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 export const bastTemplates = {
-  pekerjaan: { label: "BAST Pekerjaan", title: "Berita Acara Serah Terima Pekerjaan" },
-  monitoring: { label: "Laporan Monitoring PDN", title: "Laporan Monitoring Capaian PDN" },
-  verifikasi: { label: "Pernyataan Verifikasi PDN", title: "Pernyataan Verifikasi Akhir PDN" },
+  pekerjaan:{label:"BAST Pekerjaan",title:"Berita Acara Serah Terima Pekerjaan"},monitoring:{label:"BA MONITORING PDN",title:"Berita Acara Monitoring PDN"},verifikasi:{label:"BA CAPAIAN PDN",title:"Berita Acara Capaian PDN"},
+  bast1:{label:"BAST 1",title:"Berita Acara Serah Terima Tahap 1"},bast2:{label:"BAST 2",title:"Berita Acara Serah Terima Tahap 2"},progress100:{label:"BA Pemeriksaan Progress 100%",title:"Berita Acara Pemeriksaan Progres 100%"},parsial:{label:"BA Parsial",title:"Berita Acara Serah Terima Parsial"},ceklis:{label:"BA Ceklis",title:"Berita Acara Pemeriksaan dan Ceklis"},tescom:{label:"BA Tescom",title:"Berita Acara Test Commissioning"},trainingInfra:{label:"BA Training",title:"Berita Acara Pelatihan Infrastruktur"},manualBook:{label:"BAST Manual Book",title:"Berita Acara Serah Terima Manual Book"},
+  fsdtsd:{label:"BA FSD & TSD",title:"Berita Acara Serah Terima FSD dan TSD"},sit:{label:"BA SIT",title:"Berita Acara System Integration Test"},uat:{label:"BA UAT",title:"Berita Acara User Acceptance Test"},golive:{label:"BA GOLIVE",title:"Berita Acara Persetujuan Go-Live"},pir:{label:"BA PIR",title:"Berita Acara Post Implementation Review"},trainingSoftware:{label:"BA TRAINING",title:"Berita Acara Pelatihan Aplikasi"},sla:{label:"BA SLA",title:"Berita Acara Evaluasi Service Level Agreement"},monitoringTkdn:{label:"BA MONITORING TKDN",title:"Berita Acara Monitoring TKDN"},capaianTkdn:{label:"BA CAPAIAN TKDN",title:"Berita Acara Capaian TKDN"},
 } as const;
-export const bastKinds = ["pekerjaan", "monitoring", "verifikasi"] as const;
+export const bastKinds = ["bast1","bast2","progress100","parsial","ceklis","tescom","trainingInfra","manualBook","fsdtsd","sit","uat","golive","pir","trainingSoftware","pekerjaan","sla","monitoring","verifikasi","monitoringTkdn","capaianTkdn"] as const;
 const field = z.string().trim().max(250).default("");
 const notes = z.string().trim().max(3000).default("");
 const date = z.iso.date().or(z.literal("")).default("");
@@ -26,12 +26,12 @@ export const bastDocumentSchema = z.object({
 }).superRefine(({ fields, billing, kind }, context) => {
   if (fields.start && fields.end && fields.start > fields.end)
     context.addIssue({ code: "custom", path: ["fields", "end"], message: "Tanggal selesai sebelum tanggal mulai." });
-  if (kind !== "pekerjaan" && billing.length)
+  if (!["pekerjaan","bast1","bast2","parsial","manualBook","fsdtsd"].includes(kind) && billing.length)
     context.addIssue({ code: "custom", path: ["billing"], message: "Tagihan hanya tersedia pada BAST Pekerjaan." });
   if (new Set(billing.map((item) => item.id)).size !== billing.length)
     context.addIssue({ code: "custom", path: ["billing"], message: "ID rincian tagihan harus unik." });
 });
-export const bastSchema = z.object({ documents: z.array(bastDocumentSchema).max(3) })
+export const bastSchema = z.object({ documents: z.array(bastDocumentSchema).max(bastKinds.length) })
   .refine(({ documents }) => new Set(documents.map(({ kind }) => kind)).size === documents.length,
     { message: "Maksimal satu draf untuk setiap templat BAST dalam proyek." });
 export type BastData = z.infer<typeof bastSchema>;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { formatContractValue, type ProjectRow } from '../../../packages/shared/domain';
 import type { ProjectPortfolioDetail } from './project-portfolio-fields';
-import { MonthlyInvoice } from './snapshot-project-detail';
-import { ApiError, api, ErrorBox, PendingStatus } from './ui';
+import { SnapshotProjectDetail } from './snapshot-project-detail';
+import { ApiError, api, Button, ErrorBox, PendingStatus } from './ui';
 
-export function OperationsProjectDetail({project,financeAccess}:{project:ProjectRow;financeAccess:boolean}){
+export function OperationsProjectDetail({project,financeAccess,canEdit,openProject}:{project:ProjectRow;financeAccess:boolean;canEdit:boolean;openProject:(project:ProjectRow)=>void}){
   const [finance,setFinance]=useState<ProjectPortfolioDetail|null>();
   const [error,setError]=useState('');
   useEffect(()=>{
@@ -26,15 +26,18 @@ export function OperationsProjectDetail({project,financeAccess}:{project:Project
     ['Department pemegang proyek',project.ownerDepartment?.name],['Status',project.manualStatus??'Aktif'],
     ['Periode kontrak',detail.period],['Nilai kontrak',formatContractValue(detail.value)],
     ['Ketentuan penagihan',detail.billing],['Sumber daya',detail.resourceCount],['Catatan SPK / PKS',detail.notes],
+    ['Unit PM',project.pmUnit?.name],['Verifikasi',project.verification?'Diperlukan':'Tidak diperlukan'],
+    ['Tanggal mulai kontrak',project.contractDates?.[0]],['Tanggal akhir kontrak',project.contractDates?.[1]],
     ['Keterangan minggu lalu',project.weeklyNotes?.lastWeek],['Keterangan saat ini',project.weeklyNotes?.currentWeek],
+    ['Informasi terakhir',project.latestText],['Informasi sebelumnya',project.priorText],
   ];
   return <section className="panel padded ops-project-identity">
-    <h2>Identitas Proyek</h2>
+    <div className="split"><h2>Identitas Proyek</h2>{canEdit&&<Button className="button primary" onClick={()=>openProject(project)}>{financeAccess?'Ubah detail dan invoice':'Ubah detail proyek'}</Button>}</div>
     <dl className="detail-grid space-top">
       {fields.map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===''||value==null?'—':value}</dd></div>)}
     </dl>
     {financeAccess&&(error?<ErrorBox message={error}/>:finance?
-      <MonthlyInvoice year={finance.period.year} values={finance.row.monthly_amounts}/>:finance===null?
+      <SnapshotProjectDetail row={finance.row} period={finance.period} linked embedded/>:finance===null?
         <p className="muted">Data invoice belum tersedia untuk proyek ini.</p>:<PendingStatus message="Memuat data invoice…"/>)}
   </section>;
 }

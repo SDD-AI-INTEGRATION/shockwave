@@ -2,7 +2,7 @@
 import { DocumentWorkspace } from "./document-workspace";
 import { useState } from "react";
 import {
-  bastDocumentSchema, bastKinds, bastTemplates, terbilang, type BastDocument, type BastData,
+  bastDocumentSchema, bastTemplates, terbilang, type BastDocument, type BastData,
 } from "../../../backend/src/bast-model";
 import { labelDate, money, type Project } from "./client";
 import type { Paper } from "./exports";
@@ -28,34 +28,40 @@ const percentage = (value: number | null) =>
   value === null ? "—" : `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value)}%`;
 const date = (value: string) => value ? labelDate(value) : "—";
 const shown = (value: string) => value.trim() || "—";
-type PreviewTemplate = "existing" | "software" | "infrastructure" | "managed-service";
-type SoftwareKind = "fsd" | "sit" | "uat" | "go-live" | "pir";
-const softwareKinds: [SoftwareKind, string][] = [["fsd", "BA FSD"], ["sit", "BA SIT"], ["uat", "BA UAT"], ["go-live", "BA Go Live"], ["pir", "BA PIR"]];
-const softwareTitles: Record<SoftwareKind, string> = {
-  fsd: "FUNCTIONAL SPECIFICATION DOCUMENT / FSD", sit: "SYSTEM INTEGRATION TEST / SIT",
-  uat: "USER ACCEPTANCE TEST / UAT", "go-live": "GO LIVE", pir: "POST IMPLEMENTATION REVIEW (PIR)",
+const templateGroups = {
+  Infrastructure: ["bast1", "bast2", "progress100", "parsial", "ceklis", "tescom", "trainingInfra", "manualBook"],
+  Software: ["fsdtsd", "sit", "uat", "golive", "pir", "trainingSoftware"],
+  "Managed Service": ["pekerjaan", "sla"],
+  "Lain-lain": ["monitoring", "verifikasi", "monitoringTkdn", "capaianTkdn"],
+} as const satisfies Record<string, readonly Kind[]>;
+type TemplateCategory = keyof typeof templateGroups;
+const categoryFor = (kind: Kind): TemplateCategory =>
+  (Object.keys(templateGroups) as TemplateCategory[]).find((category) =>
+    (templateGroups[category] as readonly Kind[]).includes(kind)) ?? "Infrastructure";
+const workKinds: readonly Kind[] = ["bast1", "bast2", "parsial", "manualBook", "pekerjaan"];
+const metricFor = (kind: Kind) => kind === "monitoringTkdn" || kind === "capaianTkdn" ? "TKDN" : "PDN";
+const narrative: Record<Kind, string> = {
+  bast1: "Pihak Pertama menerima hasil pekerjaan tahap pertama sesuai ruang lingkup dan kriteria penerimaan yang disepakati.",
+  bast2: "Pihak Pertama menerima hasil pekerjaan tahap kedua setelah pemeriksaan kelengkapan dan kesesuaiannya.",
+  progress100: "Para pihak telah memeriksa seluruh pekerjaan dan mencatat penyelesaian progres 100% sesuai kontrak dan lampiran pemeriksaan.",
+  parsial: "Serah terima ini berlaku untuk bagian pekerjaan yang dirinci dalam lampiran. Kewajiban atas bagian lainnya tetap berlaku.",
+  ceklis: "Pemeriksaan dilakukan berdasarkan daftar cek. Status setiap butir, catatan, dan tindak lanjut dicatat dalam lampiran.",
+  tescom: "Test commissioning dilaksanakan untuk memastikan perangkat dan sistem terpasang serta berfungsi sesuai parameter teknis.",
+  trainingInfra: "Pelatihan pengoperasian dan pemeliharaan infrastruktur telah dilaksanakan. Materi dan daftar hadir dilampirkan.",
+  manualBook: "Pihak Kedua menyerahkan manual book yang berisi petunjuk penggunaan, konfigurasi, dan pemeliharaan kepada Pihak Pertama.",
+  fsdtsd: "Dokumen Functional Specification Document (FSD) dan Technical Specification Document (TSD) diserahkan dan diperiksa terhadap kebutuhan serta rancangan yang disepakati.",
+  sit: "System Integration Test (SIT) telah dilaksanakan. Skenario, hasil, temuan, dan tindak lanjut pengujian dicatat dalam lampiran.",
+  uat: "User Acceptance Test (UAT) telah dilaksanakan bersama pengguna. Hasil penerimaan dan catatan pengujian dicatat dalam lampiran.",
+  golive: "Para pihak menyatakan kesiapan dan persetujuan pengoperasian sistem di lingkungan produksi setelah pemeriksaan prasyarat go-live.",
+  pir: "Post Implementation Review (PIR) mengevaluasi hasil implementasi, kendala, manfaat, dan rekomendasi perbaikan setelah sistem beroperasi.",
+  trainingSoftware: "Pelatihan penggunaan aplikasi telah dilaksanakan. Materi, daftar hadir, dan evaluasi pelatihan dilampirkan.",
+  pekerjaan: "Pihak Pertama menerima pekerjaan layanan terkelola yang telah dilaksanakan sesuai ruang lingkup dan ketentuan kontrak.",
+  sla: "Para pihak mengevaluasi pencapaian Service Level Agreement (SLA) pada periode terkait. Metrik, bukti, pengecualian, dan tindak lanjut dilampirkan.",
+  monitoring: "Monitoring dilakukan terhadap komitmen dan capaian Produk Dalam Negeri (PDN) pada pekerjaan ini.",
+  verifikasi: "Capaian Produk Dalam Negeri (PDN) diverifikasi berdasarkan dokumen pendukung dan hasil pemeriksaan.",
+  monitoringTkdn: "Monitoring dilakukan terhadap komitmen dan realisasi Tingkat Komponen Dalam Negeri (TKDN) pada pekerjaan ini.",
+  capaianTkdn: "Capaian Tingkat Komponen Dalam Negeri (TKDN) diverifikasi berdasarkan dokumen pendukung dan hasil pemeriksaan.",
 };
-function softwarePaper(draft: BastDocument, project: Project, template: SoftwareKind): Paper {
-  const f = draft.fields;
-  const name = shown(f.work || project.name);
-  const customer = shown(f.customer || project.customer);
-  const provider = shown(f.provider);
-  const statements: Record<SoftwareKind, string> = {
-    fsd: `PIHAK KEDUA telah menyelesaikan dan menyerahkan dokumen FSD untuk ${name}. PIHAK PERTAMA telah menerima dan memeriksa dokumen FSD sesuai kebutuhan.`,
-    sit: `Pada tanggal tersebut telah dilakukan System Integration Test (SIT) untuk ${name}. Hasil pengujian dicatat dalam lampiran.`,
-    uat: `PIHAK PERTAMA dan PIHAK KEDUA menyatakan telah dilakukan User Acceptance Test (UAT) untuk ${name}. Hasil pengujian dicatat dalam lampiran.`,
-    "go-live": `PIHAK PERTAMA dan PIHAK KEDUA menyatakan ${name} telah memenuhi kebutuhan dan dipromosikan ke lingkungan production.`,
-    pir: `PIHAK PERTAMA dan PIHAK KEDUA menyatakan ${name} telah berjalan dengan baik berdasarkan hasil Post Implementation Review (PIR).`,
-  };
-  return { title: `BERITA ACARA ${softwareTitles[template]}`, subtitle: `${project.code} · ${name}`, status: "DRAF", sections: [
-    { heading: "Dasar pekerjaan", text: `SPK: ${shown(f.spk)} · ${date(f.spkDate)}\nPKS: ${shown(f.pks)} · ${date(f.pksDate)}\nNama proyek: ${name}` },
-    { heading: "Para pihak", text: `Pada ${date(f.date)} di ${shown(f.city)}, para pihak yang bertanda tangan:\nPIHAK PERTAMA: ${customer}, ${shown(f.customerSigner)} (${shown(f.customerRole)}).\nPIHAK KEDUA: ${provider}, ${shown(f.providerSigner)} (${shown(f.providerRole)}).` },
-    { heading: "Pernyataan", text: statements[template] },
-    ...(f.attachments ? [{ heading: "Lampiran", text: f.attachments }] : []),
-    { heading: "Penutup", text: "Berita acara ini berlaku setelah ditandatangani oleh wakil sah masing-masing pihak." },
-    { heading: "Tanda tangan", text: `${shown(f.city)}, ${date(f.date)}`, columns: ["PIHAK PERTAMA", "PIHAK KEDUA"], rows: [[`${customer}\n${shown(f.customerSigner)}\n${shown(f.customerRole)}`, `${provider}\n${shown(f.providerSigner)}\n${shown(f.providerRole)}`]] },
-  ] };
-}
 function PercentageField({ label, value, onChange, disabled }: {
   label: string; value: number | null; onChange: (value: number | null) => void; disabled: boolean;
 }) {
@@ -99,8 +105,9 @@ function sample(kind: Kind): BastDocument {
 
 export function bastPaper(draft: BastDocument, project: Project): Paper {
   const { fields: f, kind, billing } = draft;
-  const work = kind === "pekerjaan";
-  const monitoring = kind === "monitoring";
+  const work = workKinds.includes(kind);
+  const monitoring = kind === "monitoring" || kind === "monitoringTkdn";
+  const verification = kind === "verifikasi" || kind === "capaianTkdn";
   const total = billing.reduce((sum, row) => sum + row.amount, 0);
   const ppn = f.ppn === "Tanpa keterangan" ? "" : ` (${f.ppn})`;
   const variance = f.final === null || f.commitment === null ? null : Number((f.final - f.commitment).toFixed(2));
@@ -115,33 +122,38 @@ export function bastPaper(draft: BastDocument, project: Project): Paper {
   if (work) {
     sections.push(
       { heading: "Dasar serah terima", text: `SPK: ${shown(f.spk)} · ${date(f.spkDate)}\nPKS: ${shown(f.pks)} · ${date(f.pksDate)}` },
-      { heading: "Pernyataan serah terima", text: `${shown(f.customer)} selaku Pihak Pertama menerima hasil pekerjaan ${shown(f.work)} dari ${shown(f.provider)} selaku Pihak Kedua.` },
-      {
+      { heading: "Pernyataan serah terima", text: `${shown(f.customer)} selaku Pihak Pertama menerima hasil pekerjaan ${shown(f.work)} dari ${shown(f.provider)} selaku Pihak Kedua. ${narrative[kind]}` },
+      ...(billing.length ? [{
         heading: "Rincian tagihan", text: `Total ${money(total)}${ppn}. Terbilang ${terbilang(total)} rupiah.`,
         columns: ["No.", "Dokumen", "Deskripsi", "Nominal"],
         rows: billing.map((row, i) => [String(i + 1), row.document, row.description, money(row.amount)]),
-      },
+      }] : []),
     );
-  } else {
+  } else if (monitoring || verification) {
     sections.push(
       { heading: "Penyedia barang dan/atau jasa", text: [f.provider, f.providerSigner, f.providerRole, f.address].filter(Boolean).join("\n") },
       {
         heading: monitoring ? "Hasil monitoring" : "Hasil verifikasi akhir",
-        text: [`Komitmen PDN: ${percentage(f.commitment)}`,
-          monitoring ? `Progres pekerjaan: ${percentage(f.progress)}\nCapaian sementara: ${percentage(f.interim)}` :
-            `PDN hasil verifikasi: ${percentage(f.final)}`,
+        text: [narrative[kind], `Komitmen ${metricFor(kind)}: ${percentage(f.commitment)}`,
+          monitoring ? `Progres pekerjaan: ${percentage(f.progress)}\nCapaian sementara ${metricFor(kind)}: ${percentage(f.interim)}` :
+            `${metricFor(kind)} hasil verifikasi: ${percentage(f.final)}`,
           !monitoring && variance !== null ? variance === 0 ? "Capaian sama dengan komitmen." :
             `Capaian ${Math.abs(variance).toLocaleString("id-ID")} poin persentase ${variance > 0 ? "di atas" : "di bawah"} komitmen.` : "",
         ].filter(Boolean).join("\n"),
       },
+    );
+  } else {
+    sections.push(
+      { heading: "Para pihak", text: `Pihak Pertama: ${shown(f.customer)}.\nPihak Kedua: ${shown(f.provider)}.` },
+      { heading: "Pelaksanaan dan hasil", text: `${narrative[kind]}\nObjek pekerjaan: ${shown(f.work)}.\nCatatan dan bukti: ${shown(f.attachments)}` },
     );
   }
   const provider = [f.provider, f.providerSigner, f.providerRole].filter(Boolean).join("\n");
   sections.push({
     heading: "Penanda tangan",
     text: `${shown(f.city)}, ${date(f.date)}`,
-    columns: work ? ["Pihak Pertama", "Pihak Kedua"] : ["Penyedia Barang dan/atau Jasa"],
-    rows: [work ? [[f.customer, f.division, f.customerSigner, f.customerRole].filter(Boolean).join("\n"), provider] : [provider]],
+    columns: work || (!monitoring && !verification) ? ["Pihak Pertama", "Pihak Kedua"] : ["Penyedia Barang dan/atau Jasa"],
+    rows: [work || (!monitoring && !verification) ? [[f.customer, f.division, f.customerSigner, f.customerRole].filter(Boolean).join("\n"), provider] : [provider]],
   });
   return { title: bastTemplates[kind].title, subtitle: `${project.code} · ${shown(f.work)}`, status: "DRAF", sections };
 }
@@ -151,27 +163,30 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
   readonly: boolean; saving: boolean; onError: (error: string) => void;
 }) {
   const [kind, setKind] = useState<Kind>("pekerjaan");
-  const [previewTemplate, setPreviewTemplate] = useState<PreviewTemplate>("existing");
-  const [softwareKind, setSoftwareKind] = useState<SoftwareKind>("fsd");
+  const [category, setCategory] = useState<TemplateCategory>(() => categoryFor(kind));
   const draft = data.documents.find((item) => item.kind === kind) || blank(kind, project);
   const change = (item: BastDocument) => setData({ documents: [...data.documents.filter((document) => document.kind !== kind), item] });
   const setFields = (fields: Partial<Fields>) => change({ ...draft, fields: { ...draft.fields, ...fields } });
-  const percentageFields: [keyof Pick<Fields, "commitment" | "progress" | "interim" | "final">, string][] = kind === "monitoring" ?
-    [["commitment", "Komitmen PDN (%)"], ["progress", "Progres pekerjaan (%)"], ["interim", "Capaian sementara (%)"]] :
-    [["commitment", "Komitmen PDN (%)"], ["final", "PDN hasil verifikasi (%)"]];
+  const monitoring = kind === "monitoring" || kind === "monitoringTkdn";
+  const verification = kind === "verifikasi" || kind === "capaianTkdn";
+  const work = workKinds.includes(kind);
+  const percentageFields: [keyof Pick<Fields, "commitment" | "progress" | "interim" | "final">, string][] = monitoring ?
+    [["commitment", `Komitmen ${metricFor(kind)} (%)`], ["progress", "Progres pekerjaan (%)"], ["interim", `Capaian sementara ${metricFor(kind)} (%)`]] :
+    [["commitment", `Komitmen ${metricFor(kind)} (%)`], ["final", `${metricFor(kind)} hasil verifikasi (%)`]];
   const locked = readonly || saving;
   return (
     <>
       <div className="panel pmo-toolbar">
-        <Field label="Templat BAST" value={kind} options={bastKinds.map((key) => [key, bastTemplates[key].label])}
+        <Field label="BA Template — Kategori" value={category} options={(Object.keys(templateGroups) as TemplateCategory[]).map((name) => [name, name])}
+          onChange={(value) => { const next = value as TemplateCategory; setCategory(next); setKind(templateGroups[next][0]); }} />
+        <Field label="Jenis berita acara" value={kind} options={templateGroups[category].map((key) => [key, bastTemplates[key].label])}
           onChange={(value) => setKind(value as Kind)} />
-        <Field label="Template pratinjau" value={previewTemplate} options={[
-          ["existing", "BAST saat ini"], ["software", "BA Template Software"],
-          ["infrastructure", "BA Template Infrastructure"], ["managed-service", "BA Template Managed Service"],
-        ]} onChange={(value) => setPreviewTemplate(value as PreviewTemplate)} />
-        {previewTemplate === "software" && <Field label="Jenis BA Software" value={softwareKind}
-          options={softwareKinds} onChange={(value) => setSoftwareKind(value as SoftwareKind)} />}
         {!readonly && <>
+          <button className="primary" disabled={saving} onClick={() => {
+            if (data.documents.some((item) => item.kind === kind) &&
+              !confirm(`Ganti draf ${bastTemplates[kind].label} yang sudah ada dengan dokumen baru?`)) return;
+            change(blank(kind, project));
+          }}>Tambah dokumen baru</button>
           <button className="secondary" disabled={saving} onClick={() => {
             if (!data.documents.some((item) => item.kind === kind) || confirm("Ganti draf templat ini dengan data contoh?"))
               change(sample(kind));
@@ -184,16 +199,16 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
         <section className="panel pmo-section">
           <h2>Isi dokumen</h2>
           <div className="pmo-form-grid">
-            {[...common, ...(kind === "pekerjaan" ? acceptance : [["address", "Alamat penyedia", "textarea"]] as typeof common)]
+            {[...common, ...(work || !monitoring && !verification ? acceptance : [["address", "Alamat penyedia", "textarea"]] as typeof common)]
               .map(([key, label, type]) => <Field key={key} label={label} type={type} disabled={locked}
                 maxLength={type === "textarea" ? 3000 : 250} value={draft.fields[key]} onChange={(value) => setFields({ [key]: value })} />)}
-            {kind === "pekerjaan" ? <Field label="Pajak" value={draft.fields.ppn} disabled={locked}
+            {work ? <Field label="Pajak" value={draft.fields.ppn} disabled={locked}
               options={["Termasuk PPN", "Belum termasuk PPN", "Tanpa keterangan"].map((value) => [value, value])}
               onChange={(value) => setFields({ ppn: value as Fields["ppn"] })} /> :
-              percentageFields.map(([key, label]) => <PercentageField label={label} key={`${kind}:${key}`}
+              (monitoring || verification ? percentageFields : []).map(([key, label]) => <PercentageField label={label} key={`${kind}:${key}`}
                 value={draft.fields[key]} disabled={locked} onChange={(value) => setFields({ [key]: value })} />)}
           </div>
-          {kind === "pekerjaan" && <div className="pmo-section">
+          {work && <div className="pmo-section">
             <h3>Rincian tagihan</h3>
             {draft.billing.map((row, index) => {
               const edit = (patch: Partial<typeof row>) => change({
@@ -216,11 +231,7 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
               })}>Tambah rincian</button>}
           </div>}
         </section>
-      } preview={previewTemplate === "infrastructure" || previewTemplate === "managed-service" ?
-        <section className="panel pmo-preview" role="status">
-          <h2>{previewTemplate === "infrastructure" ? "BA Template Infrastructure" : "BA Template Managed Service"}</h2>
-          <p>Template pratinjau akan disiapkan setelah format dokumennya ditentukan.</p>
-        </section> : <PaperView paper={previewTemplate === "software" ? softwarePaper(draft, project, softwareKind) : bastPaper(draft, project)} onError={onError} />} />
+      } preview={<PaperView paper={bastPaper(draft, project)} onError={onError} />} />
     </>
   );
 }

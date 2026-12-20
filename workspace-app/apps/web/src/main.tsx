@@ -334,6 +334,7 @@ function App() {
   if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
+  const canUpdateProject=canManage&&(user.projectPermissions?.update??true);
   const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
     !user.menus||user.menus.some(menu=>menu===id||(id==='dashboard'&&import.meta.env.MODE!=='self-hosted'&&menu==='projects')));
   const visibleNavigation=navigation.map(group=>({...group,items:group.items.filter(item=>available(item.id))})).filter(group=>group.items.length);
@@ -348,7 +349,7 @@ function App() {
     return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='projects'&&canManage}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={['projects','operations'].includes(currentPage)&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
   const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
@@ -407,7 +408,7 @@ function App() {
         {ready&&currentPage==='dashboard'&&projectView(true)}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
+        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify} openProject={setDetail} canEditProject={canUpdateProject&&available('projects')}/>}
         {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} notify={notify}
           allowLogoChange={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canCreate={!user.demo&&(user.bastPermissions?.create??user.role!=='VIEWER')}

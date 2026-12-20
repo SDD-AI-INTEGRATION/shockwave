@@ -28,8 +28,8 @@ export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper
   const identities=(fields:string[][])=><table className="lesson-identities"><tbody>
     {fields.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
   </tbody></table>;
-  return <article ref={paper} className="paper document-paper lesson-paper" data-page-margin={data.layout?.margin??15}
-    data-page-orientation="portrait" style={{fontFamily:data.layout?.font??'Arial',fontSize:(data.layout?.size??11)+'pt',padding:(data.layout?.margin??15)+'mm'}}>
+  return <article ref={paper} className="paper document-paper lesson-paper" data-page-margin={25.4}
+    data-page-orientation="portrait" style={{fontFamily:data.layout?.font??'Arial',fontSize:(data.layout?.size??11)+'pt',padding:'25.4mm'}}>
     {header(checklist)}
     <h2>PROJECT LESSONS-LEARNED CHECKLIST</h2>
     {identities(columnLabels(data))}
@@ -127,7 +127,7 @@ export async function lessonWord(data:LessonData,logo:string){
   }
   return Packer.toBlob(new Document({
     title:'Lesson Learned',styles:{default:{document:{run:{font:'Arial',size:20}}}},
-    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:567,bottom:567,left:567,right:567}}},children:[
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1440,bottom:1440,left:1440,right:1440}}},children:[
       docHeader(checklist),para('PROJECT LESSONS-LEARNED CHECKLIST',{bold:true,center:true,keepNext:true}),
       table(columnLabels(data).map(value=>row(value)),[2700,8000]),
       para('1. '+checklist,{bold:true,keepNext:true}),table(rows,[645,7540,860,860,860]),
@@ -150,7 +150,8 @@ export async function lessonExcel(data:LessonData,logo:string){
   ]);
   const book=new ExcelJS.Workbook();
   const image=logoData?book.addImage({buffer:logoData.buffer as ArrayBuffer,extension:'png'}):undefined;
-  const options={pageSetup:{paperSize:9,orientation:'portrait' as const,fitToPage:true,fitToWidth:1,fitToHeight:0}};
+  const options={pageSetup:{paperSize:9,orientation:'portrait' as const,fitToPage:true,fitToWidth:1,fitToHeight:0,
+    margins:{top:1,bottom:1,left:1,right:1,header:0,footer:0}}};
   const sheet=book.addWorksheet('Checklist',options);
   sheet.columns=[{width:7},{width:74},{width:8},{width:8},{width:8}];
   const notes=book.addWorksheet('Description',options);

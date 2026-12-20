@@ -31,7 +31,7 @@ export const lessonDataSchema=z.object({
   categories:z.array(categorySchema).max(100),
   description:z.string().max(24000),
   layout:z.object({font:z.enum(['Arial','Georgia','Times New Roman']),size:z.number().int().min(9).max(16),
-    margin:z.number().int().min(10).max(25),showLogo:z.boolean()}).optional(),
+    margin:z.number().min(10).max(25.4),showLogo:z.boolean()}).optional(),
   signatures:z.object({prepared:signatureImage.optional(),manager:signatureImage.optional()}).optional(),
 }).strict().superRefine(({categories},context)=>{
   const ids=new Set<string>();

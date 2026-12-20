@@ -7,6 +7,7 @@ import {Pool} from 'pg';
 import {createApp} from '../src/app.js';
 import {migrate} from '../src/migrate.js';
 import {validateSitesBast} from '../src/sites-bast.js';
+import {bastKinds} from '../src/bast-model.js';
 const fields={work:'BAST QA',location:'Jakarta',date:'2027-06-01',city:'Jakarta',attachments:'Report',start:'2027-01-01',end:'2027-06-01',
  customer:'Client',division:'IT',customerSigner:'Client signer',customerRole:'Manager',provider:'Provider',providerSigner:'PM',providerRole:'Project Manager',address:'Office',
  spk:'SPK-QA',spkDate:'2027-01-01',pks:'PKS-QA',pksDate:'2027-01-01',ppn:'Termasuk PPN',commitment:'80',progress:'75',interim:'82,5',final:'84'};
@@ -14,6 +15,8 @@ const billing=[{id:randomUUID(),document:'BAST',description:'QA',amount:'145.000
 const draft={kind:'pekerjaan',projectId:'',fields,billing};
 test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
  assert.deepEqual(validateSitesBast(draft),draft);
+ assert.deepEqual(validateSitesBast({...draft,showLogo:false}),{...draft,showLogo:false});
+ assert.throws(()=>validateSitesBast({...draft,showLogo:'false'}));
  for(const data of [
    {...draft,fields:{...fields,date:'2027-02-30'}},
    {...draft,fields:{...fields,end:'2026-01-01'}},
@@ -26,6 +29,21 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
    {...draft,attachment:'unsupported'}
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
+});
+test('all 20 BA templates publish with fields relevant to their form',()=>{
+ const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook']);
+ const monitoring=new Set(['monitoring','monitoringTkdn']);
+ const verification=new Set(['verifikasi','capaianTkdn']);
+ assert.equal(bastKinds.length,20);
+ for(const kind of bastKinds){
+  const relevant={...fields,commitment:'',progress:'',interim:'',final:''};
+  if(monitoring.has(kind))Object.assign(relevant,{commitment:'80',progress:'75',interim:'82,5'});
+  if(verification.has(kind))Object.assign(relevant,{commitment:'80',final:'84'});
+  const data={...draft,kind,fields:relevant,billing:[]};
+  assert.deepEqual(validateSitesBast(data,true),data,kind);
+  const required=work.has(kind)?'customer':monitoring.has(kind)||verification.has(kind)?'commitment':'providerSigner';
+  assert.throws(()=>validateSitesBast({...data,fields:{...relevant,[required]:''}},true),undefined,kind);
+ }
 });
 test('BAST persistence: three templates, project and menu isolation, conflict, audit and revision history', {skip:!process.env.DATABASE_URL},async()=>{
  const schema='test_'+randomUUID().replaceAll('-','');

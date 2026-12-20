@@ -16,7 +16,7 @@ Pilih grup pengguna dari **Administrasi → Grup hak akses**. Admin memakai role
 | Persetujuan, Change Request, penutupan | Kelola dan ambil keputusan | Siapkan draf, checklist, dan ajukan persetujuan yang tersedia | Putuskan persetujuan dan ajukan penutupan proyek dalam lingkupnya |
 | Keuangan, termin, invoice, pembayaran | Kelola seluruh portofolio | — | Kelola keuangan proyek yang ditugaskan sesuai alur persetujuan |
 | Asisten PMO dan ekspor | Gunakan sesuai hak menu | Gunakan sesuai hak menu dan proyek | Gunakan sesuai hak menu dan proyek |
-| Dokumen Lesson Learned | Kelola dan finalisasi | Siapkan draf di proyek yang ditugaskan | Kelola dan finalisasi di proyek yang ditugaskan |
+| Dokumen Lesson Learned | Kelola dan terbitkan | Siapkan draf dan terbitkan di proyek yang ditugaskan | Kelola dan terbitkan di proyek yang ditugaskan |
 | Google SSO dan passkey | Atur integrasi dan kelola passkey sendiri | Masuk dan kelola passkey sendiri | Masuk dan kelola passkey sendiri |
 
 Grup kustom menentukan menu, izin kelola, serta izin persetujuan. Role dasar dan penugasan proyek juga diperiksa oleh API. Izin pengajuan dan keputusan berbeda. Pengaju tidak bisa menyetujui pengajuannya sendiri dan satu orang tidak bisa memutuskan kedua tahap.

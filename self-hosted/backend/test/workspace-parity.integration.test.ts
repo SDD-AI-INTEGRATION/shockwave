@@ -251,6 +251,10 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
 
       await t.test("lesson archives are project-scoped, versioned and locked on finalization", async () => {
         const path = `/lessons/${randomUUID()}`;
+        const availableLessons = await call('/lessons', 'GET', undefined, staffCookie);
+        assert.equal(availableLessons.status, 200, await availableLessons.clone().text());
+        assert.ok((await availableLessons.json()).projects.some((row:{id:string})=>row.id===project.id),
+          'Lesson Learned must offer accessible projects even without the Projects menu');
         const draft = {
           expectedVersion: 0, requestId: randomUUID(), status: "DRAFT",
           data: {
@@ -265,8 +269,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal(initial.status, 200, await initial.clone().text());
         assert.equal((await call(path, "PUT", draft, staffCookie)).status, 200);
         const final = { ...draft, expectedVersion: 1, requestId: randomUUID(), status: "FINAL" };
-        assert.equal((await call(path, "PUT", final, staffCookie)).status, 403);
-        assert.equal((await call(path, "PUT", final, managerCookie)).status, 200);
+        assert.equal((await call(path, "PUT", final, staffCookie)).status, 200);
         assert.equal((await call(path, "PUT", { ...draft, expectedVersion: 2 }, managerCookie)).status, 409);
         assert.equal((await (await call(path, "GET", undefined, staffCookie)).json()).status, "FINAL");
         const history=await call(path+"/revisions","GET",undefined,staffCookie);
