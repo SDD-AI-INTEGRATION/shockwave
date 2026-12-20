@@ -61,7 +61,7 @@ export class LessonsController {
     writeAccess(user);
     const input = lessonWriteSchema.safeParse(body);
     if (!input.success) throw new BadRequestException(input.error.issues[0]?.message || "Dokumen tidak valid.");
-    if(input.data.status==='FINAL'&&user.role!=='admin'&&(!user.access_group?.edit||user.access_group?.approve!==true))
+    if(input.data.status==='FINAL'&&user.role!=='admin'&&user.access_group?.pmoAuthority!=='staff'&&(!user.access_group?.edit||user.access_group?.approve!==true))
       throw new ForbiddenException("Penerbitan Lesson Learned memerlukan hak persetujuan.");
     const project = await projectAccess(this.db, user, input.data.data.projectId);
     validId(id);
