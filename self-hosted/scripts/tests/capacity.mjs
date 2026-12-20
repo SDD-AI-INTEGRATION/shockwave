@@ -38,8 +38,8 @@ try {
     await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   }
   const bast=await ctx.newPage();
-  await bast.goto(origin);
-  await bast.getByRole('button',{name:'BAST',exact:true}).first().click();
+  await bast.goto(origin+'/#bast');
+  await bast.getByRole('heading',{name:'BAST',exact:true}).waitFor();
   await bast.getByLabel('Jenis berita acara',{exact:true}).selectOption('pekerjaan');
   const editor=bast.getByRole('region',{name:'Isi dokumen',exact:true});
   const fields={
