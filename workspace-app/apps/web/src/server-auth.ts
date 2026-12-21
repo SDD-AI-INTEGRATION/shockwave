@@ -30,7 +30,7 @@ function sessionUser(user:ServerUser) {
     role:admin?'SUPER_ADMIN':pmoAdmin?'ADMIN_PMO':user.role==='viewer'||!group?.edit?'VIEWER':'MANAGER_PMO',
     accessGroupName:admin?undefined:group?.name??'Belum ada grup akses',
     projectPermissions,
-    lessonPermissions:{...documentPermissions('closure'),create:allow('closure','create')&&allow('projects','read')},
+    lessonPermissions:documentPermissions('closure'),
     bastPermissions:documentPermissions('bast'),momPermissions:documentPermissions('mom'),
     riskPermissions:documentPermissions('risks'),assignmentPermissions:documentPermissions('assignments'),
     operationsPermissions:documentPermissions('operations'),meetingPermissions:documentPermissions('meetings'),
