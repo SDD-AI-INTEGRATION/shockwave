@@ -28,7 +28,7 @@ test(
       await migrate(pool);
       const migrations=(await readdir(new URL("../../database/",import.meta.url))).filter(name=>/^\d+.*\.sql$/.test(name)).sort();
       const applied=await pool.query("SELECT name FROM schema_migrations ORDER BY name");
-      assert.deepEqual(applied.rows.map(row=>row.name),migrations);
+      assert.deepEqual(applied.rows.map(row=>row.name).sort(),migrations);
       const hash = await argon2.hash("correct-pmo-test-password", {
         memoryCost: 65536,
         timeCost: 3,
