@@ -116,7 +116,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         const result = await pool.query("SELECT contract_value FROM projects WHERE id=$1",[rows[0].id]);
         assert.equal(result.rows[0].contract_value,"123.45");
       });
-      await t.test("Master project references persist without granting account access", async () => {
+      await t.test("Master project references persist and grant only explicitly mapped PM access under hybrid scope", async () => {
         const endpoint="/v1/workspace/master";
         const create=async(kind:string,name:string,code="",userId="")=>{
           const res=await call(endpoint,"POST",{kind,name,code,shortName:"",userId,unitId:""},adminCookie);
@@ -146,7 +146,7 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         assert.equal((await pool.query("SELECT manager_id FROM projects WHERE id=$1",[id])).rows[0].manager_id,admin.id);
         assert.equal((await pool.query("SELECT count(*)::int AS n FROM project_members WHERE project_id=$1 AND user_id=$2",[id,staff.id])).rows[0].n,0);
         const staffProjects=await (await call("/projects","GET",undefined,staffCookie)).json();
-        assert.ok(!staffProjects.projects.some((p:{id:string})=>p.id===id));
+        assert.ok(staffProjects.projects.some((p:{id:string})=>p.id===id));
         assert.equal((await call(endpoint,"DELETE",{kind:"customer",id:customer},adminCookie)).status,409);
         assert.equal((await call(endpoint,"PATCH",{kind:"customer",id:customer,active:false},adminCookie)).status,200);
         const active=await (await call("/v1/projects/catalog","GET",undefined,adminCookie)).json();

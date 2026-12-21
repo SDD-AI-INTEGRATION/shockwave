@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
-const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -71,13 +71,13 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
       const group=after.access_groups.find(row=>row.id===old.id)!;
       const menus=old.menus.includes('projects')&&!old.menus.includes('dashboard')?[...old.menus,'dashboard']:old.menus;
       assert.deepEqual(group.menus,menus);
-      assert.equal(group.data_scope,old.name==='Staff PMO'?'assigned':'pm_sales');
+      assert.equal(group.data_scope,old.name==='Staff PMO'?'assigned_pm_sales':'assigned');
       assert.equal(group.master_unit_id,department.id);
       assert.equal(group.pmo_authority,old.name==='Staff PMO'?'staff':'none');
       assert.deepEqual(group.permissions,Object.fromEntries(menus.map((menu:string)=>[menu,!old.can_edit||['dashboard','assistant','portfolio'].includes(menu)?['read']:menu==='operations'?['read','create','update']:['read','create','update','delete']])));
     }
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
-    assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
+    assert.deepEqual(versions.map(r=>r.name).sort(),[...oldFiles,...newFiles].sort());
     assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files')).rows[0].n,0);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_weekly_notes')).rows[0].n,0);

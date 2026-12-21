@@ -157,7 +157,7 @@ test('Phase 4 upgrades populated migration 017 atomically and backfills only the
       await migrate(pool);
       for(const [table,order] of Object.entries(tables))assert.deepEqual(await rows(table,order),before[table],table);
       const currentFiles=(await readdir(directory)).filter(name=>/^\d+.*\.sql$/.test(name)).sort();
-      assert.deepEqual((await rows('schema_migrations','name')).map(row=>row.name),currentFiles);
+      assert.deepEqual((await rows('schema_migrations','name')).map(row=>row.name).sort(),currentFiles);
       await assertPreserved();
     });
   }finally{await pool.end();await database.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await database.end();}
