@@ -249,7 +249,25 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
     </div>}</TabWorkspace>{password&&<Dialog title="Ganti kata sandi" restoreFocus close={()=>setPassword(false)}><form onSubmit={updatePassword}><div className="dialog-content fields"><PasswordField label="Kata sandi saat ini" required name="old" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password"/><PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Simpan kata sandi</Button></div></form></Dialog>}</>;
 }
 
-type Log = {id:number;actor:string;action:string;subject:string;time:string};
+type Log = {id:number|string;actor:string|null;action:string;subject:string|null;time:string};
+
+function AuditLog({logs}:{logs:Log[]}) {
+  return <section className="panel space-top"><div className="table-heading spaced"><h2>Log aktivitas</h2></div><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
+    {id:'time',label:'Waktu',sort:l=>l.time,render:l=>dateLabel(l.time,'short')+' · '+new Date(l.time).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},
+    {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor??'Sistem'},
+    {id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},
+    {id:'about',label:'Objek',render:l=>l.subject},
+  ]} empty="Belum ada aktivitas."/></section>;
+}
+
+export function Audit() {
+  const [logs,setLogs]=useState<Log[]|null>(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    api<Log[]>('/audit-logs').then(setLogs).catch(error=>setError(error.message));
+  },[]);
+  return <><Heading title="Audit"/>{error?<ErrorBox message={error}/>:logs?<AuditLog logs={logs}/>:<PendingStatus message="Memuat log aktivitas…"/>}</>;
+}
 export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
   const [people,setPeople]=useState<(User&{mfa?:boolean})[]>([]);
   const [logs,setLogs]=useState<Log[]>([]);
@@ -272,10 +290,7 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
     {id:'state',label:'Status',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
     {id:'mfa',label:'MFA',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
     {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<Button className="button compact" onClick={()=>patch(p.id,{unlock:true})}>Buka kunci</Button>}<Button className="button compact" onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?'Aktifkan':'Nonaktifkan'}</Button>{p.mfa&&<Button className="button compact" onClick={()=>setResetAccount(p)}>Reset MFA</Button>}</div>},
-  ]}/></section><section className="panel space-top"><div className="table-heading spaced"><h2>Log aktivitas</h2></div><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
-    {id:'time',label:'Waktu',sort:l=>l.time,render:l=>dateLabel(l.time,'short')+' · '+new Date(l.time).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},
-    {id:'actor',label:'Pengguna',sort:l=>l.actor,render:l=>l.actor},{id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},{id:'about',label:'Objek',render:l=>l.subject},
-  ]} empty="Belum ada aktivitas."/></section>
+  ]}/></section><AuditLog logs={logs}/>
   {resetAccount&&<ConfirmDialog title="Reset MFA" object={resetAccount.name}
     consequence="Konfigurasi MFA direset dan seluruh sesi pengguna ini dicabut." confirmLabel="Reset MFA"
     onCancel={()=>setResetAccount(undefined)} onConfirm={()=>{void patch(resetAccount.id,{resetMfa:true});setResetAccount(undefined)}}/>}
