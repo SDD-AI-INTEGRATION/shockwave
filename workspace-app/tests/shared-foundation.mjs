@@ -327,7 +327,7 @@ import './snapshot-dashboard-export.mjs';
 // Regression: edit-group operations must preserve the Department from the
 // directory. A missing unitId used to return "unitId: Invalid input".
 test('workspace group permission saves include Department and preserve read-only grants', async()=>{
-  const {workspaceGroupWritePayload}=await bundledCanonical('workspace-admin');
+  const {workspaceGroupWritePayload,hostedWorkspaceGroupWritePayload}=await bundledCanonical('workspace-admin');
   const unitId='ee9c5730-ffb9-4871-9529-c1c4489489d2';
   const payload=workspaceGroupWritePayload({name:'Staff PMO',unitId,permissions:{
     dashboard:['read'],projects:['read'],operations:['read','update'],assistant:['read']
@@ -338,9 +338,16 @@ test('workspace group permission saves include Department and preserve read-only
   assert.deepEqual(payload.permissions,{dashboard:['read'],projects:['read'],operations:['read','update'],assistant:['read']});
   assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',permissions:{projects:['read']}}),/Department/);
   assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',unitId:'invalid',permissions:{projects:['read']}}),/Department/);
-  const ui=await readFile(new URL('../apps/web/src/workspace-settings.tsx',import.meta.url),'utf8');
-  assert.ok(ui.includes('workspaceGroupWritePayload(group)'));
-  assert.ok(ui.includes("editGroup?'PUT':'POST',payload"));
+  const policy={approve:false,dataScope:'assigned_pm_sales',pmoAuthority:'staff'};
+  const previous={menus:['dashboard','finance','portfolio'],edit:true,permissions:{finance:['read'],portfolio:['read']}};
+  assert.deepEqual(hostedWorkspaceGroupWritePayload(payload,previous,policy),{
+    ...payload,...policy,menus:[...payload.menus,'finance','portfolio'],
+    permissions:{...payload.permissions,finance:['read'],portfolio:['read']},
+  });
+  const readOnly=workspaceGroupWritePayload({name:'Reader',unitId,permissions:{projects:['read']}});
+  assert.deepEqual(hostedWorkspaceGroupWritePayload(readOnly,{menus:['portfolio'],edit:true},policy),{
+    ...readOnly,...policy,menus:['projects','portfolio'],permissions:{projects:['read'],portfolio:['read']},
+  });
 });
 
 // Display identity must come from the real access group, never from legacy

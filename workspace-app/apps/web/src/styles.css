@@ -1196,6 +1196,11 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .settings-sections > section > .settings-section-heading{margin-block-end:var(--space-3)}
 .settings-document>.settings-section-heading{margin-block-end:var(--space-3)}
 .workspace-master .table-toolbar{justify-content:flex-start;flex-wrap:wrap}
+.workspace-master .data-table tr.department-selected>td{background:var(--soft)}
+.workspace-master .data-table tr.table-expanded-row>td{padding:var(--space-4);background:var(--soft);white-space:normal}
+.department-role-details{display:grid;gap:var(--space-3);min-width:0}
+.department-role-details .settings-admin-heading h3{margin:0}
+.department-role-details .settings-admin-heading p{margin:var(--space-1) 0 0}
 .settings-admin > section{display:grid;min-width:0;gap:var(--space-4)}
 .settings-admin > section > .settings-section-heading{margin-block-end:0}
 .settings-admin-heading{gap:var(--space-3);flex-wrap:wrap}
