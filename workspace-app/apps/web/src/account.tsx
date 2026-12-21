@@ -1,6 +1,7 @@
 import { NavIcon } from './nav-icon';
 import { TabWorkspace } from './choice-bar';
 import { SettingsSectionHeading } from './settings-section';
+import { PasskeySettings, canUsePasskeys, loginWithPasskey } from './passkeys';
 import { PasswordField, TextInput, Select } from './form-controls';
 import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings';
 import { MasterSettings } from './master-settings';
@@ -47,9 +48,9 @@ function MfaForm({challenge,done,cancel}: {challenge:MfaChallenge;done:(user:Use
   </form>;
 }
 
-export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean}) {
+export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean;passkeyAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
-  const [pending,setPending]=useState<'login'|'reset'|'demo'|null>(null);
+  const [pending,setPending]=useState<'login'|'passkey'|'reset'|'demo'|null>(null);
   const working=useRef(false);
   const [error,setError]=useState(startupError);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
@@ -103,6 +104,25 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
       if('mfa' in result)setChallenge(result);else loggedIn(result.user);
     } catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
+  async function submitPasskey() {
+    if (working.current || !passkeyAvailable || !canUsePasskeys()) return;
+    working.current = true;
+    setPending('passkey');
+    clearFeedback();
+    try {
+      const result = await loginWithPasskey<{user:User}>(phase => {
+        setNotice(phase === 'device'
+          ? 'Konfirmasi Passkey melalui Windows Hello atau perangkat Anda.'
+          : 'Memverifikasi Passkey...');
+      });
+      loggedIn(result.user);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Login Passkey gagal.');
+    } finally {
+      working.current = false;
+      setPending(null);
+    }
+  }
   async function openDemo() {
     if(working.current)return;
     working.current=true;setPending('demo');
@@ -111,7 +131,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
     catch(e){setError((e as Error).message)}finally{working.current=false;setPending(null)}
   }
 
-  const status = pending==='login'?'Sedang masuk…':pending==='reset'
+  const status = pending==='login'?'Sedang masuk…':pending==='passkey'?'Memverifikasi Passkey…':pending==='reset'
     ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
   return <main className="login-screen">
@@ -145,6 +165,13 @@ export function Login({demo,loggedIn,startupError,resetAvailable}: {demo:boolean
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
         {error&&<ErrorBox message={error}/>}
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
+        {passkeyAvailable&&<div className="login-alternatives">
+          <div className="login-divider">atau</div>
+          <Button type="button" className="button" disabled={busy||!canUsePasskeys()} onClick={submitPasskey}>
+            <span className="login-passkey-icon" aria-hidden="true"/> Masuk dengan Passkey
+          </Button>
+          {!canUsePasskeys()&&<small className="muted">Passkey memerlukan HTTPS tepercaya dan browser yang mendukung WebAuthn.</small>}
+        </div>}
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
     </section>
@@ -239,6 +266,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
       </section>
+      {selfHosted&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
