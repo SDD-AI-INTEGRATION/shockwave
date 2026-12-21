@@ -102,6 +102,13 @@ export async function applyWeeklyRollover(c:PoolClient,user:User,token:string){
       await projectAccess(c,user,row.id);
       continue;
     }
+    if(user.access_group?.dataScope==='assigned_pm_sales'){
+      // Hold any explicit membership while rechecking mapped PM/Sales access.
+      // If membership is absent, the verified mapped identity remains sufficient.
+      await c.query('SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 FOR SHARE',[row.id,user.id]);
+      await projectAccess(c,user,row.id);
+      continue;
+    }
     if(row.manager_id===user.id&&user.access_group?.pmoAuthority!=='staff')continue;
     const membership=await c.query('SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 FOR SHARE',[row.id,user.id]);
     if(!membership.rowCount)throw changed();
