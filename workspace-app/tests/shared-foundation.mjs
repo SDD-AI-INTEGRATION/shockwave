@@ -401,3 +401,24 @@ test('non-finance dashboard never enables workbook widgets and uses scoped metri
   for(const forbidden of ['portfolio-snapshot','portfolio-target','snapshot-finance','dashboardRupiah','planAvailable','actualAvailable'])
     assert.ok(!summary.includes(forbidden),'staff summary must not refer to '+forbidden);
 });
+
+test('v142 special BA templates are packaged in the shared self-hosted workspace',async()=>{
+  const root=new URL('../apps/web/',import.meta.url);
+  const source=new URL('src/',root);
+  const [bast,editor,templates,word,pdf,css,workspace,pkg]=await Promise.all([
+    'bast.tsx','bast-ba-editor.tsx','bast-ba-templates.ts','bast-ba-word.ts','bast-ba-pdf.ts','bast-ba.css','document-workspace.tsx'
+  ].map(name=>readFile(new URL(name,source),'utf8')).concat(readFile(new URL('../package.json',import.meta.url),'utf8')));
+  assert.ok(bast.includes("const baCategory='Berita Acara Khusus'"));
+  assert.ok(bast.includes('<BastBaEditor'));
+  assert.ok(editor.includes("formats=['Word','PDF'] as const"));
+  assert.ok(templates.includes("'unit-test-checklist': {label:'BA Unit Test Checklist'"));
+  assert.ok(word.includes("fetch(import.meta.env.BASE_URL+'ba-templates/'"));
+  assert.ok(pdf.includes("source.dataset.baRevision"));
+  assert.ok(css.includes('.bast-template-picker{margin:0 0 var(--space-3)}'));
+  assert.ok(workspace.includes('pdfBuilder=buildDocumentPdf'));
+  assert.equal(JSON.parse(pkg).dependencies['docx-preview'],'0.4.1');
+  for(const file of ['fsd','sit','uat','go-live-aplikasi','go-live-pekerjaan','pir','pemeriksaan-perangkat','instalasi','serah-terima-perangkat','unit-test-checklist']){
+    const bytes=await readFile(new URL('public/ba-templates/'+file+'.docx',root));
+    assert.equal(bytes.subarray(0,2).toString(),'PK',file+' must be a real DOCX package');
+  }
+});
