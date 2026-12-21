@@ -7,7 +7,7 @@ import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings'
 import { MasterSettings } from './master-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Moon, Plus, Sun } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
 import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, type Appearance, type User } from './ui';
 
@@ -279,9 +279,47 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
 
 type Log = {id:number|string;actor:string|null;action:string;subject:string|null;time:string};
 
+const auditMeanings = {
+  C:'Create = menambahkan data',
+  R:'Read = masuk ke menu / detail data',
+  U:'Update = ubah data',
+  D:'Delete = hapus data',
+  E:'Export = ekspor data',
+  I:'Import = impor data',
+} as const;
+
+function auditCode(action:string):keyof typeof auditMeanings {
+  const value = action.toLowerCase();
+  if (/import/.test(value)) return 'I';
+  if (/export|download/.test(value)) return 'E';
+  if (/delete|archive|remove|revoked/.test(value)) return 'D';
+  if (/create|added|issued|requested/.test(value)) return 'C';
+  if (/read|view|opened/.test(value)) return 'R';
+  return 'U';
+}
+
+function auditMenu(log:Log) {
+  const source = (log.action.startsWith('request.') ? log.subject ?? '' : log.action).toLowerCase();
+  if (/workspace\/users|user\.|\/users/.test(source)) return 'Pengguna';
+  if (/workspace\/groups|group\.|\/groups/.test(source)) return 'Hak akses';
+  if (/master|corporate.target/.test(source)) return 'Master';
+  if (/project|portfolio/.test(source)) return 'Proyek';
+  if (/meeting|mom/.test(source)) return 'Rapat korporat';
+  if (/document|bast|lesson|closure/.test(source)) return 'Dokumen';
+  if (/finance|billing|milestone/.test(source)) return 'Keuangan';
+  if (/assignment/.test(source)) return 'Penunjukan PM';
+  if (/risk/.test(source)) return 'Daftar risiko';
+  if (/operations|logbook/.test(source)) return 'Operasional';
+  return 'Workspace';
+}
+
+function auditTime(log:Log) {
+  return dateLabel(log.time,'short')+' · '+new Date(log.time).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+}
+
 function AuditLog({logs}:{logs:Log[]}) {
   return <section className="panel space-top"><div className="table-heading spaced"><h2>Log aktivitas</h2></div><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
-    {id:'time',label:'Waktu',sort:l=>l.time,render:l=>dateLabel(l.time,'short')+' · '+new Date(l.time).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},
+    {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
     {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor??'Sistem'},
     {id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},
     {id:'about',label:'Objek',render:l=>l.subject},
@@ -291,10 +329,35 @@ function AuditLog({logs}:{logs:Log[]}) {
 export function Audit() {
   const [logs,setLogs]=useState<Log[]|null>(null);
   const [error,setError]=useState('');
-  useEffect(()=>{
-    api<Log[]>('/audit-logs').then(setLogs).catch(error=>setError(error.message));
-  },[]);
-  return <><Heading title="Audit"/>{error?<ErrorBox message={error}/>:logs?<AuditLog logs={logs}/>:<PendingStatus message="Memuat log aktivitas…"/>}</>;
+  const refresh = useCallback(async () => {
+    setError('');
+    try { setLogs(await api<Log[]>('/audit-logs')); }
+    catch (error) { setError((error as Error).message); }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  return <>
+    <Heading title="Audit" description="Tinjau aktivitas pengguna di ruang kerja."/>
+    {error&&<ErrorBox message={error}/>}
+    <section className="panel padded">
+      <h2>Keterangan aksi</h2>
+      <p className="muted">{Object.entries(auditMeanings).map(([code,meaning])=>code+' '+meaning).join(' · ')}</p>
+    </section>
+    <section className="panel space-top">
+      <div className="table-heading spaced">
+        <h2>Log aktivitas</h2>
+        <Button className="button compact" onClick={()=>void refresh()}>Muat ulang</Button>
+      </div>
+      {logs ? <DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
+        {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
+        {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor||'Sistem'},
+        {id:'menu',label:'Menu',sort:auditMenu,render:auditMenu},
+        {id:'code',label:'Aksi',sort:l=>auditCode(l.action),render:l=><Pill>{auditCode(l.action)}</Pill>},
+        {id:'about',label:'Objek / aktivitas',render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
+      ]} empty="Belum ada aktivitas."/> : !error&&<PendingStatus message="Memuat log aktivitas…"/>}
+    </section>
+  </>;
 }
 export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
   const [people,setPeople]=useState<(User&{mfa?:boolean})[]>([]);
