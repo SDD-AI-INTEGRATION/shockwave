@@ -86,9 +86,14 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.ok(revisions.some(revision=>revision.version===oldMom.version));
 
   await navigate('BAST');await picker('bast-project','Proyek');
+  const bastArchiveResponse=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname==='/api/v1/documents/bast');
   await page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
   const bastArchive=page.getByRole('dialog',{name:'Arsip dokumen BAST',exact:true});
   const oldBast=bastRecords[0];
+  const archiveResponse=await bastArchiveResponse;
+  assert.equal(archiveResponse.status(),200,await archiveResponse.text());
+  assert.ok((await archiveResponse.json()).some(record=>record.id===oldBast.id),'Saved BAST is returned by the archive');
+  await bastArchive.getByRole('searchbox',{name:'Cari arsip BAST',exact:true}).fill(oldBast.data.fields.work);
   await bastArchive.getByRole('button',{name:new RegExp('^'+escaped(oldBast.data.fields.work))}).click();
   await bastArchive.waitFor({state:'hidden'});
   assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),oldBast.data.fields.work);
