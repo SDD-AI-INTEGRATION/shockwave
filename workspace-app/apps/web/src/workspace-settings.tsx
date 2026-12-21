@@ -9,17 +9,14 @@ import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
 import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
+import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, hostedWorkspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspaceDataScope, type WorkspacePmoAuthority, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
 
-type DataScope='assigned'|'department'|'all'|'pm_sales'|'assigned_pm_sales';
-type PmoAuthority='none'|'staff'|'manager';
-type DirectoryGroup=WorkspaceGroup&{approve?:boolean;dataScope?:DataScope;pmoAuthority?:PmoAuthority};
+type DirectoryGroup=WorkspaceGroup&{approve?:boolean;dataScope?:WorkspaceDataScope;pmoAuthority?:WorkspacePmoAuthority};
 type Directory={groups:DirectoryGroup[];people:WorkspacePerson[];units:MasterEntry[]};
-const blankGroup={name:'',unitId:'',permissions:{} as WorkspacePermissions,approve:false,dataScope:'pm_sales' as DataScope,pmoAuthority:'none' as PmoAuthority};
+const blankGroup={name:'',unitId:'',permissions:{} as WorkspacePermissions,approve:false,dataScope:'pm_sales' as WorkspaceDataScope,pmoAuthority:'none' as WorkspacePmoAuthority};
 const selfHosted=import.meta.env.MODE==='self-hosted';
 const rolesForUnit=(groups:WorkspaceGroup[],unitId:string)=>groups.filter(group=>group.id===superAdminId||group.unitId===unitId);
-const visibleMenuIds=new Set<string>(workspaceMenus.map(([id])=>id));
 
 export function DocumentSettings(){
   return <section className="panel padded settings-document">
@@ -80,11 +77,9 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       object:group.name.trim(),confirmLabel:editGroup?'Simpan hak akses':'Buat grup',
       consequence:editGroup?'Hak akses baru akan berlaku untuk seluruh anggota grup ini.':'Grup baru akan tersedia saat mengatur akses pengguna.',
       run:async()=>{
-        const savedBody=selfHosted?{
-          ...payload,
-          ...hostedGroupPermissions(payload,editGroup),
+        const savedBody=selfHosted?hostedWorkspaceGroupWritePayload(payload,editGroup,{
           approve:group.approve,dataScope:group.dataScope,pmoAuthority:group.pmoAuthority,
-        }:payload;
+        }):payload;
         await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',savedBody);
         setPending(undefined);setEditGroup(undefined);notify('Hak akses grup disimpan.');await refresh();
       },
@@ -234,7 +229,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
               disabled={busy} aria-label={(selfHosted?'Ubah Department dan role ':'Ubah grup ')+person.name} title={selfHosted?'Ubah Department dan role':'Ubah grup'} onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId,unitId:person.unitId??''})}}>
               <Pencil size={16}/>
             </Button>}
-            {!selfHosted&&!person.pendingActivation&&<Button type="button" className="icon-button" disabled={busy}
+            {(!selfHosted||person.id===currentUserId)&&!person.pendingActivation&&<Button type="button" className="icon-button" disabled={busy}
               aria-label={'Ubah Department '+person.name} title="Ubah Department" onClick={()=>{setError('');setUnitOwner(person)}}><Building2 size={16}/></Button>}
             {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger"
               disabled={busy} aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
@@ -314,13 +309,13 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             {directory?.units.filter(unit=>unit.kind==="unit"&&unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </Select>}</FormField>}
         {selfHosted&&directory?.units.find(unit=>unit.id===group.unitId)?.code?.trim().toLowerCase()==='pmo'&&
-          <FormField label="Kewenangan PMO"><Select value={group.pmoAuthority} onChange={event=>setGroup({...group,pmoAuthority:event.target.value as PmoAuthority})}>
+          <FormField label="Kewenangan PMO"><Select value={group.pmoAuthority} onChange={event=>setGroup({...group,pmoAuthority:event.target.value as WorkspacePmoAuthority})}>
             <option value="none">Tanpa kewenangan khusus</option><option value="staff">Staff PMO</option><option value="manager">Manager PMO</option>
           </Select></FormField>}
         <fieldset><legend>Izin per menu</legend>
           <p className="muted">Persetujuan dan tindakan khusus administrator tetap mengikuti aturan modul.</p>
           {selfHosted&&<>
-            <FormField label="Cakupan data proyek"><Select value={group.dataScope} onChange={event=>setGroup({...group,dataScope:event.target.value as DataScope})}>
+            <FormField label="Cakupan data proyek"><Select value={group.dataScope} onChange={event=>setGroup({...group,dataScope:event.target.value as WorkspaceDataScope})}>
               {group.dataScope==='assigned'&&<option value="assigned">Penugasan (aturan lama)</option>}
               {group.dataScope==='department'&&<option value="department">Department (aturan lama)</option>}
               {group.dataScope==='assigned_pm_sales'&&<option value="assigned_pm_sales">Penugasan atau proyek sebagai PM atau Sales</option>}
@@ -352,17 +347,4 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       confirmLabel={pending.confirmLabel} deleteAction={pending.deleteAction} pending={busy?(pending.deleteAction?'Menghapus…':'Menyimpan…'):undefined} error={error}
       onCancel={()=>{if(!busy){setPending(undefined);setError('')}}} onConfirm={()=>void run(pending.run)}/>}
   </div>;
-}
-
-function hostedGroupPermissions(payload:ReturnType<typeof workspaceGroupWritePayload>,group:DirectoryGroup|null|undefined) {
-  // The UI shows the workspace menus. Keep permissions for other modules when saving an existing role.
-  const hiddenMenus=group?.menus.filter(id=>!visibleMenuIds.has(id))??[];
-  const previous=group?.permissions;
-  const menus=[...payload.menus,...hiddenMenus];
-  const permissions={...payload.permissions};
-  for(const id of hiddenMenus) {
-    const legacyActions:WorkspaceAction[]=group?.edit&&String(id)!=='portfolio'?['read','create','update','delete']:['read'];
-    permissions[id]=previous?.[id]??legacyActions;
-  }
-  return {menus,permissions,edit:menus.some(id=>permissions[id]?.some(action=>action!=='read'))};
 }

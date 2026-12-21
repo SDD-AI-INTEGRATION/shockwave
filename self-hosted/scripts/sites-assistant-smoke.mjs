@@ -168,7 +168,14 @@ try {
   await personalTab.focus();
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
-  assert.deepEqual(await settingsTabs.getByRole('tab').allTextContents(),['Personal','Pengguna','Dokumen','Master']);
+  assert.deepEqual(await settingsTabs.getByRole('tab').allTextContents(),['Personal','Pengguna','Dokumen','Recycle Bin','Master']);
+  const recycleTab=settingsTabs.getByRole('tab',{name:'Recycle Bin',exact:true});
+  assert.equal(await recycleTab.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await recycleTab.getAttribute('aria-selected'),'false');
+  await page.keyboard.press('Enter');
+  await page.getByRole('region',{name:'Recycle Bin',exact:true}).getByText('Recycle Bin kosong.',{exact:true}).waitFor();
+  await recycleTab.focus();
+  await page.keyboard.press('ArrowLeft');
   const documentsTab=settingsTabs.getByRole('tab',{name:'Dokumen',exact:true});
   assert.equal(await documentsTab.evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Enter');
@@ -226,15 +233,44 @@ try {
   assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
   assert.equal(await qaRow.getByRole('cell').count(),5);
   assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
-  // C317: built-in groups remain visible and protected, without the redundant label.
-  const builtInGroups=page.locator('.workspace-groups');
-  for(const name of ['Super Admin','Administrator PMO']){
-    const group=builtInGroups.locator('.history-row').filter({has:page.getByText(name,{exact:true})});
-    await group.waitFor();
-    assert.equal(await group.getByRole('button',{name:'Atur hak akses',exact:true}).count(),0,'Built-in group must remain protected: '+name);
-    assert.equal(await group.getByRole('button',{name:'Hapus grup '+name,exact:true}).count(),0);
-  }
+  // Directory roles now appear under their Department. Global Super Admin is assignable from the user dialog.
+  const departmentTable=page.getByRole('region',{name:'Department',exact:true});
+  const workspaceResponse=await page.request.get(origin+'/api/v1/workspace');
+  assert.equal(workspaceResponse.status(),200);
+  const workspaceDirectory=await workspaceResponse.json();
+  const pmoAdminGroup=workspaceDirectory.groups.find(group=>group.id==='workspace-admin');
+  const pmoUnit=workspaceDirectory.units.find(unit=>unit.id===pmoAdminGroup?.unitId);
+  assert.ok(pmoUnit,'Administrator PMO must belong to a Department');
+  const roleButton=unitName=>departmentTable.getByRole('row').filter({has:page.getByText(unitName,{exact:true})})
+    .getByRole('button',{name:'Role akses',exact:true});
+  await roleButton(pmoUnit.name).click();
+  const pmoRoles=departmentTable.locator('.department-role-details');
+  const pmoAdminRow=pmoRoles.locator('.history-row').filter({has:page.getByText('Administrator PMO',{exact:true})});
+  await pmoAdminRow.getByRole('button',{name:'Atur hak akses',exact:true}).waitFor();
+  assert.equal(await pmoAdminRow.getByRole('button',{name:'Hapus grup Administrator PMO',exact:true}).count(),0);
+  assert.equal(await pmoRoles.getByText('Super Admin',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'Tambah pengguna',exact:true}).click();
+  const addUserDialog=page.getByRole('dialog',{name:'Tambah pengguna',exact:true});
+  await addUserDialog.locator('select[name=unitId]').selectOption(qaUnit);
+  assert.deepEqual(await addUserDialog.locator('select[name=groupId] option').filter({hasText:'Super Admin'}).allTextContents(),['Super Admin']);
+  await page.keyboard.press('Escape');
+  await addUserDialog.waitFor({state:'hidden'});
   assert.equal(await page.locator('.settings-admin').getByText('Bawaan',{exact:true}).count(),0,'C317: redundant built-in labels must not be displayed');
+  await roleButton('QA Unit').click();
+  const qaRoles=departmentTable.locator('.department-role-details');
+  await qaRoles.locator('.history-row').filter({has:page.getByText('QA Delete Group',{exact:true})})
+    .getByRole('button',{name:'Atur hak akses',exact:true}).click();
+  const groupEditor=page.getByRole('dialog',{name:'Atur hak akses grup',exact:true});
+  assert.equal(await groupEditor.getByLabel('Department',{exact:true}).inputValue(),'QA Unit');
+  await groupEditor.getByRole('button',{name:'Simpan grup',exact:true}).click();
+  const saveRole=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname.endsWith('/groups/'+deleteGroup));
+  await page.getByRole('dialog',{name:'Ubah hak akses grup',exact:true}).getByRole('button',{name:'Simpan hak akses',exact:true}).click();
+  const savedRole=await saveRole;
+  assert.equal(savedRole.status(),200,await savedRole.text());
+  await groupEditor.waitFor({state:'hidden'});
+  assert.deepEqual((await pool.query('SELECT master_unit_id,can_edit,permissions FROM access_groups WHERE id=$1',[deleteGroup])).rows[0],{
+    master_unit_id:qaUnit,can_edit:false,permissions:{dashboard:['read'],projects:['read']},
+  });
   assert.equal(await qaRow.getByRole('button',{name:'Hapus pengguna Sites QA',exact:true}).count(),0);
   const deleteUserButton=usersTable.getByRole('button',{name:'Hapus pengguna QA Delete User',exact:true});
   await deleteUserButton.click();
@@ -247,13 +283,13 @@ try {
   await deleteUserDialog.waitFor({state:'hidden'});
   await deleteUserButton.waitFor({state:'detached'});
   assert.equal((await pool.query('SELECT active FROM users WHERE id=$1',[deleteUser])).rows[0].active,false);
-  await builtInGroups.getByRole('button',{name:'Hapus grup QA Occupied Group',exact:true}).click();
+  await qaRoles.getByRole('button',{name:'Hapus grup QA Occupied Group',exact:true}).click();
   const deleteGroupDialog=page.getByRole('dialog',{name:'Hapus grup',exact:true});
   await deleteGroupDialog.getByRole('button',{name:'Hapus grup',exact:true}).click();
   await deleteGroupDialog.getByText(/Pindahkan anggota grup sebelum menghapusnya/).waitFor();
   await deleteGroupDialog.getByRole('button',{name:'Batal',exact:true}).click();
   await deleteGroupDialog.waitFor({state:'hidden'});
-  const emptyGroupButton=builtInGroups.getByRole('button',{name:'Hapus grup QA Delete Group',exact:true});
+  const emptyGroupButton=qaRoles.getByRole('button',{name:'Hapus grup QA Delete Group',exact:true});
   await emptyGroupButton.click();
   await deleteGroupDialog.getByRole('button',{name:'Hapus grup',exact:true}).click();
   await deleteGroupDialog.waitFor({state:'hidden'});

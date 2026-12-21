@@ -43,6 +43,26 @@ export function workspaceGroupWritePayload(input:Pick<WorkspaceGroup,'name'|'uni
   return {name:input.name,unitId,menus,edit,permissions};
 }
 
+export type WorkspaceDataScope='assigned'|'department'|'all'|'pm_sales'|'assigned_pm_sales';
+export type WorkspacePmoAuthority='none'|'staff'|'manager';
+type HostedPolicy={approve:boolean;dataScope:WorkspaceDataScope;pmoAuthority:WorkspacePmoAuthority};
+type PreviousRole={menus:readonly string[];edit:boolean;permissions?:Partial<Record<string,WorkspaceAction[]>>};
+
+export function hostedWorkspaceGroupWritePayload(
+  payload:ReturnType<typeof workspaceGroupWritePayload>, previous:PreviousRole|null|undefined, policy:HostedPolicy,
+){
+  const visibleMenus=new Set<string>(workspaceMenus.map(([id])=>id));
+  const hiddenMenus=previous?.menus.filter(id=>!visibleMenus.has(id))??[];
+  const menus=[...payload.menus,...hiddenMenus];
+  const permissions:Partial<Record<string,WorkspaceAction[]>>={...payload.permissions};
+  // These modules are managed outside the workspace matrix. Retain their grants.
+  for(const id of hiddenMenus){
+    const legacyActions:WorkspaceAction[]=previous?.edit&&id!=='portfolio'?['read','create','update','delete']:['read'];
+    permissions[id]=previous?.permissions?.[id]??legacyActions;
+  }
+  return {...payload,...policy,menus,permissions,edit:menus.some(id=>permissions[id]?.some(action=>action!=='read'))};
+}
+
 export function groupPermissions(group:WorkspaceGroup):WorkspacePermissions {
   return group.permissions??Object.fromEntries(group.menus.map(menu=>[menu,
     workspaceMenuActions(menu).filter(([action])=>action==='read'||group.edit&&(!['lesson-learned','bast'].includes(menu)||action!=='delete'||group.builtin)).map(([action])=>action)]));
