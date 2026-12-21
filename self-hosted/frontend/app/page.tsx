@@ -5,6 +5,7 @@ import { ProjectWorkspace, type ProjectSort } from "./pmo/project-workspace";
 import { Dialog } from "./pmo/ui";
 import { PmoSuite, PortfolioTools, pmoPages } from "./pmo/suite";
 import { LessonsPage } from "./pmo/lessons";
+import { AuditPage } from "./pmo/audit";
 import { AccountSettings, useAppearance } from "./pmo/account-settings";
 import { api, type Project, type User } from "./pmo/client";
 import { AdminPanel, ProjectManagement, PasswordPanel } from "./pmo/management";
@@ -132,6 +133,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     { name: "Asisten PMO", icon: Bot }, { name: "Knowledge Base", icon: BookOpen },
     { name: "Persetujuan", icon: Stamp }, { name: "Action Items", icon: ListChecks },
   ] },
+  { label: "Admin", items: [{ name: "Audit", icon: ShieldCheck, adminOnly: true }] },
   { label: "Pengaturan", items: [
     { name: "Pengaturan akun", icon: KeyRound }, { name: "Pengaturan proyek", icon: Settings2 },
     { name: "Administrasi", icon: UserCog, adminOnly: true },
@@ -151,6 +153,7 @@ const pageMenus: Record<string, MenuKey> = {
   "Keuangan & Termin": "finance", "Dokumen & OCR": "documents", "Penutupan Proyek": "closure",
 };
 function mayOpen(user: User, page: string) {
+  if ((page === "Audit" || page === "Administrasi") && user.role !== "admin") return false;
   return user.role === "admin" || page === "Pengaturan akun" ||
     page !== "Administrasi" && (!user.access_group || user.access_group.menus.includes(pageMenus[page]));
 }
@@ -534,7 +537,9 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
           </div>
         </header>
         <main className="workspace-main">
-          {page === "Portfolio Health" ? (
+          {page === "Audit" ? (
+            <AuditPage />
+          ) : page === "Portfolio Health" ? (
             <PortfolioHealthPage user={user} />
           ) : page === "Kapasitas Resource" ? (
             <WorkloadPage user={user} />
