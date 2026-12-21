@@ -5,6 +5,7 @@ import { PasskeySettings, canUsePasskeys, loginWithPasskey } from './passkeys';
 import { PasswordField, TextInput, Select } from './form-controls';
 import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings';
 import { MasterSettings } from './master-settings';
+import { RecycleBin } from './recycle-bin';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Moon, Plus, Sun } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -224,15 +225,16 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
 }
 
 export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
-  type Category='personal'|'access'|'master'|'documents'|'target';
+  type Category='personal'|'access'|'master'|'documents'|'target'|'recycle';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
   const selfHosted=import.meta.env.MODE==='self-hosted';
   if(user.workspaceAdmin){
     settingsTabs.push({id:'access',label:'Pengguna'});
     settingsTabs.push({id:'documents',label:'Dokumen'});
+    if(selfHosted)settingsTabs.push({id:'recycle',label:'Recycle Bin'});
   }
-  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin);
+  const canManageMaster=selfHosted&&Boolean(user.workspaceAdmin||user.pmoAdmin);
   if(canManageMaster||projectContent)settingsTabs.push({id:'master',label:'Master'});
   // Keep the existing read-only target access for finance users without admin access.
   const canReadTarget=selfHosted&&Boolean(user.financeAccess);
@@ -253,10 +255,11 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
   const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
-    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
+    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} canManageSystemMaster={selfHosted&&Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
+      :selected==='recycle'&&user.workspaceAdmin?<RecycleBin notify={notify} changed={masterChanged}/>
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
@@ -265,8 +268,8 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
+        {selfHosted&&!user.demo&&<details className="space-top"><summary>Passkey</summary><PasskeySettings notify={notify}/></details>}
       </section>
-      {selfHosted&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>

@@ -23,13 +23,14 @@ export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterE
 
 type MasterSettingsProps={notify:(message:string)=>void;changed:()=>void};
 
-export function MasterSettings({notify,changed,canManageMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
-  canManageMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
+export function MasterSettings({notify,changed,canManageMaster,canManageSystemMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
+  canManageMaster:boolean;canManageSystemMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
 }){
   const tabs:Array<{id:MasterTab;label:string}>=[];
-  if(canManageMaster)tabs.push({id:'corporate-target',label:'Target Korporat'},{id:'customer',label:'Customer'});
+  if(canManageSystemMaster)tabs.push({id:'corporate-target',label:'Target Korporat'});
+  if(canManageMaster)tabs.push({id:'customer',label:'Customer'});
   if(projectContent)tabs.push({id:'project',label:'Proyek'});
-  if(canManageMaster)tabs.push({id:'imports',label:'Riwayat Impor'});
+  if(canManageSystemMaster)tabs.push({id:'imports',label:'Riwayat Impor'});
   const [directory,setDirectory]=useState<MasterDirectory>();
   const [kind,setKind]=useState<MasterTab>('corporate-target');
   const [error,setError]=useState('');
@@ -38,7 +39,7 @@ export function MasterSettings({notify,changed,canManageMaster,projectContent,sh
     return api<MasterDirectory>('/workspace/master').then(setDirectory).catch(e=>setError(e.message));
   }
   useEffect(()=>{if(canManageMaster)void load()},[canManageMaster]);
-  const current=showProjects||!canManageMaster?'project':kind;
+  const current=showProjects||!canManageMaster?'project':tabs.some(tab=>tab.id===kind)?kind:'customer';
   return <TabWorkspace label="Jenis data master" tabs={tabs} value={current} onChange={next=>{
     if(next==='project')openProjects();else {setKind(next);if(showProjects)closeProjects()}
   }} secondary>
@@ -49,8 +50,9 @@ export function MasterSettings({notify,changed,canManageMaster,projectContent,sh
   </TabWorkspace>;
 }
 
-export function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettingsProps&{
+export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,selectedUnitId,unitDetails}:MasterSettingsProps&{
   kind:MasterKind;directory:MasterDirectory;onUpdate:(directory:MasterDirectory)=>void;
+  onOpenUnit?:(unit:MasterEntry)=>void;selectedUnitId?:string;unitDetails?:ReactNode;
 }){
   const [filter,setFilter]=useState<Status>('all');
   const [query,setQuery]=useState('');
@@ -106,6 +108,9 @@ export function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettin
       </div>
       {error&&editing===undefined&&!confirmation&&<div className="padded"><ErrorBox message={error}/></div>}
       <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} paginate={false}
+        onRowClick={onOpenUnit}
+        rowClass={row=>row.id===selectedUnitId?'department-selected':''}
+        renderExpandedRow={row=>row.id===selectedUnitId?unitDetails:null}
         empty={query.trim()||filter!=='all'?'Tidak ada data yang cocok.':'Belum ada data '+label+'.'} columns={[
           {id:'name',label:'Nama',sort:row=>row.name,render:row=><><strong>{row.name}</strong>
             {row.userId&&<small className="block muted">{directory.people.find(person=>person.id===row.userId)?.email}</small>}</>},
@@ -114,6 +119,7 @@ export function MasterList({kind,directory,onUpdate,notify,changed}:MasterSettin
           ...(kind==='customer'?[{id:'shortName',label:'Nama singkat',render:(row:MasterEntry)=>row.shortName||'—'}]:[]),
           {id:'status',label:'Status',render:row=><Pill tone={row.active?'green':'neutral'}>{row.active?'Aktif':'Nonaktif'}</Pill>},
           {id:'action',label:'Tindakan',render:row=><div className="row-actions">
+            {onOpenUnit&&<Button type="button" className="button compact" aria-expanded={row.id===selectedUnitId} onClick={()=>onOpenUnit(row)}>Role akses</Button>}
             <Button type="button" className="icon-button" aria-label={'Edit '+row.name} title="Edit" onClick={()=>edit(row)}><Pencil size={16}/></Button>
             <Button type="button" className="button compact" onClick={()=>{setError('');setConfirmation({row,remove:false})}}>{row.active?'Nonaktifkan':'Aktifkan'}</Button>
             <Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus '+row.name} title={'Hapus '+label}
