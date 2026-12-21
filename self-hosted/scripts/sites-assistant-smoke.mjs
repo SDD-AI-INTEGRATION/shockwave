@@ -1421,6 +1421,10 @@ try {
     await memberPage.getByRole('region',{name:'Daftar proyek',exact:true}).waitFor();
     assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0,'Users without an accessible portfolio retain direct operational access');
     if(index===0)assert.equal(await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0,'Finance capability is still required for the portfolio');
+    await memberPage.getByRole('region',{name:'Filter dashboard operasional',exact:true}).waitFor();
+    await memberPage.getByRole('region',{name:'Ringkasan operasional dalam cakupan',exact:true}).waitFor();
+    assert.equal(await memberPage.locator('.snapshot-portfolio-page .snapshot-portfolio-summary [data-portfolio-metric]').count(),0,'Scoped dashboard must not display finance metrics');
+    assert.equal((await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6')).status(),403,'Finance snapshot endpoint remains forbidden to non-finance users');
     assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
     assert.equal((await memberPage.request.patch(origin+'/api/v1/workspace/user-unit',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{userId:member.id,unitId:qaUnit}})).status(),403,'Non-admins cannot assign user units');
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
@@ -1442,7 +1446,9 @@ try {
     // Picker options come exclusively from the authenticated project list.
     const memberSearch=memberPage.getByRole('searchbox',{name:'Cari dalam daftar proyek',exact:true});
     await memberSearch.fill('Proyek Bersama QA');
-    const memberOptions=memberPage.locator('.projects-panel .portfolio-multi-options');
+    // Unified staff dashboard moves the scoped picker into the top filter panel.
+    // Never locate it through the old .projects-panel container.
+    const memberOptions=memberPage.locator('.scoped-operational-dashboard .portfolio-controls .portfolio-multi-options');
     await memberOptions.waitFor();
     assert.equal(await memberOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).count(),index===0?1:0);
     await memberSearch.press('Escape');
