@@ -95,8 +95,9 @@ export function DocumentEditorFooter({children,status}:{children:ReactNode;statu
   </div>;
 }
 
-export function DocumentPreview({children,toolbar,actions,className='',paper,showRefreshStatus=false,landscape=false}:{
+export function DocumentPreview({children,toolbar,actions,className='',paper,showRefreshStatus=false,landscape=false,pdfBuilder=buildDocumentPdf}:{
   children:ReactNode;toolbar?:ReactNode;actions?:ReactNode;className?:string;paper:RefObject<HTMLElement>;showRefreshStatus?:boolean;landscape?:boolean;
+  pdfBuilder?:(source:HTMLElement,name:string)=>Promise<Blob>;
 }){
   const [pdf,setPdf]=useState<PDFDocumentProxy>();
   const [page,setPage]=useState(1);
@@ -126,14 +127,14 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
       if(dirty&&panel?.clientWidth)timer=setTimeout(()=>void generate(),220);
     }
     async function generate(){
-      if(!source||!panel?.clientWidth||!active||running||!dirty)return;
+      if(!source?.childElementCount||!panel?.clientWidth||!active||running||!dirty)return;
       dirty=false;
       running=true;
       setRendering(true);
       setError('');
       try{
         const [blob,pdfjs,worker]=await Promise.all([
-          buildDocumentPdf(source,'Pratinjau'),
+          pdfBuilder(source,'Pratinjau'),
           import('pdfjs-dist'),
           import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
         ]);
@@ -160,7 +161,7 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
     sizes.observe(panel);
     void generate();
     return ()=>{active=false;retryRender.current=undefined;clearTimeout(timer);sizes.disconnect();mutations.disconnect()};
-  },[paper]);
+  },[paper,pdfBuilder]);
 
   useEffect(()=>()=>{if(pdf)void pdf.destroy()},[pdf]);
 
