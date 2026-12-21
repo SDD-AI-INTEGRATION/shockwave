@@ -1,0 +1,21 @@
+/* Scoped operational dashboard: same portfolio layout grammar, no finance widgets. */
+.scoped-operational-summary .hero-number{font-variant-numeric:tabular-nums}
+.scoped-operational-summary .composition{margin-top:12px;min-height:5px}
+.scoped-operational-summary .composition-labels strong{font-variant-numeric:tabular-nums}
+.scoped-operational-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scoped-operational-charts>section:last-child{grid-column:1/-1}
+.scoped-operational-bar-row{display:grid;gap:7px;margin-top:14px;min-width:0}
+.scoped-operational-bar-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;font-size:var(--type-ui)}
+.scoped-operational-bar-heading span{min-width:0;overflow-wrap:anywhere}
+.scoped-operational-bar-heading strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scoped-operational-track{height:9px;border-radius:999px;background:var(--soft);border:1px solid var(--line);overflow:hidden}
+.scoped-operational-track>span{display:block;height:100%;border-radius:inherit}
+.scoped-operational-dashboard .portfolio-controls .table-toolbar{padding:0;border:0}
+.scoped-operational-dashboard .portfolio-controls>.portfolio-metadata-filter{border-top:1px solid var(--line);padding-top:12px}
+.scoped-operational-dashboard .portfolio-controls .portfolio-filter-grid{padding-top:12px}
+.scoped-operational-dashboard .snapshot-report-heading h2{font-size:var(--type-section)}
+.scoped-operational-dashboard .portfolio-workbook-list .table-heading{padding:0}
+@media(max-width:680px){
+  .scoped-operational-charts{grid-template-columns:minmax(0,1fr)}
+  .scoped-operational-charts>section:last-child{grid-column:auto}
+}

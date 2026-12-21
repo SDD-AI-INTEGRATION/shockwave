@@ -1,3 +1,4 @@
+import {operationalExportHeaders,operationalExportRows} from '../../../packages/shared/operational-dashboard';
 import { contractAmount, parseContractDates, type ProjectRow, pillarOptions, projectStatuses, resolvePillar, type Project } from '../../../packages/shared/domain';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
 import { masterFields, masterLabels, projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectImportRow, type ProjectOption } from '../../../packages/shared/project-entry';
@@ -159,6 +160,18 @@ export function downloadImportReport(rows:ImportReview[],saved:boolean,commitErr
       row.status==='valid'?(saved?'Berhasil':commitError?'Gagal':'Belum disimpan'):['invalid','missing-reference'].includes(row.status)?'Gagal':'Dilewati',
       row.status==='valid'?(commitError||(saved?'Proyek ditambahkan.':row.message)):row.message]),
   ]);
+}
+
+/** Non-financial export for readers without finance.read; explicit columns only. */
+export async function downloadOperationalProjectRows(projects:ProjectRow[]){
+  const {default:ExcelJS}=await import('exceljs');
+  const workbook=new ExcelJS.Workbook();
+  const sheet=workbook.addWorksheet('Proyek Operasional',{views:[{state:'frozen',ySplit:1}]});
+  sheet.addRow([...operationalExportHeaders]);
+  sheet.getRow(1).font={bold:true};
+  sheet.columns.forEach((column,index)=>{column.width=index===3?52:22});
+  for(const values of operationalExportRows(projects))sheet.addRow(values);
+  downloadFile(new Blob([await workbook.xlsx.writeBuffer() as BlobPart],{type:spreadsheetType}),'Proyek-Operasional-Shockwave.xlsx');
 }
 
 export async function downloadProjectRows(projects:ProjectRow[]){
