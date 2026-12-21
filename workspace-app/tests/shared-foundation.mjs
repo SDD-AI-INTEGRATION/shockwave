@@ -323,3 +323,32 @@ import './server-auth-capabilities.mjs';
 import './snapshot-dashboard-period.mjs';
 import './snapshot-dashboard.mjs';
 import './snapshot-dashboard-export.mjs';
+
+// Regression: edit-group operations must preserve the Department from the
+// directory. A missing unitId used to return "unitId: Invalid input".
+test('workspace group permission saves include Department and preserve read-only grants', async()=>{
+  const {workspaceGroupWritePayload}=await bundledCanonical('workspace-admin');
+  const unitId='ee9c5730-ffb9-4871-9529-c1c4489489d2';
+  const payload=workspaceGroupWritePayload({name:'Staff PMO',unitId,permissions:{
+    dashboard:['read'],projects:['read'],operations:['read','update'],assistant:['read']
+  }});
+  assert.equal(payload.unitId,unitId);
+  assert.deepEqual(payload.menus,['dashboard','projects','operations','assistant']);
+  assert.equal(payload.edit,true);
+  assert.deepEqual(payload.permissions,{dashboard:['read'],projects:['read'],operations:['read','update'],assistant:['read']});
+  assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',permissions:{projects:['read']}}),/Department/);
+  assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',unitId:'invalid',permissions:{projects:['read']}}),/Department/);
+  const ui=await readFile(new URL('../apps/web/src/workspace-settings.tsx',import.meta.url),'utf8');
+  assert.ok(ui.includes('workspaceGroupWritePayload(group)'));
+  assert.ok(ui.includes("editGroup?'PUT':'POST',payload"));
+});
+
+// Display identity must come from the real access group, never from legacy
+// edit/read-only compatibility roles used internally by the old UI.
+test('self-hosted user profile and sidebar show actual access group',async()=>{
+  const root=new URL('../apps/web/src/',import.meta.url);
+  const [main,account,ui]=await Promise.all(['main.tsx','account.tsx','ui.tsx'].map(name=>readFile(new URL(name,root),'utf8')));
+  assert.ok(main.includes("user.accessGroupName||roleNames[user.role]"));
+  assert.ok(account.includes("user.accessGroupName||roleNames[user.role]"));
+  assert.ok(ui.includes('accessGroupName?:string'));
+});

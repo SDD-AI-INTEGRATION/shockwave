@@ -29,7 +29,20 @@ export const groupSchema=z.object({
       actions.every(action=>workspaceMenuActions(menu).some(([supported])=>action===supported));
   })
 ));
-export type WorkspaceGroup=z.infer<typeof groupSchema>&{id:string;builtin?:boolean};
+export type WorkspaceGroup=z.infer<typeof groupSchema>&{id:string;builtin?:boolean;unitId?:string};
+
+// The production directory API requires Department on every group mutation.
+// Keeping it in the same payload prevents permission-only saves from failing
+// validation or accidentally changing group ownership.
+export function workspaceGroupWritePayload(input:Pick<WorkspaceGroup,'name'|'unitId'>&{permissions:WorkspacePermissions}){
+  const unitId=input.unitId?.trim()??'';
+  if(!z.uuid().safeParse(unitId).success)throw new Error('Department grup belum dipilih atau tidak valid.');
+  const menus=workspaceMenus.map(([id])=>id).filter(id=>input.permissions[id]?.includes('read'));
+  const permissions=Object.fromEntries(menus.map(id=>[id,input.permissions[id]??[]])) as WorkspacePermissions;
+  const edit=menus.some(id=>permissions[id]?.some(action=>action!=='read'));
+  return {name:input.name,unitId,menus,edit,permissions};
+}
+
 export function groupPermissions(group:WorkspaceGroup):WorkspacePermissions {
   return group.permissions??Object.fromEntries(group.menus.map(menu=>[menu,
     workspaceMenuActions(menu).filter(([action])=>action==='read'||group.edit&&(!['lesson-learned','bast'].includes(menu)||action!=='delete'||group.builtin)).map(([action])=>action)]));

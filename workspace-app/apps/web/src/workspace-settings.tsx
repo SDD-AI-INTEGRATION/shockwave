@@ -9,11 +9,11 @@ import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
 import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { superAdminId, groupPermissions, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
+import { superAdminId, groupPermissions, workspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspacePermissions, type WorkspaceGroup, type WorkspaceMenu, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
 
 type Directory={groups:WorkspaceGroup[];people:WorkspacePerson[];units:MasterEntry[]};
-const blankGroup={name:'',menus:[] as WorkspaceMenu[],edit:false,permissions:{} as WorkspacePermissions};
+const blankGroup={name:'',unitId:'',menus:[] as WorkspaceMenu[],edit:false,permissions:{} as WorkspacePermissions};
 
 export function DocumentSettings(){
   return <section className="panel padded settings-document">
@@ -48,20 +48,25 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
     finally{working.current=false;setBusy(false)}
   }
   function startGroup(value:WorkspaceGroup|null){
-    setError('');setEditGroup(value);setGroup(value?{name:value.name,menus:value.menus,edit:value.edit,permissions:groupPermissions(value)}:blankGroup);
+    setError('');setEditGroup(value);setGroup(value?{name:value.name,unitId:value.unitId??'',menus:value.menus,edit:value.edit,permissions:groupPermissions(value)}:blankGroup);
   }
   function saveGroup(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     setError('');
-    const menus=workspaceMenus.map(([id])=>id).filter(id=>group.permissions[id]?.includes('read'));
-    const permissions=Object.fromEntries(menus.map(id=>[id,group.permissions[id]]));
-    const edit=menus.some(id=>permissions[id]?.some(action=>action!=='read'));
+    let payload:ReturnType<typeof workspaceGroupWritePayload>;
+    try{payload=workspaceGroupWritePayload(group)}
+    catch(e){setError((e as Error).message);return}
+    // New groups can only be created in an active Department. For existing
+    // groups, keep the original mapping even if the unit was later disabled.
+    if(!directory?.units.some(unit=>unit.id===payload.unitId&&(editGroup||unit.active))){
+      setError('Department grup tidak tersedia. Periksa pemetaan Department.');return;
+    }
     setPending({
       title:editGroup?'Ubah hak akses grup':'Buat grup',
       object:group.name.trim(),confirmLabel:editGroup?'Simpan hak akses':'Buat grup',
       consequence:editGroup?'Hak akses baru akan berlaku untuk seluruh anggota grup ini.':'Grup baru akan tersedia saat mengatur akses pengguna.',
       run:async()=>{
-        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',{name:group.name,menus,edit,permissions});
+        await api('/workspace/groups'+(editGroup?'/'+editGroup.id:''),editGroup?'PUT':'POST',payload);
         setPending(undefined);setEditGroup(undefined);notify('Hak akses grup disimpan.');await refresh();
       },
     });
@@ -249,6 +254,12 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
     </form></Dialog>}
     {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':'Tambah grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama grup" required/><TextInput required maxLength={80} placeholder="Tim Infrastruktur" value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
+        <FormField label="Department" required>{editGroup
+          ?<p className="muted">{directory?.units.find(unit=>unit.id===group.unitId)?.name??"Department tidak ditemukan"} · Tidak dapat diubah pada pengaturan hak akses.</p>
+          :<Select name="unitId" required value={group.unitId} onChange={event=>setGroup({...group,unitId:event.target.value})}>
+            <option value="">Pilih Department</option>
+            {directory?.units.filter(unit=>unit.kind==="unit"&&unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
+          </Select>}</FormField>
         <fieldset><legend>Izin per menu</legend>
           <p className="muted">Persetujuan dan tindakan khusus administrator tetap mengikuti aturan modul.</p>
           <Checkbox checked={allMenus} onChange={event=>setGroup(current=>({...current,permissions:event.target.checked
