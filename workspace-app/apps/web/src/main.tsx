@@ -69,6 +69,7 @@ function App() {
   const [user,setUser]=useState<User|null>(null);
   const [demo,setDemo]=useState(false);
   const [resetAvailable,setResetAvailable]=useState(false);
+  const [passkeyAvailable,setPasskeyAvailable]=useState(false);
 
 
   const [booting,setBooting]=useState(true);
@@ -202,9 +203,9 @@ function App() {
     let live=true;
     (async()=>{
       try {
-        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean}>('/auth/me');
+        const session=await api<{user:User|null;demoEnabled:boolean;resetAvailable:boolean;passkeyAvailable?:boolean}>('/auth/me');
         const current=session.user || (session.demoEnabled && location.hash!=='#login' && !location.hash.startsWith('#reset/') ? (await api<{user:User}>('/auth/demo','POST')).user : null);
-        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);}
+        if(live){setUser(current);setDemo(session.demoEnabled);setResetAvailable(session.resetAvailable);setPasskeyAvailable(Boolean(session.passkeyAvailable));}
       } catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBooting(false)}
     })();
@@ -330,7 +331,7 @@ function App() {
     projectScroll.current=0;
   }
   if(booting) return <div className="boot"><img src="/brand/shockwave-mark.png" alt=""/><PendingStatus message="Memeriksa sesi…"/></div>;
-  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable}/>;
+  if(showLogin)return <Login demo={demo} loggedIn={login} startupError={error} resetAvailable={resetAvailable} passkeyAvailable={passkeyAvailable}/>;
   if(user.mustChangePassword)return <RequiredPasswordChange done={()=>{setUser(null);location.hash='login'}}/>;
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
