@@ -352,3 +352,52 @@ test('self-hosted user profile and sidebar show actual access group',async()=>{
   assert.ok(account.includes("user.accessGroupName||roleNames[user.role]"));
   assert.ok(ui.includes('accessGroupName?:string'));
 });
+
+// UAT: both dashboards share portfolio layout, but staff metrics/exports use
+// only already-scoped operational projects and have no finance values.
+test('scoped operational dashboard counts filtered projects without financial data',async()=>{
+  const {operationalDashboardSummary,operationalExportHeaders,operationalExportRows}=await bundledCanonical('operational-dashboard');
+  const row=(id,status,pillar,notes)=>({
+    id,code:id,status,pillar,sub:'Operational',weeklyNotes:{lastWeek:'',currentWeek:notes},
+    detail:{name:'Synthetic '+id,customer:'QA',pm:'Adit',sales:'Sales QA',period:'2026',
+      value:'SECRET_FINANCIAL_VALUE',billing:'SECRET_FINANCIAL_BILLING',
+      notes:'SECRET_FINANCIAL_NOTES',resourceCount:'PRIVATE_FINANCIAL'},
+    importedRevenue:{plan:987654321,actual:123456789},plan:987654321,actual:123456789,
+  });
+  const scoped=[
+    row('A','Aktif','IT Infrastructure','Ada pembaruan'),
+    row('B','Selesai','Managed Services',''),
+  ];
+  const outOfScope=row('SECRET_PROJECT','Aktif','Software Development','secret');
+  const metrics=operationalDashboardSummary(scoped);
+  assert.equal(metrics.total,2);
+  assert.equal(metrics.active,1);
+  assert.equal(metrics.completed,1);
+  assert.equal(metrics.updated,1);
+  assert.equal(metrics.updatedPct,50);
+  assert.equal(metrics.completedPct,50);
+  assert.equal(metrics.pillarCounts.reduce((sum,row)=>sum+row.count,0),2);
+  assert.deepEqual(operationalDashboardSummary([]).pillarCounts.map(p=>p.count),[0,0,0]);
+  // The third project exists only outside the user's server-scoped input.
+  assert.equal(operationalDashboardSummary([scoped[0]]).total,1);
+  assert.equal(operationalDashboardSummary([outOfScope]).total,1);
+  const records=operationalExportRows(scoped);
+  assert.equal(records.length,2);
+  assert.equal(records[0].length,operationalExportHeaders.length);
+  const exported=JSON.stringify([operationalExportHeaders,records]);
+  for(const secret of ['SECRET_PROJECT','SECRET_FINANCIAL_VALUE','SECRET_FINANCIAL_BILLING','SECRET_FINANCIAL_NOTES','PRIVATE_FINANCIAL','987654321','123456789'])
+    assert.ok(!exported.includes(secret),secret+' must never appear in operational export');
+});
+
+test('non-finance dashboard never enables workbook widgets and uses scoped metrics/export',async()=>{
+  const src=new URL('../apps/web/src/',import.meta.url);
+  const [projects,summary,workbook]=await Promise.all(['projects.tsx','operational-dashboard.tsx','project-workbook.ts'].map(f=>readFile(new URL(f,src),'utf8')));
+  assert.ok(projects.includes('const hasPortfolio=import.meta.env.MODE===\'self-hosted\'&&Boolean(financeAccess)'));
+  assert.ok(projects.includes('const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess'));
+  assert.ok(projects.includes('<OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length}/>'));
+  assert.ok(projects.includes('if(financeAccess)await workbook.downloadProjectRows(filtered)'));
+  assert.ok(projects.includes('else await workbook.downloadOperationalProjectRows(filtered)'));
+  assert.ok(workbook.includes('operationalExportRows(projects)'));
+  for(const forbidden of ['portfolio-snapshot','portfolio-target','snapshot-finance','dashboardRupiah','planAvailable','actualAvailable'])
+    assert.ok(!summary.includes(forbidden),'staff summary must not refer to '+forbidden);
+});
