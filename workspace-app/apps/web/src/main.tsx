@@ -387,7 +387,7 @@ function App() {
             </div>
             <button className={user.demo?undefined:'logout-button'} onClick={logout}><NavIcon name="signout"/>{user.demo?'Masuk dengan akun':'Keluar'}</button>
           </div>}
-          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':roleNames[user.role]}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
+          <button className="rail-profile" onClick={()=>setAccount(!account)} aria-expanded={account} title={user.name}><span className="avatar">{initials}</span><span className="profile-text"><strong>{user.name}</strong><small>{user.demo?'Admin PMO':user.accessGroupName||roleNames[user.role]}</small></span><ChevronRight size={16} className="profile-arrow"/></button>
         </div>
       </div>
     </aside>
