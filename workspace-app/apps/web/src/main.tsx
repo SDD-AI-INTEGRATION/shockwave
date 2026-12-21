@@ -20,7 +20,7 @@ import { Meetings } from './meetings';
 import { Documents, Operations } from './modules';
 import { Bast } from './bast';
 import { LessonLearned } from './lesson-learned';
-import { Account, Admin, Login, RequiredPasswordChange } from './account';
+import { Account, Admin, Audit, Login, RequiredPasswordChange } from './account';
 import { acceptedAssistantFiles, extractAssistantFile } from './assistant-files';
 import type { AssistantAttachment, AssistantStatus } from '../../../packages/shared/assistant-knowledge';
 import { sampleMomReply, type MomData } from '../../../packages/shared/mom-sample';
@@ -45,7 +45,7 @@ const navigation = [
     {id:'bast',label:'BAST'},
     {id:'lesson-learned',label:'Lesson Learned'},
   ]},
-  {group:'Admin',items:[{id:'admin',label:'Pengguna & audit'}]},
+  {group:'Admin',items:[{id:'admin',label:import.meta.env.MODE==='self-hosted'?'Audit':'Pengguna & audit'}]},
 ];
 const labels: Record<string,string> = {...Object.fromEntries(navigation.flatMap(g=>g.items.map(i=>[i.id,i.label]))), account:'Pengaturan',projects:'Proyek'};
 const readPage = (hash:string) => {
@@ -335,7 +335,10 @@ function App() {
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
   const canUpdateProject=canManage&&(user.projectPermissions?.update??true);
-  const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?user.role==='SUPER_ADMIN'&&!user.menus:
+  const canOpenAdmin=user.role==='SUPER_ADMIN'&&(
+    import.meta.env.MODE==='self-hosted'?user.workspaceAdmin===true:!user.menus
+  );
+  const available=(id:string)=>id==='account'||(id==='lesson-learned'?user.menus?.includes('lesson-learned')===true:id==='admin'?canOpenAdmin:
     !user.menus||user.menus.some(menu=>menu===id||(id==='dashboard'&&import.meta.env.MODE!=='self-hosted'&&menu==='projects')));
   const visibleNavigation=navigation.map(group=>({...group,items:group.items.filter(item=>available(item.id))})).filter(group=>group.items.length);
   const page=readPage(hash);
@@ -416,7 +419,7 @@ function App() {
           canDelete={!user.demo&&(user.bastPermissions?.delete??user.role==='SUPER_ADMIN')}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
         {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
-        {ready&&currentPage==='admin'&&<Admin notify={notify} user={user}/>}
+        {ready&&currentPage==='admin'&&(import.meta.env.MODE==='self-hosted'?<Audit/>:<Admin notify={notify} user={user}/>)}
       </main></ShellBackTarget.Provider>
     </div>
     {search&&<GlobalSearch available={available} projects={available('projects')?activeProjects:[]} close={()=>setSearch(false)} choose={value=>{setSearch(false);if(typeof value==='string')navigate(value);else setDetail(value)}}/>}
