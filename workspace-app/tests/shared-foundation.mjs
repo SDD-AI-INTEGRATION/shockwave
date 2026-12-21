@@ -339,6 +339,6 @@ test('workspace group permission saves include Department and preserve read-only
   assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',permissions:{projects:['read']}}),/Department/);
   assert.throws(()=>workspaceGroupWritePayload({name:'Staff PMO',unitId:'invalid',permissions:{projects:['read']}}),/Department/);
   const ui=await readFile(new URL('../apps/web/src/workspace-settings.tsx',import.meta.url),'utf8');
-  assert.match(ui,/workspaceGroupWritePayload\\(group\\)/);
-  assert.match(ui,/await api\\('\/workspace\/groups'/);
+  assert.ok(ui.includes('workspaceGroupWritePayload(group)'));
+  assert.ok(ui.includes("editGroup?'PUT':'POST',payload"));
 });
