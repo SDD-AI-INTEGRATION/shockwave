@@ -77,7 +77,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
       assert.deepEqual(group.permissions,Object.fromEntries(menus.map((menu:string)=>[menu,!old.can_edit||['dashboard','assistant','portfolio'].includes(menu)?['read']:menu==='operations'?['read','create','update']:['read','create','update','delete']])));
     }
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
-    assert.deepEqual(versions.map(r=>r.name),[...oldFiles,...newFiles].sort());
+    assert.deepEqual(versions.map(r=>r.name).sort(),[...oldFiles,...newFiles].sort());
     assert.deepEqual(versions.filter(r=>oldFiles.includes(r.name)),applied);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files')).rows[0].n,0);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_weekly_notes')).rows[0].n,0);
