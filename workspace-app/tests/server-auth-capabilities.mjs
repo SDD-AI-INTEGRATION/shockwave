@@ -68,6 +68,12 @@ test('group identity and project CRUD remain independent of the compatibility ro
         const response=await serverAuth(path,method,undefined);
         const {user}=await response.json();
         assert.equal(user.accessGroupName,group.name);
+        // Staff PMO may have edit capabilities, but its actual group identity
+        // must remain Staff PMO even when compatibility role says MANAGER_PMO.
+        if(group.name==='Staff PMO'){
+          assert.equal(user.staffPmo,false,'legacy fixture without authority is not staff by name alone');
+          assert.equal(user.accessGroupName,'Staff PMO');
+        }
         assert.equal(user.role,group.edit?'MANAGER_PMO':'VIEWER');
         assert.equal(user.approvalAccess,group.approve);
         assert.deepEqual(user.menus,group.menus);

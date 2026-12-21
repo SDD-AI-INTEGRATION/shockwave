@@ -11,7 +11,7 @@ export type Menu = (typeof menuOptions)[number][0];
 export type AccessMenu = Menu;
 export type AccessAction = 'read' | 'create' | 'update' | 'delete';
 export const pmoAdministratorGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
-export const dataScopes=['assigned','department','all','pm_sales'] as const;
+export const dataScopes=['assigned','department','all','pm_sales','assigned_pm_sales'] as const;
 export type DataScope=typeof dataScopes[number];
 export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; pmoAuthority?: 'none'|'staff'|'manager'; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>

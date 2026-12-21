@@ -75,9 +75,12 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.deepEqual(await ids(dc),[pa.id,pb.id,pnull.id].sort());
     assert.deepEqual(await ids(tc),[]);
     await pool.query('UPDATE projects SET manager_id=$1 WHERE id=$2',[delegate.id,pnull.id]);
-    assert.deepEqual(await ids(tc),[]);
-    assert.equal((await call('/projects/'+pnull.id+'/modules/operations',tc)).status,403);
+    // With hybrid, a mapped PM fallback grants access only while this user is manager.
+    assert.deepEqual(await ids(tc),[pnull.id]);
+    assert.equal((await call('/projects/'+pnull.id+'/modules/operations',tc)).status,200);
+    assert.equal((await call('/projects/'+pa.id+'/modules/operations',tc)).status,403);
     await pool.query('UPDATE projects SET manager_id=$1 WHERE id=$2',[owner.id,pnull.id]);
+    assert.deepEqual(await ids(tc),[]);
     await pool.query("UPDATE access_groups SET name='Renamed PMO Manager' WHERE id=$1",[managerGroup.id]);
     await pool.query("UPDATE access_groups SET name='Renamed PMO Staff' WHERE id=$1",[staffGroup.id]);
     assert.deepEqual(await ids(uc),[]);
