@@ -342,3 +342,13 @@ test('workspace group permission saves include Department and preserve read-only
   assert.ok(ui.includes('workspaceGroupWritePayload(group)'));
   assert.ok(ui.includes("editGroup?'PUT':'POST',payload"));
 });
+
+// Display identity must come from the real access group, never from legacy
+// edit/read-only compatibility roles used internally by the old UI.
+test('self-hosted user profile and sidebar show actual access group',async()=>{
+  const root=new URL('../apps/web/src/',import.meta.url);
+  const [main,account,ui]=await Promise.all(['main.tsx','account.tsx','ui.tsx'].map(name=>readFile(new URL(name,root),'utf8')));
+  assert.ok(main.includes("user.accessGroupName||roleNames[user.role]"));
+  assert.ok(account.includes("user.accessGroupName||roleNames[user.role]"));
+  assert.ok(ui.includes('accessGroupName?:string'));
+});
