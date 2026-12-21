@@ -2,6 +2,8 @@ import { useLoadingList, LoadingArea } from './loading-list';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
+import { BastBaEditor } from './bast-ba-editor';
+import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { NumberInput } from './number-input';
 import { TextInput, Textarea, Select } from './form-controls';
@@ -49,15 +51,17 @@ const verification=(subject:'PDN'|'TKDN'):Field[]=>[
 ];
 const bastSubject=(kind:BastKind):'PDN'|'TKDN'=>kind==='monitoringTkdn'||kind==='capaianTkdn'?'TKDN':'PDN';
 const examples:Record<Field['key'],string>={
-  work:'Pengembangan Portal Layanan',date:'24/11/2026',city:'Jakarta',location:'Kantor pusat, Jakarta Selatan',
-  attachments:'Berita acara pengujian\nLaporan penyelesaian pekerjaan',customer:'PT Nusantara Digital',division:'Divisi Teknologi Informasi',
-  customerSigner:'Rani Pratama',customerRole:'Manajer Teknologi Informasi',provider:'PT Mitra Solusi Teknologi',
-  providerSigner:'Dimas Saputra',providerRole:'Manajer Proyek',address:'Jl. Melati No. 12, Jakarta',
-  start:'01/09/2026',end:'30/11/2026',spk:'SPK-014/2026',spkDate:'27/08/2026',pks:'PKS-008/2026',pksDate:'24/08/2026',
+  work:'Proyek Contoh A',date:'24/11/2026',city:'Kota Contoh',location:'Lokasi Contoh A',
+  attachments:'Berita acara pengujian\nLaporan penyelesaian pekerjaan',customer:'PT Contoh Satu',division:'Divisi Contoh',
+  customerSigner:'Karyawan A',customerRole:'Manajer Contoh',provider:'PT Contoh Dua',
+  providerSigner:'PM Contoh 1',providerRole:'Manajer Proyek',address:'Alamat Contoh A',
+  start:'01/09/2026',end:'30/11/2026',spk:'SPK-CONTOH-001',spkDate:'27/08/2026',pks:'PKS-CONTOH-001',pksDate:'24/08/2026',
   commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
-const templateCategories=['Infrastructure','Software','Managed Service','Lain-lain'] as const;
+const baTemplateKeys=Object.keys(baTemplates) as BaKind[];
+const baCategory='Berita Acara Khusus';
+const templateCategories=['Infrastructure','Software','Managed Service','Lain-lain',baCategory] as const;
 const dayName=new Intl.DateTimeFormat('id-ID',{weekday:'long',timeZone:'UTC'});
 const monthName=new Intl.DateTimeFormat('id-ID',{month:'long',timeZone:'UTC'});
 const valueOrDash=(value:string)=>value.trim()||'—';
@@ -82,6 +86,8 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   projects:ProjectRow[];allProjects?:ProjectRow[];userId:string;allowLogoChange:boolean;canCreate:boolean;canUpdate:boolean;canDelete:boolean;notify:(message:string)=>void;
 }){
   const [kind,setKind]=useState<BastKind>('bast1');
+  const [baKind,setBaKind]=useState<BaKind>();
+  const [baDrafts,setBaDrafts]=useState<Partial<Record<BaKind,BaDraft>>>({});
   const [drafts,setDrafts]=useState(()=>({
     ...Object.fromEntries(templateKeys.map(id=>[id,newBastDraft(id)])) as Record<BastKind,BastDraft>,
   }));
@@ -97,10 +103,27 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const [editorEpoch,setEditorEpoch]=useState(0);
   const writing=useRef(false);
   const {items:records,setItems:setRecords,loading,error:loadError,retry}=useLoadingList<BastRecord>(archive?endpoint:undefined);
-  const category = bastTemplates[kind].category;
+  const category = baKind?baCategory:bastTemplates[kind].category;
   const availableTemplates = templateKeys.filter(id => bastTemplates[id].category === category);
-  function selectTemplate(next: BastKind) {
-    setKind(next);
+  function selectCategory(next:string){
+    if(next===baCategory){
+      const first=baTemplateKeys[0];
+      setBaDrafts(previous=>previous[first]?previous:{...previous,[first]:newBaDraft(first)});
+      setBaKind(first);
+    }else{
+      const first=templateKeys.find(id=>bastTemplates[id].category===next);
+      if(first){setBaKind(undefined);setKind(first)}
+    }
+    setError('');
+  }
+  function selectTemplate(next:string) {
+    if(category===baCategory&&isBaKind(next)){
+      setBaDrafts(previous=>previous[next]?previous:{...previous,[next]:newBaDraft(next)});
+      setBaKind(next);
+    }else if(Object.hasOwn(bastTemplates,next)){
+      setBaKind(undefined);
+      setKind(next as BastKind);
+    }
     setError('');
   }
 
@@ -216,28 +239,26 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     <div className="no-print">
       <Heading title="BAST" description="Susun berita acara Infrastructure, Software, Managed Service, dan dokumen lainnya." actions={<>
         <Button className="button" disabled={busy} onClick={()=>{setError('');setArchive(true);retry()}}><FolderOpen size={16}/> Arsip dokumen</Button>
-        {canCreate&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> Dokumen baru</Button>}
+        {canCreate&&!baKind&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> Dokumen baru</Button>}
         {record&&<DocumentRevisions key={record.id} path={endpoint+'/'+record.id} version={record.version}/>}
       </>}/>
     </div>
     <div className="bast-template-selectors no-print">
       <label>BA Template — Kategori
-        <Select value={category} disabled={busy} onChange={event=>{
-          const next = templateKeys.find(id => bastTemplates[id].category === event.currentTarget.value);
-          if(next)selectTemplate(next);
-        }}>
+        <Select value={category} disabled={busy} onChange={event=>selectCategory(event.currentTarget.value)}>
           {templateCategories.map(value => <option key={value}>{value}</option>)}
         </Select>
       </label>
       <label>Jenis berita acara
-        <Select value={kind} disabled={busy} onChange={event=>{
-          const next = availableTemplates.find(id => id === event.currentTarget.value);
-          if(next)selectTemplate(next);
-        }}>
-          {availableTemplates.map(id => <option key={id} value={id}>{bastTemplates[id].label}</option>)}
+        <Select value={baKind??kind} disabled={busy} onChange={event=>selectTemplate(event.currentTarget.value)}>
+          {baKind?baTemplateKeys.map(id=><option key={id} value={id}>{baTemplates[id].label}</option>):
+            availableTemplates.map(id => <option key={id} value={id}>{bastTemplates[id].label}</option>)}
         </Select>
       </label>
     </div>
+    {baKind&&baDrafts[baKind]?<BastBaEditor key={baKind} kind={baKind} draft={baDrafts[baKind]!}
+      change={draft=>setBaDrafts(previous=>({...previous,[baKind]:draft}))}
+      projects={projects} userId={userId} canCreate={canCreate}/>:<>
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
@@ -249,7 +270,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         <h2>Isi dokumen</h2>
         <EditGroup title="Identitas dokumen">
           {(projects.length>0||Boolean(draft.projectId))&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
-            <SearchableSelect id="bast-project" label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual" example="Pengembangan Portal Layanan"
+            <SearchableSelect id="bast-project" label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual" example="Proyek Contoh A"
               legacyLabel={allProjects.find(project=>project.id===draft.projectId)?.detail.name||fields.work}
               options={projects.map(project=>({id:project.id,label:[project.code,project.detail.name].filter(Boolean).join(' · ')}))} disabled={Boolean(record)||busy} onChange={chooseProject}/>
           </div>}
@@ -294,6 +315,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         </div>
       </fieldset></section>}
     </DocumentWorkspace>
+    </>}
     {archive&&<Dialog title="Arsip dokumen BAST" restoreFocus close={()=>{if(!busy)setArchive(false)}}>
       <div className="dialog-content fields">
         <SettingsSearch label="Cari arsip BAST" placeholder="Cari proyek, pelanggan, jenis, atau status…" value={query} change={setQuery} count={savedRows.length} total={records.length}/>

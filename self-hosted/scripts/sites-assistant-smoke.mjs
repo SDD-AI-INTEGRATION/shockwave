@@ -1728,6 +1728,37 @@ try {
       else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     }
   }
+  {
+    const selectors=page.locator('.bast-template-selectors select');
+    await selectors.nth(0).selectOption('Berita Acara Khusus');
+    await selectors.nth(1).selectOption('fsd');
+    const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
+    const details={
+      'Nama pekerjaan':'QA BA FSD Sintetis',
+      'Tanggal dokumen':'30/11/2026',
+      'Perusahaan Pihak Pertama':'PT Contoh Satu',
+      'Penanda tangan Pihak Pertama':'PM Contoh 1',
+      'Nama penanda tangan':'PM Contoh 2',
+    };
+    for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
+    const download=page.getByRole('button',{name:'Unduh',exact:true});
+    await download.waitFor();
+    await page.getByText('Menyiapkan pratinjau…',{exact:true}).waitFor({state:'hidden'});
+    for(const format of ['Word','PDF']){
+      await download.click();
+      const pendingFile=page.waitForEvent('download');
+      await page.getByRole('menuitem',{name:new RegExp(format)}).click();
+      const file=await pendingFile;
+      assert.ok(file.suggestedFilename().startsWith('BA-FSD-2026-11-30'));
+      const bytes=await buffer(await file.createReadStream());
+      if(format==='Word'){
+        const xml=strFromU8(unzipSync(bytes)['word/document.xml']);
+        assert.ok(xml.includes('QA BA FSD Sintetis'));
+        assert.ok(xml.includes('PT Contoh Satu'));
+        assert.doesNotMatch(xml,/\{\{[A-Z0-9_]+\}\}/);
+      }else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    }
+  }
   await page.reload();
   await page.getByRole('button',{name:'BAST',exact:true}).first().click();
   for(const {template,title,row,kind} of savedBast){
