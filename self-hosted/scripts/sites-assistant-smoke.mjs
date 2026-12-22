@@ -404,6 +404,19 @@ try {
     assert.equal(await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).count(),0);
     assert.equal(await page.locator('main table.data-table:visible').count(),1,'One project table serves report and current project rows');
   }
+  async function switchDashboard(standard){
+    await page.evaluate(useStandard=>{
+      if(useStandard)sessionStorage.setItem('shockwave:dashboard-layout','standard');
+      else sessionStorage.removeItem('shockwave:dashboard-layout');
+    },standard);
+    await page.reload();
+    await page.getByRole('heading',{name:standard?'Dashboard':'Project Management',level:1,exact:true}).waitFor();
+  }
+  // Cover the default admin surface first, then keep the full standard dashboard contract.
+  await snapshot.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+  await snapshot.getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
+  assert.equal(await snapshot.locator('.portfolio-empty-metrics strong').count(),4);
+  await switchDashboard(true);
   const projectHeader=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Dashboard',exact:true})});
   await snapshot.getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
   await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).waitFor();
@@ -446,6 +459,25 @@ try {
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).count(),0);
   await snapshot.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
   await assertUnifiedProjects();
+  await switchDashboard(false);
+  const adminTable=snapshot.locator('#admin-dashboard-projects');
+  await adminTable.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
+  await adminTable.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
+  await adminTable.getByRole('button',{name:'Urutkan menurut Project Desc',exact:true}).waitFor();
+  await capture('dashboard-super-admin');
+  for(const mode of ['Tampilan tabel','Workbook laporan lengkap']){
+    const trigger=adminTable.getByRole('button',{name:'Ekspor Excel',exact:true});
+    await trigger.click();
+    const [file]=await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem',{name:mode,exact:true}).click(),
+    ]);
+    const archive=unzipSync(await buffer(await file.createReadStream()));
+    const shared=strFromU8(archive['xl/sharedStrings.xml']);
+    for(const value of ['Workbook QA A','Workbook QA B',mode==='Tampilan tabel'?'Project Desc':'Nama project'])assert.ok(shared.includes(value),mode+' contains '+value);
+  }
+  await switchDashboard(true);
+  await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   // Reports without operational integration are still readable by administrators.
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();

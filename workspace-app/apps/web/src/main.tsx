@@ -158,6 +158,9 @@ function App() {
   const [detail,setDetail]=useState<ProjectRow|null>(null);
   const [toast,setToast]=useState('');
   const [account,setAccount]=useState(false);
+  const [standardDashboard]=useState(()=>{
+    try{return sessionStorage.getItem('shockwave:dashboard-layout')==='standard'}catch{return false}
+  });
   const navigate = useCallback((next:string)=>{
     function proceed(){
       if(readPage(routeHash.current)==='projects')projectScroll.current=window.scrollY;
@@ -346,18 +349,20 @@ function App() {
   const currentPage=available(page)&&!(page==='assignment'&&user.role==='NOTULIS')?page:visibleNavigation[0]?.items[0].id??'account';
   const [,reportProjectId,reportTab]=hash.split('/');
   const weeklyProjectId=reportTab==='report'&&activeProjects.some(project=>project.id===reportProjectId)?reportProjectId:undefined;
+  // This preference changes presentation only. Keep permission checks on the session user.
+  const adminLayout=Boolean(user.workspaceAdmin)&&!standardDashboard;
   function renderProjectDrawer(ordered:ProjectRow[]=[],context?:SnapshotDetailContext|null) {
     if(!detail||(!available('projects')&&!(currentPage==='dashboard'&&available('dashboard'))))return null;
     const current=projects.find(project=>project.id===detail.id);
     const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
-    return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'} whole={currentPage==='dashboard'&&import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin)}
+    return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'} whole={currentPage==='dashboard'&&import.meta.env.MODE==='self-hosted'&&adminLayout}
       canEditWeeklyNotes={currentPage==='dashboard'?Boolean(user.workspaceAdmin&&canUpdateProject&&current&&context?.period.is_active!==false):undefined}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
       ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={['projects','operations'].includes(currentPage)&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
-  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} workspaceAdmin={Boolean(user.workspaceAdmin)} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
+  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} workspaceAdmin={adminLayout} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
   return <DocumentBrandingContext.Provider value={{branding:documentBranding,update:updateDocumentBranding}}><ProjectExitGuard.Provider value={projectExitGuard}><div className={'app-shell '+(animateRail?'motion-shell ':'')+(collapsed?'rail-collapsed ':'')+(showAssistant?'with-assistant':'')}
