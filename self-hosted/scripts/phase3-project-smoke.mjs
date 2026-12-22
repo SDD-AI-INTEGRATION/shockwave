@@ -185,7 +185,13 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   const response=await responseEvent;assert.equal(response.status(),200,await response.text());
   await editor.waitFor({state:'hidden'});await weekly.getByText(edited.currentWeek,{exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await projectDialog.waitFor({state:'hidden'});
+  // Verify the saved notes against a fresh dashboard load, independent of the editor's local state.
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await page.waitForURL('**/#dashboard');
+  await page.reload();
+  await projectHeader.waitFor();
+  await rowFor('QA-V133-B').waitFor();
   await sortAscending('Kontrak porsi 2027');
   await rowFor('QA-V133').getByRole('cell',{name:edited.currentWeek,exact:true}).waitFor();
   const activeExport=await exportWorkbook();verifySchema(activeExport.sheet,ordered);

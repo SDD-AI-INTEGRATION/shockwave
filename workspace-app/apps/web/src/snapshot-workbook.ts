@@ -1,8 +1,9 @@
 import type {Workbook} from 'exceljs';
 import {cumulativeTarget,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
-import {projectDataHeaders,projectDataSheet,snapshotMoney,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotProjectRisk,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotDateKey} from '../../../packages/shared/snapshot-table';
 import {snapshotViewRows} from '../../../packages/shared/snapshot-view';
-import {assertReportRows} from '../../../packages/shared/snapshot-dashboard';
+import {assertReportRows,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {addGuide,workbookTable} from './workspace-workbooks';
 
 function excelDate(value:string|number|boolean|null):string|number|boolean|Date|null{
@@ -46,6 +47,66 @@ export async function buildSnapshotWorkbook(year:number,orderedRows:SnapshotRow[
     'Target kumulatif korporat saat ini: '+(target?.target?snapshotMoney(BigInt(cumulativeTarget(target.target,month))):'belum ditetapkan'),
     'File ini adalah ekspor data. Workbook unggahan asli tetap tersedia di Riwayat unggahan.',
     'Proyek yang belum tercakup laporan tidak dimasukkan ke workbook keuangan. Gunakan Daftar proyek saat ini (Rupiah) untuk mengekspor proyek yang dapat diakses dari daftar saat ini.',
+  ]);
+  return book;
+}
+
+const tableSource:Record<string,number>={name:2,alias:3,customer:4,division:5,subpillar:7,sales:27,pm:28,'contract-note':33};
+function tableAmount(value:string|null){
+  if(value===null)return null;
+  const rupiah=BigInt(value),million=BigInt(projectDataMoneyUnit),asNumber=Number(rupiah);
+  if(Number.isSafeInteger(asNumber))return asNumber/projectDataMoneyUnit;
+  const fraction=(rupiah<0n?-rupiah:rupiah)%million;
+  const sign=rupiah<0n?'-':'';
+  const integer=(rupiah<0n?-rupiah:rupiah)/million;
+  return sign+integer+(fraction?'.'+String(fraction).padStart(6,'0').replace(/0+$/,''):'');
+}
+
+function tableCell(row:SnapshotRow,id:string,index:number){
+  const invoice=/^invoice-(\d|1[01])$/.exec(id);
+  if(invoice)return tableAmount(row.monthly_amounts[Number(invoice[1])]??null);
+  if(Object.hasOwn(tableSource,id))return row.source_values[tableSource[id]]??null;
+  switch(id){
+    case 'number':return index+1;
+    case 'code':return row.project_code;
+    case 'pillar':return snapshotPillarValue(row.source_values[6])??row.source_values[6];
+    case 'owner':return snapshotOwnerDepartment(row)||null;
+    case 'start':case 'end':{
+      const raw=row.source_values[id==='start'?8:9],date=snapshotDateKey(raw,true);
+      return date===null?raw:new Date(date);
+    }
+    case 'contract':return tableAmount(row.contract_amount);
+    case 'actual':return tableAmount(row.actual_amount);
+    case 'status':return snapshotOperationalCategory(id,row.source_values[24]);
+    case 'billing':return snapshotOperationalCategory(id,row.source_values[25]);
+    case 'docs':return snapshotOperationalCategory(id,row.source_values[26]);
+    case 'conclusion':return isNativeDashboardRow(row)?null:snapshotConclusion(row.source_values[30]);
+    case 'project-risk':return isNativeDashboardRow(row)?null:snapshotProjectRisk(row);
+    case 'last-week':return row.source_values.length>32?row.source_values[31]:null;
+    case 'note':return row.source_values[row.source_values.length>32?32:31]??null;
+    default:return null;
+  }
+}
+
+export async function buildSnapshotTableWorkbook(rows:SnapshotRow[],columns:{id:string;label:string}[]):Promise<Workbook>{
+  const {default:ExcelJS}=await import('exceljs');
+  const book=new ExcelJS.Workbook();
+  const fields=columns.filter(column=>column.id!=='detail');
+  const sheet=workbookTable(book,projectDataSheet,fields.map(column=>column.label),
+    fields.map(({id})=>id==='number'?8:id==='name'?48:['last-week','note','contract-note'].includes(id)?42:22));
+  for(const [index,{id}] of fields.entries()){
+    const column=sheet.getColumn(index+1);
+    if(id==='start'||id==='end')column.numFmt='dd/mm/yyyy';
+    if(id==='number'||id==='contract'||id==='actual'||id.startsWith('invoice-')){
+      column.numFmt='#,##0';
+      column.alignment={horizontal:'right'};
+    }
+    if(['last-week','note','contract-note'].includes(id))column.alignment={wrapText:true,vertical:'top'};
+  }
+  rows.forEach((row,index)=>sheet.addRow(fields.map(({id})=>tableCell(row,id,index))));
+  addGuide(book,[
+    'Tampilan Data proyek mengikuti filter, urutan baris, serta pilihan dan urutan kolom pada saat ekspor. Semua halaman dalam hasil tercakup.',
+    'Nominal pada lembar Data proyek berskala jutaan. Format sel menampilkan bilangan bulat dan menyimpan nilai sumber.',
   ]);
   return book;
 }

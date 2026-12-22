@@ -311,7 +311,7 @@ test('v140: published document, search and dashboard interactions remain in the 
   assert.ok(select.includes('const [active,setActive]=useState(-1)'));
   assert.ok(select.includes('const option=visible[active]??(search?visible[0]:undefined)'));
   assert.ok(invoice.includes("<span>{year} · Rp juta</span>"));
-  assert.ok(invoice.includes('<strong>{rupiahJuta(value)}</strong>'));
+  assert.ok(invoice.includes('<strong>{formatAmount(value)}</strong>'));
 });
 
 

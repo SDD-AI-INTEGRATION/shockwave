@@ -81,7 +81,7 @@ async function seedPreview(page,origin,state){
     request.onerror=()=>reject(request.error);
   }),state);
 }
-async function newPage(kind,origin,email,password,state){
+async function newPage(kind,origin,email,password,state,compareStandard=false){
   const context=await browser.newContext({viewport:report.viewports[0],locale:'id-ID',timezoneId:'Asia/Jakarta',reducedMotion:'reduce',serviceWorkers:'allow'});
   contexts.push(context);
   // No live identity provider, external AI or remote business endpoint is used.
@@ -98,7 +98,14 @@ async function newPage(kind,origin,email,password,state){
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
   const surface={kind,origin,page};
-  if(kind==='self-hosted')await navigate(surface,'Dashboard');
+  if(compareStandard){
+    // v133 uses the standard workbook layout. Check the admin default before switching.
+    await page.getByRole('button',{name:'Dashboard',exact:true}).first().click();
+    await page.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+    await page.evaluate(()=>sessionStorage.setItem('shockwave:dashboard-layout','standard'));
+    await page.reload();
+    await page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
+  }else if(kind==='self-hosted')await navigate(surface,'Dashboard');
   return surface;
 }
 const primaryRegion=surface=>surface.kind==='published'
@@ -685,7 +692,7 @@ try{
   // is introduced into the self-hosted server or the acceptance harness.
   for(const role of roles)await json(published.page,'/api/v1/workspace/users','POST',{
     name:role.name,email:users[role.key].email,password:publicReferenceLogin.password,groupId:users[role.key].group},201);
-  const production=await newPage('self-hosted',productionOrigin,users.admin.email,password);
+  const production=await newPage('self-hosted',productionOrigin,users.admin.email,password,undefined,true);
   await publish(published);await publish(production);
   const projects=new Map((await pool.query('SELECT code,id FROM projects ORDER BY code DESC')).rows.map(row=>[row.code,row.id]));
   assert.deepEqual([...projects.keys()],parityExpectations.sourceCodes);

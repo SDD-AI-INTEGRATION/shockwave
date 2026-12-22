@@ -53,7 +53,7 @@ export function snapshotPillarValue(value:unknown):Pillar|null {
 }
 export function snapshotMatchesQuery(row:SnapshotRow,query:string){
   const key=query.trim().normalize('NFKC').toLocaleLowerCase('id');
-  return !key||[row.project_code,row.project_id,row.source_values[2],row.source_values[4],row.source_values[28],
+  return !key||[row.project_code,row.project_id,row.source_values[2],row.source_values[3],row.source_values[4],row.source_values[28],
     row.source_values[6],snapshotPillarValue(row.source_values[6]),row.source_values[7]].map(value=>String(value??''))
     .join(' ').normalize('NFKC').toLocaleLowerCase('id').includes(key);
 }
@@ -99,8 +99,12 @@ export function snapshotTargetProgress(rows:Pick<SnapshotRow,'actual_amount'>[],
 // C347: display/filter aliases only; source workbook values remain immutable.
 export function snapshotConclusion(value:SnapshotSource['values'][number]|undefined):string {
   const label=String(value??'').trim();
-  if(!label||/^(?:tanpa\s+conclusion|tidak ada conclusion|bau|business as usual|[—–-])$/i.test(label))return 'BAU';
+  if(!label||/^(?:tanpa\s+conclusion|tidak ada conclusion|bau|business\s+as\s+usual|[—–-])$/i.test(label))return 'BAU';
   return ['Merah','Kuning','Hijau'].find(risk=>risk.toLowerCase()===label.toLowerCase())??label;
+}
+
+export function snapshotProjectRisk(row:SnapshotRow):'Critical'|'BAU'{
+  return snapshotConclusion(row.source_values[snapshotFilters.conclusion])==='Merah'?'Critical':'BAU';
 }
 
 // C362: use only known v122 risk categories; BAU and unknown labels are neutral.

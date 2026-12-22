@@ -1,6 +1,6 @@
 import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
-import { useColumnSettings } from './column-settings';
+import { ColumnSortControls, useColumnSettings, useOrderedColumnSettings } from './column-settings';
 import { FilterDock } from './filter-dock';
 import { SearchableMultiSelect } from './search-select';
 import {matchesProjectMetadata,projectMetadataLabels,projectMetadataOptions,type ProjectMetadataField,type ProjectMetadataFilters} from '../../../packages/shared/project-metadata-filters';
@@ -10,11 +10,12 @@ import { CountUp } from './count-up';
 import { ActionMenu } from './action-menu';
 import { FormatIcon } from './download-menu';
 import { SettingsSearch } from './settings-search';
-import { WeeklyReportLink } from './snapshot-table';
+import { dashboardProjectLabels, defaultDashboardColumns, WeeklyReportLink } from './snapshot-table';
+import { snapshotDateLabel } from '../../../packages/shared/snapshot-table';
 import { TextInput, Textarea, FormField } from './form-controls';
 import { Archive, ChevronLeft, ChevronRight, Eye, FolderOpen, History, Pencil, Search, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
-import { contractAmount, formatContractValue, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
+import { contractAmount, formatContractValue, parseContractDates, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
 import { projectCustomer, selectProjectRows } from '../../../packages/shared/project-list';
 import { downloadFile } from './download';
@@ -42,8 +43,9 @@ import { CorporateTargetSummary } from './corporate-target-settings';
 import { OperationalDashboardSummary } from './operational-dashboard';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
+  workspaceAdmin?:boolean;
   userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
@@ -62,8 +64,9 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
   const hasPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const showPortfolio=dashboard&&hasPortfolio;
+  const adminDashboard=showPortfolio&&workspaceAdmin;
   const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess;
-  const formatAmount=dashboard?dashboardRupiah:rupiahJuta;
+  const formatAmount=(value:number|null)=>dashboard?dashboardRupiah(value,adminDashboard):rupiahJuta(value);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
   const [portfolioScope,setPortfolioScope]=useState<PortfolioDashboardScope>({ready:false,projectIds:null,detailContext:null,importPeriod:null});
   const [drawerSource,setDrawerSource]=useState<'operational'|'snapshot'>('operational');
@@ -231,6 +234,26 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
     {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name}><ChevronRight size={17}/></button>},
   ];
   const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
+  const fallbackColumns:Column<ProjectRow>[]=[
+    ...columns.filter(column=>!['weekly-action','open'].includes(column.id)).map(column=>{
+      switch(column.id){
+        case 'name':return {...column,label:dashboardProjectLabels.name,render:(p:ProjectRow)=><button type="button" className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button>};
+        case 'customer':return {...column,label:dashboardProjectLabels.customer};
+        case 'start':return {...column,render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[0],true)};
+        case 'end':return {...column,label:'Periode akhir',render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[1]??p.end,true)};
+        case 'note':case 'last-week':case 'current-week':return {...column,className:'col-portfolio-note'};
+        default:return column;
+      }
+    }),
+    {id:'code',label:'Nomor proyek',render:row=>row.code??row.id},
+    {id:'owner',label:dashboardProjectLabels.owner,render:row=>row.ownerDepartment?.code??'—'},
+    {id:'open',label:'Aksi',className:'col-table-actions',render:row=><div className="row-actions">
+      {weeklyReports&&<WeeklyReportLink id={row.id} name={row.detail.name}/>}
+      <Button type="button" className="icon-button" onClick={()=>openOperationalDetail(row)} aria-label={'Lihat '+row.detail.name}><ChevronRight size={17}/></Button>
+    </div>},
+  ];
+  const fallbackDefaults=defaultDashboardColumns.map(id=>id==='detail'?'open':id==='note'?'current-week':id);
+  const adminColumns=useOrderedColumnSettings(fallbackColumns,['number','name','open'],fallbackDefaults,userId,'projects');
   const conclusionByProject=new Map(portfolioScope.detailContext?.rows.map(row=>[row.project_id,snapshotConclusionClass(row.source_values[30])]));
   const masterColumns:Column<ProjectRow>[]=[
     {id:'name',label:'Nama proyek',className:'col-project',sortable:true,render:p=><button className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button>},
@@ -293,16 +316,16 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
   const rolloverAction=rolloverAllowed?<PendingButton className="button" disabled={!hasWeeklyNotes||Boolean(rollover)||rolloverBusy}
     pending={rolloverBusy&&!rollover?'Memeriksa keterangan…':undefined} onClick={()=>void moveWeeklyNotes()}><History size={16} aria-hidden="true"/> Pindahkan semua ke minggu lalu</PendingButton>:null;
   return <>
-    <Heading title={dashboard?'Dashboard':'Proyek'} description={dashboard?(scopedDashboard?'Pantau status dan perkembangan proyek sesuai hak akses.':'Pantau portofolio proyek, realisasi pendapatan, dan status kontrak.'):undefined} actions={<>
+    {!adminDashboard&&<Heading title={dashboard?'Dashboard':'Proyek'} description={dashboard?(scopedDashboard?'Pantau status dan perkembangan proyek sesuai hak akses.':'Pantau portofolio proyek, realisasi pendapatan, dan status kontrak.'):undefined} actions={<>
       {showPortfolio?<div className="heading-actions" ref={setPortfolioDownloadTarget}/>:operationalExport}
       {canImport&&<Button className="button" disabled={!catalog} onClick={()=>setOverlay('import')}><ActionIcon name="upload"/> Impor Excel</Button>}
       {archiveAllowed&&<Button type="button" className="button" onClick={()=>setOverlay('archive')}>Arsip proyek</Button>}
       {canManage&&<Button className="button primary" disabled={!catalog} onClick={()=>setOverlay('add')}><ActionIcon name="add"/> Tambah proyek</Button>}
-    </>}/>
+    </>}/>}
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
     {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
-    {showPortfolio&&!portfolioScope.ready&&<CorporateTargetSummary/>}
-    {hasPortfolio&&<PortfolioSnapshot showDashboard={dashboard} weeklyReports={weeklyReports} projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>}
+    {showPortfolio&&!adminDashboard&&!portfolioScope.ready&&<CorporateTargetSummary/>}
+    {hasPortfolio&&<PortfolioSnapshot showDashboard={dashboard} adminDashboard={adminDashboard} weeklyReports={weeklyReports} projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>}
     {showOperational&&<div className={scopedDashboard?'snapshot-portfolio-page scoped-operational-dashboard':'operational-project-content'}>
     {scopedDashboard&&<>
       <section className="panel portfolio-controls" aria-label="Filter dashboard operasional">{dashboardFilters}</section>
@@ -326,15 +349,18 @@ export function Projects({dashboard=false,userId,projects,workflowProjects,catal
         <div className="overview-stat static-stat"><span>Capaian prognosa</span><strong className="blue-text"><CountUp value={realization} format={value=>value+'%'}/></strong><small>Untuk proyek dengan realisasi dan prognosa</small></div>
       </div>
     </section>}
-    <section className={scopedDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel master-projects-panel'} aria-label="Daftar proyek">
-      <div className="table-heading spaced split"><div><h2>Daftar proyek</h2>{dashboard?<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>:<SettingsSearch label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM…" value={q} change={query=>filter({query})} count={filtered.length} total={currentProjects.length}/>}</div>
+    <section id={adminDashboard?'admin-dashboard-projects':undefined} className={scopedDashboard||adminDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel master-projects-panel'} aria-label="Daftar proyek">
+      <div className="table-heading spaced split"><div><h2 tabIndex={adminDashboard?-1:undefined}>{adminDashboard?'Data proyek':'Daftar proyek'}</h2>{dashboard?<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>:<SettingsSearch label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM…" value={q} change={query=>filter({query})} count={filtered.length} total={currentProjects.length}/>}</div>
         <div className="heading-actions">
+          {adminDashboard&&<div className="heading-actions no-print">{operationalExport}</div>}
           {scopedDashboard&&columnSettings.control}
           {rolloverAction}
         </div>
       </div>
-      {dashboard&&!scopedDashboard&&<>{dashboardFilters}{columnSettings.control}</>}
-      <DataTable rows={filtered} columns={dashboard?columnSettings.visible:masterColumns} rowKey={row=>row.id} rowClass={dashboard?undefined:row=>conclusionByProject.get(row.id)??''} onRowClick={openOperationalDetail} state={list}
+      {dashboard&&!scopedDashboard&&<>{dashboardFilters}{adminDashboard?<div className="project-table-toolbar">
+        <ColumnSortControls columns={adminColumns.visible} sort={list.sort} change={sort=>updateList({...list,sort,page:1})}/>{adminColumns.control}
+      </div>:columnSettings.control}</>}
+      <DataTable rows={filtered} dashboardControls={adminDashboard} moveColumn={adminDashboard?adminColumns.move:undefined} columns={adminDashboard?adminColumns.visible:dashboard?columnSettings.visible:masterColumns} rowKey={row=>row.id} rowClass={dashboard?undefined:row=>conclusionByProject.get(row.id)??''} onRowClick={openOperationalDetail} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})}
         empty={<><FolderOpen size={26}/><strong>{currentProjects.length?(query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{currentProjects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
@@ -433,19 +459,21 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, close, navigate, saved, snapshot, dashboard=false, financeDetail=false}: {
+export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeeklyNotes=canManage, close, navigate, saved, snapshot, dashboard=false, whole=false, financeDetail=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
   canManage:boolean;
+  canEditWeeklyNotes?:boolean;
   close:()=>void;
   navigate:(project:ProjectRow)=>void;
   saved:(project:ProjectRow)=>void;
   snapshot?:{row:SnapshotRow;period:SnapshotHeader}|null;
   dashboard?:boolean;
+  whole?:boolean;
   financeDetail?:boolean;
 }) {
-  const formatAmount=dashboard?dashboardRupiah:rupiahJuta;
+  const formatAmount=(value:number|bigint|string|null)=>dashboard?dashboardRupiah(value,whole):rupiahJuta(value);
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
   const [projectCode,setProjectCode]=useState('');
   const [subpillar,setSubpillar]=useState('');
@@ -472,6 +500,9 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
   const guard=useProjectEditGuard(dirty,()=>pending.current,close);
   const index = ordered.findIndex(row=>row.id===project.id);
   const detail = project.detail;
+  const compact=dashboard&&whole;
+  const contractDates=compact?(project.contractDates??parseContractDates(detail.period)):null;
+  const contractPeriod=contractDates?contractDates.map(date=>snapshotDateLabel(date,true)).join(' s/d '):detail.period||'—';
   const portfolioResult=portfolioResponse?.id===project.id?portfolioResponse:undefined;
   const record=portfolioResult?.record;
   const financial=record&&(record.row.source_row||record.version)
@@ -540,7 +571,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
 
   async function submitWeekly(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(!weeklyDraft||!weeklyBaseline.current||!project.weeklyNotes||!canManage||pending.current||guard.confirming)return;
+    if(!weeklyDraft||!weeklyBaseline.current||!project.weeklyNotes||!canEditWeeklyNotes||pending.current||guard.confirming)return;
     if(!weeklyDirty){toView();return}
     pending.current=true;setBusy(true);setError('');
     try{
@@ -549,6 +580,15 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
     }catch(e){setError((e as Error).message)}
     finally{pending.current=false;setBusy(false)}
   }
+
+  const weeklyNotesSection=project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
+    <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
+    <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
+    {canEditWeeklyNotes&&<Button type="button" className="button" onClick={()=>{
+      if(!project.weeklyNotes)return;
+      setSavedId(null);weeklyBaseline.current={...project.weeklyNotes};setWeeklyDraft({...weeklyBaseline.current});
+    }}>Ubah keterangan mingguan</Button>}
+  </section>;
 
   return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
     {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
@@ -584,28 +624,26 @@ export function ProjectDrawer({project, ordered, catalog, canManage, close, navi
           <Pill tone={project.status==='Aktif'?'green':'neutral'} dot>{project.status}</Pill>
           {project.entrySource&&<Pill>{project.entrySource==='excel'?'Excel':'Manual'}</Pill>}
         </div><h2 ref={identity} tabIndex={-1}>{detail.name}</h2></div>
+        {dashboard&&canEditWeeklyNotes&&weeklyNotesSection}
         <ProjectFacts title="Informasi utama" facts={[
-          ['Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
+          ...(compact?[[dashboardProjectLabels.name,detail.name] as [string,ReactNode]]:[]),
+          [compact?dashboardProjectLabels.customer:'Pelanggan',projectCustomer(project)||'—'],['Project Manager',detail.pm||'—'],
           ['Subpilar',project.sub||'—'],
-          ...(!financial&&import.meta.env.MODE==='self-hosted'?[['Department pemegang proyek',project.ownerDepartment?.code??'—'] as [string,ReactNode]]:[]),
+          ...(!financial&&import.meta.env.MODE==='self-hosted'?[[compact?dashboardProjectLabels.owner:'Department pemegang proyek',project.ownerDepartment?.code??'—'] as [string,ReactNode]]:[]),
           ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
-          ['Periode kontrak',detail.period||'—'],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):formatAmount(contractAmount(detail.value))],
+          ['Periode kontrak',contractPeriod],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):<span className={compact?'project-value-numeric':undefined}>{formatAmount(contractAmount(detail.value))}</span>],
         ]}/>
         {financeDetail&&!portfolioResult&&!financial&&<p className="muted" role="status">Memuat invoice proyek…</p>}
         {portfolioResult?.error&&!financial&&<div><ErrorBox message={portfolioResult.error}/><Button type="button" className="button" onClick={()=>setPortfolioAttempt(value=>value+1)}>Muat ulang invoice</Button></div>}
-        {financial?<SnapshotProjectDetail row={financial.row} period={financial.period} linked embedded dashboard={dashboard}/>:<section className="project-facts">
+        {financial?<SnapshotProjectDetail row={financial.row} period={financial.period} linked embedded dashboard={dashboard} whole={whole}/>:<section className={'project-facts'+(compact?' project-detail-numeric':'')}>
           <h3>{import.meta.env.MODE==='self-hosted'?'Pendapatan operasional':'Pendapatan 2026'}</h3>
           <dl className="detail-grid"><div><dt>Realisasi tahunan</dt><dd><strong>{project.actualAvailable?formatAmount(project.actual):'Belum tersedia'}</strong>
             {project.actualAvailable&&project.planAvailable&&project.plan>0&&' · '+project.percent+'%'}</dd></div>
             <div><dt>Prognosa tahunan</dt><dd>{project.planAvailable?formatAmount(project.plan):'Belum tersedia'}</dd></div></dl>
           {project.actualAvailable&&project.planAvailable&&project.plan>0&&<Meter value={project.percent}/>}
-          {record&&<MonthlyInvoice year={record.period.year} values={record.row.monthly_amounts} dashboard={dashboard}/>}
+          {record&&<MonthlyInvoice year={record.period.year} values={record.row.monthly_amounts} dashboard={dashboard} whole={whole}/>}
         </section>}
-        {project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
-          <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
-          <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
-          {canManage&&<Button type="button" className="button" onClick={()=>{setSavedId(null);weeklyBaseline.current={...project.weeklyNotes!};setWeeklyDraft({...weeklyBaseline.current})}}>Ubah keterangan mingguan</Button>}
-        </section>}
+        {(!dashboard||!canEditWeeklyNotes)&&weeklyNotesSection}
         <ProjectFacts title="Informasi tambahan" facts={[
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],

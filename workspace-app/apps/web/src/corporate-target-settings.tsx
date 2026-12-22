@@ -95,7 +95,7 @@ function TargetForm({entry,close,saved}:{entry:CorporateTarget|null;close:()=>vo
   </Dialog>;
 }
 
-export function CorporateTargetSummary(){
+export function CorporateTargetSummary({whole=false}:{whole?:boolean}){
   const [targets,setTargets]=useState<CorporateTarget[]>();
   const [year,setYear]=useState<number>();
   const [month,setMonth]=useState(12);
@@ -121,7 +121,7 @@ export function CorporateTargetSummary(){
         <FormField label="Tahun target"><select aria-label="Tahun target" value={year??''} onChange={e=>setYear(Number(e.target.value))}>{targets.map(t=><option key={t.year} value={t.year}>{t.year}</option>)}</select></FormField>
         <FormField label="Bulan target"><select aria-label="Bulan target" value={month} onChange={e=>setMonth(Number(e.target.value))}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select></FormField>
       </div>
-      {report?.target&&report.period.year===year&&report.period.month===month?<><div className="field-grid"><div><small>Target tahunan</small><p><strong>{dashboardRupiah(report.target.amount)}</strong></p></div><div><small>Target kumulatif s.d. {months[month-1]} {year}</small><p><strong>{dashboardRupiah(cumulativeTarget(report.target,month))}</strong></p></div></div><p className="muted">Skala 10⁶</p></>:report?<p>Target tidak tersedia.</p>:<p role="status">Memuat target periode…</p>}
+      {report?.target&&report.period.year===year&&report.period.month===month?<><div className="field-grid"><div><small>Target tahunan</small><p><strong>{dashboardRupiah(report.target.amount,whole)}</strong></p></div><div><small>Target kumulatif s.d. {months[month-1]} {year}</small><p><strong>{dashboardRupiah(cumulativeTarget(report.target,month),whole)}</strong></p></div></div><p className="muted">Skala 10⁶</p></>:report?<p>Target tidak tersedia.</p>:<p role="status">Memuat target periode…</p>}
       <small className="muted">Periode target dipilih manual, bukan cutoff laporan realisasi.</small>
     </>}
   </section>;

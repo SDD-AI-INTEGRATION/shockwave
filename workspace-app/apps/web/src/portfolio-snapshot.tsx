@@ -2,29 +2,33 @@ import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import './portfolio-snapshot.css';
 import {createPortal} from 'react-dom';
-import {ChevronDown,ChevronLeft,ChevronRight,Search,X} from 'lucide-react';
+import {ChevronDown,ChevronLeft,ChevronRight,Maximize2,Minimize2,Search,X} from 'lucide-react';
+import {AdminDashboardHero,AdminDashboardSummary,AdminPillarCharts,AdminProjectRisk,adminDashboardDrillLabel,matchesAdminDashboardDrill,sameAdminDashboardDrill,type AdminDashboardDrill} from './admin-dashboard';
 import {FilterChips} from './choice-bar';
+import {ActionMenu} from './action-menu';
 import {CheckOptions,matchingChecks,SearchableChecks} from './searchable-checks';
 import {FloatingPopover} from './floating-popover';
 import {FilterDock} from './filter-dock';
 import {SnapshotTargetChart} from './snapshot-target-chart';
-import {SnapshotRiskChart,matchesSnapshotRisk,type SnapshotRiskCategory} from './snapshot-risk-chart';
+import {SnapshotRiskChart,matchesSnapshotRisk,snapshotConclusionRule,snapshotRiskCategories,type SnapshotRiskCategory} from './snapshot-risk-chart';
 import {SnapshotPillarChart,matchesSnapshotPillar,sameSnapshotPillar,snapshotPillarLabel,type SnapshotPillarDrill} from './snapshot-pillar-chart';
 import {SnapshotOperationalChart,matchesSnapshotStatus,sameSnapshotStatus,snapshotStatusLabel,type SnapshotStatusDrill} from './snapshot-operational-chart';
-import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotCalendarPeriod,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
-import {useColumnSettings} from './column-settings';
+import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotCalendarPeriod,snapshotPeriodAmount,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
+import {SnapshotInvoiceChart,matchesSnapshotInvoice} from './snapshot-invoice-chart';
+import {ColumnSortControls,useColumnSettings,useOrderedColumnSettings} from './column-settings';
+import {CorporateTargetSummary} from './corporate-target-settings';
 import {FormatIcon} from './download-menu';
-import {api,Button,ErrorBox,PendingButton,Dialog,DataTable,initialTableState} from './ui';
-import {snapshotTableColumns} from './snapshot-table';
+import {api,Button,ErrorBox,PendingButton,Dialog,DataTable,dashboardTableState,initialTableState} from './ui';
+import {defaultDashboardColumns,snapshotTableColumns} from './snapshot-table';
 import {sortSnapshotRows} from '../../../packages/shared/snapshot-table';
 import {dashboardViewRows,dashboardReportRows,dashboardCohortCounts,dashboardRowKey,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
-import {buildSnapshotWorkbook} from './snapshot-workbook';
+import {buildSnapshotTableWorkbook,buildSnapshotWorkbook} from './snapshot-workbook';
 import {SnapshotProjectDetail,type SnapshotDetailContext} from './snapshot-project-detail';
 export {MonthlyInvoice} from './snapshot-project-detail';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookText} from './workspace-workbooks';
-import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotMatchesQuery,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
+import {projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusion,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,targetAmountRequiresReview,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
@@ -33,14 +37,16 @@ const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)
 const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'Project Manager',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Status penagihan',docs:'Kelengkapan dokumen',owner:'Department pemegang proyek',conclusion:'Conclusion'};
 type Filter=keyof typeof labels;
 type SnapshotFilters=Partial<Record<Filter,string[]>>;
-type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice};
+type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice}|{kind:'invoice';value:number}|{kind:'admin';value:AdminDashboardDrill};
 function drillMatches(row:SnapshotRow,drill:SnapshotDrill,month:number){
-  if(isNativeDashboardRow(row)&&['risk','period'].includes(drill.kind))return false;
+  if(isNativeDashboardRow(row)&&['risk','period','invoice'].includes(drill.kind))return false;
   switch(drill.kind){
     case 'risk':return matchesSnapshotRisk(row,drill.value);
     case 'pillar':return matchesSnapshotPillar(row,drill.value);
     case 'status':return matchesSnapshotStatus(row,drill.value);
     case 'period':return matchesSnapshotPeriod(row,drill.value,month);
+    case 'invoice':return matchesSnapshotInvoice(row,drill.value);
+    case 'admin':return matchesAdminDashboardDrill(row,drill.value);
   }
 }
 function drillLabel(drill:SnapshotDrill,year:number,month:number){
@@ -49,13 +55,27 @@ function drillLabel(drill:SnapshotDrill,year:number,month:number){
     case 'pillar':return snapshotPillarLabel(drill.value);
     case 'status':return snapshotStatusLabel(drill.value);
     case 'period':return 'BA · '+snapshotPeriodLabel(drill.value,year,month);
+    case 'invoice':return 'BA · '+months[drill.value]+' '+year;
+    case 'admin':return adminDashboardDrillLabel(drill.value);
   }
 }
 function sameDrill(a:SnapshotDrill|undefined,b:SnapshotDrill){
   if(!a||a.kind!==b.kind)return false;
   if(a.kind==='pillar'&&b.kind==='pillar')return sameSnapshotPillar(a.value,b.value);
   if(a.kind==='status'&&b.kind==='status')return sameSnapshotStatus(a.value,b.value);
+  if(a.kind==='admin'&&b.kind==='admin')return sameAdminDashboardDrill(a.value,b.value);
   return a.value===b.value;
+}
+function tableDrillMetric(rows:SnapshotRow[],drill:SnapshotDrill,month:number){
+  if(drill.kind==='risk')return {label:'BA positif',value:snapshotOutstanding(rows)};
+  if(drill.kind==='period')return {label:'Nilai BA',value:snapshotPeriodAmount(rows,drill.value,month)};
+  if(drill.kind==='invoice')return {label:'Nilai BA',value:sumKnown(rows.map(row=>row.monthly_amounts[drill.value]??null))};
+  const contract=snapshotTotal(rows,'contract_amount');
+  if(drill.kind==='admin'&&drill.value.kind==='pillar-metric'&&drill.value.metric==='potential-revenue'){
+    const actual=snapshotTotal(rows,'actual_amount');
+    return {label:'Potensi revenue',value:contract===null&&actual===null?null:(contract??0n)-(actual??0n)};
+  }
+  return {label:'Kontrak porsi',value:contract};
 }
 const filterGroups:{label:string;fields:Filter[]}[]=[
   {label:'Informasi proyek',fields:['customer','division','subpillar']},
@@ -125,7 +145,7 @@ async function downloadTemplate(year:number){
   await (await import('./project-workbook')).downloadMasterProjectTemplate(year);
 }
 export type PortfolioDashboardScope={ready:boolean;projectIds:string[]|null;detailContext:SnapshotDetailContext|null;importPeriod:PortfolioPeriod|null};
-export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,closeImport,userId,projects,workflowProjects,creationVersion,previousProjectIds,canImport,canOpenOperational,openOperational,archiveProject,downloadTarget,reloadProjects,onDashboardScope,tableActions}:{showDashboard?:boolean;weeklyReports?:boolean;tableActions?:ReactNode;projects:ProjectRow[];workflowProjects:ProjectRow[];creationVersion:number;previousProjectIds:string[];importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;archiveProject?:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void}){
+export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,closeImport,userId,projects,workflowProjects,creationVersion,previousProjectIds,canImport,canOpenOperational,openOperational,archiveProject,downloadTarget,reloadProjects,onDashboardScope,tableActions,adminDashboard=false}:{showDashboard?:boolean;weeklyReports?:boolean;tableActions?:ReactNode;projects:ProjectRow[];workflowProjects:ProjectRow[];creationVersion:number;previousProjectIds:string[];importFile:File|null;closeImport:()=>void;userId:string;canImport:boolean;canOpenOperational:(id:string)=>boolean;openOperational:(id:string)=>void;archiveProject?:(id:string)=>void;downloadTarget:HTMLElement|null;reloadProjects:()=>Promise<void>;onDashboardScope:(scope:PortfolioDashboardScope)=>void;adminDashboard?:boolean}){
   const [periods,setPeriods]=useState<SnapshotHeader[]>();
   const [selection,setSelection]=useState('');
   const [report,setReport]=useState<SnapshotReport>();
@@ -135,16 +155,19 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const [searchOpen,setSearchOpen]=useState(false);
   const searchAnchor=useRef<HTMLDivElement>(null);
   const searchId=useId();
-  const [advancedOpen,setAdvancedOpen]=useState(false);
+  const [advancedOpen,setAdvancedOpen]=useState(adminDashboard);
+  const [fullTable,setFullTable]=useState(false);
   const [drill,setDrill]=useState<SnapshotDrill>();
   const resultHeading=useRef<HTMLHeadingElement>(null);
+  const fullToggle=useRef<HTMLButtonElement>(null);
   const advancedId=useId();
   const [error,setError]=useState('');
   const [targetError,setTargetError]=useState('');
   const [attempt,setAttempt]=useState(0);
   const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState('');
   const [detailRow,setDetailRow]=useState<number>();
-  const [table,setTable]=useState(initialTableState);
+  const [table,setTable]=useState(()=>adminDashboard?dashboardTableState:initialTableState);
   const [pendingCreation,setPendingCreation]=useState<Set<string>|null>(null);
   const detailIdentity=useRef<HTMLHeadingElement>(null);
   const authorizedProjectIds=useMemo(()=>new Set(projects.map(project=>project.id)),[projects]);
@@ -190,9 +213,13 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const cutoff=report?.snapshot?.month??12;
   const {year:calendarYear,month:calendarMonth}=snapshotCalendarPeriod();
   const hasCalendarYear=report?.snapshot?.year===calendarYear;
-  const activeDrill=drill?.kind==='period'&&!hasCalendarYear?undefined:drill;
-  const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined});
-  const columnSettings=useColumnSettings(columns,['name','detail'],userId,'snapshot');
+  const activeDrill=drill?.kind==='period'&&!hasCalendarYear&&(!adminDashboard||drill.value!=='year')?undefined:drill;
+  const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,admin:adminDashboard,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined});
+  const basicColumns=useColumnSettings(columns,['name','detail'],userId,'snapshot');
+  const orderedColumns=useOrderedColumnSettings(columns,['number','name','detail'],defaultDashboardColumns,userId,'snapshot');
+  const columnSettings=adminDashboard?orderedColumns:basicColumns;
+  const sortVisible=!table.sort.id||columnSettings.visible.some(column=>column.id===table.sort.id);
+  const tableSort=adminDashboard&&!sortVisible?initialTableState.sort:table.sort;
   const ready=report?.snapshot?.id===selection;
   // The API already applies project ACL; all downstream consumers use this same base.
   const rawRows=useMemo(()=>ready?(report?.rows??[]).filter(row=>Boolean(row.project_id)||canReadUnlinked):[],[ready,report,canReadUnlinked]);
@@ -206,18 +233,31 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     return candidates.filter(row=>snapshotMatchesQuery(row,query)&&(Object.keys(filters) as Filter[]).every(k=>!filters[k]?.length||filters[k]!.includes(snapshotFilterValue(k,row))));
   },[all,query,filters]);
   const matches=useMemo(()=>activeDrill?scope.filter(row=>drillMatches(row,activeDrill,calendarMonth)):scope,[scope,activeDrill,calendarMonth]);
-  const rows=useMemo(()=>sortSnapshotRows(matches,table.sort),[matches,table.sort]);
+  const rows=useMemo(()=>sortSnapshotRows(matches,tableSort,adminDashboard),[matches,tableSort,adminDashboard]);
   const financialRows=useMemo(()=>dashboardReportRows(rows),[rows]);
   const financialScope=useMemo(()=>dashboardReportRows(scope),[scope]);
   useEffect(()=>{setTable(previous=>previous.page===1?previous:{...previous,page:1})},[filters,query,drill,selection]);
   useEffect(()=>{
+    if(adminDashboard&&!sortVisible)setTable(previous=>({...previous,page:1,sort:initialTableState.sort}));
+  },[adminDashboard,sortVisible]);
+  useEffect(()=>{
+    if(!fullTable)return;
+    const exit=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+      setFullTable(false);
+      fullToggle.current?.focus({preventScroll:true});
+    };
+    document.addEventListener('keydown',exit);
+    return ()=>document.removeEventListener('keydown',exit);
+  },[fullTable]);
+  useEffect(()=>{
     if(!pendingCreation)return;
     if(periods&&!periods.some(period=>period.is_active)){setPendingCreation(null);return}
     if(!active)return;
-    const index=sortSnapshotRows(all,table.sort).findIndex(row=>row.project_id&&!pendingCreation.has(row.project_id));
+    const index=sortSnapshotRows(all,table.sort,adminDashboard).findIndex(row=>row.project_id&&!pendingCreation.has(row.project_id));
     setPendingCreation(null);
     if(index>=0)setTable(previous=>({...previous,page:Math.floor(index/previous.size)+1}));
-  },[pendingCreation,active,all,table.sort,periods]);
+  },[pendingCreation,active,all,table.sort,periods,adminDashboard]);
   useEffect(()=>{if(detailRow!==undefined)detailIdentity.current?.focus({preventScroll:true})},[detailRow]);
   // Drawer navigation follows the visible table; finance context remains the
   // report's real source rows, including when a current project has no report.
@@ -229,7 +269,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     return {period:{...report.snapshot,is_active:active},rows:financialRows.filter(row=>row.project_id&&authorizedProjectIds.has(row.project_id)).map(row=>source.get(row.source_row)!)};
   },[ready,report?.snapshot,rawRows,financialRows,authorizedProjectIds,active]);
   useEffect(()=>{onDashboardScope({ready:hasReport,projectIds:activeProjectIds,detailContext,importPeriod})},[hasReport,activeProjectIds,detailContext,importPeriod,onDashboardScope]);
-  const activeDrillLabel=activeDrill?drillLabel(activeDrill,calendarYear,calendarMonth):undefined;
+  const activeDrillLabel=activeDrill?drillLabel(activeDrill,adminDashboard?(year??calendarYear):calendarYear,calendarMonth):undefined;
   function clearDrill(){setDrill(undefined);setDetailRow(undefined)}
   function chooseDrill(choice:SnapshotDrill){
     setDrill(previous=>sameDrill(previous,choice)?undefined:choice);
@@ -240,6 +280,13 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   function updateFilter(field:Filter,values:string[]){clearDrill();setFilters(previous=>changeSnapshotFilter(all,previous,field,values))}
   function resetFilters(){clearDrill();setFilters({});setSearch('');setSearchOpen(false)}
   function changeSearch(value:string){clearDrill();setSearch(value)}
+  function toggleFullTable(){
+    setFullTable(value=>!value);
+    requestAnimationFrame(()=>{
+      fullToggle.current?.focus({preventScroll:true});
+      resultHeading.current?.scrollIntoView({block:'start'});
+    });
+  }
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
     key:JSON.stringify([field,value]),label:labels[field]+': '+(field==='project'?String(all.find(row=>dashboardRowKey(row)===value)?.source_values[2]??value):snapshotDisplay(field,value)),
     remove:()=>updateFilter(field,(filters[field]??[]).filter(item=>item!==value)),
@@ -282,34 +329,47 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
   const missingCorporate=corporateScope?reportRows.length-recordedCorporate.length:0;
   const targetNeedsReview=targetAmountRequiresReview(corporateActual,annual);
   const progress=snapshotTargetProgress(recordedCorporate,Boolean(corporateScope)&&!targetNeedsReview,annual,cumulative);
-  const projectOptions=all.map(row=>({value:dashboardRowKey(row),label:String(row.source_values[2]??'').trim()||row.project_code,detail:row.project_code}));
-  const statusChoices=[{id:'',label:'Semua',count:all.length},...['Aktif','Selesai'].map(status=>({id:status,label:status,count:all.filter(row=>snapshotFilterValue('status',row)===status).length}))];
+  const projectOptions=all.map(row=>({value:dashboardRowKey(row),label:String(row.source_values[2]??'').trim()||row.project_code,detail:adminDashboard&&row.source_values[3]?row.project_code+' · '+row.source_values[3]:row.project_code}));
+  const statuses=adminDashboard?[...new Set(['Aktif','Selesai',...all.map(row=>snapshotFilterValue('status',row))])]:['Aktif','Selesai'];
+  const statusChoices=[{id:'',label:'Semua',count:all.length},...statuses.map(status=>({id:status,label:status,count:all.filter(row=>snapshotFilterValue('status',row)===status).length}))];
   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('id-ID')+'%';
-  async function exportRows(){
-    if(exporting||!ready||!report?.snapshot||!financialRows.length)return;
-    setExporting(true);setError('');
+  async function exportRows(mode:'report'|'view'='report'){
+    if(exporting||!ready||!report?.snapshot||(mode==='view'?!rows.length:!financialRows.length))return;
+    setExporting(true);setExportError('');
     try{
+      if(mode==='view'){
+        const book=await buildSnapshotTableWorkbook(rows,columnSettings.visible);
+        const buffer=await book.xlsx.writeBuffer();
+        downloadFile(new Blob([new Uint8Array(buffer)],{type:spreadsheetType}),'Data-proyek.xlsx');
+        return;
+      }
       await downloadWorkbook(report.snapshot.year,financialRows,report.snapshot.month,report.snapshot.revision,target,active);
-    }catch(e){setError((e as Error).message)}finally{setExporting(false)}
+    }catch(e){if(adminDashboard)setExportError((e as Error).message);else setError((e as Error).message)}finally{setExporting(false)}
   }
   const importDialog=canImport&&importFile?<SnapshotImport initialFile={importFile} periods={periods??[]} close={closeImport} saved={(_id,integrated)=>{closeImport();setAttempt(v=>v+1);if(integrated)void reloadProjects().catch(()=>setError('Workbook tersimpan. Muat ulang untuk memperbarui daftar proyek.'))}}/>:null;
   if(!showDashboard)return importDialog;
-  return <section className="snapshot-portfolio-page" aria-label="Snapshot portofolio keuangan">
-    {downloadTarget&&createPortal(
-      <PendingButton className="button" pending={exporting?'Menyiapkan Excel…':undefined}
-        disabled={!ready||!financialRows.length} onClick={()=>void exportRows()}><FormatIcon format="Excel"/> Ekspor Excel</PendingButton>,
-      downloadTarget
-    )}
+  const chosenAdmin=drill?.kind==='admin'?drill.value:undefined;
+  const chooseAdmin=(value:AdminDashboardDrill)=>chooseDrill({kind:'admin',value});
+  const pillarChart=<SnapshotPillarChart scope={scope} showContract={adminDashboard} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>;
+  const billingRiskChart=<SnapshotRiskChart scope={financialScope} whole={adminDashboard} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>;
+  const scopeContract=snapshotTotal(financialScope,'contract_amount');
+  const drillMetric=adminDashboard&&activeDrill?tableDrillMetric(financialRows,activeDrill,calendarMonth):null;
+  const filterDock=<FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>;
+  const exportControl=<PendingButton className="button no-print" pending={exporting?'Menyiapkan Excel…':undefined}
+    disabled={!ready||!financialRows.length} onClick={()=>void exportRows()}><FormatIcon format="Excel"/> Ekspor Excel</PendingButton>;
+  return <section className={'snapshot-portfolio-page'+(adminDashboard?' admin-dashboard':'')+(fullTable?' admin-dashboard-full-table':'')} aria-label="Snapshot portofolio keuangan">
+    {adminDashboard&&<AdminDashboardHero/>}
+    {downloadTarget&&createPortal(exportControl,downloadTarget)}
     {error&&<><ErrorBox message={error}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi</Button></>}
     {targetError&&<><ErrorBox message={'Target korporat tidak tersedia: '+targetError+' Data laporan tetap dapat digunakan.'}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi target</Button></>}
-    {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport}/>:<>
+    {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)}/>:<>
       {ready&&report?.snapshot?<>
         <div className="panel portfolio-controls">
           <div className="portfolio-filter-toolbar">
             <div className="portfolio-search-controls">
               <div className="search-box" ref={searchAnchor} tabIndex={-1}>
                 <Search size={16} aria-hidden="true"/>
-                <TextInput type="search" aria-label="Cari proyek portofolio" placeholder="Cari proyek…" value={search}
+                <TextInput type="search" aria-label="Cari proyek portofolio" placeholder={adminDashboard?'Nomor, nama, alias…':'Cari proyek…'} value={search}
                   aria-expanded={searchOpen} aria-controls={searchOpen?searchId:undefined}
                   onFocus={()=>setSearchOpen(true)} onClick={()=>setSearchOpen(true)}
                   onChange={event=>{changeSearch(event.target.value);setSearchOpen(true)}}
@@ -327,7 +387,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
               <div className="project-filter-group dashboard-status-filter"><span>Status proyek</span><FilterChips label="Status portofolio" choices={statusChoices}
                 value={filters.status?.length===1?filters.status[0]:''} onChange={value=>updateFilter('status',value?[value]:[])}/></div>
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
-                Filter lanjutan {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
+                {adminDashboard?'Filter proyek':'Filter lanjutan'} {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
               </Button>
               <Button type="button" className="button" aria-label="Reset filter portofolio" disabled={!activeChoices.length} onClick={resetFilters}>Reset filter</Button>
             </div>
@@ -346,10 +406,13 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
             </fieldset>)}
           </div>
         </div>
-        <header className="snapshot-report-heading">
-          <div className="snapshot-report-title"><h2>Ringkasan portofolio</h2><p role="status">{rows.length} dari {all.length} proyek dalam cakupan</p></div>
+        {adminDashboard&&filterDock}
+        <div className="admin-dashboard-summary-content">
+        <header className="snapshot-report-heading" id={adminDashboard?'admin-dashboard-summary':undefined}>
+          <div className="snapshot-report-title"><h2 tabIndex={adminDashboard?-1:undefined}>Ringkasan portofolio</h2><p role="status">{(adminDashboard?scope:rows).length} dari {all.length} proyek dalam cakupan{adminDashboard?' · Skala nominal 10⁶':''}</p></div>
         </header>
-        <FilterDock choices={activeChoices} label="Filter aktif portofolio" resetLabel="Reset semua filter portofolio" reset={resetFilters}/>
+        {!adminDashboard&&filterDock}
+        {adminDashboard?<AdminDashboardSummary scope={scope} financial={financialScope} year={report.snapshot.year} annual={annual} active={chosenAdmin} choose={chooseAdmin}/>:
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
           <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3><span>{fullScope?'Seluruh portofolio · ':''}Skala 10⁶</span></header>
           <div className={'revenue-main'+(activeChoices.length&&!showComposition?' portfolio-revenue-centered':'')}>
@@ -370,7 +433,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
             <div className="overview-stat" data-portfolio-metric><span>Nilai kontrak untuk {report.snapshot.year}</span><strong>{dashboardRupiah(contract)}</strong></div>
             <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><strong>{dashboardRupiah(outstanding)}</strong><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
           </div>
-        </section>
+        </section>}
         {targetNeedsReview&&<div role="alert" className="panel padded"><strong>Periksa satuan target korporat</strong><p>Realisasi laporan lebih dari 1.000 kali nilai target tahunan yang tersimpan. Verifikasi nilai target Rupiah penuh untuk tahun {report.snapshot.year} di pengaturan keuangan agar capaian dan pembagian target dapat ditampilkan.</p></div>}
         {annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {!corporateScope&&<p className="muted">Capaian korporat tidak tersedia pada cakupan akses sebagian.</p>}
@@ -378,36 +441,54 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
         {corporateActual!==null&&missingCorporate>0&&<p className="muted">Capaian korporat memakai realisasi yang tercatat untuk {recordedCorporate.length} dari {reportRows.length} proyek. {missingCorporate} proyek belum memiliki nilai realisasi.</p>}
         {(!corporateScope||activeChoices.length>0)&&!completeActual&&financialRows.length>0&&<p className="muted">Realisasi sebagian baris hasil filter belum tersedia.</p>}
         <div className="snapshot-dashboard-charts">
-        {target?.target&&!targetNeedsReview&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period}/>}
-        <SnapshotRiskChart scope={financialScope} active={drill?.kind==='risk'?drill.value:undefined} choose={value=>chooseDrill({kind:'risk',value})}/>
-        <SnapshotPeriodChart scope={hasCalendarYear?financialScope:[]} year={calendarYear} month={calendarMonth}
-          hasYear={hasCalendarYear} active={activeDrill?.kind==='period'?activeDrill.value:undefined} choose={value=>chooseDrill({kind:'period',value})}/>
-        <SnapshotPillarChart scope={scope} active={drill?.kind==='pillar'?drill.value:undefined} choose={value=>chooseDrill({kind:'pillar',value})}/>
-        <SnapshotOperationalChart scope={scope} isActiveReport={active} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
+        {target?.target&&!targetNeedsReview&&<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period} whole={adminDashboard}/>}
+        {adminDashboard?<div className="admin-dashboard-chart-pair admin-dashboard-risk-charts">{billingRiskChart}<AdminProjectRisk scope={financialScope} active={chosenAdmin} choose={chooseAdmin}/></div>:billingRiskChart}
+        <SnapshotPeriodChart scope={hasCalendarYear||adminDashboard?financialScope:[]} year={adminDashboard?report.snapshot.year:calendarYear} month={calendarMonth}
+          hasYear={hasCalendarYear} active={activeDrill?.kind==='period'?activeDrill.value:undefined} choose={value=>chooseDrill({kind:'period',value})} contract={adminDashboard?scopeContract:undefined}/>
+        {adminDashboard?<>
+          <SnapshotInvoiceChart scope={financialScope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})} contract={scopeContract}/>
+          <AdminPillarCharts scope={scope} year={report.snapshot.year} active={chosenAdmin} choose={chooseAdmin}>{pillarChart}</AdminPillarCharts>
+          <div className="snapshot-report-heading"><div className="snapshot-report-title"><h2>Status operasional</h2></div></div>
+        </>:pillarChart}
+        <SnapshotOperationalChart scope={scope} isActiveReport={active} showContract={adminDashboard} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
-        <div className="panel padded portfolio-workbook-list">
+        </div>
+        <div id={adminDashboard?'admin-dashboard-projects':undefined} className="panel padded portfolio-workbook-list">
           <div className="snapshot-table-heading">
             <div className="snapshot-table-title">
-              <h3 ref={resultHeading} tabIndex={-1} aria-label="Daftar proyek">Daftar proyek</h3>
+              <h3 ref={resultHeading} tabIndex={-1}>{adminDashboard?'Data proyek':'Daftar proyek'}</h3>
               <div className="portfolio-result-scope">
-                <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}</p>
+                <p role="status">{rows.length} dari {scope.length} proyek dalam hasil{activeDrillLabel?' · '+activeDrillLabel:''}{drillMetric&&<> · {drillMetric.label} {dashboardRupiah(drillMetric.value,true)}</>}</p>
                 {activeDrillLabel&&<button type="button" className="chip filter-selected" onClick={clearDrill} aria-label={'Hapus filter grafik '+activeDrillLabel}>{activeDrillLabel} <X size={13} aria-hidden="true"/></button>}
               </div>
             </div>
-            <div className="snapshot-table-actions">{columnSettings.control}{active&&tableActions}</div>
+            <div className="snapshot-table-actions">{adminDashboard&&<>
+              <ActionMenu label="Ekspor Excel" icon={<FormatIcon format="Excel"/>} busy={exporting} triggerLabel={exporting?'Menyiapkan Excel…':undefined} items={[
+                {id:'view',label:'Tampilan tabel',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows('view'),disabled:!rows.length},
+                {id:'report',label:'Workbook laporan lengkap',icon:<FormatIcon format="Excel"/>,run:()=>void exportRows(),disabled:!financialRows.length},
+              ]}/>
+              <Button type="button" ref={fullToggle} className="button no-print" aria-pressed={fullTable} onClick={toggleFullTable}>{fullTable?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {fullTable?'Kembali ke dashboard':'Lihat full view'}</Button>
+            </>}{columnSettings.control}{active&&tableActions}</div>
           </div>
           <p className="snapshot-table-unit">Jan–Des menampilkan nilai invoice yang belum ditagihkan dalam skala 10⁶. {rows.length-financialRows.length>0&&<>{rows.length-financialRows.length} proyek belum tercakup laporan. </>}Data laporan mengekspor {financialRows.length} baris laporan sesuai filter.</p>
-        <DataTable stickyHeader rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>isNativeDashboardRow(r)?'':snapshotConclusionClass(r.source_values[30])} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+          {exportError&&<ErrorBox message={exportError}/>}
+          {adminDashboard&&<div className="project-table-toolbar">
+            <ul className="project-table-conclusion" aria-label="Arti warna Conclusion">{snapshotRiskCategories.filter(category=>category.label!=='Lainnya').map(({label,description})=><li key={label}><strong className={snapshotConclusionClass(label)}>{label}</strong><span>{description}</span></li>)}</ul>
+            <ColumnSortControls columns={columnSettings.visible} sort={tableSort} change={sort=>setTable(previous=>({...previous,page:1,sort}))} defaultLabel="Urutan Excel"/>
+          </div>}
+          {adminDashboard&&<p className="snapshot-table-unit">{snapshotConclusionRule}</p>}
+          {adminDashboard&&<p className="snapshot-table-unit no-print">Geser pegangan pada judul kolom untuk mengubah urutan, atau gunakan Atur kolom.</p>}
+          <DataTable stickyHeader dashboardControls={adminDashboard} moveColumn={adminDashboard?orderedColumns.move:undefined} rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>isNativeDashboardRow(r)?'':snapshotConclusionClass(r.source_values[30])} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         </div>
         <details className="snapshot-report-context">
           <summary>Tentang laporan dan cakupan data</summary>
-          <p role="status" aria-label="Cakupan laporan keuangan">{financialScope.length} dari {scope.length} proyek dalam cakupan memiliki baris laporan keuangan. Prognosa setelah cut-off: <strong>{dashboardRupiah(forecast)}</strong>.</p>
+          <p role="status" aria-label="Cakupan laporan keuangan">{financialScope.length} dari {scope.length} proyek dalam cakupan memiliki baris laporan keuangan. Prognosa setelah cut-off: <strong>{dashboardRupiah(forecast,adminDashboard)}</strong>.</p>
           {active&&<p role="status" aria-label="Rekonsiliasi cakupan proyek">Cakupan yang dapat diakses: {cohort.workbook} baris workbook ({cohort.linkedWorkbook} terhubung, {cohort.unlinkedWorkbook} belum terhubung) dan {cohort.currentOnly} proyek di luar workbook.</p>}
           <p>Realisasi mengikuti laporan aktif. {report.scope==='visible'?'Laporan hanya memuat proyek yang dapat Anda akses.':'Laporan memuat seluruh baris portofolio.'} Identitas dan keterangan proyek terhubung mengikuti data proyek saat ini.</p>
         </details>
         {detail&&<Dialog title="Detail proyek" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
           <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
-            <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot} linked={detailLinked} identityRef={detailIdentity} dashboard/>
+            <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot} linked={detailLinked} identityRef={detailIdentity} dashboard whole={adminDashboard}/>
           </div>
           <div className="dialog-actions project-drawer-footer"><nav className="project-drawer-navigation" aria-label="Navigasi detail workbook">
             <Button type="button" className="icon-button" aria-label="Proyek workbook sebelumnya" disabled={detailIndex<=0} onClick={()=>setDetailRow(detailRows[detailIndex-1]?.source_row)}><ChevronLeft size={16}/></Button>
@@ -417,7 +498,7 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
             {detailLinked&&detail.project_id&&<Button type="button" className="button primary" onClick={()=>openDetail(detail)}>Buka proyek operasional</Button>}
           </div>
         </Dialog>}
-      </>:selection==='current'?<EmptyPortfolio canImport={canImport}/>:<p role="status">Memuat laporan aktif…</p>}
+      </>:selection==='current'?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)}/>:!error&&<p role="status">Memuat laporan aktif…</p>}
     </>}
     {importDialog}
   </section>;
@@ -425,11 +506,14 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
 // A missing workbook is not a zero-valued financial report. Keep the
 // reference dashboard structure visible without inventing data or sharing
 // the existence of an inaccessible administrator-only publication.
-function EmptyPortfolio({canImport}:{canImport:boolean}){
-  const metrics=['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
-  const panels=['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Proyek per pilar dan subpilar','Status operasional'];
-  return <section className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
-    <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project untuk menampilkan laporan portofolio lengkap. File asli dan seluruh baris akan diverifikasi sebelum publikasi.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
+function EmptyPortfolio({canImport,admin}:{canImport:boolean;admin:boolean}){
+  const metrics=admin?['Target korporat','Kontrak porsi','Realisasi pendapatan','Total proyek']:
+    ['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
+  const panels=['Pembagian target','Risiko penagihan menurut Conclusion',...(admin?['Risk','Potensi revenue bulan ini hingga akhir tahun','Potensi revenue per bulan']:['BA per periode']),'Proyek per pilar dan subpilar','Status operasional'];
+  return <section id={admin?'admin-dashboard-summary':undefined} className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
+    {admin&&<header className="snapshot-report-heading"><div className="snapshot-report-title"><h2 tabIndex={-1}>Ringkasan portofolio</h2></div></header>}
+    <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport||admin?'Impor Excel Master Project melalui menu Pengaturan → Master → Proyek untuk menampilkan laporan portofolio.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
+    {admin&&<CorporateTargetSummary whole/>}
     <div className="panel padded portfolio-empty-metrics">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</div>
     <div className="snapshot-dashboard-charts">{panels.map(title=><section key={title} className="panel padded portfolio-empty-chart" aria-label={title}><h3>{title}</h3><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></section>)}</div>
   </section>;
