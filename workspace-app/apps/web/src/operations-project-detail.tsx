@@ -4,11 +4,12 @@ import type { ProjectPortfolioDetail } from './project-portfolio-fields';
 import { SnapshotProjectDetail } from './snapshot-project-detail';
 import { ApiError, api, Button, ErrorBox, PendingStatus } from './ui';
 
-export function OperationsProjectDetail({project,financeAccess,canEdit,openProject}:{project:ProjectRow;financeAccess:boolean;canEdit:boolean;openProject:(project:ProjectRow)=>void}){
+export function OperationsProjectDetail({project,financeAccess,assignedWorkbookAccess,canEdit,openProject}:{project:ProjectRow;financeAccess:boolean;assignedWorkbookAccess?:boolean;canEdit:boolean;openProject:(project:ProjectRow)=>void}){
+  const showWorkbook=financeAccess||assignedWorkbookAccess===true;
   const [finance,setFinance]=useState<ProjectPortfolioDetail|null>();
   const [error,setError]=useState('');
   useEffect(()=>{
-    if(!financeAccess)return;
+    if(!showWorkbook)return;
     let active=true;
     api<ProjectPortfolioDetail|null>('/projects/'+project.id+'/portfolio-detail').then(value=>{
       if(active)setFinance(value);
@@ -18,7 +19,7 @@ export function OperationsProjectDetail({project,financeAccess,canEdit,openProje
       else setError(error.message);
     });
     return ()=>{active=false};
-  },[project.id,financeAccess]);
+  },[project.id,showWorkbook]);
   const {detail}=project;
   const fields=[
     ['Nomor proyek',project.code||project.id],['Nama proyek',detail.name],['Pelanggan',detail.customer],
@@ -36,7 +37,7 @@ export function OperationsProjectDetail({project,financeAccess,canEdit,openProje
     <dl className="detail-grid space-top">
       {fields.map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===''||value==null?'—':value}</dd></div>)}
     </dl>
-    {financeAccess&&(error?<ErrorBox message={error}/>:finance?
+    {showWorkbook&&(error?<ErrorBox message={error}/>:finance?
       <SnapshotProjectDetail row={finance.row} period={finance.period} linked embedded/>:finance===null?
         <p className="muted">Data invoice belum tersedia untuk proyek ini.</p>:<PendingStatus message="Memuat data invoice…"/>)}
   </section>;

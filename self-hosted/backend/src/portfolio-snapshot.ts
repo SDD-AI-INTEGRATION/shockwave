@@ -4,7 +4,7 @@ import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
-import {canImportProjects,mayAct} from './menu-access.js';
+import {canImportProjects,canReadAssignedWorkbook,mayAct} from './menu-access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -129,7 +129,8 @@ export class PortfolioSnapshotController{
     return result.rows;
   }
   @Get(':id/portfolio-detail') async detail(@Req() req:Request,@Param('id') id:string){
-    const user=await currentUser(this.db,req);allowed(user);
+    const user=await currentUser(this.db,req);
+    if(!canReadAssignedWorkbook(user.access_group))allowed(user);
     const project=await projectAccess(this.db,user,validId(id));
     const {rows:[entry]}=await this.db.query(`
       SELECT s.id,s.year,s.month,s.revision,s.created_at,
