@@ -11,7 +11,18 @@ const escaped=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // different, still-authorized operational project.
 export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool,origin,period,restrictedUser}){
   async function get(path){
-    const response=await page.request.get(origin+path);
+    let response=await page.request.get(origin+path);
+    // Phase 4 shares the previous phases' fixed minute window. Respect the
+    // server's Retry-After once for reads only. Persistent throttling still fails.
+    if(response.status()===429){
+      const seconds=Number(response.headers()['retry-after']);
+      if(Number.isInteger(seconds)&&seconds>=1&&seconds<=60){
+        console.info('Phase 4 GET '+path+' throttled. Retrying once after '+seconds+'s.');
+        await response.dispose();
+        await new Promise(resolve=>setTimeout(resolve,seconds*1000+100));
+        response=await page.request.get(origin+path);
+      }
+    }
     assert.equal(response.status(),200,await response.text());
     return response.json();
   }
