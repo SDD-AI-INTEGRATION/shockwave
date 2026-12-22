@@ -64,7 +64,8 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
   const hasPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const showPortfolio=dashboard&&hasPortfolio;
-  const adminDashboard=showPortfolio&&workspaceAdmin;
+  // Financial dashboard visuals apply to all finance-authorized roles; the server still enforces row-level RBAC.
+  const adminDashboard=showPortfolio;
   const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess;
   const formatAmount=(value:number|null)=>dashboard?dashboardRupiah(value,adminDashboard):rupiahJuta(value);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
