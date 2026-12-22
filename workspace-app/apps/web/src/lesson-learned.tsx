@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Signature } from './signature';
 import { lessonAnswers, lessonCounts, lessonDataSchema, lessonDateValid, lessonDateLabel, lessonFinalErrors, lessonSeed, lessonToday,
   moveLessonEntry, moveLessonQuestion, type LessonCategory, type LessonData, type LessonIndex, type LessonItem,
   type LessonProject, type LessonRecord, type LessonStatus, type LessonWrite } from '../../../packages/shared/lesson-learned';
-import { Button, ConfirmDialog, Dialog, DataTable, Empty, ErrorBox, Heading, Meter, PendingStatus, Pill, api, ApiError, type User } from './ui';
+import { Button, ConfirmDialog, Dialog, Empty, ErrorBox, Heading, Meter, PendingStatus, Pill, api, ApiError, dateLabel, type User } from './ui';
 import { TextInput, Textarea, FieldLabel, FormField, Select } from './form-controls';
 import { DateInput } from './date-input';
 import { SearchableSelect } from './search-select';
@@ -14,22 +14,22 @@ import { defaultDocumentLogo } from './document-logo';
 import { printDocument } from './document-export';
 import { downloadLesson, LessonPaper } from './lesson-learned-document';
 import { NavIcon } from './nav-icon';
-import { ArrowDown, ArrowUp, ArrowRightLeft, ChevronDown, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowRightLeft, ChevronDown, FileText, FolderOpen, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { ShellBack } from './shell-back';
 import { ActionMenu } from './action-menu';
+import { LoadingArea } from './loading-list';
+import { matchesSettingsSearch, SettingsSearch } from './settings-search';
 import './lesson-learned.css';
 
 const endpoint='/documents/lesson-learned';
 const answerLabels={YES:'Ya',NO:'Tidak',NA:'N/A'};
 const statusLabel=(status:LessonStatus)=>status==='FINAL'?'Terbit':'Draf';
-const wib=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
 const blank=(user:User):LessonData=>({
   projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',
 });
 type EditorState={id:string;data:LessonData;record?:LessonRecord;initial:LessonData};
 type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;danger?:boolean};
 const canCreate=(user:User)=>user.lessonPermissions?.create??user.role!=='VIEWER';
-const normalizeSearch=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('id').trim();
 const errorMessage=(error:unknown)=>(error as Error).message||'Terjadi kesalahan. Coba lagi.';
 
 export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>void}){
@@ -45,11 +45,9 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   const request=useRef(false);
   const [remove,setRemove]=useState<LessonIndex['records'][number]>();
   const [removeError,setRemoveError]=useState('');
+  const [archiveOpen,setArchiveOpen]=useState(false);
   const canDelete=user.lessonPermissions?.delete??user.role==='SUPER_ADMIN';
   const [query,setQuery]=useState('');
-  const [status,setStatus]=useState('');
-  const [filterProject,setFilterProject]=useState('');
-  const top=useRef<HTMLHeadingElement>(null);
 
   async function load(){
     if(request.current)return;
@@ -75,58 +73,51 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
     setError('');setBusy('Membuka dokumen…');
     try{
       const record=await api<LessonRecord>(endpoint+'/'+id);
-      if(active.current)setEditor({id,data:record.data,initial:record.data,record});
+      if(active.current){setEditor({id,data:record.data,initial:record.data,record});setArchiveOpen(false)}
     }catch(error){if(active.current)setError(errorMessage(error))}
     finally{request.current=false;if(active.current)setBusy('')}
   }
-  function close(){
-    setEditor(undefined);
+  function showArchive(){
+    setArchiveOpen(true);
     void load();
-    requestAnimationFrame(()=>top.current?.focus());
   }
   if(editor&&!index)return <section className="lesson-module"><Heading title="Lesson Learned"/>
     {error?<><ErrorBox message={error}/><Button className="button" onClick={()=>void load()}>Coba lagi</Button></>:<PendingStatus message="Memuat proyek dan dokumen…"/>}
   </section>;
-  if(editor&&index)return <LessonEditor key={editor.id} first={editor} projects={index.projects} user={user}
-    notify={notify} archive={close} createNew={start}/>;
-  const search=normalizeSearch(query);
-  const words=search.split(/\s+/).filter(Boolean);
-  const records=(index?.records??[]).filter(row=>{
-    const content=normalizeSearch([row.projectName,row.preparedByName,row.documentDate,lessonDateLabel(row.documentDate)].join(' '));
-    return (!status||row.status===status)&&(!filterProject||row.projectId===filterProject)&&words.every(word=>content.includes(word));
-  });
-  const archiveProjects=new Map(index?.records.map(row=>[row.projectId,row.projectName]));
-  return <section className="lesson-module">
-    <Heading title="Lesson Learned" description="Susun checklist dan catat pembelajaran dari pelaksanaan proyek." actions={
-      canCreate(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>
-    }/>
-    <section className="card lesson-card" aria-busy={Boolean(busy)}>
-      <h2 ref={top} tabIndex={-1}>Arsip dokumen</h2>
-      {error&&<><ErrorBox message={error}/><Button className="button" onClick={()=>void load()}>Coba lagi</Button></>}
-      {busy&&<PendingStatus message={busy}/>}
-      {index&&<>
-        {canCreate(user)&&!index.projects.length&&<p className="muted">Akses Proyek diperlukan untuk membuat checklist baru.</p>}
-        <div className="lesson-filters">
-          <TextInput type="search" aria-label="Cari dokumen Lesson Learned" placeholder="Cari proyek, penyusun, atau tanggal…" value={query} onChange={e=>setQuery(e.target.value)}/>
-          <Select aria-label="Status dokumen" value={status} onChange={e=>setStatus(e.target.value)}>
-            <option value="">Semua status</option><option value="DRAFT">Draf</option><option value="FINAL">Terbit</option>
-          </Select>
-          <Select aria-label="Filter proyek" value={filterProject} onChange={e=>setFilterProject(e.target.value)}>
-            <option value="">Semua proyek</option>{[...archiveProjects].map(([id,name])=><option key={id} value={id}>{name}</option>)}
-          </Select>
-        </div>
-        <DataTable rows={records} searchKey={[search,status,filterProject].join('|')} rowKey={row=>row.id} empty={search||status||filterProject?'Tidak ada dokumen yang cocok.':'Belum ada dokumen Lesson Learned.'}
-          columns={[
-            {id:'project',label:'Nama proyek',sort:row=>row.projectName,render:row=><Button className="table-link" disabled={Boolean(busy)} onClick={()=>void open(row.id)}>{row.projectName||'Proyek belum diberi nama'}</Button>},
-            {id:'author',label:'Disusun oleh',sort:row=>row.preparedByName,render:row=>row.preparedByName||'—'},
-            {id:'date',label:'Tanggal dokumen',sort:row=>row.documentDate,render:row=>lessonDateLabel(row.documentDate)||'—'},
-            {id:'status',label:'Status',sort:row=>row.status,render:row=><Pill tone={row.status==='FINAL'?'green':'neutral'}>{statusLabel(row.status)}</Pill>},
-            ...(canDelete?[{id:'delete',label:'Tindakan',render:(row:LessonIndex['records'][number])=><Button className="button danger-text"
-              aria-label={'Hapus '+(row.projectName||'dokumen Lesson Learned')} disabled={Boolean(busy)} onClick={()=>{setRemoveError('');setRemove(row)}}>Hapus</Button>}]:[]),
-            {id:'updated',label:'Terakhir diubah',sort:row=>row.updatedAt,render:row=>wib.format(new Date(row.updatedAt))},
-          ]}/>
-      </>}
-    </section>
+  const allRecords=index?.records??[];
+  const records=allRecords.filter(row=>matchesSettingsSearch(query,row.projectName,row.preparedByName,row.documentDate,
+    lessonDateLabel(row.documentDate),statusLabel(row.status),dateLabel(row.updatedAt,'short')));
+
+  function renderArchive(openRecord:(id:string)=>void){
+    return archiveOpen&&<Dialog title="Arsip dokumen" restoreFocus close={()=>{if(!request.current)setArchiveOpen(false)}}>
+      <div className="dialog-content fields">
+        {!busy&&!error&&<SettingsSearch label="Cari arsip Lesson Learned" placeholder="Cari proyek, penyusun, tanggal, atau status"
+          value={query} change={setQuery} count={records.length} total={allRecords.length}/>}
+        {busy||error?<LoadingArea message={busy||'Memuat arsip dokumen…'} error={error} retry={()=>void load()}/>:
+          records.length?records.map(row=><div className="history-row" key={row.id}>
+            <Button type="button" className="table-link" onClick={()=>openRecord(row.id)}>
+              <FileText size={16} aria-hidden="true"/> {row.projectName||'Lesson Learned'}
+              <small className="block muted">{statusLabel(row.status)} · {dateLabel(row.updatedAt,'short')}</small>
+            </Button>
+            {canDelete&&<Button type="button" className="icon-button danger-text" aria-label={'Hapus '+(row.projectName||'dokumen Lesson Learned')}
+              onClick={()=>{setRemoveError('');setRemove(row)}}><NavIcon name="trash"/></Button>}
+          </div>):<Empty>{allRecords.length?'Dokumen Lesson Learned tidak ditemukan.':'Belum ada dokumen tersimpan.'}</Empty>}
+      </div>
+    </Dialog>;
+  }
+
+  return <>
+    {editor&&index?<LessonEditor key={editor.id} first={editor} projects={index.projects} user={user}
+      notify={notify} archive={showArchive} createNew={start} renderArchive={renderArchive} openArchived={id=>void open(id)}/>:
+      <section className="lesson-module">
+        <Heading title="Lesson Learned" description="Susun checklist dan catat pembelajaran dari pelaksanaan proyek." actions={<>
+          <Button className="button" disabled={Boolean(busy)} onClick={showArchive}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen</Button>
+          {canCreate(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}>
+            <RotateCcw size={16} aria-hidden="true"/> Buat checklist baru
+          </Button>}
+        </>}/>
+        {renderArchive(id=>void open(id))}
+      </section>}
     {remove&&<ConfirmDialog title="Hapus dokumen" object={remove.projectName||'Lesson Learned'} consequence="Dokumen akan dikeluarkan dari arsip."
       confirmLabel="Hapus dokumen" deleteAction error={removeError} pending={busy||undefined}
       onCancel={()=>{if(!request.current)setRemove(undefined)}} onConfirm={async()=>{
@@ -139,11 +130,12 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
         }catch(error){setRemoveError(errorMessage(error))}
         finally{request.current=false;setBusy('')}
       }}/>}
-  </section>;
+  </>;
 }
 
-function LessonEditor({first,projects,user,notify,archive,createNew}:{first:EditorState;projects:LessonProject[];user:User;
-  notify:(message:string)=>void;archive:()=>void;createNew:()=>void}){
+function LessonEditor({first,projects,user,notify,archive,createNew,renderArchive,openArchived}:{first:EditorState;projects:LessonProject[];user:User;
+  notify:(message:string)=>void;archive:()=>void;createNew:()=>void;
+  renderArchive:(openRecord:(id:string)=>void)=>ReactNode;openArchived:(id:string)=>void}){
   const [state,setState]=useState(first);
   const [logoPreviewOverride,setLogoPreviewOverride]=useState<boolean>();
   const [error,setError]=useState('');
@@ -349,7 +341,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
   const invalid=(path:string)=>invalidPaths.some(value=>value===path);
   let ordinal=0;
   return <section className="lesson-module">
-    <ShellBack label="Arsip Lesson Learned" onClick={()=>guard.exit(archive)}/>
+    <ShellBack label="Arsip Lesson Learned" onClick={archive}/>
     <div>
     <Heading title="Lesson Learned" description={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}{dirty?' · Belum disimpan':''}</Pill>
       {!readonly&&<span className="lesson-header-readiness">
@@ -358,7 +350,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
           <Button className="table-link" onClick={()=>focus('ll-readiness')}>Lihat kelengkapan dokumen</Button>}
       </span>}
     </>} actions={<>
-      <Button className="button" onClick={()=>guard.exit(archive)} disabled={Boolean(saving)||exporting}>Arsip dokumen</Button>
+      <Button className="button" onClick={archive} disabled={Boolean(saving)||exporting}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen</Button>
       {canCreate(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
     </>}/>
     <h2 ref={title} className="sr-only" tabIndex={-1}>Editor Lesson Learned</h2>
@@ -381,7 +373,6 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       <div className="lesson-editor">
         <section className="card lesson-card">
           <h3>Identitas dokumen</h3>
-          {!readonly&&<label className="check"><input type="checkbox" checked={showDocumentLogo} onChange={event=>patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan logo dokumen</label>}
           <div className="lesson-identity-grid">
             <div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
               <SearchableSelect id="ll-project" label="Proyek terkait" options={projects.map(project=>({id:project.id,label:project.name,keywords:[project.id,project.pm].join(' ')}))}
@@ -508,6 +499,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew}:{first:Edit
       </DocumentEditorFooter>}
     </DocumentWorkspace>
     </div>
+    {renderArchive(id=>guard.exit(()=>openArchived(id)))}
     {projectChange&&<Dialog title="Ganti proyek terkait" className="lesson-project-dialog" close={()=>setProjectChange(undefined)} restoreFocus>
       <div className="lesson-project-dialog-content">
         <div className="lesson-project-route"><div><small>Proyek saat ini</small><strong>{projects.find(value=>value.id===data.projectId)?.name||data.projectName}</strong></div>

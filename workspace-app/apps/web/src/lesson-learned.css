@@ -1,8 +1,7 @@
 .lesson-module,.lesson-editor,.lesson-card {display:grid;gap:var(--space-4, 1rem);min-width:0}
 .lesson-module h2,.lesson-card h3 {margin:0}
 .lesson-card {align-content:start}
-.lesson-filters,.lesson-identity-grid {display:grid;gap:var(--space-3, .75rem)}
-.lesson-filters {grid-template-columns:minmax(0, 2fr) repeat(2,minmax(0, 1fr))}
+.lesson-identity-grid {display:grid;gap:var(--space-3, .75rem)}
 .lesson-identity-grid {grid-template-columns:repeat(2,minmax(0, 1fr))}
 .lesson-identity-grid label,.lesson-identity-grid .lesson-span {display:grid;gap:.375rem}
 .lesson-span {grid-column:1/-1}
@@ -16,7 +15,7 @@
 .lesson-workspace .document-editor {min-width:0}
 .lesson-module .error-box ul {margin-block:.5rem 0}
 @media (max-width: 640px) {
-  .lesson-filters,.lesson-identity-grid {grid-template-columns:minmax(0, 1fr)}
+  .lesson-identity-grid {grid-template-columns:minmax(0, 1fr)}
 }
 
 .lesson-paper {display:block;background:#fff;color:#222;padding:0;font:13px/17px Arial, sans-serif;overflow-wrap:anywhere}
