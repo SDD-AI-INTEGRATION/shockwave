@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
-const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
