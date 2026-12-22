@@ -29,9 +29,9 @@ const percentage = (value: number | null) =>
 const date = (value: string) => value ? labelDate(value) : "—";
 const shown = (value: string) => value.trim() || "—";
 const templateGroups = {
-  Infrastructure: ["bast1", "bast2", "progress100", "parsial", "ceklis", "tescom", "trainingInfra", "manualBook"],
+  Infrastructure: ["bast1", "bast2", "progress100", "laporan100", "parsial", "ceklis", "tescom", "trainingInfra", "manualBook"],
   Software: ["fsdtsd", "sit", "uat", "golive", "pir", "trainingSoftware"],
-  "Managed Service": ["pekerjaan", "sla"],
+  "Managed Service": ["pekerjaan", "sla", "onboarding"],
   "Lain-lain": ["monitoring", "verifikasi", "monitoringTkdn", "capaianTkdn"],
 } as const satisfies Record<string, readonly Kind[]>;
 type TemplateCategory = keyof typeof templateGroups;
@@ -44,6 +44,7 @@ const narrative: Record<Kind, string> = {
   bast1: "Pihak Pertama menerima hasil pekerjaan tahap pertama sesuai ruang lingkup dan kriteria penerimaan yang disepakati.",
   bast2: "Pihak Pertama menerima hasil pekerjaan tahap kedua setelah pemeriksaan kelengkapan dan kesesuaiannya.",
   progress100: "Para pihak telah memeriksa seluruh pekerjaan dan mencatat penyelesaian progres 100% sesuai kontrak dan lampiran pemeriksaan.",
+  laporan100: "Para pihak menyampaikan dan menyetujui laporan penyelesaian pekerjaan 100% beserta hasil pemeriksaan dan lampiran yang relevan.",
   parsial: "Serah terima ini berlaku untuk bagian pekerjaan yang dirinci dalam lampiran. Kewajiban atas bagian lainnya tetap berlaku.",
   ceklis: "Pemeriksaan dilakukan berdasarkan daftar cek. Status setiap butir, catatan, dan tindak lanjut dicatat dalam lampiran.",
   tescom: "Test commissioning dilaksanakan untuk memastikan perangkat dan sistem terpasang serta berfungsi sesuai parameter teknis.",
@@ -57,6 +58,7 @@ const narrative: Record<Kind, string> = {
   trainingSoftware: "Pelatihan penggunaan aplikasi telah dilaksanakan. Materi, daftar hadir, dan evaluasi pelatihan dilampirkan.",
   pekerjaan: "Pihak Pertama menerima pekerjaan layanan terkelola yang telah dilaksanakan sesuai ruang lingkup dan ketentuan kontrak.",
   sla: "Para pihak mengevaluasi pencapaian Service Level Agreement (SLA) pada periode terkait. Metrik, bukti, pengecualian, dan tindak lanjut dilampirkan.",
+  onboarding: "Pihak Kedua telah melaksanakan proses onboarding personel sesuai kebutuhan pekerjaan dan penugasan yang disepakati.",
   monitoring: "Monitoring dilakukan terhadap komitmen dan capaian Produk Dalam Negeri (PDN) pada pekerjaan ini.",
   verifikasi: "Capaian Produk Dalam Negeri (PDN) diverifikasi berdasarkan dokumen pendukung dan hasil pemeriksaan.",
   monitoringTkdn: "Monitoring dilakukan terhadap komitmen dan realisasi Tingkat Komponen Dalam Negeri (TKDN) pada pekerjaan ini.",
@@ -145,7 +147,7 @@ export function bastPaper(draft: BastDocument, project: Project): Paper {
   } else {
     sections.push(
       { heading: "Para pihak", text: `Pihak Pertama: ${shown(f.customer)}.\nPihak Kedua: ${shown(f.provider)}.` },
-      { heading: "Pelaksanaan dan hasil", text: `${narrative[kind]}\nObjek pekerjaan: ${shown(f.work)}.\nCatatan dan bukti: ${shown(f.attachments)}` },
+      { heading: "Pelaksanaan dan hasil", text: `${narrative[kind]}\nObjek pekerjaan: ${shown(f.work)}.\nRincian pekerjaan: ${shown(f.details)}.\nCatatan dan bukti: ${shown(f.attachments)}` },
     );
   }
   const provider = [f.provider, f.providerSigner, f.providerRole].filter(Boolean).join("\n");
@@ -170,6 +172,7 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
   const monitoring = kind === "monitoring" || kind === "monitoringTkdn";
   const verification = kind === "verifikasi" || kind === "capaianTkdn";
   const work = workKinds.includes(kind);
+  const acknowledgment = kind === "laporan100" || kind === "onboarding";
   const percentageFields: [keyof Pick<Fields, "commitment" | "progress" | "interim" | "final">, string][] = monitoring ?
     [["commitment", `Komitmen ${metricFor(kind)} (%)`], ["progress", "Progres pekerjaan (%)"], ["interim", `Capaian sementara ${metricFor(kind)} (%)`]] :
     [["commitment", `Komitmen ${metricFor(kind)} (%)`], ["final", `${metricFor(kind)} hasil verifikasi (%)`]];
@@ -202,6 +205,8 @@ export function BastView({ project, data, setData, save, readonly, saving, onErr
             {[...common, ...(work || !monitoring && !verification ? acceptance : [["address", "Alamat penyedia", "textarea"]] as typeof common)]
               .map(([key, label, type]) => <Field key={key} label={label} type={type} disabled={locked}
                 maxLength={type === "textarea" ? 3000 : 250} value={draft.fields[key]} onChange={(value) => setFields({ [key]: value })} />)}
+            {acknowledgment && <Field label="Rincian pelaksanaan, personel dan hasil pemeriksaan" type="textarea" value={draft.fields.details} disabled={locked} maxLength={3000} onChange={(details) => setFields({ details })} />}
+            {kind === "laporan100" && <><Field label="Konsultan pengawas" value={draft.fields.consultant} disabled={locked} onChange={(consultant) => setFields({ consultant })} /><Field label="Penanda tangan konsultan" value={draft.fields.consultantSigner} disabled={locked} onChange={(consultantSigner) => setFields({ consultantSigner })} /><Field label="Jabatan konsultan" value={draft.fields.consultantRole} disabled={locked} onChange={(consultantRole) => setFields({ consultantRole })} /></>}
             {work ? <Field label="Pajak" value={draft.fields.ppn} disabled={locked}
               options={["Termasuk PPN", "Belum termasuk PPN", "Tanpa keterangan"].map((value) => [value, value])}
               onChange={(value) => setFields({ ppn: value as Fields["ppn"] })} /> :
