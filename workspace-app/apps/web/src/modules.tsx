@@ -29,6 +29,8 @@ import { isRiskVisible, normalizeRiskImpacts, riskRowsChanged, RiskMap, RiskMapD
 import { WeeklyGantt, WeeklyReportDocument, WeeklyReportPreview, type Metrics } from './weekly-report';
 import { useWeeklyLogbook, WeeklyLogbook } from './weekly-logbook';
 import { OperationsArchive, type OperationsArchiveLocation } from './operations-archive';
+import { OperationsRisks } from './operations-risks';
+import './operations-detail.css';
 import { OperationsProjectDetail } from './operations-project-detail';
 
 type Kind = 'assignment'|'risk'|'mom';
@@ -934,6 +936,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       <WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
         weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} logbook={logbook} notify={notify}/>
     </>}
+    {tab==='detail'&&import.meta.env.MODE==='self-hosted'&&(user.workspaceAdmin||user.menus?.includes('risk'))&&
+      <OperationsRisks key={selected.id} projectId={selected.id} projectName={selected.detail.name}/>}
     {tab==='report'&&(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
     </TabWorkspace>:<Empty>Pilih proyek untuk membuka rencana.</Empty>}
     {archiveOpen&&<OperationsArchive plans={records} projects={allProjects}

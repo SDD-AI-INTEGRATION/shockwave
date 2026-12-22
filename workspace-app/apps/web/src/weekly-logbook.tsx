@@ -45,12 +45,14 @@ export function useWeeklyLogbook(projectId:string,week:number|undefined){
 export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
   week:number;weekDate?:string;editable:boolean;logbook:ReturnType<typeof useWeeklyLogbook>;notify:(message:string)=>void;
 }){
+  const [expanded,setExpanded]=useState(false);
   const [form,setForm]=useState<LogbookEntry|null>(null);
   const [remove,setRemove]=useState<LogbookEntry|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [fileBusy,setFileBusy]=useState(false);
   const rows=logbook.record?.data.entries??[];
+  const sorted=sortedLogbook(rows);
   const table:Column<LogbookEntry>[]=[
     {id:'date',label:'Tanggal',sort:row=>row.date,className:'logbook-date',render:row=>dateLabel(row.date)},
     {id:'activity',label:'Aktivitas',render:row=><strong>{row.activity}</strong>},
@@ -139,7 +141,8 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
       <div className="heading-actions space-top"><Button className="button" type="button" disabled={busy||fileBusy} onClick={()=>{setForm(null);setError('')}}>Batal</Button><Button className="button primary" disabled={busy||fileBusy}>{busy?'Menyimpan…':'Simpan catatan'}</Button></div>
     </form>}
     {logbook.error?<div className="padded"><ErrorBox message={logbook.error}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>
-    :logbook.record?<DataTable rows={sortedLogbook(rows)} columns={table} rowKey={row=>row.id} empty="Belum ada aktivitas yang dicatat untuk minggu ini."/>
+    :logbook.record?<><DataTable rows={expanded?sorted:sorted.slice(0,2)} columns={table} rowKey={row=>row.id} empty="Belum ada aktivitas yang dicatat untuk minggu ini."/>
+      {rows.length>2&&<div className="ops-more"><Button className="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'Ringkas catatan':'Lihat semua catatan ('+rows.length+')'}</Button></div>}</>
     :<p className="padded muted" role="status">Memuat Log Book…</p>}
     {error&&!form&&<div className="padded"><ErrorBox message={error}/><Button className="button" onClick={()=>{setError('');logbook.reload()}}>Muat ulang Log Book</Button></div>}
     {remove&&<ConfirmDialog title="Hapus catatan" object={remove.activity} consequence={'Catatan dan lampirannya akan dihapus dari Log Book minggu '+week+'.'} confirmLabel="Hapus catatan" deleteAction onConfirm={()=>{
