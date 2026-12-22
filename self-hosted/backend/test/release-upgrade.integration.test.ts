@@ -1,4 +1,4 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
@@ -74,7 +74,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
       assert.equal(group.data_scope,old.name==='Staff PMO'?'assigned_pm_sales':'assigned');
       assert.equal(group.master_unit_id,department.id);
       assert.equal(group.pmo_authority,old.name==='Staff PMO'?'staff':'none');
-      assert.deepEqual(group.permissions,Object.fromEntries(menus.map((menu:string)=>[menu,!old.can_edit||['dashboard','assistant','portfolio'].includes(menu)?['read']:menu==='operations'?['read','create','update']:['read','create','update','delete']])));
+      assert.deepEqual(group.permissions,Object.fromEntries(menus.map((menu:string)=>[menu,!old.can_edit||['dashboard','assistant','portfolio'].includes(menu)?['read']:menu==='operations'?['read','create','update']:menu==='projects'&&old.name==='Staff PMO'?['read','update']:['read','create','update','delete']])));
     }
     const versions=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
     assert.deepEqual(versions.map(r=>r.name).sort(),[...oldFiles,...newFiles].sort());
