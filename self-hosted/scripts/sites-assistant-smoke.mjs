@@ -1586,11 +1586,10 @@ try {
       await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).waitFor();
       const memberSummary=memberSnapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
       await memberSummary.getByText('Total proyek',{exact:true}).waitFor();
-      assert.equal(await memberSummary.locator('dl div').filter({has:memberSummary.getByText('Total proyek',{exact:true})}).locator('dd').innerText(),'1',
+      assert.equal(await memberSummary.getByText('Total proyek',{exact:true}).locator('..').locator('dd').innerText(),'1',
         'Financial summary must count only projects returned by the authorized snapshot');
       const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
-      const memberAchievement=targetChart.locator('.portfolio-target-results div')
-        .filter({has:targetChart.getByText('Capaian target periode',{exact:true})}).locator('dd');
+      const memberAchievement=targetChart.getByText('Capaian target periode',{exact:true}).locator('..').locator('dd');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
       const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
       assert.match(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),/^1 · /,
@@ -1605,7 +1604,7 @@ try {
       await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0,
         'Updated charts and table must not expose another user\'s workbook project');
-      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
+      const linked=memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).locator('xpath=ancestor::tr');
       await linked.getByRole('cell',{name:project.code,exact:true}).click();
       const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
       await memberDrawer.waitFor();
