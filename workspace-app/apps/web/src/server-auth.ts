@@ -36,6 +36,8 @@ function sessionUser(user:ServerUser) {
     operationsPermissions:documentPermissions('operations'),meetingPermissions:documentPermissions('meetings'),
     approvalAccess:admin||user.role!=='viewer'&&group?.edit===true&&group.approve===true,
     staffPmo,
+    assignedWorkbookAccess:staffPmo&&group?.pmoDepartment===true&&allow('operations','read')&&
+      ['assigned','assigned_pm_sales','pm_sales'].includes(group.dataScope??''),
     workspaceAdmin:admin,pmoAdmin,accessUnassigned,canAssignStaff:admin||managerPmo&&projectPermissions.update,
     canManageProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.update,
     canSetProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.create,

@@ -872,7 +872,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     {selected?<TabWorkspace label="Area Operasional" tabs={operationTabs.map(item=>({...item,
       disabled:['scheduling','report'].includes(item.id)&&weightLocked}))} value={tab} onChange={next=>void switchTo(project,next)}>
     {tab==='detail'&&<OperationsProjectDetail key={selected.id} project={selected} openProject={openProject}
-      canEdit={canEditProject} financeAccess={Boolean(user.financeAccess||user.workspaceAdmin)}/>}
+      canEdit={canEditProject} assignedWorkbookAccess={user.assignedWorkbookAccess} financeAccess={Boolean(user.financeAccess||user.workspaceAdmin)}/>}
     {(tab==='main'||tab==='scheduling')&&<div className="heading-actions ops-tools wbs-toolbar">
       {tab==='main'&&writable&&own(project)&&<>
         <div className="field wbs-template-picker">
