@@ -17,9 +17,11 @@ test('per-menu CRUD cannot grant writes in a separate read-only menu',()=>{
   assert.equal(groupAllows({...group,permissions:null},'/api/meetings','POST'),false);
 });
 
-test('existing Staff PMO and Manager PMO permissions stay distinct',()=>{
-  const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['dashboard','meetings','risks','operations','mom','bast','closure','documents','approvals','changes','actions'],edit:true,approve:false,permissions:{dashboard:['read'],meetings:['read','create','update','delete'],risks:['read','create','update','delete'],operations:['read','create','update'],mom:['read','create','update','delete'],bast:['read','create','update'],closure:['read','create','update']}};
+test('Staff PMO can edit project details without project administration rights',()=>{
+  const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['dashboard','projects','meetings','risks','operations','mom','bast','closure','documents','approvals','changes','actions'],edit:true,approve:false,permissions:{dashboard:['read'],projects:['read','update'],meetings:['read','create','update','delete'],risks:['read','create','update','delete'],operations:['read','create','update'],mom:['read','create','update','delete'],bast:['read','create','update'],closure:['read','create','update']}};
   const manager:GroupPermissions={...staff,id:'manager',name:'Manager PMO',menus:[...staff.menus,'projects','assignments','finance','portfolio','assistant'],approve:true,permissions:{...staff.permissions,projects:['read','create','update','delete'],assignments:['read','create','update','delete'],assistant:['read'],finance:['read','create','update','delete']}};
+  assert.equal(groupAllows(staff,'/api/v1/projects','GET'),true);
+  assert.equal(groupAllows(staff,'/api/v1/projects/:id','PATCH'),true);
   assert.equal(groupAllows(staff,'/api/v1/projects','POST'),false);
   assert.equal(groupAllows(manager,'/api/v1/projects','POST'),true);
   assert.equal(groupAllows(staff,'/api/meetings/:id/finalize','POST'),false);
