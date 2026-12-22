@@ -51,7 +51,8 @@ async function reconstruct(){
   await mkdir(referenceRoot,{recursive:true});
   for(const entry of manifest.files){
     assert.ok(!seeds.has(entry.path)&&entry.path!==manifest.dependencyReplacement.path,'Original seed/dependency bundle is excluded');
-    const bytes=await readFile(safePath(resolve(workspace,'sites-v133'),entry.path));
+    let bytes=await readFile(safePath(resolve(workspace,'sites-v133'),entry.path));
+    if(!bytes.includes(0))bytes=Buffer.from(bytes.toString('utf8').replace(/\r\n/g,'\n'));
     assert.equal(sha256(bytes),entry.baseSha256,'Retained base changed: '+entry.path);
     assert.equal(Boolean(entry.patch),patches.has(entry.path),'Patch coverage: '+entry.path);
     const canonical=entry.patch?applySourcePatch(bytes,patches.get(entry.path)):bytes;

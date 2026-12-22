@@ -420,7 +420,7 @@ async function selfHostedProtections(surface,restricted,users,projects){
     assert.equal((await assignmentResponse.json()).data.fields.place,'Synthetic editable draft '+key);
     assert.equal(await actor.page.getByLabel('Tempat',{exact:true}).inputValue(),'Synthetic editable draft '+key);
     await navigate(actor,'Lesson Learned');await actor.page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
-    await actor.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
+    await actor.page.getByRole('button',{name:/^Zulu acceptance/}).click();
     await actor.page.getByText('Siap terbit',{exact:true}).first().waitFor();
     assert.equal(await actor.page.getByRole('button',{name:'Terbitkan',exact:true}).isEnabled(),allowed,'Answered checklist approval capability');
     if(!allowed)await actor.page.locator('#ll-approval-permission').waitFor();
