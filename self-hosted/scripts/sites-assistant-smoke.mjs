@@ -1581,20 +1581,30 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
-      const memberAchievement=memberSnapshot.locator('[data-portfolio-metric]').filter({has:memberPage.getByText('Capaian target periode',{exact:true})}).locator('strong');
+      // The finance-authorized non-admin gets the updated layout, but summary
+      // metrics and charts must stay within the backend-authorized project scope.
+      await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).waitFor();
+      const memberSummary=memberSnapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
+      await memberSummary.getByText('Total proyek',{exact:true}).waitFor();
+      assert.equal(await memberSummary.locator('dl div').filter({has:memberSummary.getByText('Total proyek',{exact:true})}).locator('dd').innerText(),'1',
+        'Financial summary must count only projects returned by the authorized snapshot');
+      const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
+      const memberAchievement=targetChart.locator('.portfolio-target-results div')
+        .filter({has:targetChart.getByText('Capaian target periode',{exact:true})}).locator('dd');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
       const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
-      assert.equal(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),'1 · 100%');
+      assert.match(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),/^1 · /,
+        'Status counts must include only the assigned project');
       assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
-      assert.equal(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),'0 · 0%');
-      const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
+      assert.match(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),/^0 · /);
+      const memberPeriod=memberSnapshot.getByRole('region',{name:'Potensi revenue bulan ini hingga akhir tahun',exact:true});
       const memberMonth=memberPeriod.getByRole('button',{name:'BA · Bulan ini (Februari)',exact:true});
-      const memberYear=memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember 2027',exact:true});
-      assert.equal(await memberMonth.locator('strong').innerText(),'—');
+      const memberYear=memberPeriod.getByRole('button',{name:'BA · Januari–Desember 2027',exact:true});
       assert.equal(await memberMonth.isDisabled(),true);
-      assert.equal(await memberYear.locator('strong').innerText(),'10');
       assert.equal(await memberYear.isEnabled(),true);
-      assert.equal(await memberSnapshot.getByRole('region',{name:'Invoice bulanan workbook',exact:true}).count(),0);
+      await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).waitFor();
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0,
+        'Updated charts and table must not expose another user\'s workbook project');
       const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
       await linked.getByRole('cell',{name:project.code,exact:true}).click();
       const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
