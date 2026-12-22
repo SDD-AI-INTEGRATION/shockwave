@@ -6,7 +6,8 @@ import {parse} from './db.js';
 // Sites uses locale-formatted text values. Validate that representation and
 // the existing backend numeric model before retaining the original draft.
 const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final','details','consultant','consultantSigner','consultantRole'] as const;
-const fieldShape=Object.fromEntries(fieldNames.map(k=>[k,z.string().max(['location','attachments','address','details'].includes(k)?3000:250).optional()])) as Record<typeof fieldNames[number],z.ZodOptional<z.ZodString>>;
+const optionalFields=new Set<string>(['details','consultant','consultantSigner','consultantRole']);
+const fieldShape=Object.fromEntries(fieldNames.map(k=>{const field=z.string().max(['location','attachments','address','details'].includes(k)?3000:250);return [k,optionalFields.has(k)?field.optional():field]})) as Record<typeof fieldNames[number],z.ZodString|z.ZodOptional<z.ZodString>>;
 const draftSchema=z.strictObject({
   kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
   fields:z.strictObject(fieldShape),
@@ -23,7 +24,7 @@ function numeric(raw:string,percentage:boolean){
 }
 export function validateSitesBast(input:unknown,publish=false){
   const draft=parse(draftSchema,input);
-  const f={...draft.fields,details:draft.fields.details??'',consultant:draft.fields.consultant??'',consultantSigner:draft.fields.consultantSigner??'',consultantRole:draft.fields.consultantRole??''};
+  const f={...draft.fields,details:draft.fields.details??'',consultant:draft.fields.consultant??'',consultantSigner:draft.fields.consultantSigner??'',consultantRole:draft.fields.consultantRole??''} as Record<typeof fieldNames[number],string>;
   parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
   if(publish){
