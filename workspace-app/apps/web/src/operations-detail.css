@@ -1,0 +1,36 @@
+.ops-heading,.ops-risks .table-heading{flex-wrap:wrap;gap:12px}
+.ops-heading>div,.ops-risks select{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ops-heading p{margin:4px 0 0}
+.ops-folds{margin-top:14px}
+.ops-folds h3{margin:0}
+.ops-fold{display:grid;align-items:center;grid-template-columns:18px auto 1fr 18px;gap:12px;cursor:pointer;width:100%;padding:13px 10px;text-align:start;background:none;color:var(--text);font:inherit;font-weight:650;border:0;border-top:1px solid var(--line)}
+.ops-fold small{text-align:end;color:var(--muted);font-size:var(--type-meta);font-weight:500;overflow-wrap:anywhere}
+.ops-fold[aria-expanded=true],.ops-fold:hover,button.ops-risk-row:hover,.ops-filters .button[aria-pressed=true]{background:var(--soft)}
+.ops-fold[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.ops-fold-content{padding:12px 10px 18px}
+.ops-fold-content>.project-facts:first-child,.ops-fold-content>p+.project-facts{border:0;padding:0;margin:0}
+.ops-fold-content>.project-facts:first-child>h3,.ops-fold-content>p+.project-facts>h3{display:none}
+.ops-fold-content>p{margin:0 0 12px}
+.ops-fold-content .detail-grid{margin-top:8px}
+.ops-risks{margin:14px 0;overflow:hidden}
+.ops-risks h2,.ops-risks h2 small,.ops-filters,.ops-more{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ops-risks h2 small{font-size:var(--type-meta);font-weight:500;gap:5px}
+.ops-filters,.ops-more{padding:10px 16px}
+.ops-filters .button,.ops-more .button{min-height:32px;padding:5px 10px;font-size:var(--type-meta)}
+.ops-filters .button[aria-pressed=true]{border-color:var(--focus)}
+.ops-more{justify-content:flex-end;border-top:1px solid var(--line)}
+.ops-risk-row{display:grid;grid-template-columns:100px minmax(0,2fr) minmax(0,1fr) minmax(0,1.5fr) 16px;align-items:center;gap:12px;padding:11px 16px;text-align:start;width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:var(--text)}
+button.ops-risk-row{cursor:pointer}
+.ops-risk-row>:first-child{justify-self:start}
+.ops-risk-row>:is(strong,span:not(:first-child)){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ops-risk-labels{padding-block:8px;background:var(--soft);color:var(--muted);font-size:var(--type-meta);font-weight:650}
+.dialog.ops-risk-dialog{margin:0 0 0 auto;width:min(480px,100%);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;overflow-wrap:anywhere}
+.ops-risk-dialog .pill{justify-self:start}
+@media(max-width:760px){
+  .ops-fold{grid-template-columns:18px 1fr 18px;gap:4px 8px;padding-inline:3px}
+  .ops-fold small{grid-column:2;text-align:start}
+  .ops-fold svg:last-child{grid-area:1/3/3/4}
+  .ops-risk-row{grid-template-columns:85px minmax(0,1fr) 16px;gap:8px;padding-inline:10px}
+  .ops-risk-row>:nth-child(3),.ops-risk-row>:nth-child(4){display:none}
+  .ops-risk-row strong{white-space:normal;overflow-wrap:anywhere}
+}

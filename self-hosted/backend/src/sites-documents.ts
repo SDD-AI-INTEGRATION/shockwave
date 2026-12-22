@@ -30,6 +30,21 @@ export class SitesDocumentsController {
     const u=await currentUser(this.db,req);
     return (await this.db.query('SELECT '+fields+from+' AND d.kind=$3 ORDER BY updated DESC',[u.role,u.id,parse(kinds,kind)])).rows;
   }
+  @Get(':kind/by-project/:projectId') async projectRisks(@Req() req:Request,@Param('kind') kind:string,@Param('projectId') projectId:string){
+    const user=await currentUser(this.db,req);
+    if(kind!=='risk')throw new NotFoundException();
+    if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'operations','read')||!mayAct(user.access_group,'risks','read')))
+      throw new ForbiddenException();
+    const project=await projectAccess(this.db,user,validId(projectId));
+    // Exclude signatures and other document metadata from the Operations view.
+    const result=await this.db.query(`SELECT d.id,d.project_id AS "projectId",d.updated,
+      d.data#>>'{fields,number}' AS number,d.data#>>'{fields,date}' AS date,
+      coalesce(d.data#>>'{fields,issued}','false')='true' AS issued,
+      d.data->'risks' AS risks
+      ${from} AND d.kind='risk' AND d.project_id=$3 AND jsonb_typeof(d.data->'risks')='array'
+      ORDER BY issued DESC,d.updated DESC,d.id`,[user.role,user.id,project.id]);
+    return result.rows;
+  }
   @Get(':kind/archive-index') async archiveIndex(@Req() req:Request,@Param('kind') kind:string){
     const u=await currentUser(this.db,req);
     if(kind!=='logbook')throw new NotFoundException('Arsip tidak ditemukan.');
