@@ -663,6 +663,31 @@ const operationTabs=[{id:'detail',label:'Detail'},{id:'main',label:'WBS'},
 function templateFor(project?:ProjectRow){
   return resolvePillar(project?.pillar??'')?.operationsTemplate??'application';
 }
+// Match WBS.weeksFor and nowIndex in operations.js without mounting the editor on Detail.
+function logbookTimeline(data:Record<string,unknown>|undefined, projectId:string){
+  const plan=data?.version===2&&Array.isArray(data.phases)
+    ?data.project as {start?:string;end?:string;status?:string}|undefined:undefined;
+  const now=new Date();
+  const localToday=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  const step=7*86400000;
+  let start=Date.parse(plan?.start??''),end=Date.parse(plan?.end??'');
+  if(!(end>start)){
+    start=localToday;
+    end=start+13*step;
+  }
+  const status=plan?Date.parse(plan.status??''):projectId==='P001'?end:start;
+  const dates:string[]=[];
+  let week=0;
+  // The logbook API accepts W0 through W600. Include the actual end date for a partial week.
+  for(let i=0;i<=600;i++){
+    const date=Math.min(start+i*step,end);
+    dates.push(new Date(date).toISOString().slice(0,10));
+    if(date<=status)week=i;
+    if(date===end)break;
+  }
+  return {dates,week};
+}
+
 export function Operations({projects,allProjects=projects,user,notify,reportProjectId,openProject,canEditProject}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void;reportProjectId?:string;openProject:(project:ProjectRow)=>void;canEditProject:boolean}) {
   const legacyWritable=['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','PM'].includes(user.role);
   const own=(pid:string)=>allProjects.some(p=>pid===p.id&&(user.role!=='PM'||p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()));
@@ -676,7 +701,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
     =useLoadingList<Saved<Record<string,unknown>>>('/documents/operations');
-  const planVersion=records.find(record=>record.id===project)?.version??0;
+  const plan=records.find(record=>record.id===project);
+  const planVersion=plan?.version??0;
   const writable=user.operationsPermissions?.[planVersion?'update':'create']??legacyWritable;
   const [frameAttempt,setFrameAttempt]=useState(0);
   const [readyFrame,setReadyFrame]=useState('');
@@ -707,10 +733,11 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     setPending(null);
   });
   const reportName='Laporan-Mingguan-'+(selected?.code||project)+'-W'+(metrics?.week??0);
-  const logbookWeek=tab==='report'?requestedWeek??metrics?.week:undefined;
+  const timeline=tab==='detail'&&selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data,project):undefined;
+  const logbookWeek=tab==='report'?requestedWeek??metrics?.week:timeline?requestedWeek??timeline.week:undefined;
   const logbook=useWeeklyLogbook(project,logbookWeek);
   const logbookEditable=(user.operationsPermissions?.[logbook.record?.version?'update':'create']??legacyWritable)&&own(project);
-  const reportReady=Boolean(metrics&&logbook.record&&logbookWeek===metrics.week);
+  const reportReady=Boolean(tab==='report'&&metrics&&logbook.record&&logbookWeek===metrics.week);
   const entries=logbook.record?.data.entries??[];
   const selectedTemplate=confirmTemplate==='reset'?templateFor(selected):template;
   const templateLabel=pillarOptions.find(option=>option.operationsTemplate===selectedTemplate)?.label;
@@ -809,7 +836,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     if(saving.current||pendingRef.current&&!await save())return false;
     if(next!==project)setTemplate(templateFor(allProjects.find(p=>p.id===next)));
     setFrameAttempt(value=>value+1);setProject(next);setTab(nextTab);sessionStorage.setItem('ops-tab',nextTab);
-    setMetrics(null);setRequestedWeek(undefined);setReportPreview(false);setState('');setError('');
+    const keepWeek=next===project&&((tab==='report'&&nextTab==='detail')||(tab==='detail'&&nextTab==='report'));
+    setMetrics(null);setRequestedWeek(keepWeek?logbookWeek:undefined);setReportPreview(false);setState('');setError('');
     return true;
   }
   async function openArchiveItem(item:OperationsArchiveLocation){
@@ -876,7 +904,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       project={selected.detail.name} metrics={metrics} name={reportName} entries={entries} close={()=>setReportPreview(false)}/>}
     {tab==='report'&&metrics&&<>
       {requestedWeek!==undefined&&requestedWeek>=metrics.dates.length&&<p className="source-note">
-        Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan tersedia di Log Book.
+        Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan tersedia di Log Book pada tab Detail.
       </p>}
       <Curve metrics={metrics} select={week=>{
         setRequestedWeek(undefined);
@@ -884,8 +912,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       }}/>
       <WeeklyGantt key={project} metrics={metrics}/>
     </>}
+    {(recordsLoading||recordsError)&&<LoadingArea message="Memuat data Operasional…" error={recordsError} retry={retryRecords}/>}
     {tab!=='detail'&&<>
-      {(recordsLoading||recordsError)&&<LoadingArea message="Memuat data Operasional…" error={recordsError} retry={retryRecords}/>}
       {editorAvailable&&!editorReady&&<LoadingArea message={'Memuat rencana kerja'+(selected?' · '+selected.id+' ' +selected.detail.name:'')+'…'}
         error={editorFailed?'Editor Operasional belum dapat dibuka.':undefined}
         retry={()=>{setFrameAttempt(attempt=>attempt+1);setMetrics(null)}}/>}
@@ -894,8 +922,18 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
         style={{height:editorReady?height:0,visibility:editorReady?'visible':'hidden'}}
         tabIndex={editorReady?undefined:-1} aria-hidden={!editorReady} onLoad={event=>initialize(event.currentTarget)}/>}
     </>}
-    {logbookWeek!==undefined&&<WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
-      weekDate={metrics?.week===logbookWeek?metrics?.weekDate:undefined} editable={logbookEditable} logbook={logbook} notify={notify}/>}
+    {tab==='detail'&&timeline&&logbookWeek!==undefined&&<>
+      <div className="heading-actions ops-tools">
+        <label className="field">Minggu Log Book
+          <Select value={logbookWeek} onChange={event=>setRequestedWeek(Number(event.target.value))}>
+            {timeline.dates.map((date,index)=><option key={index} value={index}>Minggu {index} · {dateLabel(date)}</option>)}
+            {!timeline.dates[logbookWeek]&&<option value={logbookWeek}>Minggu {logbookWeek} (arsip)</option>}
+          </Select>
+        </label>
+      </div>
+      <WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
+        weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} logbook={logbook} notify={notify}/>
+    </>}
     {tab==='report'&&(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
     </TabWorkspace>:<Empty>Pilih proyek untuk membuka rencana.</Empty>}
     {archiveOpen&&<OperationsArchive plans={records} projects={allProjects}
