@@ -118,6 +118,10 @@ test('Phase 3: dates sort as unambiguous calendar values and invalid dates remai
   assert.equal(snapshotDateKey('2024-02-29'),Date.UTC(2024,1,29));
   for(const value of ['2027-02-29','2027-13-01','01/02/2027',null,Infinity,0])assert.equal(snapshotDateKey(value),null);
   assert.equal(snapshotDateLabel('not a date'),'—');
+  for(const value of ['2023-02-10','10/02/2023','10 Feb 2023','10 Februari 2023'])assert.equal(snapshotDateLabel(value,true),'10/02/2023');
+  assert.equal(snapshotDateLabel('9 Mei 2023',true),'09/05/2023');
+  assert.equal(snapshotDateLabel('29/02/2023',true),'—');
+  assert.deepEqual(codes(sortSnapshotRows(rows,{id:'start',direction:1},true)),['january','serial-january','february','ambiguous','invalid-leap','empty']);
 });
 
 test('Phase 3: active UUID-linked view uses current authorized metadata without changing source finance',async()=>{

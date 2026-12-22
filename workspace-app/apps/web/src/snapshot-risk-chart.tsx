@@ -1,18 +1,19 @@
 import {TriangleAlert} from 'lucide-react';
-import {dashboardRupiah} from '../../../packages/shared/money-display';
+import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
 import {snapshotConclusion,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 
-const categories=[
-  {label:'Merah',color:'#B74149',description:'Invoice tertua berumur lebih dari 6 bulan atau status penagihan Tidak.'},
-  {label:'Kuning',color:'#B56512',description:'Invoice tertua berumur 4–6 bulan.'},
-  {label:'Hijau',color:'#16806A',description:'Invoice tertua berumur 0–3 bulan.'},
-  {label:'BAU',color:'#697C94',description:'Proyek selesai, atau belum ada invoice bernominal hingga bulan laporan dan status penagihan bukan Tidak.'},
+export const snapshotRiskCategories=[
+  {label:'Merah',color:'#B74149',description:'Invoice > 6 Bulan'},
+  {label:'Kuning',color:'#B56512',description:'Invoice 4–6 Bulan'},
+  {label:'Hijau',color:'#16806A',description:'Invoice 0–3 Bulan'},
+  {label:'BAU',color:'#697C94',description:'Business As Usual'},
   {label:'Lainnya',color:'#7751a8',description:'Conclusion lain yang tercatat pada proyek.'},
 ] as const;
-export type SnapshotRiskCategory=typeof categories[number]['label'];
+export const snapshotConclusionRule='Acuan penilaian menetapkan Penagihan N sebagai Merah dan status Close sebagai BAU.';
+export type SnapshotRiskCategory=typeof snapshotRiskCategories[number]['label'];
 function categoryFor(row:SnapshotRow):SnapshotRiskCategory{
   const conclusion=snapshotConclusion(row.source_values[30]);
-  return categories.find(category=>category.label===conclusion)?.label??'Lainnya';
+  return snapshotRiskCategories.find(category=>category.label===conclusion)?.label??'Lainnya';
 }
 function positiveBalance(row:SnapshotRow){
   if(row.contract_amount===null||row.actual_amount===null)return null;
@@ -22,8 +23,8 @@ function positiveBalance(row:SnapshotRow){
 export function matchesSnapshotRisk(row:SnapshotRow,category:SnapshotRiskCategory){
   return (positiveBalance(row)??0n)>0n&&categoryFor(row)===category;
 }
-export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];active?:SnapshotRiskCategory;choose:(category:SnapshotRiskCategory)=>void}){
-  const stats=categories.map(category=>({...category,value:0n,count:0}));
+export function SnapshotRiskChart({scope,active,choose,whole=false}:{scope:SnapshotRow[];active?:SnapshotRiskCategory;choose:(category:SnapshotRiskCategory)=>void;whole?:boolean}){
+  const stats=snapshotRiskCategories.map(category=>({...category,value:0n,count:0}));
   let gross=0n,incomplete=0;
   for(const row of scope){
     const balance=positiveBalance(row);
@@ -33,7 +34,7 @@ export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];act
     category.value+=balance;category.count++;gross+=balance;
   }
   const ratio=(value:bigint)=>gross>0n?Number(value*1000000n/gross)/10000:0;
-  const share=(value:bigint)=>ratio(value).toLocaleString('id-ID',{maximumFractionDigits:1})+'%';
+  const share=(value:bigint)=>(whole?dashboardWholeNumber.format(gross>0n?Number(value)*100/Number(gross):0):ratio(value).toLocaleString('id-ID',{maximumFractionDigits:1}))+'%';
   const highlighted=stats.find(category=>category.label===active)??stats[0];
   let offset=0;
   const segments=stats.filter(category=>category.value>0n).map(category=>{
@@ -57,11 +58,11 @@ export function SnapshotRiskChart({scope,active,choose}:{scope:SnapshotRow[];act
           <button key={category.label} type="button" className="collection-risk-card" aria-label={'Risiko '+category.label} aria-pressed={active===category.label} disabled={!category.count&&active!==category.label} onClick={()=>choose(category.label)}>
             <strong><i style={{background:category.color}} aria-hidden="true"/>{category.label}</strong>
             <span className="muted">{category.description}</span>
-            <span className="collection-risk-metric"><b>{dashboardRupiah(category.value)}</b><span className="muted"> · {share(category.value)} · {category.count} proyek</span></span>
+            <span className="collection-risk-metric"><b>{dashboardRupiah(category.value,whole)}</b><span className="muted"> · {share(category.value)} · {category.count} proyek</span></span>
           </button>)}
       </div>
     </div>
-    <p className="collection-risk-footnote">BA positif adalah selisih kontrak dan realisasi yang lebih dari nol per proyek. Conclusion mengikuti data workbook, bukan perhitungan ulang umur invoice.
+    <p className="collection-risk-footnote">BA positif adalah selisih kontrak dan realisasi yang lebih dari nol per proyek. {snapshotConclusionRule} Conclusion mengikuti data workbook.
       {incomplete>0&&' '+incomplete+' proyek belum memiliki pasangan nilai lengkap.'}
     </p>
   </section>;

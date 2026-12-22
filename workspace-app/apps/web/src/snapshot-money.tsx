@@ -1,8 +1,8 @@
 import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display';
 import {snapshotFullRupiah,snapshotSmallNegative,type SnapshotAmount} from '../../../packages/shared/snapshot-table';
 
-export function SnapshotMoney({value,inline=false,dashboard=false}:{value:SnapshotAmount;inline?:boolean;dashboard?:boolean}){
-  if(snapshotSmallNegative(value)){
+export function SnapshotMoney({value,inline=false,dashboard=false,whole=false}:{value:SnapshotAmount;inline?:boolean;dashboard?:boolean;whole?:boolean}){
+  if(!whole&&snapshotSmallNegative(value)){
     const fullAmount=snapshotFullRupiah(value);
     const original='Nilai asli '+(dashboard?fullAmount.replace('Rp ',''):fullAmount)+' sebelum pembulatan.';
     const rounded=dashboard?'≈ 0':'≈ Rp 0';
@@ -14,5 +14,5 @@ export function SnapshotMoney({value,inline=false,dashboard=false}:{value:Snapsh
       <small>{original}</small>
     </details>;
   }
-  return <>{dashboard?dashboardRupiah(value??null):rupiahJuta(value??null)}</>;
+  return <>{dashboard?dashboardRupiah(value??null,whole):rupiahJuta(value??null,whole)}</>;
 }

@@ -1,7 +1,7 @@
 import {rowActivation} from './table-row-activation';
 import { NavIcon } from './nav-icon';
 import { Select } from './form-controls';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Check, GripVertical, X } from 'lucide-react';
 import { Fragment, forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
@@ -142,11 +142,28 @@ export function ErrorBox({message}: {message:string}) { return <p className="err
 export type Column<T> = {id:string; label:string; className?:string; sort?:(row:T)=>string|number; sortable?:boolean; render:(row:T,index:number)=>ReactNode};
 export type TableState = {page:number;size:number;sort:{id:string;direction:number}};
 export const initialTableState:TableState = {page:1,size:10,sort:{id:'',direction:1}};
+export const dashboardTableState:TableState={...initialTableState,size:50};
 
-export function DataTable<T>({rows, columns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true}: {
+function TablePageNumber({page,pages,change}:{page:number;pages:number;change:(page:number)=>void}){
+  const [value,setValue]=useState(String(page));
+  function commit(){
+    const number=Number(value);
+    const next=value.trim()&&Number.isFinite(number)?Math.max(1,Math.min(pages,Math.trunc(number))):page;
+    setValue(String(next));
+    if(next!==page)change(next);
+  }
+  return <label className="data-table-page-number"><input type="number" min={1} max={pages} value={value} aria-label="Nomor halaman" onChange={e=>setValue(e.target.value)}
+    onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/> <span>/ {pages}</span></label>;
+}
+
+export function DataTable<T>({rows, columns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true,dashboardControls=false,moveColumn}: {
   rows:T[]; columns:Column<T>[]; rowKey:(row:T)=>string; onRow?:(row:T)=>void; onRowClick?:(row:T)=>void; rowClass?:(row:T)=>string; empty?:ReactNode; searchKey?:string; renderAfter?:(ordered:T[])=>ReactNode; renderExpandedRow?:(row:T)=>ReactNode; state?:TableState; stickyHeader?:boolean; onStateChange?:(state:TableState)=>void; paginate?:boolean;
+  dashboardControls?:boolean;moveColumn?:(source:string,target:string,after:boolean)=>void;
 }) {
   const [local,setLocal] = useState(initialTableState);
+  const viewport=useRef<HTMLDivElement>(null);
+  const dragged=useRef<string|null>(null);
+  const [dropColumn,setDropColumn]=useState<{id:string;after:boolean}>();
   const {size,page,sort} = state??local;
   const update = onStateChange??setLocal;
   useEffect(()=>{
@@ -162,10 +179,37 @@ export function DataTable<T>({rows, columns, rowKey, onRow, onRowClick, rowClass
   }) : rows;
   const pages = Math.max(1,Math.ceil(rows.length / size));
   const activePage = Math.min(page,pages);
+  useEffect(()=>{
+    if(dashboardControls&&viewport.current)viewport.current.scrollTop=0;
+  },[dashboardControls,activePage,size,sort.id,sort.direction,searchKey]);
   const from = paginate?(activePage-1)*size:0;
   const visibleRows = paginate?sorted.slice(from,from+size):sorted;
   return <>
-    <div className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className="data-table"><thead><tr>{columns.map(column=><th key={column.id} className={column.className} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}>{(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+column.label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{column.label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:column.label}</th>)}</tr></thead>
+    <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className="data-table"><thead><tr>{columns.map(column=>{
+      const movable=moveColumn&&!['number','detail','open'].includes(column.id);
+      const drop=dropColumn?.id===column.id?dropColumn:undefined;
+      const title=(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+column.label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{column.label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:column.label;
+      return <th key={column.id} className={column.className} data-column-drop={drop?(drop.after?'after':'before'):undefined} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}
+        onDragOver={movable?e=>{
+          if(!dragged.current||dragged.current===column.id)return;
+          e.preventDefault();e.dataTransfer.dropEffect='move';
+          const rect=e.currentTarget.getBoundingClientRect();
+          const after=e.clientX>rect.left+rect.width/2;
+          if(drop?.after!==after)setDropColumn({id:column.id,after});
+        }:undefined}
+        onDragLeave={movable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setDropColumn(undefined)}:undefined}
+        onDrop={movable?e=>{
+          if(!dragged.current)return;
+          e.preventDefault();
+          const rect=e.currentTarget.getBoundingClientRect();
+          moveColumn(dragged.current,column.id,e.clientX>rect.left+rect.width/2);
+          dragged.current=null;setDropColumn(undefined);
+        }:undefined}>
+        {movable?<div className="data-table-column-heading"><span className="data-table-column-grip" draggable aria-hidden="true" title={'Geser '+column.label}
+          onDragStart={e=>{dragged.current=column.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',column.id)}}
+          onDragEnd={()=>{dragged.current=null;setDropColumn(undefined)}}><GripVertical size={15}/></span>{title}</div>:title}
+      </th>;
+    })}</tr></thead>
     <tbody>{visibleRows.map((row,index)=>{
       const expanded=renderExpandedRow?.(row);
       return <Fragment key={rowKey(row)}>
@@ -176,7 +220,13 @@ export function DataTable<T>({rows, columns, rowKey, onRow, onRowClick, rowClass
         {expanded&&<tr className="table-expanded-row"><td colSpan={columns.length}>{expanded}</td></tr>}
       </Fragment>;
     })}</tbody></table></div>
-    {rows.length===0 ? <Empty>{empty || 'Tidak ada data yang cocok.'}</Empty> : paginate&&<div className="pagination"><span>Menampilkan {from+1}–{Math.min(from+size,rows.length)} dari {rows.length}</span><div><label>Baris <Select value={size} onChange={e=>setSize(+e.target.value)} aria-label="Baris per halaman">{[10,25,50].map(value=><option key={value}>{value}</option>)}</Select></label>{pages>1&&<><button className="icon-button" disabled={activePage===1} onClick={()=>setPage(activePage-1)} aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><ChevronLeft size={17}/></button><span>{activePage} / {pages}</span><button className="icon-button" disabled={activePage===pages} onClick={()=>setPage(activePage+1)} aria-label="Halaman berikutnya" title="Halaman berikutnya"><ChevronRight size={17}/></button></>}</div></div>}
+    {rows.length===0 ? <Empty>{empty || 'Tidak ada data yang cocok.'}</Empty> : paginate&&<div className="pagination"><span role={dashboardControls?'status':undefined}>Menampilkan {from+1}–{Math.min(from+size,rows.length)} dari {rows.length}</span><div><label>{dashboardControls?'Baris per halaman':'Baris'} <Select value={size} onChange={e=>setSize(+e.target.value)} aria-label="Baris per halaman">{(dashboardControls?[10,20,50,100]:[10,25,50]).map(value=><option key={value}>{value}</option>)}</Select></label>{(pages>1||dashboardControls)&&<>
+      {dashboardControls&&<button type="button" className="icon-button" disabled={activePage===1} onClick={()=>setPage(1)} aria-label="Halaman pertama"><ChevronFirst size={17}/></button>}
+      <button type="button" className="icon-button" disabled={activePage===1} onClick={()=>setPage(activePage-1)} aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><ChevronLeft size={17}/></button>
+      {dashboardControls?<TablePageNumber key={activePage+':'+pages} page={activePage} pages={pages} change={setPage}/>:<span>{activePage} / {pages}</span>}
+      <button type="button" className="icon-button" disabled={activePage===pages} onClick={()=>setPage(activePage+1)} aria-label="Halaman berikutnya" title="Halaman berikutnya"><ChevronRight size={17}/></button>
+      {dashboardControls&&<button type="button" className="icon-button" disabled={activePage===pages} onClick={()=>setPage(pages)} aria-label="Halaman terakhir"><ChevronLast size={17}/></button>}
+    </>}</div></div>}
     {renderAfter?.(sorted)}
   </>;
 }
