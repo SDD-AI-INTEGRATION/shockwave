@@ -57,3 +57,21 @@ test('explicit CRUD fails closed for omitted keys and honors global edit restric
   assert.equal(groupAllows(group,'/api/projects/:id/members/:userId','DELETE'),true);
   assert.equal(mayAct({...group,edit:false},'projects','update'),false);
 });
+
+test('Staff PMO can read an individual workbook through Operations without global finance access',()=>{
+  const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['operations'],edit:true,approve:false,
+    pmoAuthority:'staff',pmoDepartment:true,dataScope:'assigned_pm_sales',permissions:{operations:['read','update']}};
+  const detail='/api/v1/projects/:id/portfolio-detail';
+  for(const dataScope of ['assigned','pm_sales','assigned_pm_sales'] as const)
+    assert.equal(groupAllows({...staff,dataScope},detail,'GET'),true);
+  for(const dataScope of ['all','department',undefined] as const)
+    assert.equal(groupAllows({...staff,dataScope},detail,'GET'),false);
+  assert.equal(groupAllows({...staff,pmoDepartment:false},detail,'GET'),false);
+  assert.equal(groupAllows({...staff,pmoAuthority:'none'},detail,'GET'),false);
+  assert.equal(groupAllows({...staff,permissions:{}},detail,'GET'),false);
+  for(const method of ['PUT','POST','DELETE','PATCH'])assert.equal(groupAllows(staff,detail,method),false);
+  for(const path of ['portfolio-snapshot','portfolio-periods','portfolio-target'])
+    assert.equal(groupAllows(staff,'/api/v1/projects/'+path,'GET'),false);
+  assert.equal(groupAllows(staff,'/api/v1/workspace/corporate-targets','GET'),false);
+  assert.equal(groupAllows(staff,'/api/projects/:id/finance','GET'),false);
+});

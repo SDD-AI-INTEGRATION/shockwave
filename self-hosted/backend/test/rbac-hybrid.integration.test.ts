@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {Pool} from 'pg';
+import {SitesDocumentsController} from '../src/sites-documents.js';
+import {tokenHash} from '../src/security.js';
+import type {Request} from 'express';
 import {migrate} from '../src/migrate.js';
 
 // All fixtures live in their own schema; production tables and accounts are untouched.
@@ -56,6 +59,28 @@ test('hybrid PMO scope unions member and mapped PM/Sales without widening other 
     assert.equal(await check(staff.id,unrelated),false,'unrelated project denied');
     assert.equal(await check(other.id,mapped),false,'other staff does not inherit Adit access');
     assert.equal(await check(other.id,member),true,'other staff mapped PM remains allowed');
+
+    const token=randomUUID();
+    await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[tokenHash(token),staff.id]);
+    const request={method:'GET',path:'/api/v1/documents/risk/by-project/'+member.id,params:{kind:'risk'},cookies:{sw_session:token}} as unknown as Request;
+    const controller=new SitesDocumentsController(db);
+    const read=(id:string)=>controller.projectRisks(request,'risk',id);
+    for(const project of [mapped,member,unrelated]){
+      await db.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('risk',$1,$2,$3,$4,1)",
+        [randomUUID(),admin.id,project.id,JSON.stringify({projectId:project.id,fields:{issued:'true'},risks:[{description:project.id}],signatures:{private:true}})]);
+    }
+    for(const project of [mapped,member]){
+      const result=await read(project.id);
+      assert.equal(result.length,1);
+      assert.equal(result[0].risks[0].description,project.id);
+      assert.equal('signatures' in result[0],false);
+      assert.equal('data' in result[0],false);
+    }
+    assert.deepEqual(await read(sales.id),[]);
+    await assert.rejects(read(unrelated.id),{status:403});
+    await db.query('DELETE FROM project_members WHERE project_id=$1 AND user_id=$2',[member.id,staff.id]);
+    await assert.rejects(read(member.id),{status:403});
+    await db.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[member.id,staff.id]);
 
     await db.query('UPDATE users SET active=false WHERE id=$1',[staff.id]);
     assert.equal(await check(staff.id,mapped),false,'inactive accounts denied');

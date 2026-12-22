@@ -13,7 +13,7 @@ export type AccessAction = 'read' | 'create' | 'update' | 'delete';
 export const pmoAdministratorGroupId='5eb6e5ba-d2f4-45b9-95b5-cb7666e61247';
 export const dataScopes=['assigned','department','all','pm_sales','assigned_pm_sales'] as const;
 export type DataScope=typeof dataScopes[number];
-export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; pmoAuthority?: 'none'|'staff'|'manager'; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
+export type GroupPermissions = { id: string; name: string; menus: AccessMenu[]; edit: boolean; approve: boolean; dataScope?: DataScope; pmoDepartment?: boolean; pmoAuthority?: 'none'|'staff'|'manager'; permissions?: Partial<Record<AccessMenu,AccessAction[]>> | null };
 export const mayUse = (group: GroupPermissions | null | undefined, menu: AccessMenu) =>
   !group || group.menus.includes(menu)&&group.permissions?.[menu]?.includes('read')===true;
 export const mayAct = (group:GroupPermissions|null|undefined, menu:AccessMenu, action:AccessAction) =>
@@ -23,6 +23,11 @@ export const canImportProjects=(user:{role:string;access_group?:GroupPermissions
 // Manager PMO is a delegated membership administrator, not a system admin.
 export const isManagerPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role==='pm'&&user.access_group?.pmoAuthority==='manager';
 export const isStaffPmo=(user:{role:string;access_group?:GroupPermissions|null})=>user.role!=='admin'&&user.access_group?.pmoAuthority==='staff';
+// Only individual scopes can use the Operations exception. projectAccess checks the specific UUID.
+export const canReadAssignedWorkbook=(group:GroupPermissions|null|undefined)=>
+  group?.pmoAuthority==='staff'&&group.pmoDepartment===true&&
+  (group.dataScope==='assigned'||group.dataScope==='assigned_pm_sales'||group.dataScope==='pm_sales')&&
+  mayAct(group,'operations','read');
 export const mayManagePmoMembers=(user:{role:string;access_group?:GroupPermissions|null})=>isManagerPmo(user)&&user.access_group?.edit===true&&mayAct(user.access_group,'projects','update');
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
@@ -74,7 +79,7 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
   if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && mayAct(group,'finance','read');
   if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && mayAct(group,'finance','read');
   if (/^\/api\/v1\/projects\/[^/]+\/portfolio-detail$/.test(path))
-    return reading && mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'));
+    return reading && (canReadAssignedWorkbook(group) || (mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'))));
   if (path.startsWith("/api/v1/projects")) return allow('projects');
   if (path === "/api/meetings/moderators") return reading&&mayAct(group,'meetings','read');
   if (reading && sharedRoutes.has(path)) return true;
