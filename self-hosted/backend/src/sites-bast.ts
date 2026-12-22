@@ -5,8 +5,8 @@ import {parse} from './db.js';
 
 // Sites uses locale-formatted text values. Validate that representation and
 // the existing backend numeric model before retaining the original draft.
-const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final'] as const;
-const fieldShape=Object.fromEntries(fieldNames.map(k=>[k,z.string().max(['location','attachments','address'].includes(k)?3000:250)])) as Record<typeof fieldNames[number],z.ZodString>;
+const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final','details','consultant','consultantSigner','consultantRole'] as const;
+const fieldShape=Object.fromEntries(fieldNames.map(k=>[k,z.string().max(['location','attachments','address','details'].includes(k)?3000:250)])) as Record<typeof fieldNames[number],z.ZodString>;
 const draftSchema=z.strictObject({
   kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
   fields:z.strictObject(fieldShape),
@@ -28,10 +28,12 @@ export function validateSitesBast(input:unknown,publish=false){
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
   if(publish){
     const workKinds=['pekerjaan','bast1','bast2','parsial','manualBook'];
+    const acknowledgmentKinds=['laporan100','onboarding'];
     const monitoringKinds=['monitoring','monitoringTkdn'];
     const verificationKinds=['verifikasi','capaianTkdn'];
     const required=['work','date','city','provider','providerSigner','providerRole',
       ...(workKinds.includes(draft.kind)?['customer','customerSigner','customerRole','start','end'] as const:
+        acknowledgmentKinds.includes(draft.kind)?['customer','customerSigner','customerRole'] as const:
         monitoringKinds.includes(draft.kind)?['commitment','progress','interim'] as const:
           verificationKinds.includes(draft.kind)?['commitment','final'] as const:[])] as const;
     if(required.some(key=>!f[key].trim()))throw new BadRequestException('Lengkapi isian wajib sebelum menerbitkan BAST.');
