@@ -56,7 +56,7 @@ const examples:Record<Field['key'],string>={
   customerSigner:'Karyawan A',customerRole:'Manajer Contoh',provider:'PT Contoh Dua',
   providerSigner:'PM Contoh 1',providerRole:'Manajer Proyek',address:'Alamat Contoh A',
   start:'01/09/2026',end:'30/11/2026',spk:'SPK-CONTOH-001',spkDate:'27/08/2026',pks:'PKS-CONTOH-001',pksDate:'24/08/2026',
-  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',
+  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
 const baTemplateKeys=Object.keys(baTemplates) as BaKind[];
@@ -76,7 +76,7 @@ function introduction(date:string){
 
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
-const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields,billing,showLogo:showLogo??true});
+const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??true});
 function hasInput(draft:BastDraft){
   return Boolean(draft.projectId)||draft.showLogo===false||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
@@ -217,7 +217,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent;
   const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
   const inputs=(items:Field[])=>items.map(({key,label,type})=>{
-    const placeholder=examples[key];
+    const placeholder=examples[key]??'';
     const required=requiredFields.has(key);
     const invalid=type==='percentage'&&!!fields[key]&&readPercentage(fields[key])===null;
     return <label key={key} className={type==='textarea'||key==='work'?'span-full':undefined}>
@@ -357,7 +357,8 @@ function EditGroup({title,children}:{title:string;children:ReactNode}){
 function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft:BastDraft;total:number;savedLogo?:string;showLogo:boolean}){
   const logo=useDocumentLogo('bast');
   const f=draft.fields;
-  const isWork=bastTemplates[kind].form==='work';
+  const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
+  const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
   const refs=[
     {label:'SPK',number:f.spk,date:f.spkDate},{label:'PKS',number:f.pks,date:f.pksDate},
   ].filter(item=>item.number||item.date);
