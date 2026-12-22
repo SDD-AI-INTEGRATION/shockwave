@@ -2,10 +2,10 @@ import { z } from "zod";
 
 export const bastTemplates = {
   pekerjaan:{label:"BAST Pekerjaan",title:"Berita Acara Serah Terima Pekerjaan"},monitoring:{label:"BA MONITORING PDN",title:"Berita Acara Monitoring PDN"},verifikasi:{label:"BA CAPAIAN PDN",title:"Berita Acara Capaian PDN"},
-  bast1:{label:"BAST 1",title:"Berita Acara Serah Terima Tahap 1"},bast2:{label:"BAST 2",title:"Berita Acara Serah Terima Tahap 2"},progress100:{label:"BA Pemeriksaan Progress 100%",title:"Berita Acara Pemeriksaan Progres 100%"},parsial:{label:"BA Parsial",title:"Berita Acara Serah Terima Parsial"},ceklis:{label:"BA Ceklis",title:"Berita Acara Pemeriksaan dan Ceklis"},tescom:{label:"BA Tescom",title:"Berita Acara Test Commissioning"},trainingInfra:{label:"BA Training",title:"Berita Acara Pelatihan Infrastruktur"},manualBook:{label:"BAST Manual Book",title:"Berita Acara Serah Terima Manual Book"},
-  fsdtsd:{label:"BA FSD & TSD",title:"Berita Acara Serah Terima FSD dan TSD"},sit:{label:"BA SIT",title:"Berita Acara System Integration Test"},uat:{label:"BA UAT",title:"Berita Acara User Acceptance Test"},golive:{label:"BA GOLIVE",title:"Berita Acara Persetujuan Go-Live"},pir:{label:"BA PIR",title:"Berita Acara Post Implementation Review"},trainingSoftware:{label:"BA TRAINING",title:"Berita Acara Pelatihan Aplikasi"},sla:{label:"BA SLA",title:"Berita Acara Evaluasi Service Level Agreement"},monitoringTkdn:{label:"BA MONITORING TKDN",title:"Berita Acara Monitoring TKDN"},capaianTkdn:{label:"BA CAPAIAN TKDN",title:"Berita Acara Capaian TKDN"},
+  bast1:{label:"BAST 1",title:"Berita Acara Serah Terima Tahap 1"},bast2:{label:"BAST 2",title:"Berita Acara Serah Terima Tahap 2"},progress100:{label:"BA Pemeriksaan Progress 100%",title:"Berita Acara Pemeriksaan Progres 100%"},laporan100:{label:"BA Laporan Pekerjaan 100%",title:"Berita Acara Laporan Pekerjaan 100%"},parsial:{label:"BA Parsial",title:"Berita Acara Serah Terima Parsial"},ceklis:{label:"BA Ceklis",title:"Berita Acara Pemeriksaan dan Ceklis"},tescom:{label:"BA Tescom",title:"Berita Acara Test Commissioning"},trainingInfra:{label:"BA Training",title:"Berita Acara Pelatihan Infrastruktur"},manualBook:{label:"BAST Manual Book",title:"Berita Acara Serah Terima Manual Book"},
+  fsdtsd:{label:"BA FSD & TSD",title:"Berita Acara Serah Terima FSD dan TSD"},sit:{label:"BA SIT",title:"Berita Acara System Integration Test"},uat:{label:"BA UAT",title:"Berita Acara User Acceptance Test"},golive:{label:"BA GOLIVE",title:"Berita Acara Persetujuan Go-Live"},pir:{label:"BA PIR",title:"Berita Acara Post Implementation Review"},trainingSoftware:{label:"BA TRAINING",title:"Berita Acara Pelatihan Aplikasi"},sla:{label:"BA SLA",title:"Berita Acara Evaluasi Service Level Agreement"},onboarding:{label:"BA Onboarding",title:"Berita Acara Onboarding Pekerjaan"},monitoringTkdn:{label:"BA MONITORING TKDN",title:"Berita Acara Monitoring TKDN"},capaianTkdn:{label:"BA CAPAIAN TKDN",title:"Berita Acara Capaian TKDN"},
 } as const;
-export const bastKinds = ["bast1","bast2","progress100","parsial","ceklis","tescom","trainingInfra","manualBook","fsdtsd","sit","uat","golive","pir","trainingSoftware","pekerjaan","sla","monitoring","verifikasi","monitoringTkdn","capaianTkdn"] as const;
+export const bastKinds = ["bast1","bast2","progress100","laporan100","parsial","ceklis","tescom","trainingInfra","manualBook","fsdtsd","sit","uat","golive","pir","trainingSoftware","pekerjaan","sla","onboarding","monitoring","verifikasi","monitoringTkdn","capaianTkdn"] as const;
 const field = z.string().trim().max(250).default("");
 const notes = z.string().trim().max(3000).default("");
 const date = z.iso.date().or(z.literal("")).default("");
@@ -17,6 +17,7 @@ export const bastDocumentSchema = z.object({
     customer: field, division: field, customerSigner: field, customerRole: field,
     provider: field, providerSigner: field, providerRole: field, address: notes,
     spk: field, spkDate: date, pks: field, pksDate: date,
+    details: notes, consultant: field, consultantSigner: field, consultantRole: field,
     ppn: z.enum(["Termasuk PPN", "Belum termasuk PPN", "Tanpa keterangan"]).default("Termasuk PPN"),
     commitment: percentage, progress: percentage, interim: percentage, final: percentage,
   }),
