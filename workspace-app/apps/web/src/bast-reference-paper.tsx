@@ -450,42 +450,82 @@ function GoLivePaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolea
       rows={[{unit:'Pelaksana',name:f.providerSigner,role:f.providerRole}]}/>
   </div>;
 }
-function ServicePaper({kind,f,logo,showLogo,billing}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
-  const titles:Partial<Record<BastKind,string>>={
-    onboarding:'BERITA ACARA ONBOARDING',
-    sla:'BERITA ACARA LAPORAN SLA',
-    pekerjaan:'BERITA ACARA SERAH TERIMA PEKERJAAN',
-  };
-  return <div className="ba-source ba-source-service">
-    <SourceHeader f={f} title={titles[kind]??'BERITA ACARA'} logo={logo} showLogo={showLogo}/>
-    <Intro f={f}/>
-    <div className="ba-source-parties">
-      <p><strong>I.</strong> {shown(f.customer)} selanjutnya disebut <strong>Pihak Pertama</strong>.</p>
-      <p><strong>II.</strong> {shown(f.provider)} selanjutnya disebut <strong>Pihak Kedua</strong>.</p>
-    </div>
-    <p>Kedua belah pihak berdasarkan Surat Perintah Kerja <strong>{shown(f.spk)}</strong>
-      {f.pks?' dan Perjanjian Kerja Sama '+f.pks:''} menyatakan sebagai berikut:</p>
-    {kind==='onboarding'&&<p>Pihak Kedua telah melaksanakan onboarding tenaga ahli yang diperlukan
-      oleh Pihak Pertama untuk pekerjaan <strong>{shown(f.work)}</strong>. Posisi, identitas tenaga ahli dan tanggal mulai
-      dicantumkan dalam tabel berikut.</p>}
-    {kind==='sla'&&<p>Pihak Kedua telah menyelesaikan layanan untuk periode
-      {f.periodLabel?' '+f.periodLabel:f.start||f.end?' '+date(f.start)+' – '+date(f.end):' yang dilaporkan'}, dengan hasil evaluasi
-      Service Level Agreement sebagaimana dirinci di bawah.</p>}
-    {kind==='pekerjaan'&&<p>Pihak Kedua menyatakan telah melaksanakan pekerjaan layanan sesuai SPK/PKS,
-      dengan rincian pekerjaan dan dokumen pendukung terlampir.</p>}
-    <ReferenceTable kind={kind} f={f}/>
-    {kind==='pekerjaan'&&billing.length>0&&<section className="ba-source-table-section">
-      <h4>Rincian tagihan</h4>
-      <table className="ba-source-data-table"><thead><tr><th>No.</th><th>Dokumen</th><th>Deskripsi</th><th>Total tagihan</th></tr></thead>
-        <tbody>{billing.map((row,index)=><tr key={row.id}><td>{index+1}</td><td>{row.document}</td><td>{row.description}</td>
-          <td>{row.amount?currencyLabel(parseRupiahInput(row.amount)??0):'—'}</td></tr>)}</tbody>
-      </table>
+
+function ServiceParties({f}:{f:BastFields}){
+  return <div className="ba-source-service-parties">
+    <ol>
+      <li><strong>{shown(f.customer)}</strong> — untuk selanjutnya disebut <strong>PIHAK PERTAMA</strong>.</li>
+      <li><strong>{shown(f.provider)}</strong> — untuk selanjutnya disebut <strong>PIHAK KEDUA</strong>.</li>
+    </ol>
+  </div>;
+}
+function ServiceContract({f}:{f:BastFields}){
+  return <div className="ba-source-contract-lines">
+    <p><strong>Pekerjaan</strong><span>:</span> {shown(f.work)}</p>
+    <p><strong>SPK</strong><span>:</span> {line(shown(f.spk),f.spkDate?date(f.spkDate):'')}</p>
+    <p><strong>PKS</strong><span>:</span> {line(shown(f.pks),f.pksDate?date(f.pksDate):'')}</p>
+  </div>;
+}
+function OnboardingPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
+  return <div className="ba-source ba-source-service ba-source-onboarding">
+    <SourceHeader f={f} title="BERITA ACARA ONBOARDING" logo={logo} showLogo={showLogo}/>
+    <Intro f={f}/><ServiceParties f={f}/>
+    <p>Kedua belah pihak berdasarkan Surat Perintah Kerja
+      <strong> {shown(f.spk)}</strong>{f.spkDate?' tanggal '+date(f.spkDate):''}.</p>
+    <p>PIHAK KEDUA telah melaksanakan penyediaan jasa tenaga ahli untuk pekerjaan
+      <strong> {shown(f.work)}</strong> yang diperlukan oleh PIHAK PERTAMA
+      {f.periodLabel?' pada '+f.periodLabel:''} dengan rincian:</p>
+    <ReferenceTable kind="onboarding" f={f}/>
+    {f.details&&<p className="pre-wrap">{f.details}</p>}
+    <p>Demikian Berita Acara ini dibuat dan ditandatangani di {shown(f.city)}
+      pada tanggal tersebut di atas dalam rangkap secukupnya untuk dipergunakan seperlunya.</p>
+    <Signatures f={f} kind="onboarding"/>
+  </div>;
+}
+function SlaPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
+  return <div className="ba-source ba-source-service ba-source-sla">
+    <SourceHeader f={f} title="BERITA ACARA LAPORAN SLA" logo={logo} showLogo={showLogo}
+      subtitle={'PERIODE '+shown(f.periodLabel||f.start||'—')}/>
+    <Intro f={f}/><ServiceParties f={f}/>
+    <p>Dengan ini menyatakan bahwa berdasarkan Surat Perintah Kerja
+      <strong> {shown(f.spk)}</strong>{f.spkDate?' tanggal '+date(f.spkDate):''}
+      {f.pks?' dan Perjanjian Kerja Sama '+f.pks:''}
+      {f.pksDate?' tanggal '+date(f.pksDate):''}, PIHAK KEDUA telah melaksanakan
+      pekerjaan <strong>{shown(f.work)}</strong> dengan evaluasi pencapaian
+      Service Level Agreement (SLA) untuk periode
+      <strong> {shown(f.periodLabel||f.start)}</strong>, sebagai berikut:</p>
+    <ReferenceTable kind="sla" f={f}/>
+    {f.details&&<p className="pre-wrap">{f.details}</p>}
+    <p>Demikian Berita Acara ini dibuat dan ditandatangani di {shown(f.city)}
+      pada tanggal tersebut di atas dalam rangkap secukupnya untuk dipergunakan semestinya.</p>
+    <Signatures f={f} kind="sla"/>
+  </div>;
+}
+function WorkHandoverPaper({f,logo,showLogo,billing}:{f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
+  return <div className="ba-source ba-source-service ba-source-pekerjaan">
+    <SourceHeader f={f} title="BERITA ACARA SERAH TERIMA PEKERJAAN" logo={logo} showLogo={showLogo}
+      subtitle={'PERIODE '+shown(f.periodLabel||f.start||'—')}/>
+    <Intro f={f}/><ServiceParties f={f}/>
+    <p>Kedua belah pihak berdasarkan:</p><ServiceContract f={f}/>
+    <p>PIHAK KEDUA menyatakan bahwa pelaksanaan pekerjaan <strong>{shown(f.work)}</strong>
+      yang diperlukan oleh PIHAK PERTAMA untuk periode
+      <strong> {shown(f.periodLabel||f.start)}</strong> telah dilaksanakan dengan
+      rincian dan bukti pendukung terlampir.</p>
+    {f.details&&<p className="pre-wrap">{f.details}</p>}
+    <ReferenceTable kind="pekerjaan" f={f}/>
+    {billing.some(row=>row.amount||row.description)&&<section className="ba-source-billing-attachment">
+      <h4>Lampiran rincian tagihan draf sebelumnya</h4>
+      <table className="ba-source-data-table"><thead><tr>
+        <th>No.</th><th>Dokumen</th><th>Deskripsi</th><th>Total tagihan</th>
+      </tr></thead><tbody>{billing.map((row,index)=><tr key={row.id}>
+        <td>{index+1}</td><td>{shown(row.document)}</td><td>{shown(row.description)}</td>
+        <td>{row.amount?currencyLabel(parseRupiahInput(row.amount)??0):'—'}</td>
+      </tr>)}</tbody></table>
       {billing.some(row=>row.amount)&&<p>Terbilang: {terbilang(billing.reduce((sum,row)=>sum+(parseRupiahInput(row.amount)??0),0))} rupiah.</p>}
     </section>}
-    {f.details&&<p className="pre-wrap">{f.details}</p>}
-    <p>Demikian Berita Acara ini dibuat sebagai bukti pelaksanaan pekerjaan dan ditandatangani
-      oleh pihak-pihak yang berwenang.</p>
-    <Signatures f={f} kind={kind}/>
+    <p>Berita Acara ini dibuat dalam rangkap tiga asli, masing-masing mempunyai
+      kekuatan hukum yang sama setelah ditandatangani oleh wakil sah para pihak.</p>
+    <Signatures f={f} kind="pekerjaan"/>
   </div>;
 }
 export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
@@ -499,5 +539,7 @@ export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
   if(kind==='sit')return <SitPaper f={f}/>;
   if(kind==='uat')return <UatPaper f={f} logo={src} showLogo={showLogo}/>;
   if(kind==='golive')return <GoLivePaper f={f} logo={src} showLogo={showLogo}/>;
-  return <ServicePaper kind={kind} f={f} logo={src} showLogo={showLogo} billing={draft.billing}/>;
+  if(kind==='onboarding')return <OnboardingPaper f={f} logo={src} showLogo={showLogo}/>;
+  if(kind==='sla')return <SlaPaper f={f} logo={src} showLogo={showLogo}/>;
+  return <WorkHandoverPaper f={f} logo={src} showLogo={showLogo} billing={draft.billing}/>;
 }
