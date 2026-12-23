@@ -18,7 +18,7 @@ export const bastDocumentSchema = z.object({
     provider: field, providerSigner: field, providerRole: field, address: notes,
     spk: field, spkDate: date, pks: field, pksDate: date,
     details: notes, tableRows: z.string().max(50000).default(""), additionalSigners: notes,
-    documentNumber:field,periodLabel:field,contractValue:field,finalContractValue:field,spml:field,spmlDate:date,deadline:date,maintenanceDays:field,
+    documentNumber:field,periodLabel:field,contractValue:field,finalContractValue:field,spml:field,spmlDate:date,deadline:date,maintenanceDays:field,signatureDate:date,
     consultant: field, consultantSigner: field, consultantRole: field,
     ppn: z.enum(["Termasuk PPN", "Belum termasuk PPN", "Tanpa keterangan"]).default("Termasuk PPN"),
     commitment: percentage, progress: percentage, interim: percentage, final: percentage,
