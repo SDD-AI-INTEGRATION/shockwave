@@ -75,6 +75,8 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
         {subtitle&&<p>{subtitle}</p>}
         <p>Tanggal: {date(f.date)}</p>
         <p>Lampiran: {shown(f.attachments)}</p>
+        {f.periodLabel&&<p>Periode: {f.periodLabel}</p>}
+        {f.documentNumber&&<p>No. Dokumen: {f.documentNumber}</p>}
         {f.spk&&<p>SPK No: {f.spk}</p>}
       </td></tr>
     </tbody></table>
@@ -95,7 +97,7 @@ function signatures(f:BastFields,kind:BastKind):Signer[]{
 function Signatures({f,kind}:{f:BastFields;kind:BastKind}){
   const people=signatures(f,kind);
   return <section className="ba-source-signatures">
-    <p className="ba-source-sign-date">{shown(f.city)}, {date(f.date)}</p>
+    <p className="ba-source-sign-date">{shown(f.city)}, {date(kind==='ceklis'?f.signatureDate||f.date:f.date)}</p>
     <table aria-label="Penanda tangan berita acara" className="ba-source-sign-table"><tbody>
       <tr>{people.map((person,i)=><td key={i}><strong>{person.label}</strong><div>{person.organization}</div></td>)}</tr>
       <tr data-export-row-height="84">{people.map((_,i)=><td className="ba-source-sign-space" key={i}/>)}</tr>
