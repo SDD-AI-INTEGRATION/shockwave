@@ -4,7 +4,7 @@ import type {BastKind} from './bast-templates';
 // committed: this public repository contains only blank, reusable layouts.
 export type BastTableSpec={heading:string;columns:readonly string[];example:string};
 export const bastTableSpecs:Partial<Record<BastKind,BastTableSpec>>={
-  ceklis:{heading:'Ceklis pemeriksaan pekerjaan',columns:['No.','Uraian pekerjaan','Vol. BQ','Vol. terpasang','Diterima','Keterangan'],example:'1 | Pemasangan perangkat contoh | 2 unit | 2 unit | Ya | Selesai'},
+  ceklis:{heading:'Cek List Jaringan IT, Internet, IP Phone dan Sound System',columns:['Bagian (A/B/C/D)','No.','Uraian pekerjaan','Volume BQ - Unit','Volume BQ - Satuan','Vol Terpasang - Unit','Vol Terpasang - Satuan','Diterima','Tidak Diterima','Keterangan'],example:'A | 1 | Pengujian perangkat contoh | 1 | unit | 1 | unit | Ya | | Sesuai spesifikasi'},
   laporan100:{heading:'Laporan prestasi pekerjaan',columns:['No.','Uraian pekerjaan','Prestasi'],example:'1 | Penyelesaian instalasi dan pengujian | 100%'},
   progress100:{heading:'Ringkasan pemeriksaan prestasi pekerjaan',columns:['No.','Uraian pekerjaan','Hasil pemeriksaan'],example:'1 | Lingkup pekerjaan sesuai kontrak | 100%'},
   tescom:{heading:'Hasil test commissioning',columns:['No.','Objek pengujian','Hasil','Catatan'],example:'1 | Pengujian konektivitas perangkat | Baik | Sesuai kriteria'},
