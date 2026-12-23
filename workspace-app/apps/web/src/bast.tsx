@@ -379,6 +379,13 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {inputs([{key:'additionalSigners',label:'Daftar unit, nama, dan jabatan',type:'textarea'}])}
         </EditGroup>}
         {!isAcknowledgment&&bastTemplates[kind].form==='process'&&<EditGroup title="Keterangan pelaksanaan">{inputs([{key:'details',label:'Uraian pelaksanaan, hasil dan catatan',type:'textarea'}])}</EditGroup>}
+        {(['bast1','parsial','manualBook','pekerjaan','monitoring','monitoringTkdn','verifikasi','capaianTkdn'] as BastKind[]).includes(kind)&&
+          <EditGroup title="Keterangan sesuai dokumen sumber">{inputs([{key:'details',
+            label:kind==='bast1'?'Dasar kewenangan penandatangan dan catatan kontrak':
+              kind==='parsial'?'Catatan hasil pemeriksaan dan addendum':
+              kind==='manualBook'?'Uraian dokumen panduan yang diserahkan':
+              kind==='pekerjaan'?'Rincian pelaksanaan dan bukti pendukung':
+              'Catatan monitoring atau verifikasi',type:'textarea'}])}</EditGroup>}
         {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
         <div className="heading-actions">
           <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
