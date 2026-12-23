@@ -14,10 +14,11 @@ function documentSettings(paper:HTMLElement){
 
 
 type Format = DownloadFormat;
-type Cell = { text:string; tone?:string };
+type Cell = { text:string; tone?:string; columnSpan?:number; rowSpan?:number };
 type Block =
   | { kind:'text'; text:string; heading?:number; tone?:string }
-  | { kind:'table'; rows:Cell[][]; header:boolean; rowHeights?:number[] }
+  | { kind:'table'; rows:Cell[][]; header:boolean; headerRows?:number; rowHeights?:number[] }
+  | { kind:'pagebreak' }
   | { kind:'image'; element:HTMLImageElement|SVGSVGElement };
 
 const palette:Record<string,{fill:string;ink:string}> = {
@@ -45,12 +46,14 @@ function documentText(element:Element):string {
 function blocks(root:Element):Block[] {
   return Array.from(root.children).flatMap((el):Block[]=>{
     if(el.matches('[data-no-export]'))return [];
+    if(el.hasAttribute('data-document-page-break'))return [{kind:'pagebreak'},...blocks(el)];
     if(el instanceof HTMLImageElement||el instanceof SVGSVGElement)return [{kind:'image',element:el}];
     if(el instanceof HTMLTableElement){
       const rows=Array.from(el.rows);
       return [{
-        kind:'table',header:!!el.tHead,
-        rows:rows.map(row=>Array.from(row.cells,cell=>({text:documentText(cell),tone:tone(cell)}))),
+        kind:'table',header:!!el.tHead,headerRows:el.tHead?.rows.length??0,
+        rows:rows.map(row=>Array.from(row.cells,cell=>({text:documentText(cell),tone:tone(cell),
+          columnSpan:cell.colSpan>1?cell.colSpan:undefined,rowSpan:cell.rowSpan>1?cell.rowSpan:undefined}))),
         rowHeights:rows.map(row=>Number(row.dataset.exportRowHeight)||0),
       }];
     }
@@ -103,16 +106,18 @@ async function wordDocument(source:Block[], name:string, pageSettings:ReturnType
   const children:Array<InstanceType<typeof Paragraph>|InstanceType<typeof Table>>=[];
   for(const block of source){
     if(block.kind==='text')children.push(para(block.text,block));
+    if(block.kind==='pagebreak')children.push(new Paragraph({pageBreakBefore:true,children:[new TextRun({text:''})]}));
     if(block.kind==='table'&&block.rows.length)children.push(new Table({
       width:{size:100,type:WidthType.PERCENTAGE},
       margins:{top:65,bottom:35,left:90,right:90},
       rows:block.rows.map((row,i)=>new TableRow({
-        tableHeader:block.header&&i===0,
-        cantSplit:block.header&&i===0,
+        tableHeader:block.header&&i<(block.headerRows??1),
+        cantSplit:block.header&&i<(block.headerRows??1),
         height:block.rowHeights?.[i]?{value:block.rowHeights[i]*15,rule:HeightRule.ATLEAST}:undefined,
         children:row.map(cell=>new TableCell({
-          shading:block.header&&i===0?{fill:'EAF0FC'}:cell.tone?{fill:palette[cell.tone].fill}:i%2?{fill:'F5F7FB'}:undefined,
-          children:[para(cell.text,{tone:cell.tone,header:block.header&&i===0,table:true})],
+          shading:block.header&&i<(block.headerRows??1)?{fill:'EAF0FC'}:cell.tone?{fill:palette[cell.tone].fill}:i%2?{fill:'F5F7FB'}:undefined,
+          columnSpan:cell.columnSpan,rowSpan:cell.rowSpan,
+          children:[para(cell.text,{tone:cell.tone,header:block.header&&i<(block.headerRows??1),table:true})],
         })),
       })),
     }));
