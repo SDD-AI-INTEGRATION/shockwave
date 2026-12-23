@@ -79,8 +79,8 @@ function introduction(date:string){
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
 const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??true});
-function hasInput(draft:BastDraft){
-  return Boolean(draft.projectId)||draft.showLogo===false||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
+function hasInput(kind:BastKind,draft:BastDraft){
+  return Boolean(draft.projectId)||draft.showLogo!==newBastDraft(kind).showLogo||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
 }
 
@@ -168,7 +168,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   function hasChanges(target:BastKind){
     const old=opened[target];
     return Object.values(invalidDates[target]??{}).some(Boolean)||
-      (old?JSON.stringify(recordDraft(old))!==JSON.stringify(drafts[target]):hasInput(drafts[target]));
+      (old?JSON.stringify(recordDraft(old))!==JSON.stringify(drafts[target]):hasInput(target,drafts[target]));
   }
   const guard=useProjectEditGuard(templateKeys.some(hasChanges)||busy,()=>writing.current,()=>{});
   const patch=(update:Partial<BastDraft>)=>{if(allowDraft&&!writing.current)setDrafts(previous=>({...previous,[kind]:{...previous[kind],...update}}))};
