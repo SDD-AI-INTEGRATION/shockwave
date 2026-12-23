@@ -1,5 +1,6 @@
 import type {BastDraft,BastFields,BastKind} from './bast-templates';
-import {percentLabel,verificationComparison} from './bast-templates';
+import {percentLabel,verificationComparison,currencyLabel,terbilang} from './bast-templates';
+import {parseRupiahInput} from '../../../packages/shared/money';
 import {bastTableSpecs,parsedBastRows} from './bast-source-layouts';
 import {dateLabel} from './ui';
 import {useDocumentLogo} from './document-branding';
@@ -247,7 +248,7 @@ function SoftwarePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:s
     <Signatures f={f} kind={kind}/>
   </div>;
 }
-function ServicePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
+function ServicePaper({kind,f,logo,showLogo,billing}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
   const titles:Partial<Record<BastKind,string>>={
     onboarding:'BERITA ACARA ONBOARDING',
     sla:'BERITA ACARA LAPORAN SLA',
@@ -271,6 +272,14 @@ function ServicePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:st
     {kind==='pekerjaan'&&<p>Pihak Kedua menyatakan telah melaksanakan pekerjaan layanan sesuai SPK/PKS,
       dengan rincian pekerjaan dan dokumen pendukung terlampir.</p>}
     <ReferenceTable kind={kind} f={f}/>
+    {kind==='pekerjaan'&&billing.length>0&&<section className="ba-source-table-section">
+      <h4>Rincian tagihan</h4>
+      <table className="ba-source-data-table"><thead><tr><th>No.</th><th>Dokumen</th><th>Deskripsi</th><th>Total tagihan</th></tr></thead>
+        <tbody>{billing.map((row,index)=><tr key={row.id}><td>{index+1}</td><td>{row.document}</td><td>{row.description}</td>
+          <td>{row.amount?currencyLabel(parseRupiahInput(row.amount)??0):'—'}</td></tr>)}</tbody>
+      </table>
+      {billing.some(row=>row.amount)&&<p>Terbilang: {terbilang(billing.reduce((sum,row)=>sum+(parseRupiahInput(row.amount)??0),0))} rupiah.</p>}
+    </section>}
     {f.details&&<p className="pre-wrap">{f.details}</p>}
     <p>Demikian Berita Acara ini dibuat sebagai bukti pelaksanaan pekerjaan dan ditandatangani
       oleh pihak-pihak yang berwenang.</p>
@@ -286,5 +295,5 @@ export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
   if(['bast1','progress100','laporan100','parsial','tescom','trainingInfra','manualBook'].includes(kind))
     return <InfrastructurePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(['sit','uat','golive'].includes(kind))return <SoftwarePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
-  return <ServicePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
+  return <ServicePaper kind={kind} f={f} logo={src} showLogo={showLogo} billing={draft.billing}/>;
 }
