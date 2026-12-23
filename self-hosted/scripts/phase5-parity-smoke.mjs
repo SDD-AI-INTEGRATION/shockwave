@@ -718,7 +718,10 @@ try{
   const savedPreview=await readPreviewState(published.page);savedPreview.loggedIn=false;delete savedPreview.sessionUser;
   for(const role of roles){
     const referenceRole=await newPage('published',publishedOrigin,users[role.key].email,publicReferenceLogin.password,savedPreview);
-    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password);users[role.key].surface=productionRole;
+    // Compare canonical v133 against the explicitly selected legacy layout.
+    // The default modern dashboard for finance-enabled staff is separately
+    // exercised under real role ACL in sites-assistant-smoke.
+    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password,undefined,true);users[role.key].surface=productionRole;
     assert.deepEqual(await matchedRole(productionRole,role),await matchedRole(referenceRole,role));
     report.comparisons.push({name:'matched '+role.key+' role on desktop/mobile',status:'passed'});
   }
