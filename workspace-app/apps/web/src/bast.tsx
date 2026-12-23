@@ -337,7 +337,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         {bastConsultantKinds.includes(kind)&&!isAcknowledgment&&<EditGroup title="Konsultan pengawas">{inputs([{key:'consultant',label:'Perusahaan konsultan'},{key:'consultantSigner',label:'Nama penanda tangan'},{key:'consultantRole',label:'Jabatan'}])}</EditGroup>}
         {bastAdditionalApprovalKinds.includes(kind)&&<EditGroup title="Pihak yang mengetahui dan menyetujui">{inputs([{key:'additionalSigners',label:'Daftar unit, jabatan, atau penandatangan tambahan',type:'textarea'}])}</EditGroup>}
         {!isAcknowledgment&&bastTemplates[kind].form==='process'&&<EditGroup title="Keterangan pelaksanaan">{inputs([{key:'details',label:'Uraian pelaksanaan, hasil dan catatan',type:'textarea'}])}</EditGroup>}
-        {allowLogoChange&&<SessionDocumentLogo scope="bast"/>
+        {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
         <div className="heading-actions">
           <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
           <Button className="button primary" disabled={busy||blocked} onClick={()=>setPublish(true)}>Terbitkan BAST</Button>
