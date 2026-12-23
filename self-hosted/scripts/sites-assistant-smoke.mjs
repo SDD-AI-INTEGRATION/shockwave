@@ -1829,6 +1829,39 @@ try {
     assert.match(xml,/w:gridSpan/);
   }
   {
+    // Every supplied source BA must render its own layout while reusing
+    // the existing template ID. No generic BAST fallback is allowed here.
+    const sourceCases=[
+      ['Infrastructure','bast1','ba-source-bast1'],
+      ['Infrastructure','progress100','ba-source-progress100'],
+      ['Infrastructure','laporan100','ba-source-laporan100'],
+      ['Infrastructure','parsial','ba-source-parsial'],
+      ['Infrastructure','ceklis','ba-source-checklist'],
+      ['Infrastructure','tescom','ba-source-tescom'],
+      ['Infrastructure','trainingInfra','ba-source-trainingInfra'],
+      ['Infrastructure','manualBook','ba-source-manualBook'],
+      ['Software','sit','ba-source-sit'],
+      ['Software','uat','ba-source-uat'],
+      ['Software','golive','ba-source-golive'],
+      ['Managed Service','pekerjaan','ba-source-pekerjaan'],
+      ['Managed Service','onboarding','ba-source-onboarding'],
+      ['Managed Service','sla','ba-source-sla'],
+      ['Lain-lain','monitoring','ba-source-monitoring-pdn'],
+      ['Lain-lain','monitoringTkdn','ba-source-monitoring-tkdn'],
+      ['Lain-lain','verifikasi','ba-source-verification-pdn'],
+      ['Lain-lain','capaianTkdn','ba-source-verification-tkdn'],
+    ];
+    assert.equal(sourceCases.length,18);
+    const selectors=page.locator('.bast-template-selectors select');
+    for(const [category,kind,cls] of sourceCases){
+      await selectors.nth(0).selectOption(category);
+      await selectors.nth(1).selectOption(kind);
+      await page.locator('.bast-paper .'+cls).waitFor();
+      assert.equal(await page.locator('.bast-paper .ba-source').count(),1,
+        'Source layout must not be mixed with a generic BAST layout: '+kind);
+    }
+  }
+  {
     const selectors=page.locator('.bast-template-selectors select');
     await selectors.nth(0).selectOption('Berita Acara Khusus');
     await selectors.nth(1).selectOption('fsd');
