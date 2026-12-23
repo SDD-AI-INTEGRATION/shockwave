@@ -3,7 +3,16 @@
 .scoped-operational-summary .composition{margin-top:12px;min-height:5px}
 .scoped-operational-summary .composition-labels strong{font-variant-numeric:tabular-nums}
 .scoped-operational-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
-.scoped-operational-charts>section:last-child{grid-column:1/-1}
+.scoped-operational-charts>section:last-child{grid-column:auto}
+.scoped-operational-donut-layout{display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr);align-items:center;gap:24px;margin-top:16px}
+.scoped-operational-donut{width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;position:relative}
+.scoped-operational-donut:before{content:"";position:absolute;inset:23%;border-radius:50%;background:var(--surface,white)}
+.scoped-operational-donut strong{position:relative;z-index:1;font-size:var(--type-title);font-variant-numeric:tabular-nums}
+.scoped-operational-donut-legend{display:grid;gap:12px}
+.scoped-operational-donut-legend>div{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:var(--type-ui)}
+.scoped-operational-donut-legend i{width:12px;height:12px;border-radius:3px}
+.scoped-operational-donut-legend strong{font-variant-numeric:tabular-nums}
+
 .scoped-operational-bar-row{display:grid;gap:7px;margin-top:14px;min-width:0}
 .scoped-operational-bar-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;font-size:var(--type-ui)}
 .scoped-operational-bar-heading span{min-width:0;overflow-wrap:anywhere}
@@ -17,5 +26,7 @@
 .scoped-operational-dashboard .portfolio-workbook-list .table-heading{padding:0}
 @media(max-width:680px){
   .scoped-operational-charts{grid-template-columns:minmax(0,1fr)}
+  .scoped-operational-donut-layout{grid-template-columns:minmax(0,1fr)}
+  .scoped-operational-donut{width:min(190px,100%);margin-inline:auto}
   .scoped-operational-charts>section:last-child{grid-column:auto}
 }

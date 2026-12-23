@@ -43,9 +43,9 @@ import { CorporateTargetSummary } from './corporate-target-settings';
 import { OperationalDashboardSummary } from './operational-dashboard';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,legacyDashboard=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
-  workspaceAdmin?:boolean;
+  legacyDashboard?:boolean;
   userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
@@ -64,7 +64,9 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
   const hasPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
   const showPortfolio=dashboard&&hasPortfolio;
-  const adminDashboard=showPortfolio&&workspaceAdmin;
+  // Finance-authorized roles receive the current dashboard. Preserve the optional
+  // legacy presentation only for Superadmin, without bypassing server-side RBAC.
+  const adminDashboard=showPortfolio&&!legacyDashboard;
   const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess;
   const formatAmount=(value:number|null)=>dashboard?dashboardRupiah(value,adminDashboard):rupiahJuta(value);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);

@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {ChevronDown,Layers} from 'lucide-react';
 import type {ProjectRow} from '../../../packages/shared/domain';
 import {operationalDashboardSummary} from '../../../packages/shared/operational-dashboard';
 import './operational-dashboard.css';
@@ -17,49 +19,51 @@ function MetricBar({label,count,total,color}:{label:string;count:number;total:nu
 /** Layout parallels the finance dashboard; contents never require finance.read. */
 export function OperationalDashboardSummary({rows,totalInScope}:{rows:ProjectRow[];totalInScope:number}){
   const stats=operationalDashboardSummary(rows);
+  const [showPillars,setShowPillars]=useState(false);
+  const pct=(count:number)=>stats.total?Math.round(count*100/stats.total)+'%':'0%';
   return <>
+    <header className="admin-dashboard-hero"><div className="admin-dashboard-hero-copy"><h1>Project Management</h1><p>Pantau perkembangan proyek dalam cakupan akses Anda.</p></div><div className="admin-dashboard-hero-art" aria-hidden="true"><div><i/><i/><i/><i/><i/></div></div></header>
     <header className="snapshot-report-heading">
       <div className="snapshot-report-title">
         <h2>Ringkasan portofolio</h2>
         <p role="status">{stats.total} dari {totalInScope} proyek dalam cakupan akses</p>
       </div>
     </header>
-    <section className="panel project-overview snapshot-portfolio-summary scoped-operational-summary"
+    <section className="panel padded admin-dashboard-metrics scoped-operational-summary"
       aria-label="Ringkasan operasional dalam cakupan">
-      <header className="snapshot-portfolio-summary-heading">
-        <h3>Ringkasan operasional</h3><span>Data proyek yang dapat diakses · Tanpa informasi keuangan</span>
-      </header>
-      <div className="revenue-main">
-        <div className="revenue-label">Total proyek dalam hasil filter</div>
-        <div className="hero-number">{stats.total}</div>
-        <div className="composition" aria-hidden="true">
-          {stats.pillarCounts.filter(item=>item.count>0).map(item=><span key={item.name}
-            style={{width:(stats.total?item.count/stats.total*100:0)+'%',background:colors[stats.pillarCounts.findIndex(p=>p.name===item.name)]}}/>)}
-        </div>
-        <div className="composition-labels" role="group" aria-label="Komposisi proyek berdasarkan pilar">
-          {stats.pillarCounts.map((item,index)=><div key={item.name}>
-            <i style={{background:colors[index]}} aria-hidden="true"/><span>{item.name}</span><strong>{item.count}</strong>
-          </div>)}
-        </div>
-      </div>
-      <div className="overview-stats">
-        <div className="overview-stat"><span>Proyek aktif</span><strong>{stats.active}</strong><small>Dalam hasil filter</small></div>
-        <div className="overview-stat"><span>Proyek selesai</span><strong>{stats.completed}</strong><small>Dalam hasil filter</small></div>
-        <div className="overview-stat"><span>Proporsi selesai</span><strong className="blue-text">{stats.completedPct}%</strong><small>Berdasarkan status proyek</small></div>
-        <div className="overview-stat"><span>Keterangan Saat Ini terisi</span><strong>{stats.updated}</strong><small>{stats.updatedPct}% dari hasil filter</small></div>
-      </div>
+      <h3>Ringkasan operasional</h3>
+      <dl>
+        <div><dt>Total proyek dalam hasil filter</dt><dd>{stats.total}</dd></div>
+        <div><dt>Proyek aktif</dt><dd>{stats.active}</dd></div>
+        <div><dt>Proyek selesai</dt><dd>{stats.completed}</dd></div>
+        <div><dt>Proporsi selesai</dt><dd>{stats.completedPct}%</dd></div>
+      </dl>
+      <p className="muted">Data proyek yang diizinkan RBAC · Tanpa nominal keuangan</p>
     </section>
-    <div className="snapshot-dashboard-charts scoped-operational-charts">
+    <div className="admin-dashboard-chart-pair scoped-operational-charts">
+      <section className="panel padded" aria-label="Komposisi proyek per pilar">
+        <h3>Jumlah proyek per pilar</h3>
+        <div className="scoped-operational-donut-layout">
+          <div className="scoped-operational-donut" role="img" aria-label={'Total '+stats.total+' proyek, '+stats.pillarCounts.map(p=>p.name+' '+p.count).join(', ')}
+            style={{background:stats.total?`conic-gradient(${stats.pillarCounts.reduce((acc,p,index)=>{const before=stats.pillarCounts.slice(0,index).reduce((total,item)=>total+item.count,0);const stop=(before+p.count)*100/stats.total;acc.push(`var(--pillar-${index===0?'infrastructure':index===1?'service':'software'}) ${before*100/stats.total}% ${stop}%`);return acc},[] as string[]).join(', ')})`:'var(--soft)'}}>
+            <strong>{stats.total}</strong>
+          </div>
+          <div className="scoped-operational-donut-legend">
+            {stats.pillarCounts.map((item,index)=><div key={item.name}><i style={{background:colors[index]}}/><span>{item.name}</span><strong>{item.count} · {pct(item.count)}</strong></div>)}
+          </div>
+        </div>
+      </section>
       <section className="panel padded" aria-label="Distribusi status proyek">
         <h3>Distribusi status proyek</h3>
         <p>Perbandingan proyek aktif dan selesai dalam cakupan akses.</p>
         <MetricBar label="Aktif" count={stats.active} total={stats.total} color="var(--green)"/>
         <MetricBar label="Selesai" count={stats.completed} total={stats.total} color="var(--blue)"/>
       </section>
-      <section className="panel padded" aria-label="Proyek per pilar">
-        <h3>Proyek per pilar</h3>
+      <section className="panel padded" aria-label="Distribusi proyek per pilar">
+        <h3><Layers size={16} aria-hidden="true"/> Rincian pilar</h3>
+        <button className="admin-dashboard-pillar-toggle" type="button" aria-expanded={showPillars} onClick={()=>setShowPillars(value=>!value)}><ChevronDown size={16}/> {showPillars?"Sembunyikan rincian":"Tampilkan rincian"}</button>
         <p>Komposisi proyek sesuai hasil filter saat ini.</p>
-        {stats.pillarCounts.map((item,index)=><MetricBar key={item.name} label={item.name}
+        {showPillars&&stats.pillarCounts.map((item,index)=><MetricBar key={item.name} label={item.name}
           count={item.count} total={stats.total} color={colors[index]}/>)}
       </section>
       <section className="panel padded" aria-label="Kelengkapan keterangan mingguan">

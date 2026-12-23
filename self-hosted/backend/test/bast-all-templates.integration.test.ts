@@ -8,7 +8,7 @@ import {createApp} from '../src/app.js';
 import {bastKinds} from '../src/bast-model.js';
 import {migrate} from '../src/migrate.js';
 
-test('fresh schema migrates and all 20 BA templates publish through the API',
+test('fresh schema migrates and all BA templates publish through the API',
  {skip:!process.env.DATABASE_URL},async()=>{
   const schema='test_'+randomUUID().replaceAll('-','');
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -47,6 +47,6 @@ test('fresh schema migrates and all 20 BA templates publish through the API',
     const saved=await response.json();assert.equal(saved.data.published,true,kind);
    }
    const {rows:[stored]}=await pool.query(`SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast' AND data->>'published'='true'`);
-   assert.equal(stored.n,20);
+   assert.equal(stored.n,bastKinds.length);
   }finally{if(app)await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
  });

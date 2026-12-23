@@ -30,11 +30,11 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
 });
-test('all 20 BA templates publish with fields relevant to their form',()=>{
- const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook']);
+test('all 22 BA templates publish with fields relevant to their form',()=>{
+ const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook','laporan100','onboarding']);
  const monitoring=new Set(['monitoring','monitoringTkdn']);
  const verification=new Set(['verifikasi','capaianTkdn']);
- assert.equal(bastKinds.length,20);
+ assert.equal(bastKinds.length,22);
  for(const kind of bastKinds){
   const relevant={...fields,commitment:'',progress:'',interim:'',final:''};
   if(monitoring.has(kind))Object.assign(relevant,{commitment:'80',progress:'75',interim:'82,5'});

@@ -56,7 +56,7 @@ const examples:Record<Field['key'],string>={
   customerSigner:'Karyawan A',customerRole:'Manajer Contoh',provider:'PT Contoh Dua',
   providerSigner:'PM Contoh 1',providerRole:'Manajer Proyek',address:'Alamat Contoh A',
   start:'01/09/2026',end:'30/11/2026',spk:'SPK-CONTOH-001',spkDate:'27/08/2026',pks:'PKS-CONTOH-001',pksDate:'24/08/2026',
-  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',
+  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
 const baTemplateKeys=Object.keys(baTemplates) as BaKind[];
@@ -76,7 +76,7 @@ function introduction(date:string){
 
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
-const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields,billing,showLogo:showLogo??true});
+const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??true});
 function hasInput(draft:BastDraft){
   return Boolean(draft.projectId)||draft.showLogo===false||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
@@ -141,7 +141,8 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const draft=drafts[kind];
   const showLogo=draft.showLogo!==false;
   const fields=draft.fields;
-  const isWork=bastTemplates[kind].form==='work';
+  const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
+  const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
   const invalidPeriod=isWork&&Boolean(fields.start&&fields.end&&fields.end<fields.start);
   const billingAmount=(raw:string)=>{
     const parsed=parseRupiahInput(raw);
@@ -216,7 +217,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent;
   const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
   const inputs=(items:Field[])=>items.map(({key,label,type})=>{
-    const placeholder=examples[key];
+    const placeholder=examples[key]??'';
     const required=requiredFields.has(key);
     const invalid=type==='percentage'&&!!fields[key]&&readPercentage(fields[key])===null;
     return <label key={key} className={type==='textarea'||key==='work'?'span-full':undefined}>
@@ -284,7 +285,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {inputs(isWork?provider:[...provider,{key:'address',label:'Alamat penyedia',type:'textarea'}])}
         </EditGroup>
         {isWork?<><EditGroup title="Dasar serah terima">{inputs(reference)}</EditGroup>
-          <EditGroup title="Rincian tagihan">
+          {!isAcknowledgment&&<EditGroup title="Rincian tagihan">
             <label>Perlakuan PPN<Select value={fields.ppn} onChange={e=>changeField('ppn',e.target.value)}>
               <option>Termasuk PPN</option><option>Belum termasuk PPN</option><option>Tanpa keterangan</option>
             </Select></label>
@@ -304,7 +305,10 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               <Button className="button compact" disabled={draft.billing.length>=billingLimit} onClick={()=>patch({billing:[...draft.billing,blankBillingRow()]})}><Plus size={15}/> Tambah tagihan</Button>
               <strong>{invalidBilling?'Periksa nilai tagihan':currencyLabel(total)}</strong>
             </div>
-        </EditGroup></>:<EditGroup title={bastTemplates[kind].form==='process'?'Pelaksanaan dan hasil':'Capaian '+bastSubject(kind)}>
+        </EditGroup>}
+        {isAcknowledgment&&<EditGroup title="Pelaksanaan dan hasil">{inputs([{key:'details',label:kind==='onboarding'?'Posisi, personel dan rincian onboarding':'Rincian pekerjaan, hasil pemeriksaan dan lampiran',type:'textarea'}])}
+          {kind==='laporan100'&&inputs([{key:'consultant',label:'Konsultan pengawas'},{key:'consultantSigner',label:'Penanda tangan konsultan'},{key:'consultantRole',label:'Jabatan konsultan'}])}
+        </EditGroup>}</>:<EditGroup title={bastTemplates[kind].form==='process'?'Pelaksanaan dan hasil':'Capaian '+bastSubject(kind)}>
           {bastTemplates[kind].form==='monitoring'?inputs(monitoring(bastSubject(kind))):bastTemplates[kind].form==='verification'?inputs(verification(bastSubject(kind))):<p className="span-full muted">{bastTemplates[kind].narrative}</p>}
           {bastTemplates[kind].form==='verification'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields,bastSubject(kind))}</p>}
         </EditGroup>}
@@ -353,7 +357,8 @@ function EditGroup({title,children}:{title:string;children:ReactNode}){
 function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft:BastDraft;total:number;savedLogo?:string;showLogo:boolean}){
   const logo=useDocumentLogo('bast');
   const f=draft.fields;
-  const isWork=bastTemplates[kind].form==='work';
+  const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
+  const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
   const refs=[
     {label:'SPK',number:f.spk,date:f.spkDate},{label:'PKS',number:f.pks,date:f.pksDate},
   ].filter(item=>item.number||item.date);
@@ -384,7 +389,7 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
       </section>}
       <p>{bastTemplates[kind].narrative}</p>
       <p>Pihak Pertama telah menerima hasil pekerjaan <strong>{valueOrDash(f.work)}</strong> yang diserahkan oleh Pihak Kedua{f.spk?' sesuai dengan Surat Perintah Kerja '+f.spk:''}{f.spk&&f.spkDate?' tanggal '+dateLabel(f.spkDate):''}.</p>
-      <section className="paper-section">
+      {isAcknowledgment?<section className="paper-section"><h3>Pelaksanaan dan hasil</h3><p className="pre-wrap">{valueOrDash(f.details)}</p></section>:<section className="paper-section">
         <h3>Rincian tagihan</h3>
         <p>Atas pekerjaan yang telah dilaksanakan, Pihak Kedua berhak menagihkan pembayaran kepada Pihak Pertama sebesar <strong>{draft.billing.some(row=>row.amount)?currencyLabel(total)+ppn:'—'}</strong>.</p>
         <table className="bast-invoice-table">
@@ -392,7 +397,8 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
           <tbody>{draft.billing.map((row,index)=><tr key={row.id}><td>{index+1}</td><td>{valueOrDash(row.document)}</td><td>{valueOrDash(row.description)}</td><td>{row.amount?currencyLabel(parseRupiahInput(row.amount)??0):'—'}</td></tr>)}</tbody>
         </table>
         {draft.billing.some(row=>row.amount)&&<p className="bast-terbilang"><strong>Terbilang</strong> · {terbilang(total)} rupiah.</p>}
-      </section></>:<>
+      </section>}
+      {isAcknowledgment&&kind==='laporan100'&&f.consultant&&<section className="paper-section"><h3>Konsultan pengawas</h3><p>{f.consultant}{f.consultantSigner?' · '+f.consultantSigner:''}{f.consultantRole?' ('+f.consultantRole+')':''}</p></section>}</>:<>
         <dl className="paper-fields bast-fields">
           <div><dt>Nama</dt><dd>{valueOrDash(f.providerSigner)}</dd></div><div><dt>Jabatan</dt><dd>{valueOrDash(f.providerRole)}</dd></div>
           <div><dt>Perusahaan</dt><dd>{valueOrDash(f.provider)}</dd></div><div><dt>Alamat</dt><dd className="pre-wrap">{valueOrDash(f.address)}</dd></div>

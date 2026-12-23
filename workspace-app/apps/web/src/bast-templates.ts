@@ -4,6 +4,7 @@ export const bastTemplates = {
   bast1:{label:'BAST 1',title:'Berita Acara Serah Terima Tahap 1',category:'Infrastructure',form:'work',narrative:'Pihak Pertama menerima hasil pekerjaan tahap pertama sesuai ruang lingkup, spesifikasi, dan kriteria penerimaan yang disepakati.'},
   bast2:{label:'BAST 2',title:'Berita Acara Serah Terima Tahap 2',category:'Infrastructure',form:'work',narrative:'Pihak Pertama menerima hasil pekerjaan tahap kedua setelah pemeriksaan atas kelengkapan dan kesesuaiannya.'},
   progress100:{label:'BA Pemeriksaan Progress 100%',title:'Berita Acara Pemeriksaan Progres 100%',category:'Infrastructure',form:'process',narrative:'Para pihak telah memeriksa penyelesaian seluruh ruang lingkup pekerjaan. Hasil pemeriksaan dinyatakan selesai 100% sesuai dokumen kontrak dan lampiran pemeriksaan.'},
+  laporan100:{label:'BA Laporan Pekerjaan 100%',title:'Berita Acara Laporan Pekerjaan 100%',category:'Infrastructure',form:'acknowledgment',narrative:'Para pihak melakukan pemeriksaan bersama dan menyatakan laporan pelaksanaan pekerjaan telah mencapai 100% sesuai hasil pemeriksaan serta dokumen pendukung.'},
   parsial:{label:'BA Parsial',title:'Berita Acara Serah Terima Parsial',category:'Infrastructure',form:'work',narrative:'Serah terima ini berlaku untuk bagian pekerjaan yang tercantum dalam rincian dan lampiran, tanpa menghapus kewajiban atas bagian pekerjaan lainnya.'},
   ceklis:{label:'BA Ceklis',title:'Berita Acara Pemeriksaan dan Ceklis',category:'Infrastructure',form:'process',narrative:'Pemeriksaan dilakukan berdasarkan daftar cek yang disepakati. Status, catatan, dan tindak lanjut setiap butir dituangkan pada lampiran berita acara.'},
   tescom:{label:'BA Tescom',title:'Berita Acara Test Commissioning',category:'Infrastructure',form:'process',narrative:'Test commissioning dilaksanakan untuk memastikan perangkat dan sistem terpasang, berfungsi, serta memenuhi parameter teknis yang disepakati.'},
@@ -16,6 +17,7 @@ export const bastTemplates = {
   pir:{label:'BA PIR',title:'Berita Acara Post Implementation Review',category:'Software',form:'process',narrative:'Post Implementation Review dilakukan untuk mengevaluasi hasil implementasi, kendala, manfaat, serta rekomendasi perbaikan setelah sistem beroperasi.'},
   trainingSoftware:{label:'BA TRAINING',title:'Berita Acara Pelaksanaan Pelatihan Aplikasi',category:'Software',form:'process',narrative:'Pelatihan penggunaan aplikasi telah diberikan kepada peserta sesuai materi dan agenda. Daftar hadir serta evaluasi pelatihan menjadi lampiran.'},
   pekerjaan: { label:'BAST Pekerjaan', title:'Berita Acara Serah Terima Pekerjaan',category:'Managed Service',form:'work',narrative:'Pihak Pertama menerima pekerjaan layanan terkelola yang telah dilaksanakan sesuai ruang lingkup dan ketentuan kontrak.' },
+  onboarding:{label:'BA Onboarding',title:'Berita Acara Onboarding Pekerjaan',category:'Managed Service',form:'acknowledgment',narrative:'Pihak Kedua telah melaksanakan onboarding tenaga ahli atau personel untuk pekerjaan yang disepakati. Identitas penugasan, posisi, periode, dan rincian pekerjaan dicantumkan pada berita acara ini.'},
   sla:{label:'BA SLA',title:'Berita Acara Evaluasi Service Level Agreement',category:'Managed Service',form:'process',narrative:'Para pihak telah mengevaluasi pencapaian Service Level Agreement (SLA) pada periode yang dicantumkan. Metrik layanan, bukti, pengecualian, dan tindak lanjut tercantum pada lampiran.'},
   monitoring:{label:'BA MONITORING PDN',title:'Berita Acara Monitoring PDN',category:'Lain-lain',form:'monitoring',narrative:'Monitoring dilakukan terhadap komitmen dan capaian Produk Dalam Negeri (PDN) pada pekerjaan ini.'},
   verifikasi:{label:'BA CAPAIAN PDN',title:'Berita Acara Capaian PDN',category:'Lain-lain',form:'verification',narrative:'Capaian Produk Dalam Negeri (PDN) diverifikasi berdasarkan dokumen pendukung dan hasil pemeriksaan yang disepakati.'},
@@ -28,13 +30,14 @@ export type BastFields = {
   work:string; location:string; date:string; city:string; attachments:string; start:string; end:string;
   customer:string; division:string; customerSigner:string; customerRole:string;
   provider:string; providerSigner:string; providerRole:string; address:string;
-  spk:string; spkDate:string; pks:string; pksDate:string; ppn:string;
+  spk:string; spkDate:string; pks:string; pksDate:string; ppn:string; details:string; consultant:string; consultantSigner:string; consultantRole:string;
   commitment:string; progress:string; interim:string; final:string;
 };
 export function bastRequiredFields(kind:BastKind):Array<keyof BastFields>{
   const form=bastTemplates[kind].form;
   return ['work','date','city','provider','providerSigner','providerRole',
     ...(form==='work'?['customer','customerSigner','customerRole','start','end'] as const:
+      form==='acknowledgment'?['customer','customerSigner','customerRole'] as const:
       form==='monitoring'?['commitment','progress','interim'] as const:form==='verification'?['commitment','final'] as const:[])];
 }
 export type BillingRow = { id:string; document:string; description:string; amount:string };
@@ -50,7 +53,7 @@ export const blankBastFields:BastFields={
   work:'',location:'',date:'',city:'',attachments:'',start:'',end:'',
   customer:'',division:'',customerSigner:'',customerRole:'',
   provider:'PT Swadharma Duta Data',providerSigner:'',providerRole:'',address:'',
-  spk:'',spkDate:'',pks:'',pksDate:'',ppn:'Termasuk PPN',
+  spk:'',spkDate:'',pks:'',pksDate:'',ppn:'Termasuk PPN',details:'',consultant:'',consultantSigner:'',consultantRole:'',
   commitment:'',progress:'',interim:'',final:'',
 };
 
@@ -75,6 +78,7 @@ export function sampleBastDraft(kind:BastKind):BastDraft{
       providerSigner:'Naya Fiktif',providerRole:'Project Manager',address:'Kantor Proyek Aurora, Jakarta',
       spk:'SPK/DEMO/2026-014',spkDate:'2026-07-21',pks:'PKS/DEMO/2026-021',pksDate:'2026-07-24',
       commitment:'80',progress:'75',interim:'82,5',final:'84',
+      details:'Pekerjaan dan hasil pemeriksaan sesuai lampiran contoh.',
     },
     billing:bastTemplates[kind].form==='work'?[{...blankBillingRow(),description:'Pelaksanaan pekerjaan sesuai ruang lingkup dan dokumen kontrak',amount:'145000000'}]:[],
   };
