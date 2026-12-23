@@ -180,56 +180,152 @@ function CompliancePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo
     <Signatures f={f} kind={kind}/>
   </div>;
 }
+
 function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
   const titles:Partial<Record<BastKind,string>>={
-    laporan100:'LAPORAN PRESTASI PEKERJAAN PROGRES 100%',progress100:'PEMERIKSAAN PRESTASI PEKERJAAN PROGRES 100%',
-    bast1:'SERAH TERIMA I',parsial:'SERAH TERIMA PARSIAL – PENGGUNAAN LEBIH DAHULU',
-    tescom:'TEST COMMISSIONING',trainingInfra:'TRAINING',manualBook:'SERAH TERIMA PANDUAN',
+    bast1:'SERAH TERIMA I',
+    laporan100:'LAPORAN PRESTASI PEKERJAAN PROGRES 100%',
+    progress100:'PEMERIKSAAN PRESTASI PEKERJAAN PROGRES 100%',
+    parsial:'SERAH TERIMA PARSIAL – PENGGUNAAN LEBIH DAHULU',
+    tescom:'TEST COMMISSIONING',
+    trainingInfra:'TRAINING',
+    manualBook:'SERAH TERIMA PANDUAN',
   };
-  const withConsultant=['laporan100','progress100','bast1','parsial','tescom'].includes(kind);
-  return <div className="ba-source ba-source-infrastructure">
-    <SourceHeader f={f} title={'BERITA ACARA '+(titles[kind]??'')} logo={logo} showLogo={showLogo}/>
-    <Intro f={f}/><CommonParties f={f} withConsultant={withConsultant}/>
-    {['progress100','parsial','bast1'].includes(kind)&&<section className="ba-source-details">
-      <p><strong>Dasar pelaksanaan pekerjaan dan pemeriksaan:</strong></p>
+  const withConsultant=['laporan100','progress100','parsial','tescom'].includes(kind);
+  const contracts=<dl className="ba-source-contract-list">
+    <div><dt>Paket pekerjaan</dt><dd>{shown(f.work)}</dd></div>
+    <div><dt>Pemilik proyek</dt><dd>{shown(f.customer)}</dd></div>
+    <div><dt>Konsultan pengawas</dt><dd>{shown(f.consultant)}</dd></div>
+    <div><dt>Kontraktor pelaksana</dt><dd>{shown(f.provider)}</dd></div>
+    <div><dt>Surat Perintah Kerja (SPK)</dt><dd>{line(shown(f.spk),f.spkDate?date(f.spkDate):'')}</dd></div>
+    {f.spml&&<div><dt>Surat Perintah Mulai Kerja (SPML)</dt><dd>{line(f.spml,f.spmlDate?date(f.spmlDate):'')}</dd></div>}
+    {f.contractValue&&<div><dt>Nilai kontrak / harga borongan</dt><dd>{f.contractValue}</dd></div>}
+    {f.finalContractValue&&<div><dt>Harga akhir pekerjaan</dt><dd>{f.finalContractValue}</dd></div>}
+    {f.deadline&&<div><dt>Jatuh tempo masa proyek</dt><dd>{date(f.deadline)}</dd></div>}
+  </dl>;
+  return <div className={'ba-source ba-source-infrastructure ba-source-'+kind}>
+    <SourceHeader f={f} title={'BERITA ACARA '+titles[kind]} logo={logo} showLogo={showLogo}/>
+    {kind==='bast1'?<>
+      <p>Kami yang bertanda tangan di bawah ini:</p>
+      <div className="ba-source-parties">
+        <p><strong>PIHAK PERTAMA</strong> — {shown(f.customer)}; perwakilan {shown(f.customerSigner)}, jabatan {shown(f.customerRole)}.</p>
+        <p><strong>PIHAK KEDUA</strong> — {shown(f.provider)}; perwakilan {shown(f.providerSigner)}, jabatan {shown(f.providerRole)}.</p>
+      </div>
+      {f.details&&<p className="pre-wrap">Dasar kewenangan para pihak: {f.details}</p>}
+      <p><strong>Berdasarkan:</strong></p>{contracts}
+      <p><strong>Dengan ini menyatakan sebagai berikut:</strong></p>
+      <h4>PASAL - 1</h4>
+      <p>PIHAK KEDUA melakukan Serah Terima Pekerjaan kepada PIHAK PERTAMA dan
+        PIHAK PERTAMA menerima dari PIHAK KEDUA. Serah Terima Parsial/Penggunaan Lebih Dahulu
+        yang telah dilaksanakan dan lingkup pekerjaan yang dimanfaatkan menjadi bagian dari
+        pelaksanaan serah terima sesuai dokumen kontrak.</p>
+      <h4>PASAL - 2</h4>
+      <p>Serah Terima Pertama (STI) pekerjaan <strong>{shown(f.work)}</strong> terhitung sejak
+        {f.start?' '+date(f.start):' tanggal yang disepakati para pihak'}.
+        Selanjutnya pekerjaan masuk masa pemeliharaan
+        {f.maintenanceDays?' selama '+f.maintenanceDays+' hari kalender':''}
+        sesuai ketentuan kontrak.</p>
+      <h4>PASAL - 3</h4>
+      <p>Sebagai kelengkapan Berita Acara Serah Terima Pekerjaan ini dilampirkan:</p>
+      <ol><li>Berita Acara Pemeriksaan Prestasi Pekerjaan Progres 100%.</li>
+        <li>Laporan Prestasi Pekerjaan Progres 100%.</li>
+        <li>Foto Dokumentasi Pekerjaan Progres 100%.</li></ol>
+      <p>Demikian Berita Acara ini dibuat dan ditandatangani dalam rangkap secukupnya
+        untuk dapat dipergunakan sebagaimana mestinya.</p>
+      <ReferenceTable kind={kind} f={f}/>
+    </>:kind==='laporan100'?<>
+      <Intro f={f}/><CommonParties f={f} withConsultant/>
+      <p>Dengan uraian pekerjaan sebagai berikut:</p>
+      <ReferenceTable kind={kind} f={f}/>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <p>Demikianlah Laporan Prestasi Pekerjaan Progres 100% ini dibuat dan
+        ditandatangani di {shown(f.city)} pada tanggal tersebut di atas,
+        dalam rangkap secukupnya untuk dipergunakan sebagaimana mestinya.</p>
+    </>:kind==='progress100'?<>
+      <Intro f={f}/><CommonParties f={f} withConsultant/>
+      <p><strong>Dengan ini menyatakan:</strong></p>
+      <p>Berdasarkan Laporan Prestasi Pekerjaan, telah diadakan pemeriksaan dan penilaian atas:</p>
+      {contracts}
+      <p>Berdasarkan hasil pemeriksaan Laporan Prestasi Pekerjaan, pekerjaan
+        <strong> {shown(f.work)}</strong> telah dilaksanakan dengan prestasi
+        <strong> 100% (seratus persen)</strong> sesuai dokumen pendukung.</p>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <ReferenceTable kind={kind} f={f}/>
+      <p>Demikianlah Berita Acara ini dibuat dan ditandatangani pada hari dan tanggal tersebut
+        di atas dalam rangkap secukupnya untuk dipergunakan sebagaimana mestinya.</p>
+    </>:kind==='parsial'?<>
+      <Intro f={f}/><CommonParties f={f}/>
+      <p><strong>Dengan ini menyatakan:</strong> berdasarkan prestasi penyelesaian di lapangan,
+        para pihak telah melakukan pemeriksaan bersama atas hasil pekerjaan:</p>
+      {contracts}
+      <p>Berdasarkan hasil pemeriksaan atas pekerjaan tersebut, diperoleh penjelasan sebagai berikut:</p>
       <ol>
-        <li>Paket pekerjaan: {shown(f.work)}</li>
-        <li>Pemilik proyek: {shown(f.customer)}</li>
-        <li>Konsultan pengawas: {shown(f.consultant)}</li>
-        <li>Kontraktor pelaksana: {shown(f.provider)}</li>
-        <li>Surat Perintah Kerja (SPK): {line(shown(f.spk),f.spkDate?date(f.spkDate):'')}</li>
-        {f.pks&&<li>Perjanjian Kerja Sama (PKS): {line(f.pks,f.pksDate?date(f.pksDate):'')}</li>}
-        {f.spml&&<li>Surat Perintah Mulai Kerja (SPML): {line(f.spml,f.spmlDate?date(f.spmlDate):'')}</li>}
-        {f.contractValue&&<li>Nilai kontrak awal: {f.contractValue}</li>}
-        {f.finalContractValue&&<li>Nilai kontrak akhir: {f.finalContractValue}</li>}
-        {f.deadline&&<li>Jatuh tempo proyek: {date(f.deadline)}</li>}
+        <li>Kontraktor pelaksana telah menyelesaikan pekerjaan sehingga hasil pekerjaan dapat
+          dimanfaatkan oleh pengguna sesuai jangka waktu pelaksanaan yang ada.</li>
+        <li>Kontraktor telah menyelesaikan pekerjaan dengan kualitas pekerjaan yang cukup baik
+          tanpa cacat yang berarti.</li>
+        <li>Pihak pengguna dapat menggunakan terlebih dahulu hasil pekerjaan agar kebutuhan
+          operasional pengguna dapat terakomodasi sesuai perjanjian pekerjaan.</li>
+        <li>Penyesuaian pekerjaan yang telah terpasang dan belum terpasang akan dituangkan
+          dalam dokumen addendum kontrak dan/atau berita acara lainnya.</li>
+        <li>Hasil pemeriksaan dapat dilihat dalam lampiran Berita Acara ini.</li>
       </ol>
-    </section>}
-    {kind==='laporan100'&&<p>Dengan uraian pekerjaan yang dicantumkan dalam laporan prestasi berikut,
-      Pihak Kedua menyampaikan penyelesaian pelaksanaan pekerjaan dengan progres 100% untuk diperiksa dan diketahui para pihak.</p>}
-    {kind==='progress100'&&<p>Berdasarkan laporan prestasi pekerjaan, para pihak telah melaksanakan pemeriksaan serta penilaian
-      terhadap penyelesaian pekerjaan. Hasil pemeriksaan dicatat dalam tabel dan lampiran.</p>}
-    {kind==='parsial'&&<ol className="ba-source-ol">
-      <li>Pekerjaan yang telah terpasang dapat digunakan lebih dahulu sesuai kebutuhan operasional pengguna.</li>
-      <li>Penyesuaian pekerjaan dan item yang belum terpasang tetap ditindaklanjuti sesuai ketentuan kontrak dan addendum.</li>
-      <li>Hasil pemeriksaan terperinci dituangkan dalam lampiran berita acara ini.</li>
-    </ol>}
-    {kind==='bast1'&&<><h4>PASAL – 1</h4><p>Pihak Kedua menyerahkan hasil pekerjaan kepada Pihak Pertama dan
-      Pihak Pertama menerima hasil pekerjaan berdasarkan pemeriksaan serta dokumen pendukung yang tercantum.</p>
-      <h4>PASAL – 2</h4><p>Sejak serah terima pertama, masa pemeliharaan
-      {f.maintenanceDays?' selama '+f.maintenanceDays+' hari kalender':''} dan kewajiban pascaserah terima
-      mengikuti ketentuan kontrak.</p>
-      <h4>PASAL – 3</h4><p>Dokumen pemeriksaan, laporan prestasi dan dokumentasi pekerjaan merupakan kelengkapan serah terima.</p></>}
-    {kind==='tescom'&&<p>Test Commissioning dilakukan bersama para pihak untuk memastikan fungsi perangkat, konektivitas,
-      kesesuaian instalasi dan kesiapan operasional jaringan, internet, IP Phone serta Sound System sesuai spesifikasi teknis.</p>}
-    {kind==='trainingInfra'&&<p>Pihak Kedua telah melaksanakan kegiatan training, meliputi penyampaian materi,
-      demonstrasi penggunaan perangkat, diskusi dan transfer pengetahuan untuk mendukung operasional.</p>}
-    {kind==='manualBook'&&<p>Pihak Kedua menyerahkan dokumen panduan penggunaan, instalasi,
-      konfigurasi dan pemeliharaan perangkat, dan Pihak Pertama telah menerima panduan tersebut.</p>}
-    <ReferenceTable kind={kind} f={f}/>
-    {f.details&&<p className="pre-wrap">{f.details}</p>}
-    <p>Demikian Berita Acara ini dibuat dan ditandatangani oleh para pihak sebagai bukti pelaksanaan
-      {kind==='bast1'||kind==='parsial'?' serah terima':' kegiatan'} untuk dipergunakan sebagaimana mestinya.</p>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <ReferenceTable kind={kind} f={f}/>
+      <p>Demikianlah Berita Acara ini dibuat dan ditandatangani pada hari dan tanggal tersebut
+        di atas dalam rangkap secukupnya untuk dipergunakan sebagaimana mestinya.</p>
+    </>:kind==='tescom'?<>
+      <Intro f={f}/><CommonParties f={f} withConsultant/>
+      <p>Dengan ini menyatakan telah melaksanakan kegiatan Test Commissioning atas pekerjaan
+        instalasi dan implementasi jaringan IT, internet, IP Phone dan Sound System oleh
+        <strong> {shown(f.provider)}</strong> selaku kontraktor pelaksana pekerjaan
+        bersama <strong>{shown(f.customer)}</strong> selaku pihak penerima pekerjaan.</p>
+      <p>Pelaksanaan Test Commissioning dilakukan untuk memastikan bahwa seluruh perangkat
+        dan infrastruktur yang telah terpasang dapat berfungsi dengan baik serta sesuai
+        kebutuhan dan spesifikasi teknis pekerjaan yang telah disepakati.</p>
+      <p>Pengujian jaringan IT mencakup pemeriksaan konektivitas jaringan, koneksi
+        antarperangkat, jalur kabel, sambungan patch panel dan fungsi port yang dikonfigurasi.</p>
+      <p>Pengujian layanan internet mencakup konektivitas ke jaringan internet, akses
+        layanan, dan penggunaan sesuai kebutuhan operasional. Pengujian Sound System
+        mencakup koneksi audio, microphone, speaker, amplifier dan keluaran suara.</p>
+      <p>Hasil pengujian secara keseluruhan dinyatakan
+        <strong> baik dan berfungsi sesuai kebutuhan</strong> sepanjang item pengujian
+        telah memenuhi kriteria penerimaan yang disepakati. Catatan atau temuan
+        ditindaklanjuti bersama sesuai ruang lingkup pekerjaan.</p>
+      {f.details&&<p className="pre-wrap">Catatan hasil Test Commissioning: {f.details}</p>}
+      <ReferenceTable kind={kind} f={f}/>
+      <p>Demikian Berita Acara Test Commissioning ini dibuat sebagai bukti pelaksanaan
+        pengujian untuk dipergunakan sebagaimana mestinya.</p>
+    </>:kind==='trainingInfra'?<>
+      <Intro f={f}/>
+      <CommonParties f={f}/>
+      <p>Dengan ini PIHAK PERTAMA menyatakan bahwa PIHAK KEDUA telah melaksanakan
+        training mencakup penyampaian materi, penjelasan fungsi dan penggunaan
+        sistem/perangkat, demonstrasi proses operasional, serta sesi diskusi dan
+        tanya jawab terkait perangkat dalam pekerjaan <strong>{shown(f.work)}</strong>
+        untuk mendukung kegiatan operasional sehari-hari.</p>
+      <p>Dengan ditandatanganinya Berita Acara ini, kedua belah pihak menyatakan
+        kegiatan training telah dilaksanakan sebagaimana mestinya dan dapat dijadikan
+        bukti pelaksanaan kegiatan transfer knowledge.</p>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <ReferenceTable kind={kind} f={f}/>
+      <p>Demikianlah Berita Acara ini dibuat dan ditandatangani pada hari dan tanggal
+        tersebut di atas dalam rangkap secukupnya untuk dipergunakan seperlunya.</p>
+    </>:<>
+      <Intro f={f}/><CommonParties f={f}/>
+      <p>Dengan ini PIHAK PERTAMA menyatakan bahwa PIHAK KEDUA telah
+        menyerahkan dokumen panduan penggunaan perangkat kepada PIHAK PERTAMA,
+        dan PIHAK PERTAMA telah menerima dokumen tersebut dalam kondisi baik
+        untuk digunakan sebagai acuan kegiatan operasional, pemeliharaan dan
+        kebutuhan teknis lainnya.</p>
+      <p>Dokumen yang diserahterimakan merupakan dokumentasi teknis yang mencakup
+        panduan operasional, informasi instalasi dan konfigurasi perangkat, serta
+        informasi pendukung lain yang berkaitan dengan pekerjaan <strong>{shown(f.work)}</strong>.</p>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <ReferenceTable kind={kind} f={f}/>
+      <p>Demikianlah Berita Acara ini dibuat dan ditandatangani pada hari dan tanggal
+        tersebut di atas dalam rangkap secukupnya untuk dipergunakan seperlunya.</p>
+    </>}
     <Signatures f={f} kind={kind}/>
   </div>;
 }
