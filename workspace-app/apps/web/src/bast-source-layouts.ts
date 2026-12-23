@@ -15,7 +15,7 @@ export const bastTableSpecs:Partial<Record<BastKind,BastTableSpec>>={
   onboarding:{heading:'Rincian tenaga ahli yang di-onboard',columns:['No.','Kriteria tenaga ahli','Nama tenaga ahli','Tanggal mulai'],example:'1 | Full Stack Developer | Tenaga Ahli Contoh | 2026-12-01'},
   sla:{heading:'Evaluasi pencapaian SLA',columns:['Keterangan','SLA tercapai'],example:'Total SLA tercapai periode laporan | 100%'},
   pekerjaan:{heading:'Rincian pelaksanaan pekerjaan',columns:['No.','Uraian pekerjaan','Periode/Hasil'],example:'1 | Pelaksanaan layanan pemeliharaan | Bulan laporan'},
-  sit:{heading:'Daftar hasil pengujian SIT',columns:['No.','Jenis','Test script','Status SIT'],example:'1 | Positif | Validasi perubahan data | OK'},
+  sit:{heading:'Daftar hasil pengujian SIT',columns:['Modul/Kategori','No.','Jenis','Test script','Status SIT'],example:'Master Data | 1 | Positif | Validasi perubahan data | OK'},
   uat:{heading:'Daftar skenario UAT',columns:['No.','Jenis uji','Skenario','Status UAT'],example:'1 | Positif | Penggunaan fitur utama | Diterima'},
   golive:{heading:'Hasil test operation / bukti go-live',columns:['No.','Hasil test operation','Status','Bukti/Lampiran'],example:'1 | Simulasi transaksi | Berhasil | Bukti pengujian'},
 };
