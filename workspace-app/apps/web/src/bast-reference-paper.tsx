@@ -213,7 +213,19 @@ function VerificationPaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;lo
     <Signatures f={f} kind={kind}/>
   </div>;
 }
-function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
+function SavedBillingAnnex({billing}:{billing:BastDraft['billing']}){
+  if(!billing.some(row=>row.amount||row.description))return null;
+  return <section className="ba-source-billing-attachment">
+    <h4>Lampiran rincian tagihan dari draf tersimpan</h4>
+    <table className="ba-source-data-table"><thead><tr>
+      <th>No.</th><th>Dokumen</th><th>Deskripsi</th><th>Total tagihan</th>
+    </tr></thead><tbody>{billing.map((row,index)=><tr key={row.id}>
+      <td>{index+1}</td><td>{shown(row.document)}</td><td>{shown(row.description)}</td>
+      <td>{row.amount?currencyLabel(parseRupiahInput(row.amount)??0):'—'}</td>
+    </tr>)}</tbody></table>
+  </section>;
+}
+function InfrastructurePaper({kind,f,logo,showLogo,billing}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
   const titles:Partial<Record<BastKind,string>>={
     bast1:'SERAH TERIMA I',
     laporan100:'LAPORAN PRESTASI PEKERJAAN PROGRES 100%',
@@ -359,6 +371,7 @@ function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;
         tersebut di atas dalam rangkap secukupnya untuk dipergunakan seperlunya.</p>
     </>}
     <Signatures f={f} kind={kind}/>
+    <SavedBillingAnnex billing={billing}/>
   </div>;
 }
 
@@ -568,7 +581,7 @@ export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
   if(kind==='monitoring'||kind==='monitoringTkdn')return <MonitoringPaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(kind==='verifikasi'||kind==='capaianTkdn')return <VerificationPaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(['bast1','progress100','laporan100','parsial','tescom','trainingInfra','manualBook'].includes(kind))
-    return <InfrastructurePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
+    return <InfrastructurePaper kind={kind} f={f} logo={src} showLogo={showLogo} billing={draft.billing}/>;
   if(kind==='sit')return <SitPaper f={f}/>;
   if(kind==='uat')return <UatPaper f={f} logo={src} showLogo={showLogo}/>;
   if(kind==='golive')return <GoLivePaper f={f} logo={src} showLogo={showLogo}/>;
