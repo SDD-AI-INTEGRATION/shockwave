@@ -58,7 +58,7 @@ const examples:Record<Field['key'],string>={
   customerSigner:'Karyawan A',customerRole:'Manajer Contoh',provider:'PT Contoh Dua',
   providerSigner:'PM Contoh 1',providerRole:'Manajer Proyek',address:'Alamat Contoh A',
   start:'01/09/2026',end:'30/11/2026',spk:'SPK-CONTOH-001',spkDate:'27/08/2026',pks:'PKS-CONTOH-001',pksDate:'24/08/2026',
-  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',tableRows:'',additionalSigners:'',documentNumber:'BA/CONTOH/001',periodLabel:'Periode Contoh',contractValue:'',finalContractValue:'',spml:'',spmlDate:'',deadline:'',maintenanceDays:'',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
+  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',tableRows:'',additionalSigners:'',documentNumber:'BA/CONTOH/001',periodLabel:'Periode Contoh',contractValue:'',finalContractValue:'',spml:'',spmlDate:'',deadline:'',maintenanceDays:'',signatureDate:'',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
 const baTemplateKeys=Object.keys(baTemplates) as BaKind[];
@@ -306,6 +306,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {inputs(common.slice(3))}
           {inputs([{key:'attachments',label:'Catatan dan lampiran',type:'textarea'}])}
         </EditGroup>
+        {kind==='ceklis'&&<EditGroup title="Tanggal pengesahan">{inputs([{key:'signatureDate',label:'Tanggal penandatanganan (apabila berbeda)',type:'date'}])}</EditGroup>}
         {hasBastSourceLayout(kind)&&kind!=='ceklis'&&<EditGroup title="Referensi sesuai template BA">
           {inputs([{key:'documentNumber',label:'Nomor dokumen BA'}])}
           {(['monitoring','monitoringTkdn','verifikasi','capaianTkdn','onboarding','sla','pekerjaan','sit','uat','golive'] as BastKind[]).includes(kind)&&inputs([{key:'periodLabel',label:'Periode atau keterangan dokumen'}])}
