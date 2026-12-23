@@ -151,36 +151,66 @@ function FragmentGroup({code,title,rows}:{code:string;title:string;rows:string[]
       <tr className="ba-source-blank-row">{Array.from({length:9},(_,i)=><td key={i}> </td>)}</tr>}
   </>;
 }
-function CompliancePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
-  const isTkdn=kind==='monitoringTkdn'||kind==='capaianTkdn';
-  const subject=isTkdn?'TKDN':'PDN';
-  const verification=kind==='verifikasi'||kind==='capaianTkdn';
-  const title=(verification?'PERNYATAAN VERIFIKASI AKHIR ':'LAPORAN MONITORING CAPAIAN ')+subject;
-  return <div className="ba-source ba-source-compliance">
+
+function ComplianceIdentity({f}:{f:BastFields}){
+  return <table className="ba-source-person"><tbody>
+    <tr><th>Nama</th><td>: {shown(f.providerSigner)}</td></tr>
+    <tr><th>Jabatan</th><td>: {shown(f.providerRole)}</td></tr>
+    <tr><th>Perusahaan</th><td>: {shown(f.provider)}</td></tr>
+    <tr><th>Alamat</th><td>: {shown(f.address)}</td></tr>
+  </tbody></table>;
+}
+function MonitoringPaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
+  const subject=kind==='monitoringTkdn'?'TKDN':'PDN';
+  const title='LAPORAN MONITORING CAPAIAN '+subject;
+  return <div className={'ba-source ba-source-compliance ba-source-monitoring-'+subject.toLowerCase()}>
     <h2 className="ba-source-section-title">{title}</h2>
     <SourceHeader f={f} title={title} logo={logo} showLogo={showLogo}/>
-    <p>Pada hari ini <strong>{date(f.date)}</strong>, yang bertanda tangan di bawah ini:</p>
-    <table className="ba-source-person"><tbody>
-      <tr><th>Nama</th><td>{shown(f.providerSigner)}</td></tr>
-      <tr><th>Jabatan</th><td>{shown(f.providerRole)}</td></tr>
-      <tr><th>Perusahaan</th><td>{shown(f.provider)}</td></tr>
-      <tr><th>Alamat</th><td>{shown(f.address)}</td></tr>
-    </tbody></table>
-    <p>Dengan ini menyatakan bahwa {verification?'verifikasi akhir':'monitoring capaian'} {subject} atas pekerjaan
-      <strong> {shown(f.work)}</strong> telah dilaksanakan dengan hasil sebagai berikut:</p>
-    <ol className="ba-source-ol">
-      <li>Nilai {subject} Komitmen sebesar <strong>{percentLabel(f.commitment)}</strong>.</li>
-      {verification?<><li>Nilai {subject} Hasil Verifikasi sebesar <strong>{percentLabel(f.final)}</strong>.</li>
-        {f.progress&&<li>Pada progres pekerjaan {percentLabel(f.progress)}, nilai {subject} capaian sebesar {percentLabel(f.final)}.</li>}</>:
-        <li>Pada progres pekerjaan <strong>{percentLabel(f.progress)}</strong>, nilai {subject} capaian sementara sebesar <strong>{percentLabel(f.interim)}</strong>.</li>}
+    <p>Pada hari ini <strong>{date(f.date)}</strong>, kami yang bertanda tangan di bawah ini:</p>
+    <ComplianceIdentity f={f}/>
+    <p>Dengan ini menyatakan telah dilakukan Monitoring Capaian {subject} untuk
+      pekerjaan <strong>{shown(f.work)}</strong> oleh <strong>{shown(f.provider)}</strong>,
+      maka diperoleh hasil sebagai berikut:</p>
+    <ol className="ba-source-alpha">
+      <li>Nilai {subject} komitmen sebesar <strong>{percentLabel(f.commitment)}</strong>.</li>
+      <li>Pada saat progres pekerjaan <strong>{percentLabel(f.progress)}</strong>,
+        maka nilai {subject} capaian sementara sebesar <strong>{percentLabel(f.interim)}</strong>.</li>
     </ol>
-    {verification&&<p>{shown(f.provider)} menyatakan bahwa verifikasi akhir capaian {subject} telah diselesaikan sesuai prosedur dan ketentuan yang berlaku.</p>}
-    {verification&&f.final&&<p>{verificationComparison(f,subject)}</p>}
-    <p>Demikian {verification?'pernyataan':'laporan'} ini dibuat dan ditandatangani di {shown(f.city)} untuk dipergunakan sebagaimana mestinya.</p>
+    {f.details&&<p className="pre-wrap">{f.details}</p>}
+    <p>Demikian Laporan ini dibuat dan ditandatangani di {shown(f.city)}
+      pada tanggal tersebut di atas dalam rangkap secukupnya untuk dipergunakan seperlunya.</p>
     <Signatures f={f} kind={kind}/>
   </div>;
 }
-
+function VerificationPaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
+  const subject=kind==='capaianTkdn'?'TKDN':'PDN';
+  const title='PERNYATAAN VERIFIKASI AKHIR '+subject;
+  return <div className={'ba-source ba-source-compliance ba-source-verification-'+subject.toLowerCase()}>
+    <h2 className="ba-source-section-title">{title}</h2>
+    <SourceHeader f={f} title={title} logo={logo} showLogo={showLogo}/>
+    <p>Pada hari ini <strong>{date(f.date)}</strong>, yang bertanda tangan di bawah ini:</p>
+    <ComplianceIdentity f={f}/>
+    <p>Dengan ini menyatakan:</p>
+    <ol className="ba-source-verification-list">
+      <li>Setelah dilakukan Verifikasi Akhir {subject} untuk pekerjaan
+        <strong> {shown(f.work)}</strong> oleh <strong>{shown(f.provider)}</strong>,
+        maka diperoleh hasil sebagai berikut:
+        <ol type="a">
+          <li>Nilai {subject} komitmen sebesar <strong>{percentLabel(f.commitment)}</strong>.</li>
+          <li>Nilai {subject} hasil verifikasi akhir sebesar <strong>{percentLabel(f.final)}</strong>.</li>
+        </ol>
+      </li>
+      <li>Pada saat progres pekerjaan mencapai 100%, maka nilai {subject} capaian
+        final hasil verifikasi akhir sebesar <strong>{percentLabel(f.final)}</strong>.
+        Hasil perbandingan terhadap komitmen: {verificationComparison(f,subject)}</li>
+    </ol>
+    {f.details&&<p className="pre-wrap">{f.details}</p>}
+    <p>Demikian Pernyataan Verifikasi Akhir {subject} ini dibuat dan
+      ditandatangani di {shown(f.city)} pada tanggal tersebut di atas
+      untuk dipergunakan sebagaimana mestinya.</p>
+    <Signatures f={f} kind={kind}/>
+  </div>;
+}
 function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
   const titles:Partial<Record<BastKind,string>>={
     bast1:'SERAH TERIMA I',
@@ -533,7 +563,8 @@ export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
   const f=draft.fields;
   const src=savedLogo??logo;
   if(kind==='ceklis')return <ChecklistPaper f={f}/>;
-  if(['monitoring','monitoringTkdn','verifikasi','capaianTkdn'].includes(kind))return <CompliancePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
+  if(kind==='monitoring'||kind==='monitoringTkdn')return <MonitoringPaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
+  if(kind==='verifikasi'||kind==='capaianTkdn')return <VerificationPaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(['bast1','progress100','laporan100','parsial','tescom','trainingInfra','manualBook'].includes(kind))
     return <InfrastructurePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(kind==='sit')return <SitPaper f={f}/>;
