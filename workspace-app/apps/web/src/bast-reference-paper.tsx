@@ -33,6 +33,8 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle}:{f:BastFiel
         <td><strong>{shown(f.work).toUpperCase()}</strong><p>PEKERJAAN : {shown(f.work)}</p><p>LOKASI : {shown(f.location)}</p></td>
         <td><strong>{title.toUpperCase()}</strong>{subtitle&&<p>{subtitle}</p>}
           <p>Tanggal : {date(f.date)}</p>
+          {f.documentNumber&&<p>Nomor BA : {f.documentNumber}</p>}
+          {f.periodLabel&&<p>Periode : {f.periodLabel}</p>}
           {f.spk&&<p>SPK No : {f.spk}{f.spkDate?' / '+date(f.spkDate):''}</p>}
           {f.pks&&<p>PKS No : {f.pks}{f.pksDate?' / '+date(f.pksDate):''}</p>}
           <p>Lampiran : {shown(f.attachments)}</p>
@@ -135,7 +137,8 @@ function CompliancePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo
   const verification=kind==='verifikasi'||kind==='capaianTkdn';
   const title=(verification?'PERNYATAAN VERIFIKASI AKHIR ':'LAPORAN MONITORING CAPAIAN ')+subject;
   return <div className="ba-source ba-source-compliance">
-    <SourceHeader f={f} title={title} logo={logo} showLogo={showLogo} subtitle={f.details||undefined}/>
+    <h2 className="ba-source-section-title">{title}</h2>
+    <SourceHeader f={f} title={title} logo={logo} showLogo={showLogo}/>
     <p>Pada hari ini <strong>{date(f.date)}</strong>, yang bertanda tangan di bawah ini:</p>
     <table className="ba-source-person"><tbody>
       <tr><th>Nama</th><td>{shown(f.providerSigner)}</td></tr>
@@ -176,6 +179,10 @@ function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;
         <li>Kontraktor pelaksana: {shown(f.provider)}</li>
         <li>Surat Perintah Kerja (SPK): {line(shown(f.spk),f.spkDate?date(f.spkDate):'')}</li>
         {f.pks&&<li>Perjanjian Kerja Sama (PKS): {line(f.pks,f.pksDate?date(f.pksDate):'')}</li>}
+        {f.spml&&<li>Surat Perintah Mulai Kerja (SPML): {line(f.spml,f.spmlDate?date(f.spmlDate):'')}</li>}
+        {f.contractValue&&<li>Nilai kontrak awal: {f.contractValue}</li>}
+        {f.finalContractValue&&<li>Nilai kontrak akhir: {f.finalContractValue}</li>}
+        {f.deadline&&<li>Jatuh tempo proyek: {date(f.deadline)}</li>}
       </ol>
     </section>}
     {kind==='laporan100'&&<p>Dengan uraian pekerjaan yang dicantumkan dalam laporan prestasi berikut,
@@ -189,7 +196,9 @@ function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;
     </ol>}
     {kind==='bast1'&&<><h4>PASAL – 1</h4><p>Pihak Kedua menyerahkan hasil pekerjaan kepada Pihak Pertama dan
       Pihak Pertama menerima hasil pekerjaan berdasarkan pemeriksaan serta dokumen pendukung yang tercantum.</p>
-      <h4>PASAL – 2</h4><p>Sejak serah terima pertama, masa pemeliharaan dan kewajiban pascaserah terima mengikuti ketentuan kontrak.</p>
+      <h4>PASAL – 2</h4><p>Sejak serah terima pertama, masa pemeliharaan
+      {f.maintenanceDays?' selama '+f.maintenanceDays+' hari kalender':''} dan kewajiban pascaserah terima
+      mengikuti ketentuan kontrak.</p>
       <h4>PASAL – 3</h4><p>Dokumen pemeriksaan, laporan prestasi dan dokumentasi pekerjaan merupakan kelengkapan serah terima.</p></>}
     {kind==='tescom'&&<p>Test Commissioning dilakukan bersama para pihak untuk memastikan fungsi perangkat, konektivitas,
       kesesuaian instalasi dan kesiapan operasional jaringan, internet, IP Phone serta Sound System sesuai spesifikasi teknis.</p>}
@@ -212,7 +221,7 @@ function SoftwarePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:s
     {kind==='sit'&&<div className="ba-source-sit-meta">
       <table><tbody>
         <tr><th>Nama pengembangan / proyek / aplikasi</th><td>{shown(f.work)}</td></tr>
-        <tr><th>No. CRF / SPK</th><td>{shown(f.spk)}</td></tr>
+        <tr><th>No. CRF / SPK</th><td>{shown(f.documentNumber||f.spk)}</td></tr>
         <tr><th>Periode pelaksanaan</th><td>{line(date(f.start),date(f.end))}</td></tr>
         <tr><th>Media / lokasi</th><td>{shown(f.location)}</td></tr>
         <tr><th>Lampiran</th><td>{shown(f.attachments)}</td></tr>
@@ -257,7 +266,7 @@ function ServicePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:st
       oleh Pihak Pertama untuk pekerjaan <strong>{shown(f.work)}</strong>. Posisi, identitas tenaga ahli dan tanggal mulai
       dicantumkan dalam tabel berikut.</p>}
     {kind==='sla'&&<p>Pihak Kedua telah menyelesaikan layanan untuk periode
-      {f.start||f.end?' '+date(f.start)+' – '+date(f.end):' yang dilaporkan'}, dengan hasil evaluasi
+      {f.periodLabel?' '+f.periodLabel:f.start||f.end?' '+date(f.start)+' – '+date(f.end):' yang dilaporkan'}, dengan hasil evaluasi
       Service Level Agreement sebagaimana dirinci di bawah.</p>}
     {kind==='pekerjaan'&&<p>Pihak Kedua menyatakan telah melaksanakan pekerjaan layanan sesuai SPK/PKS,
       dengan rincian pekerjaan dan dokumen pendukung terlampir.</p>}
