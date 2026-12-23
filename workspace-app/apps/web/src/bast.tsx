@@ -153,7 +153,15 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const invalidPercent=(bastTemplates[kind].form==='monitoring'?monitoring(bastSubject(kind)):bastTemplates[kind].form==='verification'?verification(bastSubject(kind)):[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
   const tableSpec=(sourceHasTable(kind)||Boolean(fields.tableRows.trim()))?bastTableSpecs[kind]:undefined;
-  const tableRows=tableSpec?parsedBastRows(fields.tableRows,tableSpec.columns.length):[];
+  const tableRows=tableSpec?fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).slice(0,350).map(line=>{
+    const cells=line.split('|').map(cell=>cell.trim());
+    if(kind==='ceklis'&&cells.length===6)
+      return ['A',cells[0],cells[1],cells[2],'unit',cells[3],'unit',cells[4],'',cells[5]];
+    if(kind==='sit'&&cells.length===4)
+      return ['Modul belum ditentukan',...cells];
+    return [...cells.slice(0,tableSpec.columns.length),
+      ...Array(Math.max(0,tableSpec.columns.length-cells.length)).fill('')];
+  }):[];
   const invalidTable=Boolean(tableSpec&&(fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).length>350||fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>{const n=line.split('|').length;return n!==tableSpec.columns.length&&!(kind==='ceklis'&&n===6)&&!(kind==='sit'&&n===4)})));
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
