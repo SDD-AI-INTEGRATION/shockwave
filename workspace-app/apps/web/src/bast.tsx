@@ -3,6 +3,7 @@ import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
+import {BastReferencePaper,hasBastSourceLayout} from './bast-reference-paper';
 import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
@@ -153,7 +154,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
   const tableSpec=bastTableSpecs[kind];
   const tableRows=tableSpec?parsedBastRows(fields.tableRows,tableSpec.columns.length):[];
-  const invalidTable=Boolean(tableSpec&&fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>line.split('|').length!==tableSpec.columns.length));
+  const invalidTable=Boolean(tableSpec&&(fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).length>350||fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>{const n=line.split('|').length;return n!==tableSpec.columns.length&&!(kind==='ceklis'&&n===6)})));
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
   function hasChanges(target:BastKind){
@@ -267,9 +268,12 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
-        <label className="check"><input type="checkbox" checked={showLogo} disabled={!allowDraft} onChange={event=>patch({showLogo:event.target.checked})}/> Tampilkan logo</label></>}
+        {kind!=='ceklis'&&<label className="check"><input type="checkbox" checked={showLogo} disabled={!allowDraft} onChange={event=>patch({showLogo:event.target.checked})}/> Tampilkan logo</label>}</>}
       actions={<>{<DocumentExport disabled={blocked} paper={paper} name={bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'')} formats={['Word','PDF']} onError={setError}/>}</>}>
-      <article ref={paper} className="paper bast-paper" {...paperLayout({font:'Arial',size:11,margin:25.4,showLogo})}><BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/></article>
+      <article ref={paper} className="paper bast-paper" {...paperLayout({font:'Arial',size:hasBastSourceLayout(kind)?9:11,margin:hasBastSourceLayout(kind)?15:25.4,showLogo})}>
+         {hasBastSourceLayout(kind)?<BastReferencePaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:
+           <BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/>}
+       </article>
     </DocumentPreview>}>
       {allowDraft&&<section ref={editor} tabIndex={-1} className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset">
         <h2>Isi dokumen</h2>
@@ -317,7 +321,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {bastTemplates[kind].form==='verification'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields,bastSubject(kind))}</p>}
         </EditGroup>}
         {tableSpec&&<EditGroup title={tableSpec.heading}>
-          <p className="span-full muted">Tambahkan baris sesuai kolom pada dokumen sumber. Nilai proyek dan hasil uji harus diisi sesuai bukti aktual.</p>
+          <p className="span-full muted">{kind==='ceklis'?'Kolom Bagian menggunakan A (Telepon), B (Data LAN), C (Tata Suara), atau D (VoIP/IP Phone). Isikan satu baris untuk setiap item pemeriksaan.':'Tambahkan baris sesuai kolom pada dokumen sumber.'} Nilai dan hasil pengujian harus sesuai bukti aktual.</p>
           <div className="span-full" style={{overflowX:'auto'}}>
             <table className="bast-invoice-table" aria-label={tableSpec.heading}>
               <thead><tr>{tableSpec.columns.map(column=><th key={column}>{column}</th>)}<th>Aksi</th></tr></thead>
@@ -325,7 +329,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
                 {tableSpec.columns.map((column,columnIndex)=><td key={column}>
                   <TextInput aria-label={column+' baris '+(index+1)} type="text" value={row[columnIndex]??''}
                     onChange={event=>changeField('tableRows',encodeBastRows(tableRows.map((entry,rowIndex)=>
-                      rowIndex===index?entry.map((value,cellIndex)=>cellIndex===columnIndex?event.target.value:value):entry)))}/>
+                      rowIndex===index?entry.map((value,cellIndex)=>cellIndex===columnIndex?event.target.value.replaceAll('|','/'):value):entry)))}/>
                 </td>)}
                 <td><Button className="button compact" onClick={()=>changeField('tableRows',encodeBastRows(tableRows.filter((_,rowIndex)=>rowIndex!==index)))}>Hapus</Button></td>
               </tr>)}</tbody>
