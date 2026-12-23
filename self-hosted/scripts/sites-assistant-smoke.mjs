@@ -1806,6 +1806,29 @@ try {
     }
   }
   {
+    // The source BA Ceklis must not regress to the old generic 6-column form.
+    const selectors=page.locator('.bast-template-selectors select');
+    await selectors.nth(0).selectOption('Infrastructure');
+    await selectors.nth(1).selectOption('ceklis');
+    const source=page.locator('.bast-paper');
+    assert.equal(await source.locator('.ba-source-checklist-table thead tr').count(),2,
+      'Checklist must keep the two-tier source header');
+    assert.equal(await source.locator('.ba-source-group-row').count(),4,
+      'Checklist must keep the four source categories A-D');
+    assert.equal(await source.locator('[data-document-page-break]').count(),1,
+      'Checklist must keep the separate sign-off page');
+    assert.equal(await source.locator('.ba-source-sign-table td').count(),9,
+      'Checklist must preserve three sign-off roles');
+    await page.getByRole('button',{name:'Unduh',exact:true}).click();
+    const documentFile=page.waitForEvent('download');
+    await page.getByRole('menuitem',{name:/Word/}).click();
+    const word=await documentFile;
+    const xml=strFromU8(unzipSync(await buffer(await word.createReadStream()))['word/document.xml']);
+    assert.match(xml,/PEKERJAAN KOMUNIKASI TELEPON/);
+    assert.match(xml,/w:pageBreakBefore/);
+    assert.match(xml,/w:gridSpan/);
+  }
+  {
     const selectors=page.locator('.bast-template-selectors select');
     await selectors.nth(0).selectOption('Berita Acara Khusus');
     await selectors.nth(1).selectOption('fsd');
