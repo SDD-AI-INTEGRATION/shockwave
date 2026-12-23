@@ -374,7 +374,10 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {invalidTable&&<p className="span-full bast-invalid">Jumlah kolom tidak sesuai. Periksa tanda pemisah | pada data.</p>}
         </EditGroup>}
         {bastConsultantKinds.includes(kind)&&!isAcknowledgment&&<EditGroup title="Konsultan pengawas">{inputs([{key:'consultant',label:'Perusahaan konsultan'},{key:'consultantSigner',label:'Nama penanda tangan'},{key:'consultantRole',label:'Jabatan'}])}</EditGroup>}
-        {bastAdditionalApprovalKinds.includes(kind)&&<EditGroup title="Pihak yang mengetahui dan menyetujui">{inputs([{key:'additionalSigners',label:'Daftar unit, jabatan, atau penandatangan tambahan',type:'textarea'}])}</EditGroup>}
+        {bastAdditionalApprovalKinds.includes(kind)&&<EditGroup title={kind==='sit'?'Pelaksana SIT dan persetujuan':'Unit atau pihak yang menandatangani'}>
+          <p className="span-full muted">Masukkan satu penandatangan per baris dengan format: Unit/Grup | Nama penandatangan | Jabatan. Isi sesuai berita acara sumber; untuk SIT, data tersebut menjadi tabel Pelaksana dan persetujuan.</p>
+          {inputs([{key:'additionalSigners',label:'Daftar unit, nama, dan jabatan',type:'textarea'}])}
+        </EditGroup>}
         {!isAcknowledgment&&bastTemplates[kind].form==='process'&&<EditGroup title="Keterangan pelaksanaan">{inputs([{key:'details',label:'Uraian pelaksanaan, hasil dan catatan',type:'textarea'}])}</EditGroup>}
         {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
         <div className="heading-actions">
