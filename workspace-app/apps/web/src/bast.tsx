@@ -4,7 +4,7 @@ import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
 import {BastReferencePaper,hasBastSourceLayout} from './bast-reference-paper';
-import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,parsedBastRows,encodeBastRows} from './bast-source-layouts';
+import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,sourceHasTable,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { NumberInput } from './number-input';
@@ -152,7 +152,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   };
   const invalidPercent=(bastTemplates[kind].form==='monitoring'?monitoring(bastSubject(kind)):bastTemplates[kind].form==='verification'?verification(bastSubject(kind)):[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
-  const tableSpec=bastTableSpecs[kind];
+  const tableSpec=(sourceHasTable(kind)||Boolean(fields.tableRows.trim()))?bastTableSpecs[kind]:undefined;
   const tableRows=tableSpec?parsedBastRows(fields.tableRows,tableSpec.columns.length):[];
   const invalidTable=Boolean(tableSpec&&(fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).length>350||fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>{const n=line.split('|').length;return n!==tableSpec.columns.length&&!(kind==='ceklis'&&n===6)&&!(kind==='sit'&&n===4)})));
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
@@ -340,7 +340,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {bastTemplates[kind].form==='monitoring'?inputs(monitoring(bastSubject(kind))):bastTemplates[kind].form==='verification'?inputs(verification(bastSubject(kind))):<p className="span-full muted">{bastTemplates[kind].narrative}</p>}
           {bastTemplates[kind].form==='verification'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields,bastSubject(kind))}</p>}
         </EditGroup>}
-        {tableSpec&&<EditGroup title={tableSpec.heading}>
+        {tableSpec&&<EditGroup title={sourceHasTable(kind)?tableSpec.heading:'Lampiran tabel dari draf sebelumnya'}>
           <p className="span-full muted">{kind==='ceklis'?'Kolom Bagian menggunakan A (Telepon), B (Data LAN), C (Tata Suara), atau D (VoIP/IP Phone). Isikan satu baris untuk setiap item pemeriksaan.':'Tambahkan baris sesuai kolom pada dokumen sumber.'} Nilai dan hasil pengujian harus sesuai bukti aktual.</p>
           <div className="span-full" style={{overflowX:'auto'}}>
             <table className="bast-invoice-table" aria-label={tableSpec.heading}>
