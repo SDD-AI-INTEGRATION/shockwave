@@ -3,6 +3,7 @@ import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
+import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { NumberInput } from './number-input';
@@ -56,7 +57,7 @@ const examples:Record<Field['key'],string>={
   customerSigner:'Karyawan A',customerRole:'Manajer Contoh',provider:'PT Contoh Dua',
   providerSigner:'PM Contoh 1',providerRole:'Manajer Proyek',address:'Alamat Contoh A',
   start:'01/09/2026',end:'30/11/2026',spk:'SPK-CONTOH-001',spkDate:'27/08/2026',pks:'PKS-CONTOH-001',pksDate:'24/08/2026',
-  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
+  commitment:'55,50',progress:'75',interim:'48,25',final:'57,80',details:'Rincian pekerjaan dan hasil uji.',tableRows:'',additionalSigners:'',consultant:'Konsultan Contoh',consultantSigner:'Karyawan Contoh',consultantRole:'Pengawas',
 };
 const templateKeys=Object.keys(bastTemplates) as BastKind[];
 const baTemplateKeys=Object.keys(baTemplates) as BaKind[];
@@ -150,6 +151,9 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   };
   const invalidPercent=(bastTemplates[kind].form==='monitoring'?monitoring(bastSubject(kind)):bastTemplates[kind].form==='verification'?verification(bastSubject(kind)):[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
+  const tableSpec=bastTableSpecs[kind];
+  const tableRows=tableSpec?parsedBastRows(fields.tableRows,tableSpec.columns.length):[];
+  const invalidTable=Boolean(tableSpec&&fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>line.split('|').length!==tableSpec.columns.length));
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
   function hasChanges(target:BastKind){
@@ -214,7 +218,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     patch({billing:draft.billing.map(row=>row.id===id?{...row,...update}:row)});
   }
   const requiredFields=new Set(bastRequiredFields(kind));
-  const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent;
+  const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent||invalidTable;
   const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
   const inputs=(items:Field[])=>items.map(({key,label,type})=>{
     const placeholder=examples[key]??'';
@@ -280,8 +284,8 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {inputs(common.slice(3))}
           {inputs([{key:'attachments',label:'Catatan dan lampiran',type:'textarea'}])}
         </EditGroup>
-        {isWork&&<EditGroup title="Pihak Pertama">{inputs(customer)}</EditGroup>}
-        <EditGroup title={isWork?'Pihak Kedua':'Penyedia barang dan/atau jasa'}>
+        {(isWork||bastCounterpartyKinds.includes(kind))&&<EditGroup title="Pihak Pertama">{inputs(customer)}</EditGroup>}
+        <EditGroup title={isWork||bastCounterpartyKinds.includes(kind)?'Pihak Kedua':'Penyedia barang dan/atau jasa'}>
           {inputs(isWork?provider:[...provider,{key:'address',label:'Alamat penyedia',type:'textarea'}])}
         </EditGroup>
         {isWork?<><EditGroup title="Dasar serah terima">{inputs(reference)}</EditGroup>
@@ -307,11 +311,32 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
             </div>
         </EditGroup>}
         {isAcknowledgment&&<EditGroup title="Pelaksanaan dan hasil">{inputs([{key:'details',label:kind==='onboarding'?'Posisi, personel dan rincian onboarding':'Rincian pekerjaan, hasil pemeriksaan dan lampiran',type:'textarea'}])}
-          {kind==='laporan100'&&inputs([{key:'consultant',label:'Konsultan pengawas'},{key:'consultantSigner',label:'Penanda tangan konsultan'},{key:'consultantRole',label:'Jabatan konsultan'}])}
+          {bastConsultantKinds.includes(kind)&&inputs([{key:'consultant',label:'Konsultan pengawas'},{key:'consultantSigner',label:'Penanda tangan konsultan'},{key:'consultantRole',label:'Jabatan konsultan'}])}
         </EditGroup>}</>:<EditGroup title={bastTemplates[kind].form==='process'?'Pelaksanaan dan hasil':'Capaian '+bastSubject(kind)}>
           {bastTemplates[kind].form==='monitoring'?inputs(monitoring(bastSubject(kind))):bastTemplates[kind].form==='verification'?inputs(verification(bastSubject(kind))):<p className="span-full muted">{bastTemplates[kind].narrative}</p>}
           {bastTemplates[kind].form==='verification'&&readPercentage(fields.final)!==null&&readPercentage(fields.commitment)!==null&&<p className="span-full muted" aria-live="polite">{verificationComparison(fields,bastSubject(kind))}</p>}
         </EditGroup>}
+        {tableSpec&&<EditGroup title={tableSpec.heading}>
+          <p className="span-full muted">Tambahkan baris sesuai kolom pada dokumen sumber. Nilai proyek dan hasil uji harus diisi sesuai bukti aktual.</p>
+          <div className="span-full" style={{overflowX:'auto'}}>
+            <table className="bast-invoice-table" aria-label={tableSpec.heading}>
+              <thead><tr>{tableSpec.columns.map(column=><th key={column}>{column}</th>)}<th>Aksi</th></tr></thead>
+              <tbody>{tableRows.map((row,index)=><tr key={index}>
+                {tableSpec.columns.map((column,columnIndex)=><td key={column}>
+                  <TextInput aria-label={column+' baris '+(index+1)} type="text" value={row[columnIndex]??''}
+                    onChange={event=>changeField('tableRows',encodeBastRows(tableRows.map((entry,rowIndex)=>
+                      rowIndex===index?entry.map((value,cellIndex)=>cellIndex===columnIndex?event.target.value:value):entry)))}/>
+                </td>)}
+                <td><Button className="button compact" onClick={()=>changeField('tableRows',encodeBastRows(tableRows.filter((_,rowIndex)=>rowIndex!==index)))}>Hapus</Button></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <div className="span-full"><Button className="button compact" disabled={tableRows.length>=350} onClick={()=>changeField('tableRows',encodeBastRows([...tableRows,tableSpec.columns.map(()=>'')]))}>Tambah baris</Button></div>
+          {invalidTable&&<p className="span-full bast-invalid">Jumlah kolom tidak sesuai. Periksa tanda pemisah | pada data.</p>}
+        </EditGroup>}
+        {bastConsultantKinds.includes(kind)&&!isAcknowledgment&&<EditGroup title="Konsultan pengawas">{inputs([{key:'consultant',label:'Perusahaan konsultan'},{key:'consultantSigner',label:'Nama penanda tangan'},{key:'consultantRole',label:'Jabatan'}])}</EditGroup>}
+        {bastAdditionalApprovalKinds.includes(kind)&&<EditGroup title="Pihak yang mengetahui dan menyetujui">{inputs([{key:'additionalSigners',label:'Daftar unit, jabatan, atau penandatangan tambahan',type:'textarea'}])}</EditGroup>}
+        {!isAcknowledgment&&bastTemplates[kind].form==='process'&&<EditGroup title="Keterangan pelaksanaan">{inputs([{key:'details',label:'Uraian pelaksanaan, hasil dan catatan',type:'textarea'}])}</EditGroup>}
         {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
         <div className="heading-actions">
           <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
@@ -359,6 +384,7 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
   const f=draft.fields;
   const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
   const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
+  const hasConsultantSignature=bastConsultantKinds.includes(kind)&&Boolean(f.consultant.trim());
   const refs=[
     {label:'SPK',number:f.spk,date:f.spkDate},{label:'PKS',number:f.pks,date:f.pksDate},
   ].filter(item=>item.number||item.date);
@@ -415,18 +441,27 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
             </>}
           </ol>
           {bastTemplates[kind].form==='verification'&&<p>{valueOrDash(f.provider)} menyatakan capaian telah diperiksa berdasarkan bukti pendukung yang dilampirkan.</p>}
-          </>:<p>Pelaksana: <strong>{valueOrDash(f.provider)}</strong>. Catatan dan bukti pelaksanaan: <span className="pre-wrap">{valueOrDash(f.attachments)}</span></p>}
+          </>:<><p>Pelaksana: <strong>{valueOrDash(f.provider)}</strong>. Catatan dan bukti pelaksanaan: <span className="pre-wrap">{valueOrDash(f.attachments)}</span></p>{f.details&&<p className="pre-wrap">{f.details}</p>}</>}
         </section>
       </>}
+      {bastTableSpecs[kind]&&<section className="paper-section">
+        <h3>{bastTableSpecs[kind].heading}</h3>
+        <table className="bast-invoice-table" aria-label={bastTableSpecs[kind].heading}>
+          <thead><tr>{bastTableSpecs[kind].columns.map(column=><th key={column}>{column}</th>)}</tr></thead>
+          <tbody>{parsedBastRows(f.tableRows,bastTableSpecs[kind].columns.length).map((row,index)=><tr key={index}>{row.map((cell,columnIndex)=><td key={columnIndex}>{valueOrDash(cell)}</td>)}</tr>)}</tbody>
+        </table>
+      </section>}
+
+      {f.additionalSigners&&<section className="paper-section"><h3>Mengetahui dan menyetujui</h3><p className="pre-wrap">{f.additionalSigners}</p></section>}
       <p>Demikian {isWork||bastTemplates[kind].form==='process'?'berita acara ini':'pernyataan ini'} dibuat dan ditandatangani di {valueOrDash(f.city)} pada tanggal tersebut di atas untuk menjadi bukti pelaksanaan, hasil pemeriksaan, dan tindak lanjut para pihak.</p>
     </div>
     <div className="bast-signatures">
       <table aria-label="Penanda tangan">
-        <thead><tr>{isWork&&<th scope="col">Pihak Pertama</th>}<th scope="col">{isWork?'Pihak Kedua':'Penyedia Barang dan/atau Jasa'}</th></tr></thead>
+        <thead><tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<th scope="col">Pihak Pertama</th>}{hasConsultantSignature&&<th scope="col">Konsultan Pengawas</th>}<th scope="col">{isWork?'Pihak Kedua':'Penyedia Barang dan/atau Jasa'}</th></tr></thead>
         <tbody>
-          <tr>{isWork&&<td>{valueOrDash(f.customer)}{f.division&&<><br/>{f.division}</>}</td>}<td>{valueOrDash(f.provider)}</td></tr>
-          <tr data-export-row-height="44">{isWork&&<td/>}<td/></tr>
-          <tr>{isWork&&<td><strong>{valueOrDash(f.customerSigner)}</strong><br/>{valueOrDash(f.customerRole)}</td>}<td><strong>{valueOrDash(f.providerSigner)}</strong><br/>{valueOrDash(f.providerRole)}</td></tr>
+          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td>{valueOrDash(f.customer)}{f.division&&<><br/>{f.division}</>}</td>}{hasConsultantSignature&&<td>{f.consultant}</td>}<td>{valueOrDash(f.provider)}</td></tr>
+          <tr data-export-row-height="44">{(isWork||bastCounterpartyKinds.includes(kind))&&<td/>}{hasConsultantSignature&&<td/>}<td/></tr>
+          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td><strong>{valueOrDash(f.customerSigner)}</strong><br/>{valueOrDash(f.customerRole)}</td>}{hasConsultantSignature&&<td><strong>{valueOrDash(f.consultantSigner)}</strong><br/>{valueOrDash(f.consultantRole)}</td>}<td><strong>{valueOrDash(f.providerSigner)}</strong><br/>{valueOrDash(f.providerRole)}</td></tr>
         </tbody>
       </table>
     </div>

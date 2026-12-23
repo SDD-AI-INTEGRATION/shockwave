@@ -30,6 +30,17 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
 });
+test('reference BA tables accept valid blank structures and reject malformed row shapes',()=>{
+ const valid={...draft,kind:'onboarding',fields:{...fields,tableRows:'1 | Posisi Contoh | Tenaga Ahli Contoh | 2026-12-01',additionalSigners:''},billing:[]};
+ assert.equal(validateSitesBast(valid,true).kind,'onboarding');
+ assert.throws(()=>validateSitesBast({...valid,fields:{...valid.fields,tableRows:'1 | Posisi Contoh | Kurang Kolom'}},true));
+ assert.throws(()=>validateSitesBast({...valid,fields:{...valid.fields,tableRows:'1 | A | B | C\n'.repeat(351)}},true));
+ const sit={...valid,kind:'sit',fields:{...valid.fields,tableRows:'1 | Positif | Tes contoh | OK'}};
+ assert.equal(validateSitesBast(sit,true).kind,'sit');
+ const malformed={...sit,fields:{...sit.fields,tableRows:'1 | Positif | Tes contoh | OK | Tambahan'}};
+ assert.throws(()=>validateSitesBast(malformed,true));
+});
+
 test('all 22 BA templates publish with fields relevant to their form',()=>{
  const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook','laporan100','onboarding']);
  const monitoring=new Set(['monitoring','monitoringTkdn']);
