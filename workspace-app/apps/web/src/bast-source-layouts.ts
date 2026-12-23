@@ -22,6 +22,7 @@ export const bastTableSpecs:Partial<Record<BastKind,BastTableSpec>>={
 export const bastCounterpartyKinds:readonly BastKind[]=['ceklis','tescom','trainingInfra','sit','uat','golive','progress100','sla'];
 export const bastConsultantKinds:readonly BastKind[]=['ceklis','tescom','laporan100','progress100','parsial'];
 export const bastAdditionalApprovalKinds:readonly BastKind[]=['sit','uat','golive'];
+export function encodeBastRows(rows:readonly (readonly string[])[]):string{return rows.map(row=>row.join(' | ')).join('\n')}
 export function parsedBastRows(value:string,columns:number):string[][]{
   return value.split(/\r?\n/).filter(line=>line.trim()).slice(0,350).map(line=>{
     const cells=line.split('|').map(cell=>cell.trim());
