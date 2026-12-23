@@ -284,7 +284,7 @@ function InfrastructurePaper({kind,f,logo,showLogo,billing}:{kind:BastKind;f:Bas
     {f.deadline&&<div><dt>Jatuh tempo masa proyek</dt><dd>{date(f.deadline)}</dd></div>}
   </dl>;
   return <div className={'ba-source ba-source-infrastructure ba-source-'+kind}>
-    <SourceHeader f={f} title={'BERITA ACARA '+titles[kind]} logo={logo} showLogo={showLogo}/>
+    <SourceHeader f={f} title={'BERITA ACARA '+titles[kind]} logo={logo} showLogo={showLogo} variant="infrastructure"/>
     {kind==='bast1'?<>
       <p>Kami yang bertanda tangan di bawah ini:</p>
       <div className="ba-source-parties">
@@ -478,7 +478,7 @@ function UatPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean})
     {unit:'Grup Digital Banking',name:'',role:'Pemimpin'},
   ];
   return <div className="ba-source ba-source-software ba-source-uat">
-    <SourceHeader f={f} title="BERITA ACARA USER ACCEPTANCE TEST (UAT)" logo={logo} showLogo={showLogo}
+    <SourceHeader f={f} title="BERITA ACARA USER ACCEPTANCE TEST (UAT)" logo={logo} showLogo={showLogo} variant="software"
       subtitle={f.attachments?'Lampiran: '+f.attachments:'Lampiran: Test Script UAT'}/>
     <p>Pada hari <strong>{date(f.date)}</strong>, telah selesai dilakukan
       <strong> User Acceptance Test (UAT)</strong> untuk pekerjaan <strong>{shown(f.work)}</strong> oleh
@@ -514,7 +514,7 @@ function GoLivePaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolea
     {unit:'Grup Akuntansi & Keuangan',name:'',role:'Pemimpin'},
   ];
   return <div className="ba-source ba-source-software ba-source-golive">
-    <SourceHeader f={f} title="BERITA ACARA GO LIVE" logo={logo} showLogo={showLogo}/>
+    <SourceHeader f={f} title="BERITA ACARA GO LIVE" logo={logo} showLogo={showLogo} variant="software"/>
     <p>Pada hari <strong>{date(f.date)}</strong>, telah selesai dilaksanakan
       <strong> Test Operation (TO)</strong> untuk pekerjaan <strong>{shown(f.work)}</strong>.</p>
     <p>Rangkaian agenda tersebut telah dilaksanakan bersama-sama oleh tim
@@ -549,7 +549,7 @@ function ServiceContract({f}:{f:BastFields}){
 }
 function OnboardingPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
   return <div className="ba-source ba-source-service ba-source-onboarding">
-    <SourceHeader f={f} title="BERITA ACARA ONBOARDING" logo={logo} showLogo={showLogo}/>
+    <SourceHeader f={f} title="BERITA ACARA ONBOARDING" logo={logo} showLogo={showLogo} variant="managed"/>
     <Intro f={f}/><ServiceParties f={f}/>
     <p>Kedua belah pihak berdasarkan Surat Perintah Kerja
       <strong> {shown(f.spk)}</strong>{f.spkDate?' tanggal '+date(f.spkDate):''}.</p>
@@ -565,7 +565,7 @@ function OnboardingPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:bo
 }
 function SlaPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
   return <div className="ba-source ba-source-service ba-source-sla">
-    <SourceHeader f={f} title="BERITA ACARA LAPORAN SLA" logo={logo} showLogo={showLogo}
+    <SourceHeader f={f} title="BERITA ACARA LAPORAN SLA" logo={logo} showLogo={showLogo} variant="managed"
       subtitle={'PERIODE '+shown(f.periodLabel||f.start||'—')}/>
     <Intro f={f}/><ServiceParties f={f}/>
     <p>Dengan ini menyatakan bahwa berdasarkan Surat Perintah Kerja
@@ -584,7 +584,7 @@ function SlaPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean})
 }
 function WorkHandoverPaper({f,logo,showLogo,billing}:{f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
   return <div className="ba-source ba-source-service ba-source-pekerjaan">
-    <SourceHeader f={f} title="BERITA ACARA SERAH TERIMA PEKERJAAN" logo={logo} showLogo={showLogo}
+    <SourceHeader f={f} title="BERITA ACARA SERAH TERIMA PEKERJAAN" logo={logo} showLogo={showLogo} variant="managed"
       subtitle={'PERIODE '+shown(f.periodLabel||f.start||'—')}/>
     <Intro f={f}/><ServiceParties f={f}/>
     <p>Kedua belah pihak berdasarkan:</p><ServiceContract f={f}/>
