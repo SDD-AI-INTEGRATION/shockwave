@@ -23,25 +23,61 @@ function Intro({f}:{f:BastFields}){
   return <p>Pada hari ini, <strong>{date(f.date)}</strong>, para pihak yang bertanda tangan di bawah ini
     melaksanakan kegiatan terkait pekerjaan <strong>{shown(f.work)}</strong>{f.location?' di '+f.location:''}.</p>;
 }
-function SourceHeader({f,title,logo,showLogo,compact=false,subtitle}:{f:BastFields;title:string;logo:string;showLogo:boolean;compact?:boolean;subtitle?:string}){
+
+type BaHeaderVariant='infrastructure'|'managed'|'software'|'compliance';
+function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='compliance'}:{
+  f:BastFields;title:string;logo:string;showLogo:boolean;compact?:boolean;subtitle?:string;variant?:BaHeaderVariant;
+}){
   if(compact)return <header className="ba-source-title">
     <h2>BERITA ACARA</h2><h3>{title}</h3><h3>PEKERJAAN {shown(f.work).toUpperCase()}</h3><div className="ba-source-blue-rule"/>
   </header>;
-  return <header className="ba-source-heading">
+  if(variant==='infrastructure')return <header className="ba-source-heading ba-source-heading-infrastructure">
     {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
-    <table className="ba-source-heading-grid">
-      <tbody><tr>
-        <td><strong>{shown(f.work).toUpperCase()}</strong><p>PEKERJAAN : {shown(f.work)}</p><p>LOKASI : {shown(f.location)}</p></td>
-        <td><strong>{title.toUpperCase()}</strong>{subtitle&&<p>{subtitle}</p>}
-          <p>Tanggal : {date(f.date)}</p>
-          {f.documentNumber&&<p>Nomor BA : {f.documentNumber}</p>}
-          {f.periodLabel&&<p>Periode : {f.periodLabel}</p>}
-          {f.spk&&<p>SPK No : {f.spk}{f.spkDate?' / '+date(f.spkDate):''}</p>}
-          {f.pks&&<p>PKS No : {f.pks}{f.pksDate?' / '+date(f.pksDate):''}</p>}
-          <p>Lampiran : {shown(f.attachments)}</p>
-        </td>
-      </tr></tbody>
-    </table>
+    <table className="ba-source-infrastructure-header" aria-label="Identitas berita acara pekerjaan"><tbody>
+      <tr><th rowSpan={3} className="ba-source-infra-project">{shown(f.work).toUpperCase()}</th>
+        <th>Berita Acara</th><td>: {title.replace(/^BERITA ACARA\s*/i,'')}</td></tr>
+      <tr><th>Tanggal</th><td>: {date(f.date)}</td></tr>
+      <tr><th>Nomor</th><td>: {shown(f.documentNumber)}</td></tr>
+      <tr><th>LOKASI: {shown(f.location)}</th><th>Lampiran</th><td>: {shown(f.attachments)}</td></tr>
+    </tbody></table>
+  </header>;
+  if(variant==='managed')return <header className="ba-source-heading ba-source-heading-managed">
+    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    <table className="ba-source-managed-header" aria-label="Identitas berita acara layanan"><tbody>
+      <tr><th className="ba-source-managed-project">{shown(f.work).toUpperCase()}</th>
+        <th className="ba-source-managed-type">{title.toUpperCase()}
+          {f.periodLabel&&<span>PERIODE {f.periodLabel}</span>}</th></tr>
+      <tr><td>LOKASI: {shown(f.location)}</td><td>
+        {f.documentNumber&&<div>Nomor BA: {f.documentNumber}</div>}
+        <div>SPK No: {shown(f.spk)} {f.spkDate?'tanggal '+date(f.spkDate):''}</div>
+        <div>PKS No: {shown(f.pks)} {f.pksDate?'tanggal '+date(f.pksDate):''}</div>
+      </td></tr>
+    </tbody></table>
+  </header>;
+  if(variant==='software')return <header className="ba-source-heading ba-source-heading-software">
+    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    <table className="ba-source-software-header" aria-label="Identitas berita acara aplikasi"><tbody>
+      <tr><th>{title.toUpperCase()}</th><td rowSpan={2}>
+        <div>SPK: {shown(f.spk)}</div>
+        <div>Tanggal SPK: {date(f.spkDate)}</div>
+        {f.attachments&&<p>Lampiran: {f.attachments}</p>}
+      </td></tr>
+      <tr><td>Nama Proyek: {shown(f.work)}</td></tr>
+    </tbody></table>
+  </header>;
+  return <header className="ba-source-heading ba-source-heading-compliance">
+    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    <table className="ba-source-heading-grid" aria-label="Identitas laporan monitoring/verifikasi"><tbody>
+      <tr><td>
+        <strong>{shown(f.work).toUpperCase()}</strong>
+        <p>PEKERJAAN: {shown(f.work)}</p><p>LOKASI: {shown(f.location)}</p>
+      </td><td><strong>{title.toUpperCase()}</strong>
+        {subtitle&&<p>{subtitle}</p>}
+        <p>Tanggal: {date(f.date)}</p>
+        <p>Lampiran: {shown(f.attachments)}</p>
+        {f.spk&&<p>SPK No: {f.spk}</p>}
+      </td></tr>
+    </tbody></table>
   </header>;
 }
 type Signer={label:string;organization:string;name:string;role:string};
