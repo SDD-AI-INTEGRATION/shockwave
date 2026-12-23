@@ -384,6 +384,7 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
   const f=draft.fields;
   const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
   const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
+  const hasConsultantSignature=bastConsultantKinds.includes(kind)&&Boolean(f.consultant.trim());
   const refs=[
     {label:'SPK',number:f.spk,date:f.spkDate},{label:'PKS',number:f.pks,date:f.pksDate},
   ].filter(item=>item.number||item.date);
@@ -450,17 +451,17 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
           <tbody>{parsedBastRows(f.tableRows,bastTableSpecs[kind].columns.length).map((row,index)=><tr key={index}>{row.map((cell,columnIndex)=><td key={columnIndex}>{valueOrDash(cell)}</td>)}</tr>)}</tbody>
         </table>
       </section>}
-      {f.consultant&&<section className="paper-section"><h3>Konsultan pengawas</h3><p>{f.consultant}{f.consultantSigner?' · '+f.consultantSigner:''}{f.consultantRole?' ('+f.consultantRole+')':''}</p></section>}
+
       {f.additionalSigners&&<section className="paper-section"><h3>Mengetahui dan menyetujui</h3><p className="pre-wrap">{f.additionalSigners}</p></section>}
       <p>Demikian {isWork||bastTemplates[kind].form==='process'?'berita acara ini':'pernyataan ini'} dibuat dan ditandatangani di {valueOrDash(f.city)} pada tanggal tersebut di atas untuk menjadi bukti pelaksanaan, hasil pemeriksaan, dan tindak lanjut para pihak.</p>
     </div>
     <div className="bast-signatures">
       <table aria-label="Penanda tangan">
-        <thead><tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<th scope="col">Pihak Pertama</th>}<th scope="col">{isWork?'Pihak Kedua':'Penyedia Barang dan/atau Jasa'}</th></tr></thead>
+        <thead><tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<th scope="col">Pihak Pertama</th>}{hasConsultantSignature&&<th scope="col">Konsultan Pengawas</th>}<th scope="col">{isWork?'Pihak Kedua':'Penyedia Barang dan/atau Jasa'}</th></tr></thead>
         <tbody>
-          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td>{valueOrDash(f.customer)}{f.division&&<><br/>{f.division}</>}</td>}<td>{valueOrDash(f.provider)}</td></tr>
-          <tr data-export-row-height="44">{(isWork||bastCounterpartyKinds.includes(kind))&&<td/>}<td/></tr>
-          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td><strong>{valueOrDash(f.customerSigner)}</strong><br/>{valueOrDash(f.customerRole)}</td>}<td><strong>{valueOrDash(f.providerSigner)}</strong><br/>{valueOrDash(f.providerRole)}</td></tr>
+          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td>{valueOrDash(f.customer)}{f.division&&<><br/>{f.division}</>}</td>}{hasConsultantSignature&&<td>{f.consultant}</td>}<td>{valueOrDash(f.provider)}</td></tr>
+          <tr data-export-row-height="44">{(isWork||bastCounterpartyKinds.includes(kind))&&<td/>}{hasConsultantSignature&&<td/>}<td/></tr>
+          <tr>{(isWork||bastCounterpartyKinds.includes(kind))&&<td><strong>{valueOrDash(f.customerSigner)}</strong><br/>{valueOrDash(f.customerRole)}</td>}{hasConsultantSignature&&<td><strong>{valueOrDash(f.consultantSigner)}</strong><br/>{valueOrDash(f.consultantRole)}</td>}<td><strong>{valueOrDash(f.providerSigner)}</strong><br/>{valueOrDash(f.providerRole)}</td></tr>
         </tbody>
       </table>
     </div>
