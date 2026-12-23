@@ -35,10 +35,10 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
     {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
     <table className="ba-source-infrastructure-header" aria-label="Identitas berita acara pekerjaan"><tbody>
       <tr><th rowSpan={3} className="ba-source-infra-project">{shown(f.work).toUpperCase()}</th>
-        <th>Berita Acara</th><td>: {title.replace(/^BERITA ACARA\s*/i,'')}</td></tr>
-      <tr><th>Tanggal</th><td>: {date(f.date)}</td></tr>
-      <tr><th>Nomor</th><td>: {shown(f.documentNumber)}</td></tr>
-      <tr><th>LOKASI: {shown(f.location)}</th><th>Lampiran</th><td>: {shown(f.attachments)}</td></tr>
+        <th>Berita Acara</th><td className="ba-source-infra-colon">:</td><td>{title.replace(/^BERITA ACARA\s*/i,'')}</td></tr>
+      <tr><th>Tanggal</th><td className="ba-source-infra-colon">:</td><td>{date(f.date)}</td></tr>
+      <tr><th>Nomor</th><td className="ba-source-infra-colon">:</td><td>{shown(f.documentNumber)}</td></tr>
+      <tr><th>LOKASI: {shown(f.location)}</th><th>Lampiran</th><td className="ba-source-infra-colon">:</td><td>{shown(f.attachments)}</td></tr>
     </tbody></table>
   </header>;
   if(variant==='managed')return <header className="ba-source-heading ba-source-heading-managed">
