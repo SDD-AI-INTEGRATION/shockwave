@@ -76,13 +76,27 @@ function CommonParties({f,withConsultant=false}:{f:BastFields;withConsultant?:bo
 function ReferenceTable({kind,f}:{kind:BastKind;f:BastFields}){
   const spec=bastTableSpecs[kind];
   if(!spec||kind==='ceklis')return null;
-  const rows=parsedBastRows(f.tableRows,spec.columns.length).filter(row=>row.some(cell=>cell.trim()));
+  const original=f.tableRows.split(/\r?\n/).filter(line=>line.trim());
+  const legacySit=kind==='sit'&&original.every(line=>line.split('|').length===4);
+  const parsed=parsedBastRows(f.tableRows,spec.columns.length).filter(row=>row.some(cell=>cell.trim()));
+  const rows=legacySit?parsed.map(row=>['Modul belum diisi',...row.slice(0,4)]):parsed;
+  const shownRows=rows.length?rows:kind==='sla'?[
+    ['Total SLA tercapai '+(f.periodLabel||'periode laporan'),'—'],
+    ['SLA Final','—'],
+  ]:[];
   return <section className="ba-source-table-section">
     <h4>{spec.heading}</h4>
     <table className="ba-source-data-table" aria-label={spec.heading}>
-      <thead><tr>{spec.columns.map((h,i)=><th key={i} scope="col">{h}</th>)}</tr></thead>
-      <tbody>{rows.length?rows.map((cells,i)=><tr key={i}>{cells.map((cell,j)=><td key={j}>{shown(cell)}</td>)}</tr>):
-        <tr>{spec.columns.map((_,i)=><td key={i} className="ba-source-empty-cell">—</td>)}</tr>}</tbody>
+      <thead><tr>{(kind==='sit'?spec.columns.slice(1):spec.columns).map((h,i)=><th key={i} scope="col">{h}</th>)}</tr></thead>
+      <tbody>{shownRows.length?shownRows.map((cells,i)=>{
+        if(kind==='sit'){
+          const previous=i?shownRows[i-1][0]:'';
+          return <>{(i===0||cells[0]!==previous)&&<tr key={'group-'+i} className="ba-source-group-row"><th colSpan={4}>{shown(cells[0])}</th></tr>}
+            <tr key={'script-'+i}>{cells.slice(1).map((cell,j)=><td key={j}>{shown(cell)}</td>)}</tr></>;
+        }
+        return <tr key={i}>{cells.map((cell,j)=><td key={j}>{shown(cell)}</td>)}</tr>;
+      }):
+        <tr>{(kind==='sit'?spec.columns.slice(1):spec.columns).map((_,i)=><td key={i} className="ba-source-empty-cell">—</td>)}</tr>}</tbody>
     </table>
   </section>;
 }
@@ -93,8 +107,13 @@ const checklistGroups=[
   ['D','PEKERJAAN INSTALASI VOIP IP PHONE'],
 ] as const;
 function ChecklistPaper({f}:{f:BastFields}){
-  const rows=parsedBastRows(f.tableRows,10);
-  const legacy=f.tableRows.trim()&&f.tableRows.split(/\r?\n/).some(row=>row.split('|').length===6);
+  const raw=f.tableRows.split(/\r?\n/).filter(line=>line.trim());
+  const legacy=raw.some(row=>row.split('|').length===6);
+  const rows=raw.map(row=>{
+    const cells=row.split('|').map(cell=>cell.trim());
+    return cells.length===6?['A',cells[0],cells[1],cells[2],'unit',cells[3],'unit',cells[4],'',cells[5]]:
+      [...cells.slice(0,10),...Array(Math.max(0,10-cells.length)).fill('')];
+  });
   const groups=checklistGroups.map(([code,title])=>({code,title,rows:rows.filter(row=>row[0].toUpperCase()===code)}));
   const others=rows.filter(row=>!checklistGroups.some(([code])=>row[0].toUpperCase()===code));
   return <div className="ba-source ba-source-checklist">
