@@ -154,7 +154,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
   const tableSpec=bastTableSpecs[kind];
   const tableRows=tableSpec?parsedBastRows(fields.tableRows,tableSpec.columns.length):[];
-  const invalidTable=Boolean(tableSpec&&(fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).length>350||fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>{const n=line.split('|').length;return n!==tableSpec.columns.length&&!(kind==='ceklis'&&n===6)})));
+  const invalidTable=Boolean(tableSpec&&(fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).length>350||fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).some(line=>{const n=line.split('|').length;return n!==tableSpec.columns.length&&!(kind==='ceklis'&&n===6)&&!(kind==='sit'&&n===4)})));
   const invalidDate=Object.values(invalidDates[kind]??{}).some(Boolean);
   const total=draft.billing.reduce((sum,row)=>sum+(billingAmount(row.amount)??0),0);
   function hasChanges(target:BastKind){
