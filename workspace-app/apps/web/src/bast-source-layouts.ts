@@ -19,6 +19,10 @@ export const bastTableSpecs:Partial<Record<BastKind,BastTableSpec>>={
   uat:{heading:'Daftar skenario UAT',columns:['No.','Jenis uji','Skenario','Status UAT'],example:'1 | Positif | Penggunaan fitur utama | Diterima'},
   golive:{heading:'Hasil test operation / bukti go-live',columns:['No.','Hasil test operation','Status','Bukti/Lampiran'],example:'1 | Simulasi transaksi | Berhasil | Bukti pengujian'},
 };
+// Only these reference documents actually contain structured tables in their bodies.
+// Older draft rows for other kinds remain stored and may be edited as legacy attachments.
+export const sourceTableKinds:readonly BastKind[]=['ceklis','laporan100','onboarding','sla','sit'];
+export const sourceHasTable=(kind:BastKind)=>sourceTableKinds.includes(kind);
 export const bastCounterpartyKinds:readonly BastKind[]=['ceklis','tescom','trainingInfra','sit','uat','golive','progress100','sla'];
 export const bastConsultantKinds:readonly BastKind[]=['ceklis','tescom','laporan100','progress100','parsial'];
 export const bastAdditionalApprovalKinds:readonly BastKind[]=['sit','uat','golive'];
