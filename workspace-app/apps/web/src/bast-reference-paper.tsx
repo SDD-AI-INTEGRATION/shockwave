@@ -51,7 +51,9 @@ function signatures(f:BastFields,kind:BastKind):Signer[]{
   const provider={label:kind==='ceklis'||kind==='tescom'?'Kontraktor Pelaksana':kind==='laporan100'||kind==='progress100'?'Kontraktor Pelaksana':'PIHAK KEDUA',
     organization:shown(f.provider),name:shown(f.providerSigner),role:shown(f.providerRole)};
   if(['monitoring','monitoringTkdn','verifikasi','capaianTkdn'].includes(kind))return [{...provider,label:'Penyedia Barang dan/atau Jasa'}];
-  if(['ceklis','tescom','laporan100','progress100','parsial'].includes(kind))return [customer,consultant,provider];
+  if(['ceklis','tescom'].includes(kind))return [customer,consultant,provider];
+  if(['laporan100','progress100','parsial'].includes(kind))return [provider,consultant];
+  if(kind==='bast1')return [provider,customer];
   return [customer,provider];
 }
 function Signatures({f,kind}:{f:BastFields;kind:BastKind}){
