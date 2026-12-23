@@ -61,7 +61,7 @@ export function newBastDraft(kind:BastKind):BastDraft{
   return {
     fields:{...blankBastFields},
     projectId:'',
-    showLogo:true,
+    showLogo:kind==='ceklis'?false:true,
     billing:bastTemplates[kind].form==='work'?[blankBillingRow()]:[],
   };
 }
