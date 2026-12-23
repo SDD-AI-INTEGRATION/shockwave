@@ -28,11 +28,11 @@ export function validateSitesBast(input:unknown,publish=false){
   parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
   const tableWidths:Record<string,number>={ceklis:10,laporan100:3,progress100:3,tescom:4,trainingInfra:4,
-    manualBook:4,parsial:4,bast1:3,onboarding:4,sla:2,pekerjaan:3,sit:4,uat:4,golive:4};
+    manualBook:4,parsial:4,bast1:3,onboarding:4,sla:2,pekerjaan:3,sit:5,uat:4,golive:4};
   if(f.tableRows.trim()){
     const rows=f.tableRows.split(/\r?\n/).filter(row=>row.trim());
     const width=tableWidths[draft.kind];
-    if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)))
+    if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)&&!(draft.kind==='sit'&&row.split('|').length===4)))
       throw new BadRequestException('Jumlah baris atau kolom tabel BA tidak sesuai templat.');
   }
   if(publish){
