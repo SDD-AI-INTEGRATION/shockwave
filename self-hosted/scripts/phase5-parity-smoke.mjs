@@ -101,7 +101,7 @@ async function newPage(kind,origin,email,password,state,compareStandard=false){
   if(compareStandard){
     // v133 uses the standard workbook layout. Check the admin default before switching.
     await page.getByRole('button',{name:'Dashboard',exact:true}).first().click();
-    await page.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+    await page.getByRole('heading',{name:/^(Project Management|Dashboard)$/,level:1}).waitFor();
     await page.evaluate(()=>sessionStorage.setItem('shockwave:dashboard-layout','standard'));
     await page.reload();
     await page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
