@@ -329,38 +329,125 @@ function InfrastructurePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;
     <Signatures f={f} kind={kind}/>
   </div>;
 }
-function SoftwarePaper({kind,f,logo,showLogo}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean}){
-  const title=kind==='sit'?'BERITA ACARA TES PENGUJIAN SYSTEM INTEGRATION TESTING (SIT)':
-    kind==='uat'?'BERITA ACARA USER ACCEPTANCE TEST (UAT)':'BERITA ACARA GO LIVE';
-  return <div className="ba-source ba-source-software">
-    <SourceHeader f={f} title={title} logo={logo} showLogo={showLogo}/>
-    {kind==='sit'&&<div className="ba-source-sit-meta">
-      <table><tbody>
-        <tr><th>Nama pengembangan / proyek / aplikasi</th><td>{shown(f.work)}</td></tr>
-        <tr><th>No. CRF / SPK</th><td>{shown(f.documentNumber||f.spk)}</td></tr>
-        <tr><th>Periode pelaksanaan</th><td>{line(date(f.start),date(f.end))}</td></tr>
-        <tr><th>Media / lokasi</th><td>{shown(f.location)}</td></tr>
-        <tr><th>Lampiran</th><td>{shown(f.attachments)}</td></tr>
-      </tbody></table>
-    </div>}
-    {kind!=='sit'&&<Intro f={f}/>}
-    {kind==='sit'&&<p>Pengujian integrasi sistem dilaksanakan berdasarkan skenario yang telah disepakati
-      untuk memastikan hasil antarmodul, proses bisnis, dan aliran data sesuai dengan kebutuhan.</p>}
-    {kind==='uat'&&<><p>Pengujian penerimaan pengguna telah dilaksanakan bersama Pihak Pertama dan Pihak Kedua dengan jenis skenario:</p>
-      <ol className="ba-source-ol"><li>Pengujian positif sesuai prosedur penggunaan aplikasi.</li>
-        <li>Pengujian negatif untuk memastikan pembatasan dan validasi.</li>
-        <li>Pengujian abnormal saat kondisi lingkungan atau operasional mengalami hambatan.</li></ol></>}
-    {kind==='golive'&&<p>Setelah rangkaian Test Operation dan pemenuhan persyaratan operasional,
-      para pihak menyatakan hasil kesiapan go-live aplikasi dan mencatat bukti pengujian dalam lampiran.</p>}
-    <ReferenceTable kind={kind} f={f}/>
-    {f.details&&<div className="ba-source-details"><h4>Catatan dan hasil pengujian</h4><p className="pre-wrap">{f.details}</p></div>}
-    {kind==='sit'&&<p><strong>Pernyataan:</strong> Pengujian SIT menjadi dasar untuk melanjutkan kegiatan UAT
-      apabila seluruh kriteria penerimaan dan temuan yang disepakati telah dipenuhi.</p>}
-    {kind==='uat'&&<p>Dengan ditandatanganinya berita acara ini, para pihak menyatakan bahwa hasil UAT
-      dan catatan pengujian telah diketahui sesuai kondisi yang dibuktikan dalam lampiran.</p>}
-    {kind==='golive'&&<p>Pelaksanaan go-live beserta hasil Test Operation telah dicatat sebagai bukti implementasi
-      dan kesiapan aplikasi pada lingkungan yang disepakati.</p>}
-    <Signatures f={f} kind={kind}/>
+
+type ApprovalRow={unit:string;name:string;role:string};
+function approvalRows(f:BastFields):ApprovalRow[]{
+  return f.additionalSigners.split(/\r?\n/).map(row=>{
+    const [unit='',name='',role='']=row.split('|').map(cell=>cell.trim());
+    return {unit,name,role};
+  }).filter(row=>row.unit||row.name||row.role).slice(0,30);
+}
+function ApprovalGrid({label,organization,rows}:{label:string;organization:string;rows:ApprovalRow[]}){
+  return <section className="ba-source-approval-grid">
+    <h4>{label}<span>{organization}</span></h4>
+    <table><tbody>
+      {Array.from({length:Math.ceil(rows.length/3)},(_,r)=><tr key={r}>
+        {Array.from({length:3},(_,c)=>{
+          const participant=rows[r*3+c];
+          return <td key={c}>{participant&&<><div className="ba-source-approval-role">{shown(participant.unit)}</div>
+            <div className="ba-source-approval-space"/>
+            <strong><u>{shown(participant.name)}</u></strong><div>{shown(participant.role)}</div></>}</td>;
+        })}
+      </tr>)}
+    </tbody></table>
+  </section>;
+}
+function SitPaper({f}:{f:BastFields}){
+  const rows=approvalRows(f);
+  const sourceParticipants=rows.length?rows:[{unit:'Unit Pengguna',name:'',role:''},{unit:'Penyedia Jasa',name:'',role:''}];
+  return <div className="ba-source ba-source-sit">
+    <p className="ba-source-sit-annex">Lampiran 7 Surat Edaran<br/>Template Berita Acara SIT</p>
+    <div className="ba-source-sit-title">BERITA ACARA TES PENGUJIAN<br/>
+      <em>SYSTEM INTEGRATION TESTING (SIT)</em>
+      <small>No. {shown(f.documentNumber)}</small>
+    </div>
+    <table className="ba-source-sit-metadata" aria-label="Telah dilakukan pengujian"><tbody>
+      <tr><th colSpan={2}>Telah Dilakukan Pengujian</th></tr>
+      <tr><td>Nama Pengembangan/Proyek/Aplikasi</td><td>{shown(f.work)}</td></tr>
+      <tr><td>No. CRF</td><td>{shown(f.spk)}</td></tr>
+      <tr><td>Pada</td><td>{line(f.start?date(f.start):'',f.end?date(f.end):'')}</td></tr>
+      <tr><td>Media</td><td>{shown(f.location)}</td></tr>
+      <tr><td>Lampiran</td><td className="pre-wrap">{shown(f.attachments)}</td></tr>
+    </tbody></table>
+    <ReferenceTable kind="sit" f={f}/>
+    <section className="ba-source-sit-end">
+      <h4>Pernyataan</h4>
+      <p>Berdasarkan skenario tes yang telah dilakukan, dapat disimpulkan bahwa
+        pengujian SIT ini telah sesuai ruang lingkup pengembangan/proyek/aplikasi
+        sehingga dapat dilakukan pengujian lanjutan yaitu pengujian UAT.</p>
+      {f.details&&<p className="pre-wrap">{f.details}</p>}
+      <h4>Pelaksana</h4>
+      <table className="ba-source-data-table">
+        <thead><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Unit/Penyedia Jasa</th><th>Tanda Tangan</th></tr></thead>
+        <tbody>{sourceParticipants.map((p,i)=><tr key={i}><td>{i+1}</td><td>{shown(p.name)}</td>
+          <td>{shown(p.role)}</td><td>{shown(p.unit)}</td><td> </td></tr>)}</tbody>
+      </table>
+      <div className="ba-source-sit-approval"><h4>Mengetahui &amp; Menyetujui</h4>
+        <p>{shown(f.division)}</p><div className="ba-source-sign-space"/>
+        <p><strong><u>{shown(f.customerSigner)}</u></strong></p><p>{shown(f.customerRole)}</p>
+      </div>
+    </section>
+  </div>;
+}
+function UatPaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
+  const approvers=approvalRows(f);
+  const primary=approvers.length?approvers:[
+    {unit:'Grup Operasional',name:'',role:'Pemimpin'},
+    {unit:'Grup IT Application Development',name:'',role:'Pemimpin'},
+    {unit:'Grup Digital Banking',name:'',role:'Pemimpin'},
+  ];
+  return <div className="ba-source ba-source-software ba-source-uat">
+    <SourceHeader f={f} title="BERITA ACARA USER ACCEPTANCE TEST (UAT)" logo={logo} showLogo={showLogo}
+      subtitle={f.attachments?'Lampiran: '+f.attachments:'Lampiran: Test Script UAT'}/>
+    <p>Pada hari <strong>{date(f.date)}</strong>, telah selesai dilakukan
+      <strong> User Acceptance Test (UAT)</strong> untuk pekerjaan <strong>{shown(f.work)}</strong> oleh
+      tim dari <strong>{shown(f.provider)}</strong> dan <strong>{shown(f.customer)}</strong>.</p>
+    <p>Skenario UAT telah dilaksanakan bersama dengan rincian sebagai berikut:</p>
+    <ol className="ba-source-uat-list">
+      <li><strong>UAT dilakukan dengan positif test.</strong> Positif test adalah uji coba yang
+        dilakukan sesuai prosedur penggunaan aplikasi.</li>
+      <li><strong>UAT dilakukan dengan negatif test.</strong> Negatif test adalah uji coba yang
+        dilakukan tidak sesuai prosedur penggunaan aplikasi.</li>
+      <li><strong>UAT dilakukan dengan abnormal test.</strong> Abnormal test adalah uji coba
+        ketika kondisi lingkungan mengalami hambatan.</li>
+    </ol>
+    <p>Agenda tersebut dilaksanakan secara bersama-sama oleh tim
+      <strong> {shown(f.provider)}</strong> dan <strong>{shown(f.customer)}</strong>.</p>
+    {f.details&&<p className="pre-wrap">Catatan pelaksanaan: {f.details}</p>}
+    <ReferenceTable kind="uat" f={f}/>
+    <p>Demikian Berita Acara ini ditandatangani oleh para pihak sebagai bukti
+      pelaksanaan pekerjaan dan untuk dipergunakan sebagaimana mestinya.</p>
+    <ApprovalGrid label="PIHAK PERTAMA" organization={shown(f.customer)} rows={primary}/>
+    <ApprovalGrid label="PIHAK KEDUA" organization={shown(f.provider)}
+      rows={[{unit:'',name:f.providerSigner,role:f.providerRole}]}/>
+  </div>;
+}
+function GoLivePaper({f,logo,showLogo}:{f:BastFields;logo:string;showLogo:boolean}){
+  const approvers=approvalRows(f);
+  const primary=approvers.length?approvers:[
+    {unit:'Grup Operasional',name:'',role:'Pemimpin'},
+    {unit:'Grup IT Operation & Infrastructure',name:'',role:'Pemimpin'},
+    {unit:'Grup Digital Banking',name:'',role:'Pemimpin'},
+    {unit:'Grup Pengembangan Jaringan',name:'',role:'Pemimpin'},
+    {unit:'Grup Pengadaan & Pengelolaan Aset',name:'',role:'Pemimpin'},
+    {unit:'Grup Akuntansi & Keuangan',name:'',role:'Pemimpin'},
+  ];
+  return <div className="ba-source ba-source-software ba-source-golive">
+    <SourceHeader f={f} title="BERITA ACARA GO LIVE" logo={logo} showLogo={showLogo}/>
+    <p>Pada hari <strong>{date(f.date)}</strong>, telah selesai dilaksanakan
+      <strong> Test Operation (TO)</strong> untuk pekerjaan <strong>{shown(f.work)}</strong>.</p>
+    <p>Rangkaian agenda tersebut telah dilaksanakan bersama-sama oleh tim
+      <strong> {shown(f.provider)}</strong> dan <strong>{shown(f.customer)}</strong>
+      {f.start||f.end?' sejak '+date(f.start)+' hingga '+date(f.end):''}.
+      Dengan selesainya seluruh tahapan ini, aplikasi dinyatakan telah berhasil
+      <strong> GO-LIVE</strong> sesuai hasil pelaksanaan dan persetujuan para pihak.</p>
+    {f.details&&<p className="pre-wrap">Hasil Test Operation: {f.details}</p>}
+    <ReferenceTable kind="golive" f={f}/>
+    <p>Demikian Berita Acara ini dibuat dan ditandatangani oleh para pihak
+      sebagai bukti sah pelaksanaan pekerjaan untuk dipergunakan sebagaimana mestinya.</p>
+    <ApprovalGrid label="PIHAK PERTAMA" organization={shown(f.customer)} rows={primary}/>
+    <ApprovalGrid label="PIHAK KEDUA" organization={shown(f.provider)}
+      rows={[{unit:'Pelaksana',name:f.providerSigner,role:f.providerRole}]}/>
   </div>;
 }
 function ServicePaper({kind,f,logo,showLogo,billing}:{kind:BastKind;f:BastFields;logo:string;showLogo:boolean;billing:BastDraft['billing']}){
@@ -409,6 +496,8 @@ export function BastReferencePaper({kind,draft,showLogo,savedLogo}:Props){
   if(['monitoring','monitoringTkdn','verifikasi','capaianTkdn'].includes(kind))return <CompliancePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
   if(['bast1','progress100','laporan100','parsial','tescom','trainingInfra','manualBook'].includes(kind))
     return <InfrastructurePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
-  if(['sit','uat','golive'].includes(kind))return <SoftwarePaper kind={kind} f={f} logo={src} showLogo={showLogo}/>;
+  if(kind==='sit')return <SitPaper f={f}/>;
+  if(kind==='uat')return <UatPaper f={f} logo={src} showLogo={showLogo}/>;
+  if(kind==='golive')return <GoLivePaper f={f} logo={src} showLogo={showLogo}/>;
   return <ServicePaper kind={kind} f={f} logo={src} showLogo={showLogo} billing={draft.billing}/>;
 }
