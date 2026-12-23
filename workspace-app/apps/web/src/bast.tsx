@@ -218,6 +218,16 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   function changeBilling(id:string, update:Partial<BillingRow>){
     patch({billing:draft.billing.map(row=>row.id===id?{...row,...update}:row)});
   }
+  function changeTableCell(rowIndex:number,columnIndex:number,value:string){
+    const next=tableRows.map((row,i)=>{
+      if(i!==rowIndex)return row;
+      const updated=row.map((cell,j)=>j===columnIndex?value.replaceAll('|','/'):cell);
+      if(kind==='ceklis'&&value&&columnIndex===7)updated[8]='';
+      if(kind==='ceklis'&&value&&columnIndex===8)updated[7]='';
+      return updated;
+    });
+    changeField('tableRows',encodeBastRows(next));
+  }
   const requiredFields=new Set(bastRequiredFields(kind));
   const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent||invalidTable;
   const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
@@ -327,15 +337,22 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               <thead><tr>{tableSpec.columns.map(column=><th key={column}>{column}</th>)}<th>Aksi</th></tr></thead>
               <tbody>{tableRows.map((row,index)=><tr key={index}>
                 {tableSpec.columns.map((column,columnIndex)=><td key={column}>
-                  <TextInput aria-label={column+' baris '+(index+1)} type="text" value={row[columnIndex]??''}
-                    onChange={event=>changeField('tableRows',encodeBastRows(tableRows.map((entry,rowIndex)=>
-                      rowIndex===index?entry.map((value,cellIndex)=>cellIndex===columnIndex?event.target.value.replaceAll('|','/'):value):entry)))}/>
+                  {kind==='ceklis'&&columnIndex===0?
+                    <Select aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
+                      <option value="">Pilih</option><option value="A">A — Telepon</option><option value="B">B — LAN</option><option value="C">C — Tata Suara</option><option value="D">D — VoIP</option>
+                    </Select>:
+                    kind==='ceklis'&&(columnIndex===7||columnIndex===8)?
+                    <Select aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
+                      <option value="">—</option><option value="✓">✓</option>
+                    </Select>:
+                    <TextInput aria-label={column+' baris '+(index+1)} type="text" value={row[columnIndex]??''}
+                      onChange={event=>changeTableCell(index,columnIndex,event.target.value)}/>}
                 </td>)}
                 <td><Button className="button compact" onClick={()=>changeField('tableRows',encodeBastRows(tableRows.filter((_,rowIndex)=>rowIndex!==index)))}>Hapus</Button></td>
               </tr>)}</tbody>
             </table>
           </div>
-          <div className="span-full"><Button className="button compact" disabled={tableRows.length>=350} onClick={()=>changeField('tableRows',encodeBastRows([...tableRows,tableSpec.columns.map(()=>'')]))}>Tambah baris</Button></div>
+          <div className="span-full"><Button className="button compact" disabled={tableRows.length>=350} onClick={()=>changeField('tableRows',encodeBastRows([...tableRows,kind==='ceklis'?['A',...Array.from({length:9},()=>'')]:tableSpec.columns.map(()=>'')]))}>Tambah baris</Button></div>
           {invalidTable&&<p className="span-full bast-invalid">Jumlah kolom tidak sesuai. Periksa tanda pemisah | pada data.</p>}
         </EditGroup>}
         {bastConsultantKinds.includes(kind)&&!isAcknowledgment&&<EditGroup title="Konsultan pengawas">{inputs([{key:'consultant',label:'Perusahaan konsultan'},{key:'consultantSigner',label:'Nama penanda tangan'},{key:'consultantRole',label:'Jabatan'}])}</EditGroup>}
