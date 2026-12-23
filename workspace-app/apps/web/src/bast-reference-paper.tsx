@@ -1,7 +1,7 @@
 import type {BastDraft,BastFields,BastKind} from './bast-templates';
 import {percentLabel,verificationComparison,currencyLabel,terbilang} from './bast-templates';
 import {parseRupiahInput} from '../../../packages/shared/money';
-import {bastTableSpecs,parsedBastRows} from './bast-source-layouts';
+import {bastTableSpecs,parsedBastRows,sourceHasTable} from './bast-source-layouts';
 import {dateLabel} from './ui';
 import {useDocumentLogo} from './document-branding';
 import './bast-reference-paper.css';
@@ -75,7 +75,7 @@ function CommonParties({f,withConsultant=false}:{f:BastFields;withConsultant?:bo
 }
 function ReferenceTable({kind,f}:{kind:BastKind;f:BastFields}){
   const spec=bastTableSpecs[kind];
-  if(!spec||kind==='ceklis')return null;
+  if(!spec||kind==='ceklis'||(!sourceHasTable(kind)&&!f.tableRows.trim()))return null;
   const original=f.tableRows.split(/\r?\n/).filter(line=>line.trim());
   const legacySit=kind==='sit'&&original.every(line=>line.split('|').length===4);
   const parsed=parsedBastRows(f.tableRows,spec.columns.length).filter(row=>row.some(cell=>cell.trim()));
@@ -85,7 +85,7 @@ function ReferenceTable({kind,f}:{kind:BastKind;f:BastFields}){
     ['SLA Final','—'],
   ]:[];
   return <section className="ba-source-table-section">
-    <h4>{spec.heading}</h4>
+    <h4>{sourceHasTable(kind)?spec.heading:'Lampiran rincian tabel dari draf sebelumnya'}</h4>
     <table className="ba-source-data-table" aria-label={spec.heading}>
       <thead><tr>{(kind==='sit'?spec.columns.slice(1):spec.columns).map((h,i)=><th key={i} scope="col">{h}</th>)}</tr></thead>
       <tbody>{shownRows.length?shownRows.map((cells,i)=>{
