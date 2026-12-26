@@ -1859,7 +1859,7 @@ try {
     for(const [category,kind,cls] of sourceCases){
       await selectors.nth(0).selectOption(category);
       await selectors.nth(1).selectOption(kind);
-      await page.locator('.bast-paper .'+cls).waitFor();
+      await page.locator('.bast-paper .'+cls).waitFor({state:'attached'});
       assert.equal(await page.locator('.bast-paper .ba-source').count(),1,
         'Source layout must not be mixed with a generic BAST layout: '+kind);
     }
