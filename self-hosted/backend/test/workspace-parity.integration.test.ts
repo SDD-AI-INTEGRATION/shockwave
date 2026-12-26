@@ -60,6 +60,41 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         return cookieOf(result, "sw_session");
       }
       const adminCookie = await login(admin.email), staffCookie = await login(staff.email), managerCookie = await login(manager.email);
+      await t.test("Profile edits preserve access and temporary passwords require authenticated replacement",async()=>{
+        const {rows:[person]}=await pool.query(
+          "INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id,google_subject) SELECT 'profile@pmo.test','Fixture',$1,role,access_group_id,master_unit_id,'profile-sub' FROM users WHERE id=$2 RETURNING *",
+          [hash,staff.id]);
+        const edit=(body:unknown,cookie=adminCookie)=>call('/v1/workspace/users/'+person.id,'PATCH',body,cookie);
+        const before=await login(person.email);
+        assert.equal((await edit({name:'Blocked'},staffCookie)).status,403);
+        assert.equal((await edit({name:'  '})).status,400);
+        assert.equal((await edit({email:'invalid'})).status,400);
+        assert.equal((await edit({name:'Renamed'})).status,200);
+        assert.equal((await call('/auth/me','GET',undefined,before)).status,200);
+        assert.equal((await edit({email:admin.email,name:'Rollback'})).status,409);
+        assert.equal((await edit({email:'Updated@pmo.test'})).status,200);
+        const {rows:[updated]}=await pool.query('SELECT * FROM users WHERE id=$1',[person.id]);
+        assert.equal(updated.email,'updated@pmo.test');
+        assert.equal(updated.name,'Renamed');
+        assert.equal(updated.google_subject,null);
+        assert.equal(updated.access_group_id,person.access_group_id);
+        assert.equal(updated.master_unit_id,person.master_unit_id);
+        assert.equal((await call('/auth/me','GET',undefined,before)).status,401);
+        const password=randomUUID(),next=randomUUID();
+        const reset='/admin/users/'+person.id+'/password';
+        assert.equal((await call(reset,'POST',{password},staffCookie)).status,403);
+        assert.equal((await call(reset,'POST',{password},adminCookie)).status,200);
+        const change={current_password:password,password:next};
+        assert.equal((await call('/auth/password','POST',change)).status,401);
+        const signIn=(password:string)=>call('/auth/login','POST',{email:updated.email,password});
+        const temporary=await signIn(password);
+        assert.equal(temporary.status,200);
+        const cookie=cookieOf(temporary,'sw_session');
+        assert.equal((await call('/auth/password','POST',change,cookie)).status,200);
+        assert.equal((await call('/auth/me','GET',undefined,cookie)).status,401);
+        assert.equal((await signIn(password)).status,401);
+        assert.equal((await signIn(next)).status,200);
+      });
       await t.test("Master directory CRUD is admin-only, audited and persistent", async () => {
         const endpoint="/v1/workspace/master";
         const fixture={kind:"unit",name:"Unit Fixture",code:"U-FIX",shortName:"",userId:"",unitId:""};

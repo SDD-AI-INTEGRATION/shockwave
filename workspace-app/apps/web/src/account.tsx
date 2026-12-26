@@ -55,7 +55,8 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
   const working=useRef(false);
   const [error,setError]=useState(startupError);
   const [challenge,setChallenge]=useState<MfaChallenge|null>(null);
-  const [mode,setMode]=useState(location.hash.startsWith('#reset/')?'reset':'login');
+  const manualRecovery=import.meta.env.MODE==='self-hosted'&&!resetAvailable;
+  const [mode,setMode]=useState(!manualRecovery&&location.hash.startsWith('#reset/')?'reset':'login');
   const [notice,setNotice]=useState('');
   const [feedback,setFeedback]=useState<{action:'recovery';message:string}|null>(null);
   const busy=pending!==null;
@@ -81,7 +82,19 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
     clearFeedback();
     const values=Object.fromEntries(new FormData(event.currentTarget));
     try{
-      if(mode==='reset'){
+      if(mode==='manual'){
+        if(values.password!==values.confirm)throw new Error('Kedua kata sandi harus sama.');
+        if(values.password===values.old)throw new Error('Gunakan kata sandi baru yang berbeda.');
+        await api('/auth/login','POST',{id:values.id,password:values.old});
+        try{
+          await api('/auth/password','PATCH',{old:values.old,password:values.password});
+        }catch(error){
+          await api('/auth/logout','POST').catch(()=>undefined);
+          throw error;
+        }
+        location.hash='login';
+        setNotice('Kata sandi diperbarui. Masuk dengan kata sandi baru.');
+      }else if(mode==='reset'){
         if(values.password!==values.confirm)throw new Error('Kedua kata sandi harus sama.');
         await api('/auth/reset','POST',{password:values.password,token:location.hash.split('/')[1]});
         location.hash='login';
@@ -133,7 +146,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
   }
 
   const status = pending==='login'?'Sedang masuk…':pending==='passkey'?'Memverifikasi Passkey…':pending==='reset'
-    ?(mode==='reset'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
+    ?(mode!=='forgot'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
   return <main className="login-screen">
     <section className="login-brand">
@@ -142,16 +155,20 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
     <section className="login-form-pane" aria-label="Autentikasi">
       <PendingStatus hidden message={status}/>
       {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)}/></div>:
-      mode!=='login'?<form className="login-form fields" onSubmit={reset}>
+      mode!=='login'?<form key={mode} className="login-form fields" onSubmit={reset}>
         <h1>{mode==='reset'?'Buat kata sandi baru':'Lupa kata sandi'}</h1>
-        {mode==='reset'?<>
-          <p className="muted">Tautan ini berlaku 30 menit dan hanya sekali pakai.</p>
-          <PasswordField label="Kata sandi baru" autoFocus required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter" hint="Minimal 12 karakter."/>
-          <PasswordField label="Konfirmasi kata sandi" required minLength={12} name="confirm" autoComplete="new-password" placeholder="Minimal 12 karakter"/>
+        {mode!=='forgot'?<>
+          {mode==='manual'?<>
+            <p className="muted">Minta kata sandi sementara kepada administrator setelah identitas Anda diverifikasi.</p>
+            <label><FieldLabel label="Email" required/><TextInput autoFocus name="id" type="email" autoComplete="username" maxLength={254} required/></label>
+            <PasswordField label="Kata sandi sementara" name="old" autoComplete="current-password" maxLength={128} required/>
+          </>:<p className="muted">Tautan ini berlaku 30 menit dan hanya sekali pakai.</p>}
+          <PasswordField label="Kata sandi baru" autoFocus={mode==='reset'} required minLength={12} maxLength={128} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter" hint="Minimal 12 karakter."/>
+          <PasswordField label="Konfirmasi kata sandi" required minLength={12} maxLength={128} name="confirm" autoComplete="new-password" placeholder="Minimal 12 karakter"/>
         </>:<label><FieldLabel label="Email" required/><TextInput autoFocus name="id" type="email" placeholder="nama@example.com" autoComplete="email" required/></label>}
         {error&&<ErrorBox message={error}/>}
-        <PendingButton className="button primary" pending={pending==='reset'?status:undefined}>{mode==='reset'?'Simpan kata sandi':'Kirim tautan'}</PendingButton>
-        {mode==='reset'&&<p className="login-footnote">Semua perangkat lain akan dikeluarkan.</p>}
+        <PendingButton className="button primary" pending={pending==='reset'?status:undefined}>{mode!=='forgot'?'Simpan kata sandi':'Kirim tautan'}</PendingButton>
+        {mode!=='forgot'&&<p className="login-footnote">Semua perangkat lain akan dikeluarkan.</p>}
         <Button type="button" className="button" disabled={busy} onClick={()=>switchMode('login')}>Kembali</Button>
       </form>:
       <form className="fields login-form" onSubmit={submit}>
@@ -162,7 +179,7 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
           placeholder="Masukkan kata sandi Anda" required onKeyDown={e=>setCaps(e.getModifierState('CapsLock'))}
           onKeyUp={e=>setCaps(e.getModifierState('CapsLock'))} onBlur={()=>setCaps(false)}/>
         {caps&&<small className="amber-text" role="status">Caps Lock menyala.</small>}
-        <button type="button" className="login-link" disabled={busy} onClick={()=>resetAvailable?switchMode('forgot'):showFeedback('recovery','Reset kata sandi belum tersedia di Preview karena layanan email belum dikonfigurasi.')}>Lupa kata sandi?</button>
+        <button type="button" className="login-link" disabled={busy} onClick={()=>manualRecovery?switchMode('manual'):resetAvailable?switchMode('forgot'):showFeedback('recovery','Reset kata sandi belum tersedia di Preview karena layanan email belum dikonfigurasi.')}>Lupa kata sandi?</button>
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
         {error&&<ErrorBox message={error}/>}
         <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
