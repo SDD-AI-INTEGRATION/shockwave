@@ -1845,6 +1845,12 @@ try {
     assert.match(xml,/PEKERJAAN KOMUNIKASI TELEPON/);
     assert.match(xml,/w:pageBreakBefore/);
     assert.match(xml,/w:gridSpan/);
+    // This document is a synthetic export-only fixture. Discard its unsaved
+    // changes before the archive regression (which expects three saved BASTs).
+    await page.getByRole('button',{name:'Dokumen baru',exact:true}).click();
+    const discardCeklis=page.getByRole('dialog',{name:'Ganti draf aktif',exact:true});
+    await discardCeklis.getByRole('button',{name:'Lanjutkan',exact:true}).click();
+    await discardCeklis.waitFor({state:'hidden'});
   }
   {
     // Every supplied source BA must render its own layout while reusing
