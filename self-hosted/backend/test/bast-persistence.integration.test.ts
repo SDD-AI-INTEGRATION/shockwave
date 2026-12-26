@@ -15,6 +15,12 @@ const billing=[{id:randomUUID(),document:'BAST',description:'QA',amount:'145.000
 const draft={kind:'pekerjaan',projectId:'',fields,billing};
 test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
  assert.deepEqual(validateSitesBast(draft),draft);
+ // BA Ceklis signatureDate was introduced after existing drafts had been persisted.
+ // Ceklis does not support billing; never reuse the work-handover fixture's invoice.
+ const checklistDraft={...draft,kind:'ceklis',billing:[]};
+ assert.deepEqual(validateSitesBast(checklistDraft),checklistDraft);
+ assert.equal(validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-06-01'}}).fields.signatureDate,'2027-06-01');
+ assert.throws(()=>validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-02-30'}}));
  assert.deepEqual(validateSitesBast({...draft,showLogo:false}),{...draft,showLogo:false});
  assert.throws(()=>validateSitesBast({...draft,showLogo:'false'}));
  for(const data of [
@@ -37,7 +43,10 @@ test('reference BA tables accept valid blank structures and reject malformed row
  assert.throws(()=>validateSitesBast({...valid,fields:{...valid.fields,tableRows:'1 | A | B | C\n'.repeat(351)}},true));
  const sit={...valid,kind:'sit',fields:{...valid.fields,tableRows:'1 | Positif | Tes contoh | OK'}};
  assert.equal(validateSitesBast(sit,true).kind,'sit');
- const malformed={...sit,fields:{...sit.fields,tableRows:'1 | Positif | Tes contoh | OK | Tambahan'}};
+ // SIT now supports module-grouped 5-column rows; six columns are invalid.
+ const grouped={...sit,fields:{...sit.fields,tableRows:'Modul A | 1 | Positif | Tes contoh | OK'}};
+ assert.equal(validateSitesBast(grouped,true).kind,'sit');
+ const malformed={...sit,fields:{...sit.fields,tableRows:'Modul A | 1 | Positif | Tes contoh | OK | Tambahan'}};
  assert.throws(()=>validateSitesBast(malformed,true));
 });
 

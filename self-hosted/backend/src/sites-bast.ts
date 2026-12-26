@@ -5,8 +5,8 @@ import {parse} from './db.js';
 
 // Sites uses locale-formatted text values. Validate that representation and
 // the existing backend numeric model before retaining the original draft.
-const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final','details','tableRows','additionalSigners','consultant','consultantSigner','consultantRole'] as const;
-const optionalFields=new Set<string>(['details','tableRows','additionalSigners','consultant','consultantSigner','consultantRole']);
+const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final','details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','signatureDate','consultant','consultantSigner','consultantRole'] as const;
+const optionalFields=new Set<string>(['details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','signatureDate','consultant','consultantSigner','consultantRole']);
 const fieldShape=Object.fromEntries(fieldNames.map(k=>{const field=z.string().max(k==='tableRows'?50000:['location','attachments','address','details','additionalSigners'].includes(k)?3000:250);return [k,optionalFields.has(k)?field.optional():field]})) as Record<typeof fieldNames[number],z.ZodString|z.ZodOptional<z.ZodString>>;
 const draftSchema=z.strictObject({
   kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
@@ -24,15 +24,15 @@ function numeric(raw:string,percentage:boolean){
 }
 export function validateSitesBast(input:unknown,publish=false){
   const draft=parse(draftSchema,input);
-  const f={...draft.fields,details:draft.fields.details??'',tableRows:draft.fields.tableRows??'',additionalSigners:draft.fields.additionalSigners??'',consultant:draft.fields.consultant??'',consultantSigner:draft.fields.consultantSigner??'',consultantRole:draft.fields.consultantRole??''} as Record<typeof fieldNames[number],string>;
+  const f={...draft.fields,details:draft.fields.details??'',tableRows:draft.fields.tableRows??'',additionalSigners:draft.fields.additionalSigners??'',documentNumber:draft.fields.documentNumber??'',periodLabel:draft.fields.periodLabel??'',contractValue:draft.fields.contractValue??'',finalContractValue:draft.fields.finalContractValue??'',spml:draft.fields.spml??'',spmlDate:draft.fields.spmlDate??'',deadline:draft.fields.deadline??'',maintenanceDays:draft.fields.maintenanceDays??'',signatureDate:draft.fields.signatureDate??'',consultant:draft.fields.consultant??'',consultantSigner:draft.fields.consultantSigner??'',consultantRole:draft.fields.consultantRole??''} as Record<typeof fieldNames[number],string>;
   parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
-  const tableWidths:Record<string,number>={ceklis:6,laporan100:3,progress100:3,tescom:4,trainingInfra:4,
-    manualBook:4,parsial:4,bast1:3,onboarding:4,sla:2,pekerjaan:3,sit:4,uat:4,golive:4};
+  const tableWidths:Record<string,number>={ceklis:10,laporan100:3,progress100:3,tescom:4,trainingInfra:4,
+    manualBook:4,parsial:4,bast1:3,onboarding:4,sla:2,pekerjaan:3,sit:5,uat:4,golive:4};
   if(f.tableRows.trim()){
     const rows=f.tableRows.split(/\r?\n/).filter(row=>row.trim());
     const width=tableWidths[draft.kind];
-    if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width))
+    if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)&&!(draft.kind==='sit'&&row.split('|').length===4)))
       throw new BadRequestException('Jumlah baris atau kolom tabel BA tidak sesuai templat.');
   }
   if(publish){

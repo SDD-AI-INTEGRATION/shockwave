@@ -30,7 +30,7 @@ export type BastFields = {
   work:string; location:string; date:string; city:string; attachments:string; start:string; end:string;
   customer:string; division:string; customerSigner:string; customerRole:string;
   provider:string; providerSigner:string; providerRole:string; address:string;
-  spk:string; spkDate:string; pks:string; pksDate:string; ppn:string; details:string; tableRows:string; additionalSigners:string; consultant:string; consultantSigner:string; consultantRole:string;
+  spk:string; spkDate:string; pks:string; pksDate:string; ppn:string; details:string; tableRows:string; additionalSigners:string; documentNumber:string; periodLabel:string; contractValue:string; finalContractValue:string; spml:string; spmlDate:string; deadline:string; maintenanceDays:string; signatureDate:string; consultant:string; consultantSigner:string; consultantRole:string;
   commitment:string; progress:string; interim:string; final:string;
 };
 export function bastRequiredFields(kind:BastKind):Array<keyof BastFields>{
@@ -53,7 +53,7 @@ export const blankBastFields:BastFields={
   work:'',location:'',date:'',city:'',attachments:'',start:'',end:'',
   customer:'',division:'',customerSigner:'',customerRole:'',
   provider:'PT Swadharma Duta Data',providerSigner:'',providerRole:'',address:'',
-  spk:'',spkDate:'',pks:'',pksDate:'',ppn:'Termasuk PPN',details:'',tableRows:'',additionalSigners:'',consultant:'',consultantSigner:'',consultantRole:'',
+  spk:'',spkDate:'',pks:'',pksDate:'',ppn:'Termasuk PPN',details:'',tableRows:'',additionalSigners:'',documentNumber:'',periodLabel:'',contractValue:'',finalContractValue:'',spml:'',spmlDate:'',deadline:'',maintenanceDays:'',signatureDate:'',consultant:'',consultantSigner:'',consultantRole:'',
   commitment:'',progress:'',interim:'',final:'',
 };
 
@@ -61,7 +61,7 @@ export function newBastDraft(kind:BastKind):BastDraft{
   return {
     fields:{...blankBastFields},
     projectId:'',
-    showLogo:true,
+    showLogo:kind==='uat'||kind==='golive',
     billing:bastTemplates[kind].form==='work'?[blankBillingRow()]:[],
   };
 }

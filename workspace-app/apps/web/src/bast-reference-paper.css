@@ -1,0 +1,133 @@
+
+/* Source-specific BAST forms. Scope exclusively to document paper, never menu UI. */
+.bast-paper .ba-source{color:#151515;font-family:Arial,Helvetica,sans-serif;font-size:9pt;line-height:1.35}
+.bast-paper .ba-source h2,.bast-paper .ba-source h3,.bast-paper .ba-source h4{color:#151515;font-family:Arial,Helvetica,sans-serif}
+.bast-paper .ba-source p{margin:8px 0;line-height:1.45}
+.bast-paper .ba-source ol{padding-left:23px;margin:9px 0}
+.bast-paper .ba-source li{padding-left:2px;margin-bottom:5px}
+.bast-paper .ba-source-title{text-align:center;font-weight:bold;margin-bottom:10px}
+.bast-paper .ba-source-title h2,.bast-paper .ba-source-title h3{font-size:12pt;font-weight:700;line-height:1.12;margin:2px 0;text-transform:uppercase}
+.bast-paper .ba-source-blue-rule{border-bottom:2px solid #5589c5;margin-top:8px}
+.bast-paper .ba-source-heading{margin-bottom:12px}
+.bast-paper .ba-source-heading .paper-logo{display:block;max-width:92px;max-height:42px;margin-bottom:6px}
+.bast-paper .ba-source-heading-grid{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9pt}
+.bast-paper .ba-source-heading-grid td{border:1px solid #555;vertical-align:top;padding:8px 9px;width:50%;overflow-wrap:anywhere}
+.bast-paper .ba-source-heading-grid td>strong{display:block;text-align:center;font-size:9.2pt;line-height:1.2;min-height:27px}
+.bast-paper .ba-source-heading-grid p{margin:5px 0;white-space:pre-wrap}
+.bast-paper .ba-source-person{border-collapse:collapse;margin:8px 0 12px;width:100%}
+.bast-paper .ba-source-person th{font-weight:400;text-align:left;vertical-align:top;width:85px}
+.bast-paper .ba-source-person td{vertical-align:top;white-space:pre-wrap}
+.bast-paper .ba-source-parties{margin:12px 0 13px}
+.bast-paper .ba-source-parties p{padding-left:10px}
+.bast-paper .ba-source-signatures{margin-top:20px}
+.bast-paper .ba-source-sign-date{text-align:right!important;margin:14px 0!important}
+.bast-paper .ba-source-sign-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center;margin-top:18px}
+.bast-paper .ba-source-sign-table td{border:none!important;padding:5px 5px;text-align:center!important;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+.bast-paper .ba-source-sign-table strong{font-weight:700}
+.bast-paper .ba-source-sign-space{height:78px;min-height:78px}
+.bast-paper .ba-source-approval{text-align:center;margin:18px auto}
+.bast-paper .ba-source-approval p{white-space:pre-wrap}
+.bast-paper .ba-source-table-section{margin-top:15px}
+.bast-paper .ba-source-table-section h4{font-size:9.3pt;margin:0 0 5px;font-weight:700}
+.bast-paper .ba-source-data-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:8pt}
+.bast-paper .ba-source-data-table th,.bast-paper .ba-source-data-table td{border:1px solid #888;padding:4px 5px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top;color:#151515}
+.bast-paper .ba-source-data-table th{background:#e4ebf3;text-align:center;font-weight:700}
+.bast-paper .ba-source-empty-cell{height:26px;text-align:center;color:#777}
+.bast-paper .ba-source-sit-meta table{border-collapse:collapse;width:100%;font-size:9pt;margin:8px 0 14px}
+.bast-paper .ba-source-sit-meta td,.bast-paper .ba-source-sit-meta th{border:1px solid #333;padding:6px;vertical-align:top}
+.bast-paper .ba-source-sit-meta th{text-align:left;width:38%}
+.bast-paper .ba-source-checklist{font-size:9pt}
+.bast-paper .ba-source-checklist-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:6.9pt;line-height:1.15}
+.bast-paper .ba-source-checklist-table th,.bast-paper .ba-source-checklist-table td{border:1px solid #7b8994;padding:3px 3px;overflow-wrap:anywhere;vertical-align:top}
+.bast-paper .ba-source-checklist-table thead th{background:#d9e8f5;text-align:center;font-weight:700;vertical-align:middle}
+.bast-paper .ba-source-checklist-table tbody tr.ba-source-group-row th{background:#dceef4;text-align:left;font-weight:700;vertical-align:middle}
+.bast-paper .ba-source-checklist-table tbody tr.ba-source-blank-row td{height:19px}
+.bast-paper .ba-source-checklist-table tbody tr>td:first-child{text-align:center}
+.bast-paper .ba-source-checklist-confirmation{padding-top:8px}
+.bast-paper .ba-source-checklist-confirmation .ba-source-title{margin-bottom:22px}
+.bast-paper .ba-source-checklist-confirmation .ba-source-signatures{margin-top:38px}
+.bast-paper .ba-source-checklist-confirmation .ba-source-sign-space{height:84px}
+.bast-paper .ba-source-ol{margin:10px 0}
+.bast-paper .ba-source-details{margin:12px 0}
+.bast-paper .ba-source-small{font-size:8pt;color:#333}
+/* Retain clear table boundaries in the on-screen preview and exported PDF. */
+@media print{
+  .bast-paper .ba-source-checklist-table thead{display:table-header-group}
+  .bast-paper .ba-source-checklist-table tr{break-inside:avoid}
+  .bast-paper [data-document-page-break]{break-before:page}
+}
+
+/* Per-source blocks: preserve source hierarchy and letterhead signatures. */
+.bast-paper .ba-source-contract-list{margin:8px 0 14px;display:grid;grid-template-columns:minmax(120px,41%) minmax(0,1fr);font-size:9pt;gap:2px 12px}
+.bast-paper .ba-source-contract-list>div{display:contents}
+.bast-paper .ba-source-contract-list dt{font-weight:500}
+.bast-paper .ba-source-contract-list dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bast-paper .ba-source-contract-lines{margin:8px 0 12px}
+.bast-paper .ba-source-contract-lines p{display:grid;grid-template-columns:80px 12px minmax(0,1fr);gap:5px;margin:2px 0}
+.bast-paper .ba-source-service-parties ol{padding-left:25px}
+.bast-paper .ba-source-service-parties li{margin-bottom:8px}
+.bast-paper .ba-source-section-title{text-align:center;font-size:11pt;margin:0 0 13px;font-weight:700}
+.bast-paper .ba-source-alpha{list-style-type:lower-alpha;margin:8px 0}
+.bast-paper .ba-source-verification-list{margin:10px 0}
+.bast-paper .ba-source-verification-list ol{list-style-type:lower-alpha;margin:5px 0}
+.bast-paper .ba-source-verification-list li{margin:6px 0}
+.bast-paper .ba-source-sit{font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.24}
+.bast-paper .ba-source-sit-annex{font-size:9pt;margin:0 0 28px!important}
+.bast-paper .ba-source-sit-title{text-align:center;font-weight:700;border:1px solid #424242;font-size:12pt;margin:0 0 15px;padding:14px 8px}
+.bast-paper .ba-source-sit-title em{font-weight:700}
+.bast-paper .ba-source-sit-title small{display:block;margin-top:4px;font-size:9pt}
+.bast-paper .ba-source-sit-metadata{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:10pt}
+.bast-paper .ba-source-sit-metadata th,.bast-paper .ba-source-sit-metadata td{border:1px solid #6d6d6d;padding:4px 5px;text-align:left;vertical-align:top}
+.bast-paper .ba-source-sit-metadata th{text-align:center;font-weight:700;background:transparent}
+.bast-paper .ba-source-sit-metadata td:first-child{width:32%;font-weight:700}
+.bast-paper .ba-source-sit .ba-source-table-section h4{display:none}
+.bast-paper .ba-source-sit .ba-source-data-table th{background:#fff;font-size:9pt;border:1px solid #555}
+.bast-paper .ba-source-sit .ba-source-data-table td{font-size:9pt;border:1px solid #555}
+.bast-paper .ba-source-sit .ba-source-data-table .ba-source-group-row th{background:#f1f1f1;text-align:left}
+.bast-paper .ba-source-sit-end{margin-top:18px}
+.bast-paper .ba-source-sit-end h4{text-align:center;border:1px solid #555;margin:13px 0 0;padding:5px;font-size:9pt}
+.bast-paper .ba-source-sit-end h4+p{border:1px solid #555;border-top:0;margin:0;padding:5px}
+.bast-paper .ba-source-sit-approval{margin:14px 0;text-align:center;border:1px solid #555}
+.bast-paper .ba-source-sit-approval h4{margin:0;border:0;border-bottom:1px solid #555}
+.bast-paper .ba-source-sit-approval .ba-source-sign-space{height:62px}
+.bast-paper .ba-source-sit-approval p{margin:5px 0}
+.bast-paper .ba-source-uat,.bast-paper .ba-source-golive{border-top:3px solid #1c2d56;padding-top:14px}
+.bast-paper .ba-source-uat:after,.bast-paper .ba-source-golive:after{content:"";display:block;border-bottom:4px solid #f59c2c;margin-top:14px}
+.bast-paper .ba-source-uat-list li{margin-bottom:7px}
+.bast-paper .ba-source-approval-grid{margin-top:22px;text-align:center;break-inside:avoid}
+.bast-paper .ba-source-approval-grid h4{margin:0 0 7px;font-size:9pt;text-align:center;line-height:1.3}
+.bast-paper .ba-source-approval-grid h4 span{display:block}
+.bast-paper .ba-source-approval-grid table{width:100%;table-layout:fixed;border-collapse:collapse}
+.bast-paper .ba-source-approval-grid td{width:33.333%;text-align:center;vertical-align:top;border:0;padding:5px 6px;overflow-wrap:anywhere}
+.bast-paper .ba-source-approval-grid td .ba-source-approval-role{min-height:28px;font-weight:700}
+.bast-paper .ba-source-approval-grid td .ba-source-approval-space{min-height:60px;height:60px}
+.bast-paper .ba-source-billing-attachment{margin-top:18px}
+.bast-paper .ba-source-billing-attachment h4{margin:0 0 6px;font-size:9pt}
+.bast-paper .ba-source-infrastructure h4{font-size:10pt;margin:12px 0 6px}
+.bast-paper .ba-source-laporan100 .ba-source-data-table{margin-top:5px}
+
+/* Matching the different header tables in the uploaded source BAs. */
+.bast-paper .ba-source-infrastructure-header,
+.bast-paper .ba-source-managed-header,
+.bast-paper .ba-source-software-header{border-collapse:collapse;width:100%;table-layout:fixed;margin:0 0 11px;font-size:8.6pt}
+.bast-paper .ba-source-infrastructure-header th,.bast-paper .ba-source-infrastructure-header td,
+.bast-paper .ba-source-managed-header th,.bast-paper .ba-source-managed-header td,
+.bast-paper .ba-source-software-header th,.bast-paper .ba-source-software-header td{
+  border:1px solid #777;padding:5px 7px;vertical-align:middle;overflow-wrap:anywhere;color:#181818
+}
+.bast-paper .ba-source-infrastructure-header th{text-align:left;font-weight:600}
+.bast-paper .ba-source-infrastructure-header .ba-source-infra-project{width:57%;font-size:8.5pt;text-align:center;font-weight:700}
+.bast-paper .ba-source-infrastructure-header th:not(.ba-source-infra-project){width:16%;white-space:nowrap}
+.bast-paper .ba-source-infrastructure-header .ba-source-infra-colon{width:3%;padding-left:2px;padding-right:2px;text-align:center}
+.bast-paper .ba-source-infrastructure-header td:not(.ba-source-infra-colon){width:24%}
+.bast-paper .ba-source-managed-header .ba-source-managed-project{width:52%;font-size:8.7pt;text-align:center;line-height:1.3}
+.bast-paper .ba-source-managed-header .ba-source-managed-type{width:48%;font-size:9pt;text-align:center;line-height:1.3}
+.bast-paper .ba-source-managed-header .ba-source-managed-type span{display:block;margin-top:4px}
+.bast-paper .ba-source-managed-header td{vertical-align:top}
+.bast-paper .ba-source-managed-header td div{margin-bottom:5px}
+.bast-paper .ba-source-software-header th,.bast-paper .ba-source-software-header td{font-size:9.4pt;padding:8px}
+.bast-paper .ba-source-software-header th{font-size:10pt;text-align:center;font-weight:700}
+.bast-paper .ba-source-software-header td[rowspan]{vertical-align:middle;width:31%}
+.bast-paper .ba-source-software-header td p{margin:10px 0 0}
+.bast-paper .ba-source-heading-compliance .ba-source-heading-grid{font-size:8pt}
+.bast-paper .ba-source-heading-compliance .ba-source-heading-grid p{font-size:8pt}
