@@ -1822,7 +1822,7 @@ try {
       'Kota penandatanganan':'Jakarta',
       'Nama penanda tangan':'Penguji Penyedia',
       'Jabatan penanda tangan':'Manajer Proyek',
-    }))await checklistEditor.getByRole('textbox',{name:label,exact:true}).fill(value);
+    }))await checklistEditor.getByRole('textbox',{name:label,exact:true}).first().fill(value);
     const checklistDownload=page.getByRole('button',{name:'Unduh',exact:true});
     assert.equal(await checklistDownload.isEnabled(),true,'Ceklis with all required fields should permit export');
     const source=page.locator('.document-page-source > article.bast-paper');
