@@ -7,7 +7,7 @@ import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
-import { Building2, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, KeyRound, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, hostedWorkspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspaceDataScope, type WorkspacePmoAuthority, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
@@ -16,6 +16,9 @@ type DirectoryGroup=WorkspaceGroup&{approve?:boolean;dataScope?:WorkspaceDataSco
 type Directory={groups:DirectoryGroup[];people:WorkspacePerson[];units:MasterEntry[]};
 const blankGroup={name:'',unitId:'',permissions:{} as WorkspacePermissions,approve:false,dataScope:'pm_sales' as WorkspaceDataScope,pmoAuthority:'none' as WorkspacePmoAuthority};
 const selfHosted=import.meta.env.MODE==='self-hosted';
+const editValues=(person:WorkspacePerson)=>({
+  id:person.id,name:person.name,email:person.email,groupId:person.groupId,unitId:person.unitId??'',
+});
 const rolesForUnit=(groups:WorkspaceGroup[],unitId:string)=>groups.filter(group=>group.id===superAdminId||group.unitId===unitId);
 
 export function DocumentSettings(){
@@ -37,10 +40,17 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const working=useRef(false);
-  const [assignment,setAssignment]=useState<{id:string;groupId:string;unitId:string}>();
+  const [resetUser,setResetUser]=useState<WorkspacePerson>();
+  const [assignment,setAssignment]=useState<ReturnType<typeof editValues>>();
   const [pending,setPending]=useState<{title:string;object:string;consequence:string;confirmLabel:string;deleteAction?:boolean;run:()=>Promise<void>}>();
   const userField=useId();
   const target=directory?.people.find(person=>person.id===assignment?.id);
+  const name=assignment?.name.trim()??'';
+  const email=assignment?.email.trim().toLowerCase()??'';
+  const nameChanged=selfHosted&&target&&name!==target.name;
+  const emailChanged=selfHosted&&target&&email!==target.email.toLowerCase();
+  const accessChanged=target&&assignment&&(target.groupId!==assignment.groupId||(selfHosted&&(target.unitId??'')!==assignment.unitId));
+  const canSave=!!target&&(!selfHosted||(!!name&&!!email))&&(nameChanged||emailChanged||accessChanged);
   const groups=directory?.groups??[];
   const selectedUnit=directory?.units.find(unit=>unit.id===selectedUnitId);
 
@@ -99,23 +109,42 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       run:async()=>{await api('/workspace/users','POST',fields);setPending(undefined);setOpenUser(false);notify('Pengguna ditambahkan.');await refresh()},
     });
   }
+  function resetPassword(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!resetUser||busy)return;
+    const fields=new FormData(event.currentTarget);
+    const password=fields.get('password');
+    if(password!==fields.get('confirm')){setError('Kedua kata sandi harus sama.');return}
+    void run(async()=>{
+      await api('/admin/users/'+encodeURIComponent(resetUser.id)+'/password','POST',{password});
+      setResetUser(undefined);
+      notify('Kata sandi sementara disimpan. Pengguna wajib menggantinya saat masuk.');
+    });
+  }
   function changeGroup(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const data=Object.fromEntries(new FormData(event.currentTarget));
     const person=directory?.people.find(item=>item.id===data.userId&&item.id===assignment?.id);
-    const group=groups.find(item=>item.id===data.groupId);
-    if(!person||person.pendingActivation||person.id===currentUserId||!group)return;
-    const unitId=String(data.unitId??'');
-    if(selfHosted&&(!unitId||!rolesForUnit(groups,unitId).includes(group)))return;
-    if(person.groupId===group.id&&(!selfHosted||person.unitId===unitId))return;
+    if(!canSave||!person||person.pendingActivation||person.id===currentUserId||!assignment)return;
+    const group=groups.find(item=>item.id===assignment.groupId);
+    const {unitId,groupId}=assignment;
+    if(accessChanged&&(!group||(selfHosted&&(!unitId||!rolesForUnit(groups,unitId).includes(group)))))return;
+    const payload={
+      ...(nameChanged?{name}:{}),...(emailChanged?{email}:{}),
+      ...(accessChanged?selfHosted?{groupId,unitId}:{groupId}:{}),
+    };
+    const changes=[];
+    if(nameChanged)changes.push('Nama akan diubah menjadi '+name+'.');
+    if(emailChanged)changes.push('Email login akan diubah menjadi '+email+'. Sesi aktif dan tautan akun Google akan dihapus.');
+    if(accessChanged&&group)changes.push(group.id===superAdminId?'Akun akan mendapat akses penuh, termasuk administrasi dan finalisasi dokumen.':'Hak akses pengguna akan mengikuti grup '+group.name+'.');
     setError('');
     setPending({
-      title:'Ubah grup pengguna',object:person.name,confirmLabel:'Pindahkan pengguna',
-      consequence:group.id===superAdminId?'Akun akan mendapat akses penuh, termasuk administrasi dan finalisasi dokumen.':'Hak akses pengguna akan mengikuti grup '+group.name+'.',
+      title:selfHosted?'Ubah data pengguna':'Ubah grup pengguna',object:person.name,confirmLabel:selfHosted?'Simpan perubahan':'Pindahkan pengguna',
+      consequence:changes.join(' '),
       run:async()=>{
-        await api('/workspace/users/'+encodeURIComponent(person.id),'PATCH',selfHosted?{groupId:group.id,unitId}:{groupId:group.id});
+        await api('/workspace/users/'+encodeURIComponent(person.id),'PATCH',payload);
         if(selfHosted)masterChanged();
-        setPending(undefined);setAssignment(undefined);notify('Grup pengguna diperbarui.');await refresh();
+        setPending(undefined);setAssignment(undefined);notify(selfHosted?'Data pengguna diperbarui.':'Grup pengguna diperbarui.');await refresh();
       },
     });
   }
@@ -190,7 +219,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
     {groupList}
   </div>;
   return <div className="settings-sections settings-admin">
-    {error&&!openUser&&!activation&&!unitOwner&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
+    {error&&!resetUser&&!openUser&&!activation&&!unitOwner&&!assignment&&editGroup===undefined&&<ErrorBox message={error}/>}
     {directory&&<MasterList kind="unit" directory={{entries:directory.units,people:directory.people.map(person=>({...person,unitId:person.unitId??''}))}}
       onUpdate={master=>setDirectory(current=>current&&{...current,units:master.entries.filter(entry=>entry.kind==='unit')})}
       onOpenUnit={selfHosted?unit=>{setSelectedUnitId(current=>current===unit.id?'':unit.id);setGroupQuery('');setError('')}:undefined}
@@ -226,8 +255,12 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
               onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
             {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
-              disabled={busy} aria-label={(selfHosted?'Ubah Department dan role ':'Ubah grup ')+person.name} title={selfHosted?'Ubah Department dan role':'Ubah grup'} onClick={()=>{setError('');setAssignment({id:person.id,groupId:person.groupId,unitId:person.unitId??''})}}>
+              disabled={busy} aria-label={(selfHosted?'Ubah data ':'Ubah grup ')+person.name} title={selfHosted?'Ubah data':'Ubah grup'} onClick={()=>{setError('');setAssignment(editValues(person))}}>
               <Pencil size={16}/>
+            </Button>}
+            {selfHosted&&!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button" disabled={busy}
+              aria-label={'Reset kata sandi '+person.name} title="Reset kata sandi" onClick={()=>{setError('');setResetUser(person)}}>
+              <KeyRound size={16}/>
             </Button>}
             {(!selfHosted||person.id===currentUserId)&&!person.pendingActivation&&<Button type="button" className="icon-button" disabled={busy}
               aria-label={'Ubah Department '+person.name} title="Ubah Department" onClick={()=>{setError('');setUnitOwner(person)}}><Building2 size={16}/></Button>}
@@ -237,20 +270,38 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
         </tr>)}</tbody>
       </table></div>
     </section>
-    {assignment&&directory&&<Dialog title={selfHosted?'Ubah Department dan role pengguna':'Ubah grup pengguna'} restoreFocus close={()=>{if(!busy)setAssignment(undefined)}}>
+    {resetUser&&<Dialog title="Reset kata sandi" restoreFocus close={()=>{if(!busy){setResetUser(undefined);setError('')}}}>
+      <form onSubmit={resetPassword}>
+        <div className="dialog-content fields">
+          <p><strong>{resetUser.name}</strong><br/>{resetUser.email}</p>
+          <p>Verifikasi identitas pengguna terlebih dahulu. Semua sesi aktif akan berakhir. Sampaikan kata sandi sementara secara pribadi kepada pengguna.</p>
+          <PasswordField label="Kata sandi sementara" name="password" autoComplete="new-password" required minLength={12} maxLength={128} hint="Minimal 12 karakter."/>
+          <PasswordField label="Konfirmasi kata sandi sementara" name="confirm" autoComplete="new-password" required minLength={12} maxLength={128}/>
+          {error&&<ErrorBox message={error}/>}
+        </div>
+        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan kata sandi sementara</Button></div>
+      </form>
+    </Dialog>}
+    {assignment&&directory&&<Dialog title={selfHosted?'Ubah data pengguna':'Ubah grup pengguna'} restoreFocus close={()=>{if(!busy)setAssignment(undefined)}}>
       <form onSubmit={changeGroup}>
         <div className="dialog-content fields">
           <div className="field"><label htmlFor={userField}><FieldLabel label="Pengguna" required/></label>
             <UserSelect id={userField} name="userId" label="Pengguna" people={directory.people.filter(person=>!person.builtin&&!person.pendingActivation&&person.id!==currentUserId)}
               groups={directory.groups} value={assignment.id} required disabled={busy}
-              onValue={id=>{const person=directory.people.find(item=>item.id===id);if(person)setAssignment({id,groupId:person.groupId,unitId:person.unitId??''})}}/>
+              onValue={id=>{const person=directory.people.find(item=>item.id===id);if(person)setAssignment(editValues(person))}}/>
           </div>
-          {selfHosted&&<FormField label="Department" required><Select name="unitId" required value={assignment.unitId}
+          {selfHosted&&<>
+            <FormField label="Nama" required><TextInput name="name" required maxLength={100} value={assignment.name}
+              onChange={event=>setAssignment({...assignment,name:event.target.value})}/></FormField>
+            <FormField label="Email" required><TextInput name="email" type="email" required maxLength={254} value={assignment.email}
+              onChange={event=>setAssignment({...assignment,email:event.target.value})}/></FormField>
+          </>}
+          {selfHosted&&<FormField label="Department" required><Select name="unitId" required={!!accessChanged} value={assignment.unitId}
             onChange={event=>setAssignment({...assignment,unitId:event.target.value,groupId:''})}>
             <option value="" disabled>Pilih Department</option>
             {directory.units.filter(unit=>unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </Select></FormField>}
-          <FormField label={selfHosted?'Role akses':'Grup'} required><Select name="groupId" required value={assignment.groupId}
+          <FormField label={selfHosted?'Role akses':'Grup'} required><Select name="groupId" required={!!accessChanged} value={assignment.groupId}
             onChange={event=>setAssignment({...assignment,groupId:event.target.value})}>
             {selfHosted&&<option value="" disabled>Pilih role akses</option>}
             {!groups.some(item=>item.id===assignment.groupId)&&<option disabled value={assignment.groupId}>{directory.groups.find(item=>item.id===assignment.groupId)?.name??'Grup saat ini'}</option>}
@@ -258,7 +309,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
           </Select></FormField>
           {error&&!pending&&<ErrorBox message={error}/>}
         </div>
-        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={!target||busy||target.groupId===assignment.groupId&&(!selfHosted||target.unitId===assignment.unitId)}>Simpan grup</Button></div>
+        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy||!canSave}>{selfHosted?'Simpan perubahan':'Simpan grup'}</Button></div>
       </form>
     </Dialog>}
     {unitOwner&&directory&&<Dialog title="Ubah Department pengguna" restoreFocus close={()=>{if(!busy)setUnitOwner(undefined)}}>

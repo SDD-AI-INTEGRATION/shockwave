@@ -126,19 +126,43 @@ export class SitesDirectoryController {
    });
  }
  @Patch('users/:id') async assign(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
-   const u=await this.admin(req),p=parse(z.object({groupId,unitId:z.uuid()}),body);validId(id);
-   if(id.toLowerCase()===u.id.toLowerCase())throw new ForbiddenException('Grup akun aktif tidak dapat diubah.');
+   const u=await this.admin(req),p=parse(z.object({
+     name:z.string().trim().min(1).max(100).optional(),
+     email:z.string().trim().toLowerCase().pipe(z.email().max(254)).optional(),
+     groupId:groupId.optional(),unitId:z.uuid().optional(),
+   }),body);validId(id);
+   if(!!p.groupId!==!!p.unitId||(!p.groupId&&!p.name&&!p.email))
+     throw new BadRequestException('Lengkapi data pengguna atau pilih Department dan role akses.');
+   if(id.toLowerCase()===u.id.toLowerCase())throw new ForbiddenException('Data akun aktif tidak dapat diubah.');
    return transaction(this.db,async c=>{
      await this.lockAdminMutation(c,u.id);
-     if(!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[p.unitId])).rowCount)
-       throw new BadRequestException('Pilih Department yang aktif.');
-     if(p.groupId!==superId&&p.groupId!==standardId&&!(await c.query('SELECT 1 FROM access_groups WHERE id=$1 AND master_unit_id=$2',[p.groupId,p.unitId])).rowCount)
-       throw new BadRequestException('Role akses harus sesuai dengan Department pengguna.');
-     if(p.groupId===standardId&&!(await c.query('SELECT 1 FROM access_groups WHERE id=$1 AND master_unit_id=$2',[pmoAdministratorGroupId,p.unitId])).rowCount)
-       throw new BadRequestException('Administrator PMO hanya tersedia untuk Department PMO.');
-     const saved=await c.query("UPDATE users SET role=$2,access_group_id=$3,master_unit_id=$4 WHERE id=$1 AND active RETURNING id",[id,p.groupId===superId?'admin':'pm',p.groupId===standardId?pmoAdministratorGroupId:z.uuid().safeParse(p.groupId).success?p.groupId:null,p.unitId]);
-     if(!saved.rowCount)throw new BadRequestException('Pengguna tidak ditemukan.');
-     await audit(c,u,'group.assigned',id);return saved.rows[0];
+     if(p.groupId&&p.unitId){
+       if(!(await c.query('SELECT 1 FROM master_units WHERE id=$1 AND active',[p.unitId])).rowCount)
+         throw new BadRequestException('Pilih Department yang aktif.');
+       if(p.groupId!==superId&&p.groupId!==standardId&&!(await c.query('SELECT 1 FROM access_groups WHERE id=$1 AND master_unit_id=$2',[p.groupId,p.unitId])).rowCount)
+         throw new BadRequestException('Role akses harus sesuai dengan Department pengguna.');
+       if(p.groupId===standardId&&!(await c.query('SELECT 1 FROM access_groups WHERE id=$1 AND master_unit_id=$2',[pmoAdministratorGroupId,p.unitId])).rowCount)
+         throw new BadRequestException('Administrator PMO hanya tersedia untuk Department PMO.');
+       const saved=await c.query("UPDATE users SET role=$2,access_group_id=$3,master_unit_id=$4 WHERE id=$1 AND active RETURNING id",[id,p.groupId===superId?'admin':'pm',p.groupId===standardId?pmoAdministratorGroupId:z.uuid().safeParse(p.groupId).success?p.groupId:null,p.unitId]);
+       if(!saved.rowCount)throw new BadRequestException('Pengguna tidak ditemukan.');
+       await audit(c,u,'group.assigned',id);
+     }
+     if(p.name||p.email){
+       const {rows:[current]}=await c.query('SELECT email FROM users WHERE id=$1 AND active FOR UPDATE',[id]);
+       if(!current)throw new BadRequestException('Pengguna tidak ditemukan.');
+       const emailChanged=!!p.email&&current.email!==p.email;
+       try{
+         await c.query(`UPDATE users SET name=coalesce($2,name),email=coalesce($3,email),
+           google_subject=CASE WHEN $4 THEN NULL ELSE google_subject END WHERE id=$1`,
+           [id,p.name??null,p.email??null,emailChanged]);
+       }catch(error){
+         if((error as {code?:string}).code==='23505')throw new ConflictException('Email sudah digunakan.');
+         throw error;
+       }
+       if(emailChanged)await c.query('DELETE FROM sessions WHERE user_id=$1',[id]);
+       await audit(c,u,'user.updated',id);
+     }
+     return {id};
    });
  }
 }
