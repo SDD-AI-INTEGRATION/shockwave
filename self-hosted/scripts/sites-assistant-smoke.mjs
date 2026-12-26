@@ -1813,6 +1813,18 @@ try {
     const selectors=page.locator('.bast-template-selectors select');
     await selectors.nth(0).selectOption('Infrastructure');
     await selectors.nth(1).selectOption('ceklis');
+    // Export is intentionally disabled until required BAST fields are populated.
+    // Use synthetic values, keeping the production validation gate enabled.
+    const checklistEditor=page.getByRole('region',{name:'Isi dokumen',exact:true});
+    for(const [label,value] of Object.entries({
+      'Nama pekerjaan':'Pemeriksaan jaringan contoh',
+      'Tanggal dokumen':'30/11/2026',
+      'Kota penandatanganan':'Jakarta',
+      'Nama penanda tangan':'Penguji Penyedia',
+      'Jabatan penanda tangan':'Manajer Proyek',
+    }))await checklistEditor.getByRole('textbox',{name:label,exact:true}).fill(value);
+    const checklistDownload=page.getByRole('button',{name:'Unduh',exact:true});
+    assert.equal(await checklistDownload.isEnabled(),true,'Ceklis with all required fields should permit export');
     const source=page.locator('.document-page-source > article.bast-paper');
     assert.equal(await source.locator('.ba-source-checklist-table thead tr').count(),2,
       'Checklist must keep the two-tier source header');
