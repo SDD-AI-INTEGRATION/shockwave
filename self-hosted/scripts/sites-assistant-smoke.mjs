@@ -1785,7 +1785,7 @@ try {
       await page.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).first().fill('1234567');
       // Document source is intentionally hidden: the visible preview is a rendered PDF.
       // Assert the underlying value is correct without requiring the source cell to be visible.
-      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.bast-paper tbody td'))
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source > article.bast-paper tbody td'))
         .some(cell=>cell.textContent?.trim()==='Rp 1.234.567'));
     }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
@@ -1813,7 +1813,7 @@ try {
     const selectors=page.locator('.bast-template-selectors select');
     await selectors.nth(0).selectOption('Infrastructure');
     await selectors.nth(1).selectOption('ceklis');
-    const source=page.locator('.bast-paper');
+    const source=page.locator('.document-page-source > article.bast-paper');
     assert.equal(await source.locator('.ba-source-checklist-table thead tr').count(),2,
       'Checklist must keep the two-tier source header');
     // Other source renderers can use the same group-row styling; limit this
@@ -1862,8 +1862,9 @@ try {
     for(const [category,kind,cls] of sourceCases){
       await selectors.nth(0).selectOption(category);
       await selectors.nth(1).selectOption(kind);
-      await page.locator('.bast-paper .'+cls).waitFor({state:'attached'});
-      assert.equal(await page.locator('.bast-paper .ba-source').count(),1,
+      const paper=page.locator('.document-page-source > article.bast-paper');
+      await paper.locator('.'+cls).waitFor({state:'attached'});
+      assert.equal(await paper.locator(':scope > .ba-source').count(),1,
         'Source layout must not be mixed with a generic BAST layout: '+kind);
     }
   }
