@@ -1,3 +1,4 @@
+import {SafeDocumentLogo,documentLogoPng} from './safe-document-logo';
 import type { RefObject } from 'react';
 import { lessonAnswers, lessonCode, lessonDateLabel, type LessonData } from '../../../packages/shared/lesson-learned';
 import { buildDocumentPdf } from './document-export';
@@ -25,7 +26,7 @@ const signatureDate=(data:LessonData)=>[data.place?.trim(),lessonDateLabel(data.
 export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper:RefObject<HTMLElement>}){
   let offset=0;
   const header=(title:string)=><header className="document-letterhead lesson-paper-header">
-    {data.layout?.showLogo===true&&logo&&<img className="paper-logo" src={logo} alt="Logo SDD"/>}
+    {data.layout?.showLogo===true&&logo&&<SafeDocumentLogo className="paper-logo" logo={logo} alt="Logo SDD"/>}
     <h2>{title}</h2>
     <p className="document-number">{data.number||(data.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>
   </header>;
@@ -71,23 +72,7 @@ function CategoryPaper({category,offset}:{category:LessonData['categories'][numb
 }
 
 async function logoBytes(logo:string){
-  const response=await fetch(logo);
-  if(!response.ok)throw new Error('Logo dokumen gagal dimuat.');
-  const blob=await response.blob();
-  if(blob.type==='image/png')return new Uint8Array(await blob.arrayBuffer());
-  const url=URL.createObjectURL(blob);
-  try{
-    const image=new Image();
-    image.src=url;
-    await image.decode();
-    const scale=Math.min(1,480/image.naturalWidth,240/image.naturalHeight);
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
-    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    canvas.getContext('2d')!.drawImage(image,0,0,canvas.width,canvas.height);
-    const png=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Logo gagal dikonversi.')),'image/png'));
-    return new Uint8Array(await png.arrayBuffer());
-  }finally{URL.revokeObjectURL(url)}
+  return (await documentLogoPng(logo,480,240))?.bytes;
 }
 
 async function signaturePng(source?:string){

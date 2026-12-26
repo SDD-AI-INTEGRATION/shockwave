@@ -1,3 +1,4 @@
+import {awaitDocumentLogos} from './safe-document-logo';
 import { DownloadMenu, type DownloadFormat } from './download-menu';
 import { useRef, useState, type RefObject } from 'react';
 import { downloadFile } from './download';
@@ -196,6 +197,7 @@ function captureStyles(){
 }
 
 export async function buildDocumentPdf(element:HTMLElement,name:string){
+  await awaitDocumentLogos(element);
   const [{default:html2canvas},{jsPDF}]=await Promise.all([import('html2canvas'),import('jspdf')]);
   const documentPage=documentSettings(element);
   const contentWidth=documentPage.width-2*documentPage.margin;
@@ -426,6 +428,7 @@ export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onErro
     if(disabled||!document||working.current)return;
     working.current=true;setBusy(true);onError('');
     try{
+      await awaitDocumentLogos(document);
       if(format==='PDF')downloadFile(await buildDocumentPdf(document,name),name+'.pdf');
       else if(format==='Word')await wordDocument(blocks(document),name,documentSettings(document));
       else await excelDocument(blocks(document),name,documentSettings(document));

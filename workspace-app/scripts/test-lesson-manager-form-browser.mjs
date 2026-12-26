@@ -48,7 +48,9 @@ try{
  await logo.locator('input[type=file]').setInputFiles({name:'qa-logo.png',mimeType:'image/png',buffer:Buffer.from(bytes,'base64')});
  await page.waitForFunction(()=>window.qaLogoScope==='lesson-learned'&&window.qaLogo?.startsWith('data:image/webp'));
  await logo.getByRole('checkbox',{name:'Tampilkan Logo',exact:true}).check();
- await page.waitForFunction(()=>document.querySelector('.document-page-source .paper-logo')?.getAttribute('src')===window.qaLogo);
+ await page.waitForFunction(()=>{const images=[...document.querySelectorAll('.document-page-source .paper-logo')];return images.length===2&&images.every(image=>image.getAttribute('src')?.startsWith('data:image/png;base64,')&&image.complete&&image.naturalWidth===100&&image.naturalHeight===50)});
+ const renderedLogo=await page.locator('.document-page-source .paper-logo').first().evaluate(image=>{const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return Array.from(ctx.getImageData(50,25,1,1).data)});
+ assert.ok(renderedLogo[0]<40&&renderedLogo[1]>85&&renderedLogo[2]>170&&renderedLogo[3]===255,'approved logo pixels survived safe PNG reconstruction');
  const previewToggle=page.locator('.document-toolbar').getByRole('checkbox',{name:'Tampilkan logo',exact:true});
  assert.equal(await previewToggle.isChecked(),true);await previewToggle.uncheck();assert.equal(await logo.getByRole('checkbox',{name:'Tampilkan Logo',exact:true}).isChecked(),false);
  await previewToggle.check();

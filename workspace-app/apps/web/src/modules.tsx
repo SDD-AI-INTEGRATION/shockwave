@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { Signature } from './signature';
 import { TabWorkspace } from './choice-bar';
 import { NavIcon } from './nav-icon';
@@ -414,7 +415,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         disabled={riskDownloadBlocked} describedBy={riskDownloadBlocked?riskDownloadHintId:undefined}/></>}>
       <article ref={paper} className={'paper '+kind+'-paper'} {...paperLayout({...draft.layout,margin:25.4,font:draft.layout?.font??'Arial',size:draft.layout?.size??11,showLogo:showDocumentLogo})}>
         {kind==='mom'?<MomDocumentContents data={{...draft,logo:previewLogo}} project={momProject?{name:momProject.detail.name,code:momProject.code||momProject.id,customer:momProject.detail.customer}:undefined}/>:<header className="document-letterhead">
-          {previewLogo&&<img className="paper-logo" src={previewLogo} alt="Logo dokumen"/>}
+          {previewLogo&&<SafeDocumentLogo className="paper-logo" logo={previewLogo} alt="Logo dokumen"/>}
           {f.letterhead&&<p>{f.letterhead}</p>}
           <h2>{info.docTitle}</h2>
           {kind==='assignment'&&<p className="document-number">{f.number||(f.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>}

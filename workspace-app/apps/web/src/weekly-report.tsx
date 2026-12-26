@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { paperLayout } from './document-layout';
 import { LayoutControls } from './layout-controls';
 import { defaultLayout, type DocumentLayout } from '../../../packages/shared/document-layout';
@@ -191,7 +192,7 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
     <tbody>{rows.map(row=><tr key={row.id}><td>{row.name}</td><td>{percent(row.weight)}</td><td>{percent(row.planned)}</td><td>{percent(row.done)}</td></tr>)}</tbody></table>:<p>{empty}</p>}</>;
   return <article ref={paper} className="paper weekly-paper weekly-landscape" {...paperLayout(layout??defaultLayout,true)}>
     <section className="weekly-report-page" data-document-fit-page><header className="document-letterhead">
-      {layout?.showLogo!==false&&<img src={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
+      {layout?.showLogo!==false&&<SafeDocumentLogo logo={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
       <h2>Detail Proyek</h2>
       <p><strong>{project}</strong></p>
       <p>Minggu {week} · {dates[week]||'—'}</p>

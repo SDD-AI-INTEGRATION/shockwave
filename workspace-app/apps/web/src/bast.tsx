@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { useLoadingList, LoadingArea } from './loading-list';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { FieldLabel } from './form-controls';
@@ -457,7 +458,7 @@ function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft
   const ppn=f.ppn==='Tanpa keterangan'?'':' ('+f.ppn+')';
   return <>
     <header className="document-letterhead">
-      {showLogo&&<img className="paper-logo" src={savedLogo??logo} alt="Logo dokumen"/>}
+      {showLogo&&<SafeDocumentLogo className="paper-logo" logo={savedLogo??logo} alt="Logo dokumen"/>}
       <h2>{bastTemplates[kind].title}</h2>
       <p className="bast-work-title"><strong>{valueOrDash(f.work)}</strong></p>
       {isWork&&period&&<p>Periode pekerjaan {period}</p>}

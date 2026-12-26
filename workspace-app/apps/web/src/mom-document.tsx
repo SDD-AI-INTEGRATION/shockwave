@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { PaperFacts } from './paper-facts';
 import { participantGroups, participantNames } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
@@ -46,7 +47,7 @@ export function MomDocumentContents({data,project}:{data:MomDocumentData;project
   </footer>;
   return <>
     <header className="document-letterhead">
-      {data.logo!==''&&<img className="paper-logo" src={data.logo??defaultDocumentLogo} alt="Logo dokumen"/>}
+      {data.logo!==''&&<SafeDocumentLogo className="paper-logo" logo={data.logo??defaultDocumentLogo} alt="Logo dokumen"/>}
       <h2>Notulen Rapat</h2>
       <p className="document-number">{number||(f.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>
     </header>
