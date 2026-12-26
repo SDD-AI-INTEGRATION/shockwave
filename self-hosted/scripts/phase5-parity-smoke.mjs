@@ -726,10 +726,12 @@ try{
   const savedPreview=await readPreviewState(published.page);savedPreview.loggedIn=false;delete savedPreview.sessionUser;
   for(const role of roles){
     const referenceRole=await newPage('published',publishedOrigin,users[role.key].email,publicReferenceLogin.password,savedPreview);
-    // Compare canonical v133 against the explicitly selected legacy layout.
-    // The default modern dashboard for finance-enabled staff is separately
-    // exercised under real role ACL in sites-assistant-smoke.
-    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password,undefined,true);users[role.key].surface=productionRole;
+    // The modern dashboard is restricted to workspace administrators. Finance-enabled
+    // members already receive the standard layout, so preserve their actual default
+    // and compare its authorized behavior to v133 without forcing a layout override.
+    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password);users[role.key].surface=productionRole;
+    await productionRole.page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
+    assert.equal(await productionRole.page.getByRole('heading',{name:'Project Management',level:1,exact:true}).count(),0,'Non-admin retains the standard Dashboard layout');
     assert.deepEqual(await matchedRole(productionRole,role),await matchedRole(referenceRole,role));
     report.comparisons.push({name:'matched '+role.key+' role on desktop/mobile',status:'passed'});
   }
