@@ -1816,8 +1816,11 @@ try {
     const source=page.locator('.bast-paper');
     assert.equal(await source.locator('.ba-source-checklist-table thead tr').count(),2,
       'Checklist must keep the two-tier source header');
-    assert.equal(await source.locator('.ba-source-group-row').count(),4,
-      'Checklist must keep the four source categories A-D');
+    // Other source renderers can use the same group-row styling; limit this
+    // assertion to the checklist table's own body and verify exact A-D labels.
+    const checklistGroups=await source.locator('.ba-source-checklist-table tbody > tr.ba-source-group-row th:first-child').allTextContents();
+    assert.deepEqual(checklistGroups.map(label=>label.trim()),['A','B','C','D'],
+      'Checklist must keep its four source categories in the intended order');
     assert.equal(await source.locator('[data-document-page-break]').count(),1,
       'Checklist must keep the separate sign-off page');
     assert.equal(await source.locator('.ba-source-sign-table td').count(),9,
