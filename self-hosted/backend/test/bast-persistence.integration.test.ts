@@ -16,9 +16,11 @@ const draft={kind:'pekerjaan',projectId:'',fields,billing};
 test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
  assert.deepEqual(validateSitesBast(draft),draft);
  // BA Ceklis signatureDate was introduced after existing drafts had been persisted.
- assert.deepEqual(validateSitesBast({...draft,kind:'ceklis'}),{...draft,kind:'ceklis'});
- assert.equal(validateSitesBast({...draft,kind:'ceklis',fields:{...fields,signatureDate:'2027-06-01'}}).fields.signatureDate,'2027-06-01');
- assert.throws(()=>validateSitesBast({...draft,kind:'ceklis',fields:{...fields,signatureDate:'2027-02-30'}}));
+ // Ceklis does not support billing; never reuse the work-handover fixture's invoice.
+ const checklistDraft={...draft,kind:'ceklis',billing:[]};
+ assert.deepEqual(validateSitesBast(checklistDraft),checklistDraft);
+ assert.equal(validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-06-01'}}).fields.signatureDate,'2027-06-01');
+ assert.throws(()=>validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-02-30'}}));
  assert.deepEqual(validateSitesBast({...draft,showLogo:false}),{...draft,showLogo:false});
  assert.throws(()=>validateSitesBast({...draft,showLogo:'false'}));
  for(const data of [
