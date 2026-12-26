@@ -10,6 +10,6 @@ function App(){
   const [list,updateList]=useState(initialProjectListState);
   const scroll=useRef(0);
   const financeAccess=new URLSearchParams(location.search).get('finance')==='1';
-  return <Projects userId={financeAccess?'fixture-admin':'fixture-user'} projects={projects} workflowProjects={projects} catalogError="" canImport={false} canManage={false} financeAccess={financeAccess} reload={async()=>{}} notify={()=>{}} openProject={()=>{}} renderDrawer={()=>null} list={list} updateList={updateList} scroll={scroll}/>;
+  return <Projects userId={financeAccess?'fixture-admin':'fixture-user'} projects={projects} workflowProjects={projects} catalogError="" catalog={{customerId:[],pmId:[],salesId:[]}} canImport={financeAccess} canManage={false} financeAccess={financeAccess} reload={async()=>{}} notify={()=>{}} openProject={()=>{}} renderDrawer={()=>null} list={list} updateList={updateList} scroll={scroll}/>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

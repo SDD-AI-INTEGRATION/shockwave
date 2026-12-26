@@ -28,6 +28,21 @@ try{
   const errors=[]; page.on('pageerror',error=>errors.push(error.message));
   for(const finance of [false,true]){
     await page.goto(origin+'/__master-project-test?finance='+(finance?'1':'0'));
+    const heading=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Proyek',exact:true})});
+    await heading.getByRole('button',{name:'Excel',exact:true}).click();
+    const excelMenu=heading.getByRole('menu',{name:'Excel',exact:true});
+    assert.equal(await excelMenu.getByRole('menuitem',{name:'Impor Excel',exact:true}).count(),finance?1:0,'Only admin may import');
+    assert.equal(await excelMenu.getByRole('menuitem',{name:'Unduh data proyek (.xlsx)',exact:true}).count(),1);
+    assert.equal(await excelMenu.getByRole('menuitem',{name:'Unduh template kosong (.xlsx)',exact:true}).count(),1);
+    if(finance){
+      await excelMenu.getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
+      const importer=page.getByRole('dialog',{name:'Impor Excel'});
+      await importer.waitFor();
+      await importer.getByLabel('Jenis impor',{exact:true}).selectOption('operational');
+      await importer.getByRole('button',{name:'Unduh template proyek operasional',exact:true}).waitFor();
+      await importer.getByRole('button',{name:'Tutup',exact:true}).first().click();
+      await importer.waitFor({state:'hidden'});
+    }else await page.keyboard.press('Escape');
     const table=page.getByRole('region',{name:'Daftar proyek'}).getByRole('table');
     await table.getByText('Synthetic A',{exact:true}).waitFor();
     const headers=()=>table.locator('thead th').allTextContents();

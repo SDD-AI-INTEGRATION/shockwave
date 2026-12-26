@@ -16,7 +16,9 @@ try {
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
   async function imports(prefix) {
-    await page.getByRole('button',{name:'Impor Excel',exact:true}).first().click();
+    const heading=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Proyek',exact:true})});
+    await heading.getByRole('button',{name:'Excel',exact:true}).click();
+    await heading.getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Impor Excel'});
     await dialog.waitFor();
     const mode=dialog.getByLabel('Jenis impor',{exact:true});

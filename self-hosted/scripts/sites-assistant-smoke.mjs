@@ -427,7 +427,8 @@ try {
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
   await page.goto(origin+'/#projects');
-  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+  await page.locator('.page-heading').getByRole('button',{name:'Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel'});
   assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
   await importer.getByLabel('Jenis impor',{exact:true}).selectOption('portfolio');
@@ -1097,11 +1098,12 @@ try {
   assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
   // Dashboard uses the direct report export. Master Project still provides the template.
   assert.equal(await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
+  assert.equal(await projectHeader.getByRole('button',{name:'Excel',exact:true}).count(),0);
   await page.goto(origin+'/#projects');
   const masterHeader=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Proyek',exact:true})});
-  await masterHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await masterHeader.getByRole('button',{name:'Excel',exact:true}).click();
   const emptyTemplateDownload=page.waitForEvent('download');
-  await masterHeader.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click();
+  await masterHeader.getByRole('menuitem',{name:'Unduh template kosong (.xlsx)',exact:true}).click();
   const emptyTemplateFile=await emptyTemplateDownload;
   assert.equal(emptyTemplateFile.suggestedFilename(),'Template-Kosong-Data-Proyek.xlsx');
   const emptyTemplateXml=unzipSync(await buffer(await emptyTemplateFile.createReadStream()));
@@ -1220,8 +1222,8 @@ try {
   assert.equal(financialBeforeNative.length,5,'Compare every report financial metric before adding a native project');
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
-  await page.getByRole('button',{name:'Tambah proyek',exact:true}).first().click();
-  const form=page.getByRole('dialog',{name:'Tambah proyek'});
+  await page.getByRole('button',{name:'Tambah Proyek',exact:true}).first().click();
+  const form=page.getByRole('dialog',{name:'Tambah Proyek'});
   await form.locator('input[name=name]').fill('Proyek Bersama QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
   await form.locator('input[name=value]').fill('1234567');
@@ -1416,7 +1418,7 @@ try {
   // drawer navigation and actual downloaded workbook, not just the search UI.
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
-  await page.getByRole('button',{name:'Tambah proyek',exact:true}).first().click();
+  await page.getByRole('button',{name:'Tambah Proyek',exact:true}).first().click();
   await form.locator('input[name=name]').fill('Proyek Pilihan QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
   await form.getByRole('button',{name:'Simpan proyek'}).click();
@@ -1439,6 +1441,7 @@ try {
   await currentList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
   assert.equal(await currentList.locator('table.data-table tbody tr').count(),2,'Selected IDs constrain the unified project list');
   assert.equal(await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
+  assert.equal(await projectHeader.getByRole('button',{name:'Excel',exact:true}).count(),0);
   const pickedReportDownload=page.waitForEvent('download');
   await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
   const pickedReportWorkbook=strFromU8(unzipSync(await buffer(await (await pickedReportDownload).createReadStream()))['xl/sharedStrings.xml']);
@@ -1969,7 +1972,8 @@ try {
   const splitBytes=Buffer.from(zipSync(splitParts));
   async function publishSplit(bytes,name,revision,integrate=false,expectedRows=[splitValues],impactText='0 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik'){
     await page.goto(origin+'/#projects');
-    await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('button',{name:'Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
     assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
     await importer.getByLabel('Jenis impor',{exact:true}).selectOption('portfolio');
     await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
