@@ -55,10 +55,10 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
   const sorted=sortedLogbook(rows);
   const table:Column<LogbookEntry>[]=[
     {id:'date',label:'Tanggal',sort:row=>row.date,className:'logbook-date',render:row=>dateLabel(row.date)},
-    {id:'activity',label:'Aktivitas',render:row=><strong>{row.activity}</strong>},
-    {id:'owner',label:'PIC',render:row=>row.owner||'—'},
-    {id:'result',label:'Hasil / catatan',render:row=><span className="pre-wrap">{row.result||'—'}</span>},
-    {id:'files',label:'Lampiran',render:row=>row.files?.length?<div className="logbook-files">{row.files.map(file=><button type="button" className="table-link" key={file.id} onClick={()=>downloadLogFile(file)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
+    {id:'activity',label:'Aktivitas',sort:row=>row.activity,render:row=><strong>{row.activity}</strong>},
+    {id:'owner',label:'PIC',sort:row=>row.owner??'',render:row=>row.owner||'—'},
+    {id:'result',label:'Hasil / catatan',sort:row=>row.result??'',render:row=><span className="pre-wrap">{row.result||'—'}</span>},
+    {id:'files',label:'Lampiran',sort:row=>row.files?.length??0,render:row=>row.files?.length?<div className="logbook-files">{row.files.map(file=><button type="button" className="table-link" key={file.id} onClick={()=>downloadLogFile(file)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
   ];
   if(editable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
     <ActionMenu label={'Aksi '+row.activity} triggerLabel="Aksi" disabled={busy||!!form} items={[
@@ -141,9 +141,7 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
       <div className="heading-actions space-top"><Button className="button" type="button" disabled={busy||fileBusy} onClick={()=>{setForm(null);setError('')}}>Batal</Button><Button className="button primary" disabled={busy||fileBusy}>{busy?'Menyimpan…':'Simpan catatan'}</Button></div>
     </form>}
     {logbook.error?<div className="padded"><ErrorBox message={logbook.error}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>
-    :logbook.record?<><DataTable rows={expanded?sorted:sorted.slice(0,2)} columns={table} rowKey={row=>row.id} empty="Belum ada aktivitas yang dicatat untuk minggu ini."/>
-      {rows.length>2&&<div className="ops-more"><Button className="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'Ringkas catatan':'Lihat semua catatan ('+rows.length+')'}</Button></div>}</>
-    :<p className="padded muted" role="status">Memuat Log Book…</p>}
+    :logbook.record?<DataTable rows={sorted} columns={table} rowKey={row=>row.id} empty="Belum ada aktivitas yang dicatat untuk minggu ini."/> :<p className="padded muted" role="status">Memuat Log Book…</p>}
     {error&&!form&&<div className="padded"><ErrorBox message={error}/><Button className="button" onClick={()=>{setError('');logbook.reload()}}>Muat ulang Log Book</Button></div>}
     {remove&&<ConfirmDialog title="Hapus catatan" object={remove.activity} consequence={'Catatan dan lampirannya akan dihapus dari Log Book minggu '+week+'.'} confirmLabel="Hapus catatan" deleteAction onConfirm={()=>{
       setRemove(null);

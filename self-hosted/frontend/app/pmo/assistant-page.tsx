@@ -61,7 +61,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
             ]),
           }),
         });
-        if(!response.ok || !response.body) throw new Error('Streaming Tanya Asisten tidak tersedia.');
+        if(!response.ok || !response.body) throw new Error('Streaming Tanya AI tidak tersedia.');
         const reader=response.body.getReader();
         const decoder=new TextDecoder();
         let buffer='',answer='';

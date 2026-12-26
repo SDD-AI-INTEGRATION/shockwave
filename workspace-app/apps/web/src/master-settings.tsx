@@ -107,17 +107,17 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
         </Select>
       </div>
       {error&&editing===undefined&&!confirmation&&<div className="padded"><ErrorBox message={error}/></div>}
-      <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} paginate={false}
+      <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} tableClassName="master-data-table"
         onRowClick={onOpenUnit}
         rowClass={row=>row.id===selectedUnitId?'department-selected':''}
         renderExpandedRow={row=>row.id===selectedUnitId?unitDetails:null}
         empty={query.trim()||filter!=='all'?'Tidak ada data yang cocok.':'Belum ada data '+label+'.'} columns={[
           {id:'name',label:'Nama',sort:row=>row.name,render:row=><><strong>{row.name}</strong>
             {row.userId&&<small className="block muted">{directory.people.find(person=>person.id===row.userId)?.email}</small>}</>},
-          ...(isPerson?[{id:'unit',label:'Unit',render:(row:MasterEntry)=>unitName(directory.people.find(person=>person.id===row.userId)?.unitId??row.unitId)||'—'}]:
-            [{id:'code',label:'Kode',render:(row:MasterEntry)=>row.code||'—'}]),
-          ...(kind==='customer'?[{id:'shortName',label:'Nama singkat',render:(row:MasterEntry)=>row.shortName||'—'}]:[]),
-          {id:'status',label:'Status',render:row=><Pill tone={row.active?'green':'neutral'}>{row.active?'Aktif':'Nonaktif'}</Pill>},
+          ...(isPerson?[{id:'unit',label:'Unit',sort:(row:MasterEntry)=>unitName(directory.people.find(person=>person.id===row.userId)?.unitId??row.unitId),render:(row:MasterEntry)=>unitName(directory.people.find(person=>person.id===row.userId)?.unitId??row.unitId)||'—'}]:
+            [{id:'code',label:'Kode',sort:(row:MasterEntry)=>row.code||'',render:(row:MasterEntry)=>row.code||'—'}]),
+          ...(kind==='customer'?[{id:'shortName',label:'Nama singkat',sort:(row:MasterEntry)=>row.shortName||'',render:(row:MasterEntry)=>row.shortName||'—'}]:[]),
+          {id:'status',label:'Status',className:'master-status-column',sort:row=>row.active?'Aktif':'Nonaktif',render:row=><Pill tone={row.active?'green':'neutral'}>{row.active?'Aktif':'Nonaktif'}</Pill>},
           {id:'action',label:'Tindakan',render:row=><div className="row-actions">
             {onOpenUnit&&<Button type="button" className="button compact" aria-expanded={row.id===selectedUnitId} onClick={()=>onOpenUnit(row)}>Role akses</Button>}
             <Button type="button" className="icon-button" aria-label={'Edit '+row.name} title="Edit" onClick={()=>edit(row)}><Pencil size={16}/></Button>

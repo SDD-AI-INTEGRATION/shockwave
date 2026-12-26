@@ -10,6 +10,14 @@ import { audit, parse, transaction } from "./db.js";
 import { tokenHash } from "./security.js";
 import { sessionCookie } from "./sessions.js";
 
+const emptyDocumentIdentity={companyName:'',companyAddress:'',companyEmail:'',description:''};
+const documentIdentitySchema=z.object({
+  companyName:z.string().trim().max(200),
+  companyAddress:z.string().trim().max(1000),
+  companyEmail:z.string().trim().max(254).refine(value=>value===''||z.email().safeParse(value).success,'Email perusahaan tidak valid.'),
+  description:z.string().trim().max(1000),
+}).strict();
+
 @Controller("api/auth")
 export class AccountSettingsController {
   constructor(@Inject("DB") private readonly db: Pool) {}
@@ -60,6 +68,26 @@ export class AccountSettingsController {
       "UPDATE users SET appearance=coalesce(appearance,'{}'::jsonb) || $1::jsonb WHERE id=$2 RETURNING appearance",
       [JSON.stringify(input.data),user.id]);
     return {...defaultAppearance,collapsed:false,...row.appearance};
+  }
+
+  @Get("document-identity")
+  async documentIdentity(@Req() req:Request){
+    const user=await currentUser(this.db,req);
+    if(user.role!=='admin')throw new ForbiddenException();
+    const {rows:[row]}=await this.db.query("SELECT identity FROM document_identity WHERE singleton=true");
+    const validated=documentIdentitySchema.safeParse(row?.identity);
+    return validated.success?validated.data:emptyDocumentIdentity;
+  }
+
+  @Patch("document-identity")
+  async saveDocumentIdentity(@Req() req:Request,@Body() body:unknown){
+    checkOrigin(req);
+    const user=await currentUser(this.db,req);writeAccess(user);
+    if(user.role!=='admin')throw new ForbiddenException();
+    const identity=parse(documentIdentitySchema,body);
+    await this.db.query("INSERT INTO document_identity(singleton,identity) VALUES(true,$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET identity=excluded.identity",
+      [JSON.stringify(identity)]);
+    return identity;
   }
 
   @Get("sessions")

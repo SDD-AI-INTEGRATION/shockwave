@@ -273,7 +273,7 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
               <div className="span-full risk-score">
                 <span>Tingkat risiko terhitung</span><Pill tone={riskTone(level)}>{level}</Pill>
               </div>
-              <FormField className="span-full risk-section-title" label="Rencana respons"><Textarea grow="note" rows={2} aria-label={'Rencana respons risiko '+(index+1)}
+              <FormField className="span-full risk-section-title" label="Tindak lanjut"><Textarea grow="note" rows={2} aria-label={'Tindak lanjut risiko '+(index+1)}
                 placeholder="Konfirmasi perubahan dengan pemilik proyek"
                 value={risk.response} disabled={busy} readOnly={!canEdit} onChange={event=>change(risk.id,{response:event.target.value})}/></FormField>
               {canEdit&&<div className="span-full split risk-record-actions">

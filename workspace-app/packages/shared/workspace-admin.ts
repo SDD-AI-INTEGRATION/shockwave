@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const workspaceMenus=[
   ['dashboard','Dashboard'],['projects','Proyek'],['meetings','Rapat korporat'],['assignment','Penunjukan PM'],
   ['risk','Daftar risiko'],['operations','Operasional'],['mom','Notulen (MOM)'],
-  ['bast','BAST'],['lesson-learned','Lesson Learned'],['assistant','Tanya asisten'],
+  ['bast','BAST'],['lesson-learned','Lesson Learned'],['assistant','Tanya AI'],
 ] as const;
 export type WorkspaceMenu=typeof workspaceMenus[number][0];
 const menu=z.enum(['dashboard','projects','meetings','assignment','risk','operations','mom','bast','lesson-learned','assistant']);

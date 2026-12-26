@@ -210,6 +210,7 @@ function SettingsProfile({user}:{user:User}){
       </div>
       <dl className="detail-grid settings-profile-details">
         <div><dt>Email</dt><dd>{user.email||'—'}</dd></div>
+        <div><dt>Department</dt><dd>{user.departmentName||'Belum ditetapkan'}</dd></div>
         {user.nik&&<div><dt>NIK</dt><dd>{user.nik}</dd></div>}
       </dl>
     </div>
@@ -285,8 +286,8 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
-        {selfHosted&&!user.demo&&<details className="space-top"><summary>Passkey</summary><PasskeySettings notify={notify}/></details>}
       </section>
+      {selfHosted&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
@@ -342,7 +343,7 @@ function AuditLog({logs}:{logs:Log[]}) {
     {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
     {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor??'Sistem'},
     {id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},
-    {id:'about',label:'Objek',render:l=>l.subject},
+    {id:'about',label:'Objek',sort:l=>l.subject??'',render:l=>l.subject},
   ]} empty="Belum ada aktivitas."/></section>;
 }
 
@@ -374,7 +375,7 @@ export function Audit() {
         {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor||'Sistem'},
         {id:'menu',label:'Menu',sort:auditMenu,render:auditMenu},
         {id:'code',label:'Aksi',sort:l=>auditCode(l.action),render:l=><Pill>{auditCode(l.action)}</Pill>},
-        {id:'about',label:'Objek / aktivitas',render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
+        {id:'about',label:'Objek / aktivitas',sort:l=>(l.subject??'')+' '+l.action,render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
       ]} empty="Belum ada aktivitas."/> : !error&&<PendingStatus message="Memuat log aktivitas…"/>}
     </section>
   </>;
@@ -398,8 +399,8 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
   return <><Heading title="Pengguna & audit" description="Kelola akses dan tinjau aktivitas ruang kerja." actions={<Button className="button primary" onClick={()=>{setError('');setAdding(true)}}><Plus size={17}/> Tambah pengguna</Button>}/>{error&&!adding&&<ErrorBox message={error}/>}<section className="panel"><div className="table-heading spaced"><h2>Pengguna</h2><button className={'chip '+(locked?'filter-selected':'')} onClick={()=>setLocked(!locked)}>Terkunci</button></div><DataTable rows={people.filter(p=>!locked||p.locked)} rowKey={p=>p.id} columns={[
     {id:'name',label:'Nama',sort:p=>p.name,render:p=><><strong>{p.name}</strong><br/><small>{p.email}</small></>},
     {id:'role',label:'Peran',sort:p=>p.role,render:p=>p.id===user.id||p.demo?roleNames[p.role]:<Select aria-label={'Peran '+p.name} value={p.role} onChange={e=>patch(p.id,{role:e.target.value})}>{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select>},
-    {id:'state',label:'Status',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
-    {id:'mfa',label:'MFA',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
+    {id:'state',label:'Status',sort:p=>p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
+    {id:'mfa',label:'MFA',sort:p=>p.mfa?'Aktif':'Belum aktif',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
     {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<Button className="button compact" onClick={()=>patch(p.id,{unlock:true})}>Buka kunci</Button>}<Button className="button compact" onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?'Aktifkan':'Nonaktifkan'}</Button>{p.mfa&&<Button className="button compact" onClick={()=>setResetAccount(p)}>Reset MFA</Button>}</div>},
   ]}/></section><AuditLog logs={logs}/>
   {resetAccount&&<ConfirmDialog title="Reset MFA" object={resetAccount.name}

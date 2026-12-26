@@ -45,6 +45,8 @@ small{font-size:12px}
 .nav-item{width:100%;height:39px;display:flex;align-items:center;gap:10px;border:0;border-radius:7px;color:var(--text);background:none;text-align:left;padding:0 10px;margin:2px 0;font-size:var(--type-ui);font-weight:600;position:relative;white-space:nowrap}
 .nav-icon{display:inline-block;flex:none;width:19px;height:19px;background:currentColor;mask:var(--nav-icon) center / contain no-repeat}.nav-item .nav-icon{color:var(--muted)}
 .rail-toggle-icon{width:19px;height:19px;flex:none;color:var(--muted)}
+.rail>.rail-toggle{flex-shrink:0;margin-bottom:12px}
+.command-pagination{justify-content:space-between;flex-wrap:wrap;font-size:var(--type-meta);padding-top:8px;border-top:1px solid var(--line)}
 .nav-item:hover{background:var(--soft)}
 .nav-item[aria-current=page]{background:var(--active);color:var(--ink);font-weight:650}
 .nav-item[aria-current=page]:before{content:'';position:absolute;left:-13px;height:21px;width:3px;background:var(--focus);border-radius:0 4px 4px 0}
@@ -1195,7 +1197,23 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .settings-section-heading p{color:var(--muted);margin:.1rem 0 0;font-size:var(--type-ui);line-height:1.45}
 .settings-sections > section > .settings-section-heading{margin-block-end:var(--space-3)}
 .settings-document>.settings-section-heading{margin-block-end:var(--space-3)}
+.workspace-master{width:100%;max-width:none;min-width:0}
 .workspace-master .table-toolbar{justify-content:flex-start;flex-wrap:wrap}
+.workspace-master .table-scroll,.workspace-master .data-table{width:100%;max-width:none}
+.master-data-table .master-status-column{white-space:nowrap;width:8rem;text-align:center}
+.master-data-table .master-status-column .table-sort{justify-content:center}
+.master-data-table td:last-child .row-actions{justify-content:flex-end;flex-wrap:wrap}
+.data-table .col-number{width:3.25rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.data-table tbody tr.data-row-even:not(.department-selected,.snapshot-conclusion-red,.snapshot-conclusion-amber,.snapshot-conclusion-green)>td{background:color-mix(in srgb,var(--panel) 94%,var(--muted) 6%)}
+.data-table tbody tr.data-row-even.clickable:hover>td{background:var(--soft)}
+.data-table-search{justify-content:flex-start;flex-wrap:wrap}
+.data-table-search>input{max-width:24rem;flex:1 1 15rem}
+.data-table-search>select{width:auto;min-width:10rem}
+.workspace-user-table{min-width:42rem}
+.workspace-user-table td{overflow-wrap:anywhere}
+.workspace-user-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.workspace-user-filters .settings-search{flex:1 1 18rem}
+.workspace-user-filters select{width:auto;min-width:8rem}
 .workspace-master .data-table tr.department-selected>td{background:var(--soft)}
 .workspace-master .data-table tr.table-expanded-row>td{padding:var(--space-4);background:var(--soft);white-space:normal}
 .department-role-details{display:grid;gap:var(--space-3);min-width:0}
@@ -1361,8 +1379,10 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .risk-paper-map td.risk-map-print-red{background:#fbe2e4;color:#902f40}
 .document-zoom{display:flex;align-items:center;gap:var(--space-2);font-size:var(--type-meta);font-variant-numeric:tabular-nums}
 .document-zoom input[type=range]{width:clamp(4rem,11vw,8rem);padding:0;min-height:24px;accent-color:var(--focus)}
-.document-sheet-scroll{width:100%;min-width:0;overflow:auto;padding-block:var(--space-1)}
-.document-sheet-scroll .document-sheet{margin-inline:auto}
+.document-sheet-scroll{width:100%;min-width:0;max-height:65dvh;overflow:auto;padding:var(--space-1);overscroll-behavior:contain;scroll-padding-top:var(--space-1)}
+.document-sheet-scroll .document-sheet{margin:0 auto var(--space-3);max-width:none;position:relative}
+.document-sheet-scroll .document-sheet:last-child{margin-bottom:0}
+.document-preview:fullscreen .document-sheet-scroll{max-height:calc(100dvh - 150px)}
 @media(prefers-reduced-motion:reduce){:is(.record-toggle svg,.risk-disclosure-icon){transition:none}}
 
 .document-editor .document-logo-control,.bast-editor .document-logo-control,[aria-labelledby=risk-register-title] .document-logo-control{margin-block-start:var(--space-3)}

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { ProjectRow } from '../../../packages/shared/domain';
 import type { ProjectCatalog } from '../../../packages/shared/project-entry';
 import { downloadImportReport, downloadMasterProjectTemplate, projectImportTemplate, readProjectImport, type ImportReview } from './project-workbook';
-import { Button, ConfirmDialog, api, Dialog, ErrorBox, PendingButton, PendingStatus, Pill } from './ui';
+import { Button, ConfirmDialog, api, DataTable, Dialog, ErrorBox, PendingButton, PendingStatus, Pill } from './ui';
 
 type ImportMode='portfolio'|'operational';
 
@@ -102,13 +102,12 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
       {stage==='result'&&<p ref={node=>{stageHeading.current=node}} tabIndex={-1} role="status"><strong>{saved} berhasil</strong> · {invalid+missing+(commitError?valid.length:0)} gagal · {duplicates+empty} dilewati</p>}
       {(stage==='preview'||stage==='result')&&<>
         {stage==='preview'&&<p ref={node=>{stageHeading.current=node}} tabIndex={-1} role="status"><strong>{valid.length+invalid+missing+duplicates+empty} baris dibaca</strong> · {valid.length} data baru · {invalid} tidak valid · {missing} referensi belum tersedia · {duplicates} kemungkinan duplikat · {empty} kosong</p>}
-        <table className="project-import-table">
-          <thead><tr><th>Baris</th><th>Proyek</th><th>Hasil</th><th>Keterangan</th></tr></thead>
-          <tbody>{review.map(row=><tr key={row.row}><td>{row.row}</td><td>{row.name||'—'}</td>
-            <td><Pill tone={row.status==='valid'&&!commitError?'green':row.status==='empty'?'neutral':'amber'}>
-              {stage==='result'&&row.status==='valid'?(saved?'Berhasil':'Gagal'):labels[row.status]}</Pill></td>
-            <td>{stage==='result'&&row.status==='valid'?(commitError||'Proyek ditambahkan.'):row.message}</td></tr>)}</tbody>
-        </table>
+        <DataTable tableClassName="project-import-table" rows={review} rowKey={row=>String(row.row)} columns={[
+          {id:'source-row',label:'Baris Excel',sort:row=>row.row,render:row=>row.row},
+          {id:'project',label:'Proyek',sort:row=>row.name||'',render:row=>row.name||'-'},
+          {id:'status',label:'Hasil',sort:row=>stage==='result'&&row.status==='valid'?(saved?'Berhasil':'Gagal'):labels[row.status],render:row=><Pill tone={row.status==='valid'&&!commitError?'green':row.status==='empty'?'neutral':'amber'}>{stage==='result'&&row.status==='valid'?(saved?'Berhasil':'Gagal'):labels[row.status]}</Pill>},
+          {id:'message',label:'Keterangan',sort:row=>stage==='result'&&row.status==='valid'?(commitError||'Proyek ditambahkan.'):row.message,render:row=>stage==='result'&&row.status==='valid'?(commitError||'Proyek ditambahkan.'):row.message}
+        ]}/>
       </>}
     </div>
     <div className="dialog-actions">

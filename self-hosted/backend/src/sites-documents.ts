@@ -192,7 +192,10 @@ export class SitesDocumentsController {
           const {rows:[author]}=await c.query('SELECT name FROM users WHERE id=$1 AND active',[authorId]);
           if(!author)throw new BadRequestException('Penyusun tidak aktif.');
           f.authorId=authorId;f.author=author.name;
-          f.number=old?.data.fields?.number||await riskNumber(c,f.date);
+          // Existing legacy reservations remain stable; new drafts never consume a number.
+          if(old?.data.fields?.number)f.number=old.data.fields.number;
+          else if(input.publish)f.number=await riskNumber(c,f.date);
+          else delete f.number;
           if(input.publish)f.issued='true';
         }
       }

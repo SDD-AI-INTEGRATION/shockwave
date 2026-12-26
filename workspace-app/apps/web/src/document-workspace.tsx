@@ -105,7 +105,7 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
   const [error,setError]=useState('');
   const [rendering,setRendering]=useState(true);
   const stage=useRef<HTMLElement>(null);
-  const sheet=useRef<HTMLDivElement>(null);
+  const scroll=useRef<HTMLDivElement>(null);
   const retryRender=useRef<()=>void>();
   const [fullscreen,setFullscreen]=useState(false);
   const fullscreenLabel=fullscreen?'Keluar dari layar penuh':'Layar penuh';
@@ -167,7 +167,17 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
 
   function goTo(next:number){
     setPage(next);
-    sheet.current?.scrollIntoView({block:'nearest'});
+    const container=scroll.current;
+    const sheet=container?.querySelector<HTMLElement>('[data-preview-page="'+next+'"]');
+    if(container&&sheet)container.scrollTo({top:container.scrollTop+sheet.getBoundingClientRect().top-container.getBoundingClientRect().top});
+  }
+
+  function trackPage(){
+    const container=scroll.current;if(!container)return;
+    const bounds=container.getBoundingClientRect();
+    const sheets=[...container.querySelectorAll<HTMLElement>('[data-preview-page]')];
+    const nearest=sheets.find(sheet=>sheet.getBoundingClientRect().bottom>bounds.top+8);
+    if(nearest)setPage(Number(nearest.dataset.previewPage));
   }
 
   return <section ref={stage} className={'paper-stage document-preview '+className} aria-label="Pratinjau dokumen">
@@ -194,19 +204,36 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
       {rendering&&(pdf?<p className="muted" role="status">Memperbarui pratinjau…</p>:
         <div className="preview-loading" role="status"><span className="pending-spinner" aria-hidden="true"/> Memuat pratinjau dokumen…</div>)}
       {pdf&&<>
-        {pdf.numPages>1&&<div className="heading-actions document-page-navigation">
+        <div className="heading-actions document-page-navigation">
           <button type="button" className="icon-button" title="Halaman sebelumnya" aria-label="Halaman sebelumnya" disabled={page===1} onClick={()=>goTo(page-1)}><ChevronLeft size={17}/></button>
           <span aria-live="polite">Halaman {page} / {pdf.numPages}</span>
           <button type="button" className="icon-button" title="Halaman berikutnya" aria-label="Halaman berikutnya" disabled={page===pdf.numPages} onClick={()=>goTo(page+1)}><ChevronRight size={17}/></button>
-        </div>}
-        <div className="document-sheet-scroll">
-          <div className="document-sheet" ref={sheet} style={{width:'min('+zoom+'%, '+(landscape?297:210)*zoom/100+'mm)',aspectRatio:landscape?'297 / 210':undefined}}>
-            <PdfPage pdf={pdf} page={page} showStatus={showRefreshStatus&&!rendering}/>
-          </div>
+        </div>
+        <div className="document-sheet-scroll" ref={scroll} onScroll={trackPage} tabIndex={0} aria-label="Gulir halaman dokumen">
+          {Array.from({length:pdf.numPages},(_,index)=><PreviewSheet key={index+1} pdf={pdf} page={index+1} zoom={zoom} landscape={landscape} showStatus={showRefreshStatus&&!rendering}/>)}
         </div>
       </>}
     </div>
   </section>;
+}
+
+function PreviewSheet({pdf,page,zoom,landscape,showStatus}:{pdf:PDFDocumentProxy;page:number;zoom:number;landscape:boolean;showStatus:boolean}){
+  const sheet=useRef<HTMLDivElement>(null);
+  const [visible,setVisible]=useState(false);
+  const [wide,setWide]=useState(landscape);
+  useEffect(()=>{
+    let active=true;
+    void pdf.getPage(page).then(result=>{if(active){const size=result.getViewport({scale:1});setWide(size.width>size.height)}}).catch(()=>{});
+    return ()=>{active=false};
+  },[pdf,page]);
+  useEffect(()=>{
+    const node=sheet.current;if(!node)return;
+    const observer=new IntersectionObserver(entries=>setVisible(entries.some(entry=>entry.isIntersecting)),{root:node.parentElement,rootMargin:'300px'});
+    observer.observe(node);return ()=>observer.disconnect();
+  },[]);
+  return <div ref={sheet} data-preview-page={page} className="document-sheet" style={{width:'min('+zoom+'%, '+(wide?297:210)*zoom/100+'mm)',aspectRatio:wide?'297 / 210':'210 / 297'}}>
+    {visible&&<PdfPage pdf={pdf} page={page} showStatus={showStatus}/>}
+  </div>;
 }
 
 function PdfPage({pdf,page,showStatus}:{pdf:PDFDocumentProxy;page:number;showStatus:boolean}){

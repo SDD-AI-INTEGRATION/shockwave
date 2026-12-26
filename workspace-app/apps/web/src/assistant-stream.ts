@@ -14,7 +14,7 @@ export async function streamAssistant(
   });
   if(!response.ok){
     if(response.status===401)window.dispatchEvent(new Event('shockwave-session-expired'));
-    throw new Error(response.status===403?'Akses Tanya Asisten tidak diizinkan.':`Tanya Asisten gagal (HTTP ${response.status}).`);
+    throw new Error(response.status===403?'Akses Tanya AI tidak diizinkan.':`Tanya AI gagal (HTTP ${response.status}).`);
   }
   if(!response.body)throw new Error('Streaming tidak tersedia pada koneksi ini.');
   const reader=response.body.getReader();

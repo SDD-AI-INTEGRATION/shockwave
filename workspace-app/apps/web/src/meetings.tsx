@@ -243,7 +243,7 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
       {id:'title',label:'Judul',sort:r=>r.title,render:r=><><button className="table-link" onClick={()=>open(r,r.status==='final'?'preview':'work')}>{r.title}</button><small className="block muted">{r.projects.length} proyek</small></>},
       {id:'status',label:'Status',sort:r=>r.status,render:r=><Pill tone={r.status==='final'?'green':'neutral'} dot>{r.status==='final'?'Final':'Draf'}</Pill>},
       {id:'review',label:'Tinjauan',sort:r=>r.projects.filter(p=>p.review.status!=='pending').length,render:r=>{const done=r.projects.filter(p=>p.review.status!=='pending').length;return <div className="meeting-meter"><small>{done} / {r.projects.length}</small>{r.status==='draft'&&r.projects.length>done&&<small>{r.projects.length-done} proyek belum ditinjau</small>}<Meter value={r.projects.length?100*done/r.projects.length:0}/></div>}},
-      {id:'ref',label:'Referensi',render:r=>dateLabel(r.previousDate,'short')},
+      {id:'ref',label:'Referensi',sort:r=>r.previousDate??'',render:r=>dateLabel(r.previousDate,'short')},
       {id:'actions',label:'Tindakan',render:r=>{
         const final=r.status==='final';
         const stats=meetingReadiness(r);

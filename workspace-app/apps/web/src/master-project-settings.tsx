@@ -57,11 +57,11 @@ export function MasterProjectSettings(){
       <div className="table-heading spaced"><h2>Riwayat unggahan</h2></div>
       <div className="table-toolbar"><SettingsSearch label="Cari riwayat impor" placeholder="Cari nama file, pengunggah, atau tanggal…" value={query} change={setQuery} count={rows.length} total={history.length}/></div>
       <DataTable rows={rows} searchKey={query} rowKey={entry=>entry.id} empty={query.trim()?'Tidak ada unggahan yang cocok.':'Belum ada riwayat unggahan.'} columns={[
-        {id:'file',label:'File',render:entry=><strong>{entry.file_name??'File asli tidak tersedia'}</strong>},
-        {id:'user',label:'Pengunggah',render:entry=>entry.uploaded_by??'—'},
-        {id:'time',label:'Diunggah',render:entry=>date.format(new Date(entry.created_at))+' WIB'},
-        {id:'count',label:'Jumlah proyek',render:entry=>entry.project_count},
-        {id:'status',label:'Status',render:entry=><Pill tone={entry.is_active?'green':'neutral'}>
+        {id:'file',label:'File',sort:entry=>entry.file_name??'',render:entry=><strong>{entry.file_name??'File asli tidak tersedia'}</strong>},
+        {id:'user',label:'Pengunggah',sort:entry=>entry.uploaded_by??'',render:entry=>entry.uploaded_by??'—'},
+        {id:'time',label:'Diunggah',sort:entry=>new Date(entry.created_at).getTime(),render:entry=>date.format(new Date(entry.created_at))+' WIB'},
+        {id:'count',label:'Jumlah proyek',sort:entry=>Number(entry.project_count),render:entry=>entry.project_count},
+        {id:'status',label:'Status',sort:entry=>entry.is_active?'Aktif':'Nonaktif',render:entry=><Pill tone={entry.is_active?'green':'neutral'}>
           {entry.is_active?'Aktif':'Terdahulu'}</Pill>},
         {id:'download',label:'Excel asli',render:entry=>entry.file_name?<PendingButton className="button compact" disabled={Boolean(downloading)&&downloading!==entry.id}
           pending={downloading===entry.id?'Mengunduh…':undefined} onClick={()=>void download(entry)}><FormatIcon format="Excel"/> Unduh</PendingButton>:'—'},

@@ -32,11 +32,11 @@ export function CorporateTargetSettings({notify,canEdit}:{notify:(message:string
       <Button type="button" className="button" onClick={()=>{setError('');void load()}}>Coba lagi</Button>
     </div>}
     {!targets&&!error&&<p className="muted padded" role="status">Memuat target korporat…</p>}
-    {rows&&<DataTable rows={rows} rowKey={target=>String(target.year)} searchKey={yearQuery} paginate={false}
+    {rows&&<DataTable rows={rows} rowKey={target=>String(target.year)} searchKey={yearQuery}
       empty={yearQuery?'Tidak ada tahun yang cocok.':'Belum ada target korporat.'} columns={[
         {id:'year',label:'Tahun',sort:target=>target.year,render:target=><strong>{target.year}</strong>},
-        {id:'amount',label:'Target tahunan',render:target=>rupiahJuta(target.amount)},
-        ...[0,1,2,3].map(i=>({id:'quarter-'+i,label:'Q'+(i+1),render:(target:CorporateTarget)=><>
+        {id:'amount',label:'Target tahunan',sort:target=>target.amount,render:target=>rupiahJuta(target.amount)},
+        ...[0,1,2,3].map(i=>({id:'quarter-'+i,label:'Q'+(i+1),sort:(target:CorporateTarget)=>target.amount*target.weights[i]/100,render:(target:CorporateTarget)=><>
           {rupiahJuta(target.amount*target.weights[i]/100)}
           <small className="block muted">{target.weights[i].toLocaleString('id-ID')}%</small>
         </>})),

@@ -64,7 +64,7 @@ export function DocumentLogo({value,disabled,onChange,fallback=defaultDocumentLo
 
   return <div className="span-full field document-logo-control">
     <span>Logo dokumen</span>
-    <img className="document-logo-preview" src={value||fallback} alt={value||fallback!==defaultDocumentLogo?'Logo dokumen yang diunggah':'Logo resmi Swadharma Duta Data'}/>
+
     <span className="document-logo-name">{value?(uploaded&&uploaded.value===value?uploaded.name:'Logo unggahan'):(fallback===defaultDocumentLogo?(workspaceFallback?'Logo workspace · Logo resmi SDD':'Logo resmi SDD'):'Logo workspace')}</span>
     {!disabled&&<>
       <small id={id} className="muted">PNG, JPEG, atau WebP. Maksimal 5 MB.</small>

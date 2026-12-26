@@ -23,7 +23,7 @@ export async function currentUser(db: Pool, req: Request): Promise<User> {
   if (typeof token !== "string" || token.length > 100)
     throw new UnauthorizedException("Silakan masuk kembali.");
   const result = await db.query(
-    `SELECT u.id,u.name,u.email,u.role,u.must_change_password,
+    `SELECT u.id,u.name,u.email,u.role,u.must_change_password,(SELECT d.name FROM master_units d WHERE d.id=u.master_unit_id) AS department_name,
       CASE WHEN g.id IS NOT NULL AND u.role<>'admin' THEN
         jsonb_build_object('id',g.id,'name',g.name,'menus',g.menus,'edit',g.can_edit,'approve',g.can_approve,'permissions',g.permissions,'dataScope',g.data_scope,'pmoAuthority',g.pmo_authority,'pmoDepartment',EXISTS(SELECT 1 FROM master_units d WHERE d.id=u.master_unit_id AND d.active AND lower(trim(d.code))='pmo'))
       END AS access_group

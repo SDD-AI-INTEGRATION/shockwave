@@ -1166,7 +1166,7 @@ try {
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
-  await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+  await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   // Real file downloads must work without a model request or any project records.
   const summaryResponse=await page.request.get(origin+'/api/assistant/report?kind=all');
@@ -1270,7 +1270,7 @@ try {
     await page.reload();
     await assertUnifiedProjects();
     await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+    await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
     for(const format of ['Word','PDF','Excel']){
       await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
       await page.getByRole('button',{name:'Kirim',exact:true}).click();

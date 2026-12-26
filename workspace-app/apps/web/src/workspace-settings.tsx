@@ -2,7 +2,7 @@ import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { MasterList } from './master-settings';
 import { MasterUnitSelect } from './master-settings';
 import type { MasterEntry } from '../../../packages/shared/master-data';
-import { SessionDocumentLogo } from './document-branding';
+export { DocumentSettings } from './document-identity-settings';
 import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
@@ -10,7 +10,7 @@ import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-co
 import { Building2, KeyRound, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, hostedWorkspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspaceDataScope, type WorkspacePmoAuthority, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
-import { api, Button, ConfirmDialog, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
+import { api, Button, ConfirmDialog, DataTable, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
 
 type DirectoryGroup=WorkspaceGroup&{approve?:boolean;dataScope?:WorkspaceDataScope;pmoAuthority?:WorkspacePmoAuthority};
 type Directory={groups:DirectoryGroup[];people:WorkspacePerson[];units:MasterEntry[]};
@@ -20,13 +20,6 @@ const editValues=(person:WorkspacePerson)=>({
   id:person.id,name:person.name,email:person.email,groupId:person.groupId,unitId:person.unitId??'',
 });
 const rolesForUnit=(groups:WorkspaceGroup[],unitId:string)=>groups.filter(group=>group.id===superAdminId||group.unitId===unitId);
-
-export function DocumentSettings(){
-  return <section className="panel padded settings-document">
-    <SettingsSectionHeading topic="identity" description="Perubahan berlaku di semua menu dokumen selama sesi ini. Saat masuk kembali, logo SDD digunakan."/>
-    <SessionDocumentLogo scope="global"/>
-  </section>;
-}
 
 export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{masterChanged:()=>void;currentUserId:string;notify:(message:string)=>void}){
   const [directory,setDirectory]=useState<Directory>();
@@ -190,8 +183,15 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   }
   const [userQuery,setUserQuery]=useState('');
   const [groupQuery,setGroupQuery]=useState('');
-  const people=(directory?.people??[]).filter(person=>matchesSettingsSearch(userQuery,person.name,person.email,
-    groups.find(group=>group.id===person.groupId)?.name,directory?.units.find(unit=>unit.id===person.unitId)?.name));
+  const [statusFilter,setStatusFilter]=useState('');
+  const [groupFilter,setGroupFilter]=useState('');
+  const [departmentFilter,setDepartmentFilter]=useState('');
+  const personGroup=(person:WorkspacePerson)=>groups.find(group=>group.id===person.groupId)?.name??'Tidak diketahui';
+  const personDepartment=(person:WorkspacePerson)=>directory?.units.find(unit=>unit.id===person.unitId)?.name??'-';
+  const personStatus=(person:WorkspacePerson)=>person.pendingActivation?'Belum aktif':'Aktif';
+  const people=(directory?.people??[]).filter(person=>
+    (!statusFilter||personStatus(person)===statusFilter)&&(!groupFilter||person.groupId===groupFilter)&&(!departmentFilter||person.unitId===departmentFilter)&&
+    matchesSettingsSearch(userQuery,person.name,person.email,personGroup(person),personDepartment(person),personStatus(person)));
   const displayedGroups=selfHosted?groups.filter(group=>group.unitId===selectedUnitId):groups;
   const matchedGroups=displayedGroups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...workspaceMenus
     .filter(([id])=>group.menus.includes(id)).map(([,label])=>label)));
@@ -234,24 +234,21 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       }}><UserPlus size={15}/> Tambah pengguna</Button></div>
       {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
-      {directory&&<SettingsSearch label="Cari pengguna" placeholder="Cari nama, email, grup, atau Department…" value={userQuery} change={setUserQuery} count={people.length} total={directory.people.length}/>}
-      {directory&&!people.length&&<Empty>Tidak ada pengguna yang cocok.</Empty>}
-      <div className="table-scroll"><table className="data-table workspace-users" role="table">
-        <thead role="rowgroup"><tr role="row">
-          {['Nama dan email','Grup','Department','Status','Tindakan'].map(label=><th key={label} role="columnheader" scope="col">{label}</th>)}
-        </tr></thead>
-        <tbody role="rowgroup">{people.map(person=><tr key={person.id} role="row">
-          <td role="cell"><strong>{person.name}</strong><small className="block muted">{person.email}</small></td>
-          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Grup</span>
-            <Pill>{directory?.groups.find(item=>item.id===person.groupId)?.name??'Tidak diketahui'}</Pill>
-          </td>
-          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Unit</span>
-            {directory?.units.find(unit=>unit.id===person.unitId)?.name??'—'}
-          </td>
-          <td role="cell"><span className="workspace-user-label" aria-hidden="true">Status</span>
-            <Pill tone={person.pendingActivation?'amber':'green'}>{person.pendingActivation?'Belum aktif':'Aktif'}</Pill>
-          </td>
-          <td role="cell"><div className="row-actions">
+      {directory&&<>
+        <div className="workspace-user-filters">
+          <SettingsSearch label="Cari pengguna" placeholder="Cari nama, email, grup, atau Department." value={userQuery} change={setUserQuery} count={people.length} total={directory.people.length}/>
+          <Select aria-label="Filter status pengguna" value={statusFilter} onChange={event=>setStatusFilter(event.target.value)}><option value="">Semua status</option><option>Aktif</option><option>Belum aktif</option></Select>
+          <Select aria-label="Filter grup pengguna" value={groupFilter} onChange={event=>setGroupFilter(event.target.value)}><option value="">Semua grup</option>{groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</Select>
+          <Select aria-label="Filter Department pengguna" value={departmentFilter} onChange={event=>setDepartmentFilter(event.target.value)}><option value="">Semua Department</option>{directory.units.map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}</Select>
+        </div>
+        <DataTable rows={people} rowKey={person=>person.id} searchKey={JSON.stringify([userQuery,statusFilter,groupFilter,departmentFilter])}
+          tableClassName="workspace-user-table" empty="Tidak ada pengguna yang cocok." columns={[
+            {id:'name',label:'Nama',sort:person=>person.name,render:person=><strong>{person.name}</strong>},
+            {id:'email',label:'Email',sort:person=>person.email,render:person=>person.email},
+            {id:'group',label:'Grup',sort:personGroup,render:person=><Pill>{personGroup(person)}</Pill>},
+            {id:'department',label:'Department',sort:personDepartment,render:person=>personDepartment(person)},
+            {id:'status',label:'Status',sort:personStatus,render:person=><Pill tone={person.pendingActivation?'amber':'green'}>{personStatus(person)}</Pill>},
+            {id:'action',label:'Tindakan',render:person=><div className="row-actions">
             {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
               onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
             {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
@@ -266,9 +263,9 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
               aria-label={'Ubah Department '+person.name} title="Ubah Department" onClick={()=>{setError('');setUnitOwner(person)}}><Building2 size={16}/></Button>}
             {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&<Button type="button" className="icon-button danger"
               disabled={busy} aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
-          </div></td>
-        </tr>)}</tbody>
-      </table></div>
+          </div>}
+          ]}/>
+      </>}
     </section>
     {resetUser&&<Dialog title="Reset kata sandi" restoreFocus close={()=>{if(!busy){setResetUser(undefined);setError('')}}}>
       <form onSubmit={resetPassword}>

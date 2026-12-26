@@ -156,8 +156,8 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
 
   // Search and the real Assistant Excel download use the same scope without an
   // external AI request or financial-dashboard filter dependency.
-  await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
-  const assistant=page.getByRole('complementary',{name:'Tanya asisten',exact:true});
+  await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
+  const assistant=page.getByRole('complementary',{name:'Tanya AI',exact:true});
   async function ask(text){
     await assistant.getByRole('textbox',{name:'Pesan',exact:true}).fill(text);
     await assistant.getByRole('button',{name:'Kirim',exact:true}).click();
