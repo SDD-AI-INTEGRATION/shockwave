@@ -42,11 +42,23 @@ test('Workflow document master references, server numbering, histories and ACL',
    assert.equal((await call(identityPath,'GET',undefined,sc)).status,403);
    assert.equal((await call(identityPath,'PATCH',identity,sc)).status,403);
    assert.equal((await call(identityPath,'PATCH',{...identity,companyEmail:'invalid'},ac)).status,400);
-   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),blankIdentity);
+   const defaultIdentity={"companyName":"PT Swadharma Duta Data","companyAddress":"Jl. Dewi Sartika No. 262, Cawang, Kramat Jati, Jakarta Timur, DKI Jakarta 13630, Indonesia","companyEmail":"contact@swadharma.com","description":"Penyedia solusi dan layanan teknologi informasi."};
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),defaultIdentity);
+   const defaultSeed=await readFile(new URL('../../database/036-default-document-identity.sql',import.meta.url),'utf8');
+   assert.equal((await call(identityPath,'PATCH',blankIdentity,ac)).status,200);
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),defaultIdentity);
    assert.equal((await call(identityPath,'PATCH',identity,ac)).status,200);
    assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),identity);
    const otherAdminCookie=await login(admin.email);
    assert.deepEqual(await (await call(identityPath,'GET',undefined,otherAdminCookie)).json(),identity);
+   // Reapplying the seed must not overwrite a partially or fully customized record.
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),identity);
+   const partialIdentity={...blankIdentity,companyName:'Nama khusus'};
+   assert.equal((await call(identityPath,'PATCH',partialIdentity,ac)).status,200);
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),partialIdentity);
    const branding=await (await call('/auth/workspace-preferences','GET',undefined,ac)).json();
    assert.equal(branding.documentBranding.global,'');assert.deepEqual(branding.documentBranding.menus,{});
   const path=(kind:string,id:string)=>'/v1/documents/'+kind+'/'+id;

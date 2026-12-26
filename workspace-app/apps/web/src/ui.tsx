@@ -1,6 +1,8 @@
 import {rowActivation} from './table-row-activation';
 import { NavIcon } from './nav-icon';
-import { Select, TextInput } from './form-controls';
+import { Select } from './form-controls';
+import { SettingsSearch } from './settings-search';
+import { SearchableFilter } from './search-select';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Check, GripVertical, X } from 'lucide-react';
 import { Fragment, forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 
@@ -130,6 +132,9 @@ export const Button=forwardRef<HTMLButtonElement,ComponentPropsWithoutRef<'butto
   },
 );
 export const PendingButton=Button;
+export function TableAction({label,tooltip=label,danger=false,children,...props}:Omit<ComponentPropsWithoutRef<'button'>,'aria-label'|'title'|'className'|'children'>&{label:string;tooltip?:string;danger?:boolean;children:ReactNode}){
+  return <Button {...props} type="button" className={'icon-button table-action'+(danger?' danger':'')} aria-label={label} title={tooltip}>{children}</Button>;
+}
 
 export function Toast({message,onClose}:{message:string;onClose:()=>void}){
   return <div className="toast"><span aria-hidden="true"><Check size={15}/></span><div role="status">{message}</div>
@@ -194,13 +199,14 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   },[dashboardControls,activePage,size,sort.id,sort.direction,searchKey]);
   const from = paginate?(activePage-1)*size:0;
   const visibleRows = paginate?sorted.slice(from,from+size):sorted;
+  const columnClass=(column:Column<T>)=>[column.className,['action','actions','detail','open','archive','download','project-action','weekly-action'].includes(column.id)?'table-action-column':''].filter(Boolean).join(' ');
   return <>
-    {internalSearch&&searchable.length>0&&<div className="table-toolbar data-table-search"><TextInput type="search" aria-label="Cari data tabel" placeholder="Cari data tabel" value={query} onChange={event=>{setQuery(event.target.value);setPage(1)}}/><Select aria-label="Filter kolom tabel" value={filterField} onChange={event=>{setFilterField(event.target.value);setPage(1)}}><option value="">Semua kolom</option>{searchable.map(column=><option key={column.id} value={column.id}>{column.label}</option>)}</Select></div>}
+    {internalSearch&&searchable.length>0&&<div className="standard-table-toolbar"><SettingsSearch label="Cari data tabel" placeholder="Cari data tabel" value={query} change={value=>{setQuery(value);setPage(1)}} count={filteredRows.length} total={rows.length}/><div className="standard-table-filters"><SearchableFilter label="Filter kolom tabel" value={filterField} onChange={value=>{setFilterField(value);setPage(1)}} emptyLabel="Semua kolom" options={searchable.map(column=>({id:column.id,label:column.label}))}/></div></div>}
     <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className={'data-table '+tableClassName}><thead><tr>{columns.map(column=>{
       const movable=moveColumn&&!['number','detail','open'].includes(column.id);
       const drop=dropColumn?.id===column.id?dropColumn:undefined;
       const title=(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+column.label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{column.label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:column.label;
-      return <th key={column.id} className={column.className} data-column-drop={drop?(drop.after?'after':'before'):undefined} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}
+      return <th key={column.id} className={columnClass(column)} data-column-drop={drop?(drop.after?'after':'before'):undefined} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}
         onDragOver={movable?e=>{
           if(!dragged.current||dragged.current===column.id)return;
           e.preventDefault();e.dataTransfer.dropEffect='move';
@@ -226,7 +232,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
       return <Fragment key={rowKey(row)}>
         <tr onClick={!onRowClick&&onRow?e=>{if(!(e.target as HTMLElement).closest('button,a,input,select')) onRow(row)}:undefined}
           {...rowActivation(onRowClick?()=>onRowClick(row):undefined)} className={(onRowClick||onRow?'clickable ':'') +((from+index)%2===1?'data-row-even ':'')+(rowClass?.(row)??'')}>
-          {columns.map(column=><td key={column.id} data-label={column.label} className={column.className}>{column.render(row,from+index)}</td>)}
+          {columns.map(column=><td key={column.id} data-label={column.label} className={columnClass(column)}>{column.render(row,from+index)}</td>)}
         </tr>
         {expanded&&<tr className="table-expanded-row"><td colSpan={columns.length}>{expanded}</td></tr>}
       </Fragment>;

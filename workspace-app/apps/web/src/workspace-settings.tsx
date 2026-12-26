@@ -1,4 +1,5 @@
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
+import { SearchableFilter } from './search-select';
 import { MasterList } from './master-settings';
 import { MasterUnitSelect } from './master-settings';
 import type { MasterEntry } from '../../../packages/shared/master-data';
@@ -7,10 +8,10 @@ import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
-import { Building2, KeyRound, Pencil, Plus, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, KeyRound, Pencil, Plus, ShieldCheck, UserPlus, UserCheck } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, hostedWorkspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspaceDataScope, type WorkspacePmoAuthority, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
-import { api, Button, ConfirmDialog, DataTable, FieldLabel, Dialog, Empty, ErrorBox, Pill } from './ui';
+import { api, Button, ConfirmDialog, DataTable, FieldLabel, Dialog, Empty, ErrorBox, Pill, TableAction } from './ui';
 
 type DirectoryGroup=WorkspaceGroup&{approve?:boolean;dataScope?:WorkspaceDataScope;pmoAuthority?:WorkspacePmoAuthority};
 type Directory={groups:DirectoryGroup[];people:WorkspacePerson[];units:MasterEntry[]};
@@ -205,7 +206,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
           </div>
           {(!item.builtin||selfHosted&&item.id===administratorId)&&<div className="row-actions">
-            <Button className="button compact" disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={15}/> Atur hak akses</Button>
+            <TableAction label="Atur hak akses" tooltip={'Atur hak akses '+item.name} disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={17} aria-hidden="true"/></TableAction>
             {!item.builtin&&<Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus grup '+item.name}
               title="Hapus grup" onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></Button>}
           </div>}
@@ -214,7 +215,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   const unitDetails=selectedUnit&&<div className="department-role-details" aria-label={'Role akses Department '+selectedUnit.name}>
     <div className="split settings-admin-heading">
       <div><h3>Role akses {selectedUnit.name}</h3><p className="muted">{displayedGroups.length} role akses</p></div>
-      <Button className="button primary" disabled={busy||!selectedUnit.active} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah role akses</Button>
+      <Button className="button primary" disabled={busy||!selectedUnit.active} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah Role Akses</Button>
     </div>
     {groupList}
   </div>;
@@ -225,21 +226,21 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       onOpenUnit={selfHosted?unit=>{setSelectedUnitId(current=>current===unit.id?'':unit.id);setGroupQuery('');setError('')}:undefined}
       selectedUnitId={selectedUnitId} unitDetails={unitDetails} notify={notify} changed={masterChanged}/>}
     {!selfHosted&&<section className="panel padded">
-      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah grup</Button></div>
+      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah Grup</Button></div>
       {directory?groupList:<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>}
     </section>}
     <section className="panel padded">
       <div className="split settings-admin-heading"><SettingsSectionHeading topic="users" description="Lihat akun dan grup pengguna di workspace."/><Button type="button" className="button primary" disabled={busy||!directory} onClick={()=>{
         setError('');setNewUserUnit('');setOpenUser(true);
-      }}><UserPlus size={15}/> Tambah pengguna</Button></div>
+      }}><UserPlus size={15}/> Tambah Pengguna</Button></div>
       {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
       {directory&&<>
-        <div className="workspace-user-filters">
+        <div className="standard-table-toolbar workspace-user-filters">
           <SettingsSearch label="Cari pengguna" placeholder="Cari nama, email, grup, atau Department." value={userQuery} change={setUserQuery} count={people.length} total={directory.people.length}/>
-          <Select aria-label="Filter status pengguna" value={statusFilter} onChange={event=>setStatusFilter(event.target.value)}><option value="">Semua status</option><option>Aktif</option><option>Belum aktif</option></Select>
-          <Select aria-label="Filter grup pengguna" value={groupFilter} onChange={event=>setGroupFilter(event.target.value)}><option value="">Semua grup</option>{groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</Select>
-          <Select aria-label="Filter Department pengguna" value={departmentFilter} onChange={event=>setDepartmentFilter(event.target.value)}><option value="">Semua Department</option>{directory.units.map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}</Select>
+          <div className="standard-table-filters"><SearchableFilter label="Filter status pengguna" value={statusFilter} onChange={setStatusFilter} emptyLabel="Semua status" options={['Aktif','Belum aktif'].map(label=>({id:label,label}))}/>
+          <SearchableFilter label="Filter grup pengguna" value={groupFilter} onChange={setGroupFilter} emptyLabel="Semua grup" options={groups.map(group=>({id:group.id,label:group.name}))}/>
+          <SearchableFilter label="Filter Department pengguna" value={departmentFilter} onChange={setDepartmentFilter} emptyLabel="Semua Department" options={directory.units.map(unit=>({id:unit.id,label:unit.name,keywords:unit.code}))}/></div>
         </div>
         <DataTable rows={people} rowKey={person=>person.id} searchKey={JSON.stringify([userQuery,statusFilter,groupFilter,departmentFilter])}
           tableClassName="workspace-user-table" empty="Tidak ada pengguna yang cocok." columns={[
@@ -249,8 +250,8 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             {id:'department',label:'Department',sort:personDepartment,render:person=>personDepartment(person)},
             {id:'status',label:'Status',sort:personStatus,render:person=><Pill tone={person.pendingActivation?'amber':'green'}>{personStatus(person)}</Pill>},
             {id:'action',label:'Tindakan',render:person=><div className="row-actions">
-            {person.pendingActivation&&<Button type="button" className="button compact" disabled={busy}
-              onClick={()=>{setError('');setActivation(person)}}>Aktifkan akun</Button>}
+            {person.pendingActivation&&<TableAction label="Aktifkan akun" tooltip={'Aktifkan akun '+person.name} disabled={busy}
+              onClick={()=>{setError('');setActivation(person)}}><UserCheck size={17} aria-hidden="true"/></TableAction>}
             {!person.builtin&&!person.pendingActivation&&person.id!==currentUserId&&groups.length>0&&<Button type="button" className="icon-button"
               disabled={busy} aria-label={(selfHosted?'Ubah data ':'Ubah grup ')+person.name} title={selfHosted?'Ubah data':'Ubah grup'} onClick={()=>{setError('');setAssignment(editValues(person))}}>
               <Pencil size={16}/>
@@ -328,7 +329,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       </div>
       <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Lanjutkan</Button></div>
     </form></Dialog>}
-    {openUser&&<Dialog title="Tambah pengguna" restoreFocus close={()=>{if(!busy)setOpenUser(false)}}><form onSubmit={addUser}>
+    {openUser&&<Dialog title="Tambah Pengguna" restoreFocus close={()=>{if(!busy)setOpenUser(false)}}><form onSubmit={addUser}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput required name="name" placeholder="Rani Pratama" maxLength={100}/></label><label><FieldLabel label="Email" required/><TextInput required name="email" type="email" placeholder="rani@example.com"/></label>
         {selfHosted?<>
           <FormField label="Department" required><Select name="unitId" required value={newUserUnit} onChange={event=>setNewUserUnit(event.target.value)}>
@@ -346,7 +347,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
         {error&&<ErrorBox message={error}/>}</div>
       <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan pengguna</Button></div>
     </form></Dialog>}
-    {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':selfHosted?'Tambah role akses':'Tambah grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
+    {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':selfHosted?'Tambah Role Akses':'Tambah Grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
       <div className="dialog-content fields">
         {selfHosted&&<FormField label="Department"><TextInput value={directory?.units.find(unit=>unit.id===group.unitId)?.name??''} readOnly/></FormField>}
         <label><FieldLabel label={selfHosted?'Nama role':'Nama grup'} required/><TextInput required maxLength={80} placeholder={selfHosted?'Manager PMO':'Tim Infrastruktur'} value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>

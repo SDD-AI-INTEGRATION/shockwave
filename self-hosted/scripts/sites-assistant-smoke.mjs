@@ -232,7 +232,7 @@ try {
   assert.equal((await pool.query('SELECT master_unit_id FROM users WHERE id=$1',[unitParityUser.id])).rows[0].master_unit_id,qaUnit);
   assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
   assert.equal(await qaRow.getByRole('cell').count(),5);
-  assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
+  assert.equal(await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
   // Directory roles now appear under their Department. Global Super Admin is assignable from the user dialog.
   const departmentTable=page.getByRole('region',{name:'Department',exact:true});
   const workspaceResponse=await page.request.get(origin+'/api/v1/workspace');
@@ -249,8 +249,8 @@ try {
   await pmoAdminRow.getByRole('button',{name:'Atur hak akses',exact:true}).waitFor();
   assert.equal(await pmoAdminRow.getByRole('button',{name:'Hapus grup Administrator PMO',exact:true}).count(),0);
   assert.equal(await pmoRoles.getByText('Super Admin',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'Tambah pengguna',exact:true}).click();
-  const addUserDialog=page.getByRole('dialog',{name:'Tambah pengguna',exact:true});
+  await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).click();
+  const addUserDialog=page.getByRole('dialog',{name:'Tambah Pengguna',exact:true});
   await addUserDialog.locator('select[name=unitId]').selectOption(qaUnit);
   assert.deepEqual(await addUserDialog.locator('select[name=groupId] option').filter({hasText:'Super Admin'}).allTextContents(),['Super Admin']);
   await page.keyboard.press('Escape');
@@ -339,7 +339,7 @@ try {
   await renameMasterUnit('Pagination Unit 10 QA','Pagination Unit 10');
   await settingsTabs.getByRole('tab',{name:'Master',exact:true}).click();
   await masterTabs.getByRole('tab',{name:'Target Korporat',exact:true}).click();
-  await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
+  await page.getByRole('button',{name:'Tambah Tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
   assert.equal(await targetForm.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
   assert.equal(await targetForm.locator('input[name^="month-"]').count(),0);

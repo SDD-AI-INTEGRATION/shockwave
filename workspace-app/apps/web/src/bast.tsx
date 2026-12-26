@@ -78,7 +78,7 @@ function introduction(date:string){
 
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
-const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??true});
+const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??false});
 function hasInput(kind:BastKind,draft:BastDraft){
   return Boolean(draft.projectId)||draft.showLogo!==newBastDraft(kind).showLogo||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
@@ -141,7 +141,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const paper=useRef<HTMLElement>(null);
   const editor=useRef<HTMLElement>(null);
   const draft=drafts[kind];
-  const showLogo=draft.showLogo!==false;
+  const showLogo=draft.showLogo===true;
   const fields=draft.fields;
   const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
   const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
@@ -293,7 +293,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
            <BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/>}
        </article>
     </DocumentPreview>}>
-      {allowDraft&&<section ref={editor} tabIndex={-1} className="panel padded no-print bast-editor" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset">
+      {allowDraft&&<section ref={editor} tabIndex={-1} className="no-print bast-editor document-editor-cards" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset document-editor-cards">
         <h2>Isi dokumen</h2>
         <EditGroup title="Identitas dokumen">
           {(projects.length>0||Boolean(draft.projectId))&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
@@ -387,7 +387,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               kind==='manualBook'?'Uraian dokumen panduan yang diserahkan':
               kind==='pekerjaan'?'Rincian pelaksanaan dan bukti pendukung':
               'Catatan monitoring atau verifikasi',type:'textarea'}])}</EditGroup>}
-        {allowLogoChange&&<SessionDocumentLogo scope="bast"/>}
+        {allowLogoChange&&<section className="panel padded document-field-card"><SessionDocumentLogo scope="bast"/></section>}
         <div className="heading-actions">
           <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
           <Button className="button primary" disabled={busy||blocked} onClick={()=>setPublish(true)}>Terbitkan BAST</Button>
@@ -424,7 +424,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
 }
 
 function EditGroup({title,children}:{title:string;children:ReactNode}){
-  return <section className="bast-edit-group">
+  return <section className="panel padded bast-edit-group document-field-card">
     <h3>{title}</h3><div className="field-grid">{children}</div>
   </section>;
 }

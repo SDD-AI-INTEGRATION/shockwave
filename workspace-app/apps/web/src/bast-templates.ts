@@ -61,7 +61,7 @@ export function newBastDraft(kind:BastKind):BastDraft{
   return {
     fields:{...blankBastFields},
     projectId:'',
-    showLogo:kind==='uat'||kind==='golive',
+    showLogo:false,
     billing:bastTemplates[kind].form==='work'?[blankBillingRow()]:[],
   };
 }

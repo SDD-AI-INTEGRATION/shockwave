@@ -365,8 +365,8 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)}/>:<>
       {ready&&report?.snapshot?<>
         <div className="panel portfolio-controls">
-          <div className="portfolio-filter-toolbar">
-            <div className="portfolio-search-controls">
+          <div className="portfolio-filter-toolbar standard-table-toolbar">
+            <div className="portfolio-search-controls standard-table-search-inline">
               <div className="search-box" ref={searchAnchor} tabIndex={-1}>
                 <Search size={16} aria-hidden="true"/>
                 <TextInput type="search" aria-label="Cari proyek portofolio" placeholder={adminDashboard?'Nomor, nama, alias…':'Cari proyek…'} value={search}
@@ -382,8 +382,9 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
                   <CheckOptions options={matchingChecks(projectOptions,search)} selected={filters.project??[]} change={value=>updateFilter('project',value)} narrowed={Boolean(search.trim())}/>
                 </FloatingPopover>}
               </div>
+              <small className="muted" role="status">{rows.length} dari {all.length} hasil</small>
             </div>
-            <div className="portfolio-filter-actions">
+            <div className="portfolio-filter-actions standard-table-filters">
               <div className="project-filter-group dashboard-status-filter"><span>Status proyek</span><FilterChips label="Status portofolio" choices={statusChoices}
                 value={filters.status?.length===1?filters.status[0]:''} onChange={value=>updateFilter('status',value?[value]:[])}/></div>
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>

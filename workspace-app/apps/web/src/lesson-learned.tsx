@@ -25,7 +25,7 @@ const endpoint='/documents/lesson-learned';
 const answerLabels={YES:'Ya',NO:'Tidak',NA:'N/A'};
 const statusLabel=(status:LessonStatus)=>status==='FINAL'?'Terbit':'Draf';
 const blank=(user:User):LessonData=>({
-  projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',
+  projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',layout:{font:'Arial',size:11,margin:25.4,showLogo:false},
 });
 type EditorState={id:string;data:LessonData;record?:LessonRecord;initial:LessonData};
 type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;danger?:boolean};
@@ -177,7 +177,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   const invalidStructure=!schemaResult.success&&schemaResult.error.issues.some(issue=>issue.path[0]==='categories');
   const ready=!readonly&&!dateInvalid&&!pendingReviews&&schemaResult.success&&lessonFinalErrors(data).length===0;
   const logo=record?.logo??defaultDocumentLogo;
-  const showDocumentLogo=logoPreviewOverride??data.layout?.showLogo!==false;
+  const showDocumentLogo=logoPreviewOverride??data.layout?.showLogo===true;
 
   useEffect(()=>title.current?.focus(),[]);
   function focus(id:string,fallback?:string){
@@ -370,8 +370,8 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
         <LessonPaper data={{...data,layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}}} logo={logo} paper={paper}/>
       </DocumentPreview>
     }>
-      <div className="lesson-editor">
-        <section className="card lesson-card">
+      <div className="lesson-editor document-editor-cards">
+        <section className="card lesson-card document-field-card">
           <h3>Identitas dokumen</h3>
           <div className="lesson-identity-grid">
             <div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
@@ -392,7 +392,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
             </label>
           </div>
         </section>
-        <section className="card lesson-card" id="ll-checklist" tabIndex={-1}>
+        <section className="card lesson-card document-field-card" id="ll-checklist" tabIndex={-1}>
           <div className="split lesson-checklist-title">
             <h3>Checklist</h3>
             {!readonly&&<Button type="button" className="button" disabled={controlsDisabled} aria-pressed={structure}
@@ -465,12 +465,12 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
           })}
           {structure&&!readonly&&<Button id="ll-add-category" className="button record-add" disabled={controlsDisabled||data.categories.length>=100} onClick={addCategory}><Plus size={16} aria-hidden="true"/> Tambah kategori</Button>}
         </section>
-        <section className="card lesson-card">
+        <section className="card lesson-card document-field-card">
           <h3><label htmlFor="ll-description">Deskripsi Lesson Learned</label></h3>
           <Textarea id="ll-description" grow="paragraph" placeholder="Tuliskan pembelajaran dari pelaksanaan proyek." value={data.description}
             maxLength={24000} readOnly={controlsDisabled} onChange={event=>patch({description:event.target.value})}/>
         </section>
-        {!readonly&&<section className="card lesson-card">
+        {!readonly&&<section className="card lesson-card document-field-card">
           <div id="ll-readiness" className="lesson-readiness" tabIndex={-1} aria-live="polite">
             <h3>Kesiapan terbit</h3>
             {ready?<Pill tone="green">Siap terbit</Pill>:<ul>
@@ -483,7 +483,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
           </div>
         </section>}
       </div>
-      {!readonly&&<section className="card lesson-card"><h3>Tanda tangan</h3><div className="signature-grid">
+      {!readonly&&<section className="card lesson-card document-field-card"><h3>Tanda tangan</h3><div className="signature-grid">
         {([['prepared','Penyusun'],['manager','Project Manager']] as const).map(([key,label])=><Signature key={key} label={label}
           disabled={controlsDisabled} value={data.signatures?.[key]??''} change={value=>changeSignature(key,value)}/>)}
       </div></section>}

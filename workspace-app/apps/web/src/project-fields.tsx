@@ -79,8 +79,8 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
     </section>
     {showWeeklyNotes&&<section className="field-grid project-fields-section" aria-labelledby={prefix+'weekly'}>
       <h3 className="span-full" id={prefix+'weekly'}>Keterangan mingguan</h3>
-      {field('lastWeek','Keterangan Minggu Lalu',<Textarea grow="note" {...props('lastWeek')} maxLength={16000} value={draft.lastWeek??''} onChange={e=>update('lastWeek',e.target.value)}/>)}
-      {field('currentWeek','Keterangan Saat Ini',<Textarea grow="note" {...props('currentWeek')} maxLength={16000} value={draft.currentWeek??''} onChange={e=>update('currentWeek',e.target.value)}/>)}
+      {field('lastWeek','Keterangan Minggu Lalu',<Textarea grow="note" {...props('lastWeek')} placeholder="Ringkasan progres minggu lalu" maxLength={16000} value={draft.lastWeek??''} onChange={e=>update('lastWeek',e.target.value)}/>)}
+      {field('currentWeek','Keterangan Saat Ini',<Textarea grow="note" {...props('currentWeek')} placeholder="Ringkasan progres minggu ini" maxLength={16000} value={draft.currentWeek??''} onChange={e=>update('currentWeek',e.target.value)}/>)}
     </section>}
   </fieldset>;
 }

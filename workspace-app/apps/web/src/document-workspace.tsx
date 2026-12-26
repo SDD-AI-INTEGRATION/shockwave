@@ -1,3 +1,4 @@
+import './document-editor-cards.css';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Maximize, Minimize } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';

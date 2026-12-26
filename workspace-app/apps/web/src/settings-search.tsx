@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { TextInput } from './form-controls';
 import { normalizedProjectName } from '../../../packages/shared/workspace-admin';
 
@@ -8,8 +8,9 @@ export function matchesSettingsSearch(query:string,...values:unknown[]){
   return normalizedProjectName(query).split(' ').every(term=>text.includes(term));
 }
 
-export function SettingsSearch({label,placeholder,value,change,count,total}:{label:string;placeholder:string;value:string;change:(value:string)=>void;count:number;total:number}){
-  const input=useRef<HTMLInputElement>(null);
+export function SettingsSearch({label,placeholder,value,change,count,total,inputRef}:{label:string;placeholder:string;value:string;change:(value:string)=>void;count:number;total:number;inputRef?:RefObject<HTMLInputElement>}){
+  const localInput=useRef<HTMLInputElement>(null);
+  const input=inputRef??localInput;
   return <div className="settings-search">
     <div className="search-box"><Search size={16} aria-hidden="true"/>
       <TextInput ref={input} type="search" aria-label={label} placeholder={placeholder} value={value}

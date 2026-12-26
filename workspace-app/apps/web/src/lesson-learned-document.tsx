@@ -22,15 +22,15 @@ const signers=(data:LessonData)=>[
 
 export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper:RefObject<HTMLElement>}){
   let offset=0;
-  const header=(title:string)=><header className="document-letterhead lesson-paper-header">
-    <div>{data.layout?.showLogo!==false&&<img src={logo} alt="Logo SDD"/>}<div>{company}</div></div><div><strong>{title}</strong><small>{lessonCode}</small></div>
+  const header=()=><header className="document-letterhead lesson-paper-header">
+    <div>{data.layout?.showLogo===true&&<img src={logo} alt="Logo SDD"/>}<div>{company}</div></div>
   </header>;
   const identities=(fields:string[][])=><table className="lesson-identities"><tbody>
     {fields.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
   </tbody></table>;
   return <article ref={paper} className="paper document-paper lesson-paper" data-page-margin={25.4}
     data-page-orientation="portrait" style={{fontFamily:data.layout?.font??'Arial',fontSize:(data.layout?.size??11)+'pt',padding:'25.4mm'}}>
-    {header(checklist)}
+    {header()}
     <h2>PROJECT LESSONS-LEARNED CHECKLIST</h2>
     {identities(columnLabels(data))}
     <h3>1. {checklist}</h3>
@@ -45,7 +45,7 @@ export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper
       })}</tbody>
     </table>
     <section data-document-page-break>
-      {header(description)}
+      {header()}
       <h3>2. {description}</h3>
       {identities(descriptionLabels(data))}
       <div className="lesson-paper-description" data-document-text>
@@ -87,7 +87,7 @@ async function signaturePng(source?:string){
 
 export async function lessonWord(data:LessonData,logo:string){
   const [{AlignmentType,Document,ImageRun,Packer,Paragraph,Table,TableCell,TableRow,TextRun,WidthType},logoData,signatures]=await Promise.all([
-    import('docx'),data.layout?.showLogo===false?undefined:logoBytes(logo),Promise.all(signers(data).map(async signer=>({...signer,png:await signaturePng(signer.image)}))),
+    import('docx'),data.layout?.showLogo===true?logoBytes(logo):undefined,Promise.all(signers(data).map(async signer=>({...signer,png:await signaturePng(signer.image)}))),
   ]);
   const para=(value:string,{bold=false,center=false,breakBefore=false,keepNext=false}={})=>new Paragraph({
     alignment:center?AlignmentType.CENTER:undefined,pageBreakBefore:breakBefore,keepNext,
@@ -145,7 +145,7 @@ export async function lessonWord(data:LessonData,logo:string){
 
 export async function lessonExcel(data:LessonData,logo:string){
   const [{default:ExcelJS},logoData,signatures]=await Promise.all([
-    import('exceljs'),data.layout?.showLogo===false?undefined:logoBytes(logo),
+    import('exceljs'),data.layout?.showLogo===true?logoBytes(logo):undefined,
     Promise.all(signers(data).map(async signer=>({...signer,png:await signaturePng(signer.image)}))),
   ]);
   const book=new ExcelJS.Workbook();

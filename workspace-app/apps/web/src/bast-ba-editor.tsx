@@ -14,7 +14,7 @@ import {buildBaPdf} from './bast-ba-pdf';
 import './bast-ba.css';
 
 function BaGroup({title,children}:{title:string;children:ReactNode}){
-  return <section className="bast-edit-group"><h3>{title}</h3><div className="field-grid">{children}</div></section>;
+  return <section className="panel padded bast-edit-group document-field-card"><h3>{title}</h3><div className="field-grid">{children}</div></section>;
 }
 const outcomes=['OK','Tidak OK','N/A'];
 const formats=['Word','PDF'] as const;
@@ -125,7 +125,7 @@ export function BastBaEditor({kind,draft,change,projects,userId,canCreate}:{
   }
 
   const readyNow=ready?.draft===draft;
-  const editor=canCreate?<section className="panel padded no-print bast-editor" aria-label="Isi dokumen">
+  const editor=canCreate?<section className="no-print bast-editor document-editor-cards" aria-label="Isi dokumen">
     <h2>Isi dokumen</h2>
     <BaGroup title="Identitas dokumen">
       {!!projects.length&&<div className="span-full field"><label htmlFor={uid+'-project'}>Proyek</label>

@@ -53,10 +53,10 @@ export function DocumentSettings(){
     <SettingsSectionHeading topic="identity" description="Identitas perusahaan tersimpan permanen dan tetap tersedia setelah masuk kembali. Logo dokumen tetap berlaku selama sesi ini."/>
     <form onSubmit={save} className="fields">
       <fieldset className="field-grid clean-fieldset" disabled={!ready||saving}>
-        <FormField label="Nama perusahaan"><TextInput value={identity.companyName} maxLength={200} onChange={e=>update('companyName',e.target.value)}/></FormField>
-        <FormField label="Email perusahaan"><TextInput type="email" value={identity.companyEmail} maxLength={254} onChange={e=>update('companyEmail',e.target.value)}/></FormField>
-        <FormField label="Alamat perusahaan" className="span-full"><Textarea rows={3} value={identity.companyAddress} maxLength={1000} onChange={e=>update('companyAddress',e.target.value)}/></FormField>
-        <FormField label="Keterangan" className="span-full"><Textarea rows={3} value={identity.description} maxLength={1000} onChange={e=>update('description',e.target.value)}/></FormField>
+        <FormField label="Nama perusahaan"><TextInput value={identity.companyName} placeholder="PT Swadharma Duta Data" maxLength={200} onChange={e=>update('companyName',e.target.value)}/></FormField>
+        <FormField label="Email perusahaan"><TextInput type="email" value={identity.companyEmail} placeholder="contact@swadharma.com" maxLength={254} onChange={e=>update('companyEmail',e.target.value)}/></FormField>
+        <FormField label="Alamat perusahaan" className="span-full"><Textarea rows={3} value={identity.companyAddress} placeholder="Jl. Dewi Sartika No. 262, Cawang, Kramat Jati, Jakarta Timur, DKI Jakarta 13630, Indonesia" maxLength={1000} onChange={e=>update('companyAddress',e.target.value)}/></FormField>
+        <FormField label="Keterangan" className="span-full"><Textarea rows={3} value={identity.description} placeholder="Penyedia solusi dan layanan teknologi informasi." maxLength={1000} onChange={e=>update('description',e.target.value)}/></FormField>
       </fieldset>
       {!hosted&&<p className="muted">Penyimpanan identitas tersedia pada aplikasi self-hosted.</p>}
       {loading&&<p role="status" className="muted">Memuat identitas dokumen…</p>}

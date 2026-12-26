@@ -1,13 +1,14 @@
 import { MasterProjectSettings } from './master-project-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, UserRoundCog, ToggleLeft, ToggleRight } from 'lucide-react';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
+import { SearchableFilter } from './search-select';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { masterNames, type MasterDirectory, type MasterEntry, type MasterKind } from '../../../packages/shared/master-data';
 import { TabWorkspace } from './choice-bar';
 import { NavIcon } from './nav-icon';
 import { FormField, Select, TextInput } from './form-controls';
-import { api, Button, ConfirmDialog, DataTable, Dialog, ErrorBox, PendingButton, Pill } from './ui';
+import { api, Button, ConfirmDialog, DataTable, Dialog, ErrorBox, PendingButton, Pill, TableAction } from './ui';
 
 const filters=[{id:'all',label:'Semua'},{id:'active',label:'Aktif'},{id:'inactive',label:'Nonaktif'}] as const;
 type Status=(typeof filters)[number]['id'];
@@ -100,11 +101,9 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
         <h2>{label}</h2>
         <Button type="button" className="button primary" disabled={busy} onClick={()=>edit(null)}><Plus size={16}/> Tambah {label}</Button>
       </div>
-      <div className="table-toolbar">
-        <SettingsSearch label={'Cari '+label} placeholder={'Cari '+label} value={query} change={setQuery} count={rows.length} total={matchingStatus.length}/>
-        <Select aria-label="Filter status master" value={filter} onChange={event=>setFilter(event.target.value as Status)}>
-          {filters.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-        </Select>
+      <div className="standard-table-toolbar">
+        <SettingsSearch label={'Cari '+label} placeholder={'Cari '+label} value={query} change={setQuery} count={rows.length} total={directory.entries.filter(row=>row.kind===kind).length}/>
+        <div className="standard-table-filters"><SearchableFilter label="Filter status master" value={filter==='all'?'':filter} onChange={value=>setFilter((value||'all') as Status)} emptyLabel="Semua status" options={filters.filter(item=>item.id!=='all')}/></div>
       </div>
       {error&&editing===undefined&&!confirmation&&<div className="padded"><ErrorBox message={error}/></div>}
       <DataTable rows={rows} rowKey={row=>row.id} searchKey={query+' '+filter} tableClassName="master-data-table"
@@ -119,9 +118,9 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
           ...(kind==='customer'?[{id:'shortName',label:'Nama singkat',sort:(row:MasterEntry)=>row.shortName||'',render:(row:MasterEntry)=>row.shortName||'—'}]:[]),
           {id:'status',label:'Status',className:'master-status-column',sort:row=>row.active?'Aktif':'Nonaktif',render:row=><Pill tone={row.active?'green':'neutral'}>{row.active?'Aktif':'Nonaktif'}</Pill>},
           {id:'action',label:'Tindakan',render:row=><div className="row-actions">
-            {onOpenUnit&&<Button type="button" className="button compact" aria-expanded={row.id===selectedUnitId} onClick={()=>onOpenUnit(row)}>Role akses</Button>}
+            {onOpenUnit&&<TableAction label="Role akses" tooltip={'Role akses '+row.name} aria-expanded={row.id===selectedUnitId} onClick={()=>onOpenUnit(row)}><UserRoundCog size={17} aria-hidden="true"/></TableAction>}
             <Button type="button" className="icon-button" aria-label={'Edit '+row.name} title="Edit" onClick={()=>edit(row)}><Pencil size={16}/></Button>
-            <Button type="button" className="button compact" onClick={()=>{setError('');setConfirmation({row,remove:false})}}>{row.active?'Nonaktifkan':'Aktifkan'}</Button>
+            <TableAction label={row.active?'Nonaktifkan':'Aktifkan'} tooltip={(row.active?'Nonaktifkan ':'Aktifkan ')+row.name} disabled={busy} onClick={()=>{setError('');setConfirmation({row,remove:false})}}>{row.active?<ToggleRight size={19} aria-hidden="true"/>:<ToggleLeft size={19} aria-hidden="true"/>}</TableAction>
             <Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus '+row.name} title={'Hapus '+label}
               onClick={()=>{setError('');setConfirmation({row,remove:true})}}><NavIcon name="trash"/></Button>
           </div>},
@@ -135,14 +134,14 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
             {directory.people.map(row=><option key={row.id} value={row.id}>{row.name} · {row.email}</option>)}
           </Select></FormField>}
           <FormField label="Nama" required>
-            {person?<TextInput value={person.name} readOnly/>:<TextInput name="name" defaultValue={editing?.name} maxLength={500} required/>}
+            {person?<TextInput value={person.name} readOnly/>:<TextInput name="name" placeholder={kind==='unit'?'Contoh: Project Management Office':kind==='customer'?'Contoh: PT Contoh Teknologi':'Contoh: Nama lengkap'} defaultValue={editing?.name} maxLength={500} required/>}
           </FormField>
           {isPerson?<FormField label="Unit">{person?<TextInput value={unitName(person.unitId)||'Belum ada unit'} readOnly/>:
             <MasterUnitSelect entries={directory.entries} current={editing?.unitId}/>}</FormField>:
             <FormField label="Kode" required={!editing||Boolean(editing.code)}>
-              <TextInput name="code" defaultValue={editing?.code} maxLength={40} required={!editing||Boolean(editing.code)}/>
+              <TextInput name="code" placeholder={kind==='unit'?'Contoh: PMO':kind==='customer'?'Contoh: CUST-001':'Contoh: KODE-001'} defaultValue={editing?.code} maxLength={40} required={!editing||Boolean(editing.code)}/>
             </FormField>}
-          {kind==='customer'&&<FormField label="Nama singkat"><TextInput name="shortName" defaultValue={editing?.shortName} maxLength={100}/></FormField>}
+          {kind==='customer'&&<FormField label="Nama singkat"><TextInput name="shortName" placeholder="Contoh: CT" defaultValue={editing?.shortName} maxLength={100}/></FormField>}
           {error&&<ErrorBox message={error}/>}
         </div>
         <div className="dialog-actions"><PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton></div>

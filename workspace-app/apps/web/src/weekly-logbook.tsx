@@ -61,7 +61,7 @@ export function WeeklyLogbook({week,weekDate,editable,logbook,notify}:{
     {id:'files',label:'Lampiran',sort:row=>row.files?.length??0,render:row=>row.files?.length?<div className="logbook-files">{row.files.map(file=><button type="button" className="table-link" key={file.id} onClick={()=>downloadLogFile(file)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
   ];
   if(editable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
-    <ActionMenu label={'Aksi '+row.activity} triggerLabel="Aksi" disabled={busy||!!form} items={[
+    <ActionMenu compact label={'Aksi '+row.activity} triggerLabel="Aksi" disabled={busy||!!form} items={[
       {id:'edit',label:'Edit',icon:<NavIcon name="edit"/>,run:()=>{setError('');setForm(row)}},
       {id:'delete',label:'Hapus',icon:<NavIcon name="trash"/>,danger:true,run:()=>{setError('');setRemove(row)}},
     ]}/>});

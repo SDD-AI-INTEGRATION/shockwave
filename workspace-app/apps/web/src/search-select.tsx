@@ -84,6 +84,11 @@ export function SearchableSelect({id,name,label,options,value,emptyLabel,example
   </div>;
 }
 
+// Table filters reuse the accessible search/listbox without introducing a new data selection model.
+export function SearchableFilter({label,options,value,onChange,emptyLabel='Semua'}:{label:string;options:SearchOption[];value:string;onChange:(value:string)=>void;emptyLabel?:string}){
+  return <SearchableSelect label={label} options={[{id:'',label:emptyLabel},...options.filter(option=>option.id!=='')]} value={value} emptyLabel={emptyLabel} onChange={onChange}/>;
+}
+
 // C370: Sites v133 checkbox picker presentation with the existing combobox keyboard contract.
 export function SearchableMultiSelect({label,options,value,onChange}:{label:string;options:SearchOption[];value:string[];onChange:(values:string[])=>void}){
   const listId=useId();

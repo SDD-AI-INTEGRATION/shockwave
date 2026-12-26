@@ -78,7 +78,7 @@ function initial(kind:Kind, user:User):DocData {
     risk:{author:user.name,authorId:user.id},
     mom:{division:'PMO',numberMode:'Otomatis',columns:'2',revisionMode:'Tampilkan',revisionDate:plusWorkingDays(today()),writer:user.name,managerTitle:'Manager PMO',place:'Jakarta',signDate:today(),approval:'Sembunyikan',approvalLabel:'Persetujuan pelanggan',letterhead:'PT Swadharma Duta Data',closing:'Demikian notulen ini dibuat sebagai catatan dan tindak lanjut rapat.'},
   };
-  return {fields:{date:today(),...defaults[kind]},projectId:'',logo:'',photos:[],signatures:{},risks:[],followups:[]};
+  return {fields:{date:today(),...defaults[kind]},projectId:'',logo:'',photos:[],signatures:{},risks:[],followups:[],layout:{font:'Arial',size:11,margin:25.4,showLogo:false}};
 }
 const id=()=>crypto.randomUUID();
 
@@ -144,7 +144,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const personOptions=(kind==='assignment'?directory?.pm:directory?.authors)??[];
   const pickerValue=kind==='assignment'?f.pmId||personOptions.find(p=>p.name===f.pm)?.id||'':f.authorId||personOptions.find(p=>p.name===f.author)?.id||'';
 
-  const showDocumentLogo=logoPreviewOverride??draft.layout?.showLogo!==false;
+  const showDocumentLogo=logoPreviewOverride??draft.layout?.showLogo===true;
   const previewLogo=!showDocumentLogo?'':f.issued==='true'?(draft.logo||defaultDocumentLogo):sessionLogo;
   const selectedSigner=directory?.signers?.find(person=>person.id===f.signerId);
   const signerName=f.issued==='true'?f.signerName:selectedSigner?.name??f.signerName;
@@ -384,7 +384,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     actions={<>{kind==='assignment'&&<DocumentPrint paper={paper} name={fileName} onError={setError}/>}
       <DocumentExport paper={paper} name={fileName} formats={kind==='mom'?['Word','PDF']:undefined} onError={setError}
         disabled={riskDownloadBlocked} describedBy={riskDownloadBlocked?riskDownloadHintId:undefined}/></>}>
-      <article ref={paper} className={'paper '+kind+'-paper'} {...paperLayout({...draft.layout,margin:25.4,font:draft.layout?.font??'Arial',size:draft.layout?.size??11,showLogo:draft.layout?.showLogo??true})}>
+      <article ref={paper} className={'paper '+kind+'-paper'} {...paperLayout({...draft.layout,margin:25.4,font:draft.layout?.font??'Arial',size:draft.layout?.size??11,showLogo:showDocumentLogo})}>
         {kind==='mom'?<MomDocumentContents data={{...draft,logo:previewLogo}}/>:<header className="document-letterhead">
           {previewLogo&&<img className="paper-logo" src={previewLogo} alt="Logo dokumen"/>}
           {f.letterhead&&<p>{f.letterhead}</p>}
@@ -547,18 +547,19 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">
       {projectPicker}{renderFields(riskHeaderFields)}
     </fieldset>
-  </section>:<section className="panel padded no-print document-editor">
+  </section>:<div className="document-editor no-print document-editor-cards">
     <h2 id={kind==='mom'?'mom-editor-title':undefined} tabIndex={kind==='mom'?-1:undefined}>{kind==='mom'?'Isi notulen':'Detail penunjukan'}</h2>
-    {kind==='mom'?<div className="mom-sections">
-      {steps.map((section,index)=><section className="mom-editor-section" key={section.title}
+    {kind==='mom'?<div className="document-editor-cards mom-sections">
+      {steps.map((section,index)=><section className="panel padded mom-editor-section document-field-card" key={section.title}
         aria-labelledby={'mom-section-'+index}>
         <h3 id={'mom-section-'+index}>{section.title}</h3>
         {momFields(index)}
       </section>)}
-    </div>:<fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
-      {projectPicker}
-        <h3 className="span-full">Informasi proyek</h3>{renderFields(assignmentFields.slice(0,4))}
-        <h3 className="span-full">Penandatangan</h3>
+    </div>:<>
+      <section className="panel padded document-field-card"><h3>Informasi proyek</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
+        {projectPicker}{renderFields(assignmentFields.slice(0,4))}
+      </fieldset></section>
+      <section className="panel padded document-field-card"><h3>Penandatangan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
         <FormField label="Nama" required>
           <SearchableSelect label="Nama" value={f.signerId||(f.issued==='true'&&signerName?'__archive__':'')} required emptyLabel="Pilih nama"
             legacyLabel={signerName} options={(directory?.signers??[]).map(({id,name})=>({id,label:name}))}
@@ -573,11 +574,12 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         <div className="span-full"><Signature key={documentId+f.signerId+draft.projectId} label="Penandatangan"
           value={draft.signatures.signer||''} disabled={!canEdit||state==='Menyimpan…'||!f.signerId}
           change={signature=>change(current=>({signatures:{...current.signatures,signer:signature}}))}/></div>
-        <h3 className="span-full">Informasi Project Manager</h3>{renderFields(assignmentFields.slice(4,7))}
-        <h3 className="span-full">Informasi surat</h3>{renderFields(assignmentFields.slice(9))}
-    </fieldset>}
-    {logoField}
-  </section>;
+      </fieldset></section>
+      <section className="panel padded document-field-card"><h3>Informasi Project Manager</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(4,7))}</fieldset></section>
+      <section className="panel padded document-field-card"><h3>Informasi surat</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(9))}</fieldset></section>
+    </>}
+    {logoField&&<section className="panel padded document-field-card">{logoField}</section>}
+  </div>;
   const riskPane=<RiskRegister key={documentId} risks={riskRowsInEditor} saved={draft.risks} canEdit={canEdit}
     filter={riskFilter} changeFilter={setRiskFilter} update={stageRisks} remove={setRemoveRisk}
     highlighted={highlightedRisk} jump={riskJump}
@@ -601,7 +603,8 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         {riskSigners.map(([key,label,name])=><Signature key={documentId+key+name} label={name?label+' · '+name:label}
           disabled={!canEdit||riskBusy||!name} value={draft.signatures[key]||''}
           change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}
-      </div>{logoField}</section>
+      </div></section>
+      {logoField&&<section className="panel padded document-field-card">{logoField}</section>}
       {riskPane}
     </div>:editorPane}
     {kind!=='risk'&&documentActions}
