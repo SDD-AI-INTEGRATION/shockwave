@@ -349,7 +349,7 @@ try {
   await page.getByRole("button", { name: "Buka", exact: true }).click();
   if (!(await page.getByLabel("Deskripsi pembelajaran").inputValue()).includes("akses UAT"))
     throw new Error("Draf Lesson Learned hilang setelah membuka arsip.");
-  await page.getByRole("button", { name: "Notulen (MOM)", exact: true }).click();
+  await page.getByRole("button", { name: "Notulen Rapat", exact: true }).click();
   await page
     .getByLabel("Tujuan rapat", { exact: true })
     .fill("Review implementasi");

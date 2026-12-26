@@ -1,0 +1,13 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {Documents} from '../../apps/web/src/modules';
+import {LessonLearned} from '../../apps/web/src/lesson-learned';
+import {projectMetrics,type Project,type ProjectRow} from '../../packages/shared/domain';
+import type {User} from '../../apps/web/src/ui';
+import '../../apps/web/src/styles.css';
+const params=new URLSearchParams(location.search);
+const kind=params.get('kind') as 'assignment'|'risk'|'mom'|'lesson';
+const project:Project={id:'00000000-0000-4000-8000-000000000001',code:'QA-01',number:1,latestText:'',priorText:'',verification:false,detail:{name:'Synthetic signature project',customer:'QA Customer',pm:'QA Person',sales:'QA Sales',period:'',value:1000,billing:'Bulanan',notes:'QA',resourceCount:1},contractDates:['2026-01-01','2026-12-01'],manualStatus:'Aktif',weeklyNotes:{lastWeek:'Yesterday',currentWeek:'Today'}};
+const projects:ProjectRow[]=[{...project,...projectMetrics(project)}];
+const user:User={id:'00000000-0000-4000-8000-000000000003',name:'QA Person',email:'qa@example.test',nik:'QA',role:params.has('readonly')?'VIEWER':'SUPER_ADMIN',locked:false,disabled:false,demo:false};
+createRoot(document.getElementById('root')!).render(kind==='lesson'?<LessonLearned user={user} notify={()=>{}}/>:<Documents kind={kind} projects={projects} user={user} notify={()=>{}}/>);

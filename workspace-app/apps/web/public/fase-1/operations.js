@@ -7,6 +7,133 @@ const settings = new URLSearchParams(location.search);
 let readonly = false;
 let projectName = '';
 let activeTemplate = 'application';
+
+// Report data-entry selects use a searchable popup without replacing the
+// native select or its existing change/validation callbacks. Week navigation
+// deliberately retains its original control.
+let reportSelectSearch=null;
+let reportSelectSerial=0;
+function isReportEntrySelect(field) {
+  return field instanceof HTMLSelectElement && field.matches('select.rp-input:not(.rp-week-sel)') &&
+    Boolean(field.closest('[data-aksel-page="report"]')) && !field.multiple && field.size<=1 &&
+    !readonly && !field.matches(':disabled');
+}
+function closeReportSelect(restoreFocus=false) {
+  const current=reportSelectSearch;
+  if(!current)return;
+  reportSelectSearch=null;
+  if(typeof current.layer.hidePopover==='function'&&current.layer.matches(':popover-open'))current.layer.hidePopover();
+  current.layer.remove();
+  if(current.field.isConnected) {
+    if(current.expanded===null)current.field.removeAttribute('aria-expanded');else current.field.setAttribute('aria-expanded',current.expanded);
+    if(current.controls===null)current.field.removeAttribute('aria-controls');else current.field.setAttribute('aria-controls',current.controls);
+    if(restoreFocus)current.field.focus({preventScroll:true});
+  }
+}
+function positionReportSelect() {
+  const current=reportSelectSearch;
+  if(!current)return;
+  if(!current.field.isConnected||!isReportEntrySelect(current.field)){closeReportSelect();return;}
+  const rect=current.field.getBoundingClientRect(),margin=8,gap=5;
+  const width=Math.min(Math.max(rect.width,210),Math.max(100,window.innerWidth-margin*2));
+  const above=rect.top-margin-gap,below=window.innerHeight-rect.bottom-margin-gap;
+  const flip=below<200&&above>below;
+  current.layer.style.width=width+'px';
+  current.layer.style.left=Math.max(margin,Math.min(rect.left,window.innerWidth-margin-width))+'px';
+  current.layer.style.maxHeight=Math.max(80,Math.min(270,flip?above:below))+'px';
+  current.layer.style.top=Math.max(margin,flip?rect.top-gap-current.layer.offsetHeight:rect.bottom+gap)+'px';
+}
+function openReportSelect(field) {
+  if(!isReportEntrySelect(field))return;
+  closeReportSelect();
+  const label=field.getAttribute('aria-label')||field.labels?.[0]?.querySelector('span')?.textContent?.trim().replace(/\s*\*$/,'')||'pilihan';
+  const listId='ops-select-options-'+(++reportSelectSerial);
+  const layer=document.createElement('div');layer.className='ops-select-search';
+  if(typeof layer.showPopover==='function')layer.setAttribute('popover','manual');
+  const input=document.createElement('input');input.type='search';input.className='rp-input';input.placeholder='Cari '+label;
+  input.setAttribute('role','combobox');input.setAttribute('aria-label','Cari '+label);
+  input.setAttribute('aria-expanded','true');input.setAttribute('aria-controls',listId);input.setAttribute('aria-autocomplete','list');
+  const list=document.createElement('ul');list.id=listId;list.setAttribute('role','listbox');list.setAttribute('aria-label',label);
+  const empty=document.createElement('p');empty.className='rp-mut rp-small';empty.setAttribute('role','status');empty.textContent='Tidak ada hasil.';
+  layer.append(input,list,empty);
+  const state={field,layer,input,list,expanded:field.getAttribute('aria-expanded'),controls:field.getAttribute('aria-controls'),active:-1,visible:[]};
+  reportSelectSearch=state;
+  field.setAttribute('aria-expanded','true');field.setAttribute('aria-controls',listId);
+  function options() {
+    const query=input.value.trim().normalize('NFKC').toLocaleLowerCase('id');
+    return [...field.options].flatMap((option,index)=>{
+      if(option.hidden)return [];
+      const group=option.parentElement instanceof HTMLOptGroupElement?option.parentElement:undefined;
+      if(query&&![option.label,option.value,group?.label??''].join(' ').normalize('NFKC').toLocaleLowerCase('id').includes(query))return [];
+      return [{index,option,disabled:option.disabled||Boolean(group?.disabled)}];
+    });
+  }
+  function highlight(index) {
+    state.active=index;
+    const active=list.children[index];
+    for(const item of list.children)item.classList.toggle('highlighted',item===active);
+    if(active){input.setAttribute('aria-activedescendant',active.id);active.scrollIntoView({block:'nearest'})}
+    else input.removeAttribute('aria-activedescendant');
+  }
+  function choose(item) {
+    if(reportSelectSearch!==state||!isReportEntrySelect(field)||item.disabled||field.options[item.index]!==item.option)return;
+    const changed=field.selectedIndex!==item.index;
+    closeReportSelect(true);
+    if(changed){field.selectedIndex=item.index;field.dispatchEvent(new Event('change',{bubbles:true}))}
+  }
+  function refresh(initial=false) {
+    state.visible=options();
+    list.replaceChildren();
+    for(const [index,item] of state.visible.entries()){
+      const li=document.createElement('li');li.id=listId+'-'+index;
+      li.setAttribute('role','option');li.setAttribute('aria-selected',String(item.index===field.selectedIndex));
+      if(item.disabled)li.setAttribute('aria-disabled','true');
+      li.textContent=item.option.label;
+      li.addEventListener('pointerdown',event=>event.preventDefault());
+      li.addEventListener('click',event=>{event.preventDefault();choose(item)});
+      list.append(li);
+    }
+    empty.hidden=state.visible.length>0;
+    highlight(initial?state.visible.findIndex(item=>item.index===field.selectedIndex&&!item.disabled):-1);
+    positionReportSelect();
+  }
+  input.addEventListener('input',()=>refresh());
+  input.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeReportSelect(true);return}
+    if(event.key==='Enter'){
+      event.preventDefault();const item=state.visible[state.active]??state.visible.find(item=>!item.disabled);
+      if(item)choose(item);return;
+    }
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const direction=event.key==='ArrowUp'||event.key==='End'?-1:1;
+    let next=event.key==='Home'?-1:event.key==='End'?state.visible.length:state.active;
+    if(next<0&&direction<0)next=state.visible.length;
+    for(let i=next+direction;i>=0&&i<state.visible.length;i+=direction)if(!state.visible[i].disabled){highlight(i);break}
+  });
+  document.body.append(layer);
+  if(layer.hasAttribute('popover'))layer.showPopover();
+  refresh(true);input.focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',event=>{
+  if(reportSelectSearch?.layer.contains(event.target))return;
+  if(isReportEntrySelect(event.target)&&event.button===0){
+    event.preventDefault();event.target.focus({preventScroll:true});openReportSelect(event.target);
+  } else closeReportSelect();
+},true);
+document.addEventListener('click',event=>{if(isReportEntrySelect(event.target)){event.preventDefault();if(event.detail===0&&!reportSelectSearch)openReportSelect(event.target)}},true);
+document.addEventListener('keydown',event=>{
+  if(isReportEntrySelect(event.target)&&['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){
+    event.preventDefault();event.stopPropagation();openReportSelect(event.target);
+  }
+},true);
+document.addEventListener('focusin',event=>{
+  if(reportSelectSearch&&event.target!==reportSelectSearch.field&&!reportSelectSearch.layer.contains(event.target))closeReportSelect();
+});
+window.addEventListener('resize',positionReportSelect);
+window.addEventListener('scroll',positionReportSelect,true);
+
+
 const pillarTemplates = ['application','service','infrastructure'];
 const projectKey = /^(?:P[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(settings.get('project') || '') ? settings.get('project') : 'P001';
 
@@ -2386,6 +2513,7 @@ function scheduleRender() { if (!pending) { pending=true; requestAnimationFrame(
 function render() {
   const target=document.getElementById('aksel-view');
   if(!target) return;
+  closeReportSelect();
   const pg=PAGES[current];
   if(!parsed[current]) { const t=document.createElement('template'); t.innerHTML=pg.tpl; parsed[current]=t; }
   if(!instances[current]) { const inst=new pg.Logic({}); inst._pageId=current; try { const saved=JSON.parse(localStorage.getItem('pmo.aksel.v07.'+projectKey+'.'+current)); if(saved && typeof saved==='object' && !Array.isArray(saved)) { delete saved.msg; delete saved.w; delete saved.plan; inst.state=saved; } } catch(_err){} instances[current]=inst; }

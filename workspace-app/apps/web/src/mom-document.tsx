@@ -1,88 +1,133 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { PaperFacts } from './paper-facts';
 import { participantGroups, participantNames } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
 import { defaultDocumentLogo } from './document-logo';
 import { DownloadMenu } from './download-menu';
 import { FileText } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { MomData } from '../../../packages/shared/mom-sample';
 import { downloadMomWord, momWordFileName } from './assistant-mom-word';
 import { Outcome } from './mom-editors';
 import { Button, dateLabel, ErrorBox } from './ui';
 
 type Input=[key:string,label:string,type?:string];
-type MomDocumentData=MomData & {logo?:string;photos?:string[];signatures?:Record<string,string>};
+type MomDocumentData=MomData & {projectId?:string;logo?:string;photos?:string[];signatures?:Record<string,string>};
+type MomProjectFacts={name:string;code:string;customer:string};
 
 export const momSteps: {title:string;fields:Input[]}[] = [
-  {title:'Identitas notulen',fields:[['date','Tanggal rapat','date'],['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor notulen'],['purpose','Tujuan rapat','textarea']]},
+  {title:'Informasi Dokumen',fields:[['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor notulen'],['place','Tempat'],['date','Tanggal rapat','date'],['purpose','Tujuan rapat','textarea']]},
   {title:'Waktu & media',fields:[['start','Waktu mulai','time'],['end','Waktu selesai','time'],['location','Lokasi luring'],['online','Tautan daring','url']]},
   {title:'Peserta',fields:[['internal','Pihak internal'],['customer','Pihak pelanggan'],['attendees','Peserta, satu nama per baris','textarea']]},
   {title:'Lampiran foto',fields:[['columns','Foto per baris','select:1,2,3']]},
-  {title:'Hasil rapat',fields:[['previous','Hasil sebelumnya','textarea'],['result','Hasil rapat saat ini','textarea']]},
+  {title:'Hasil rapat',fields:[['previous','Hasil Rapat Sebelumnya','textarea'],['result','Hasil Rapat Saat Ini','textarea']]},
   {title:'Tindak lanjut',fields:[]},
   {title:'Catatan revisi',fields:[['revisionDate','Batas pengajuan','date'],['revisionMode','Teks standar','select:Tampilkan,Sembunyikan'],['revisionNote','Catatan khusus','textarea']]},
-  {title:'Penutup & tanda tangan',fields:[['closing','Kalimat penutup','textarea'],['place','Kota'],['signDate','Tanggal penutup','date'],['writer','Notulis'],['writerTitle','Jabatan notulis'],['manager','Penyetuju internal'],['managerTitle','Jabatan penyetuju']]},
+  {title:'Penutup & tanda tangan',fields:[['closing','Kalimat penutup','textarea'],['signDate','Tanggal penutup','date'],['writer','Notulis'],['writerTitle','Jabatan notulis'],['manager','Penyetuju internal'],['managerTitle','Jabatan penyetuju']]},
   {title:'Persetujuan pelanggan',fields:[['approval','Blok persetujuan','select:Tampilkan,Sembunyikan'],['approvalLabel','Label persetujuan'],['approver1','Penyetuju pelanggan 1'],['approver2','Penyetuju pelanggan 2']]},
-  {title:'Kop & footer',fields:[['letterhead','Nama perusahaan'],['address','Alamat','textarea'],['contact','Kontak']]},
+  {title:'Footer Dokumen',fields:[['address','Alamat','textarea'],['contact','Kontak']]},
 ];
 
 export function momNumber(fields:Record<string,string>){
-  const {date,numberMode,number}=fields;
-  const division=fields.division?.trim()||'PMO';
-  if(fields.issued==='true'&&number)return number;
-  if(numberMode==='Manual')return number||'';
-  return /^\d{4}-\d{2}-\d{2}$/.test(date)?'NTLN/'+date.slice(8)+date.slice(5,7)+date.slice(2,4)+'/'+division.toUpperCase()+'/'+date.slice(0,4):'';
+  return fields.number||'';
 }
 
-export function MomDocumentContents({data}:{data:MomDocumentData}){
+export function MomDocumentContents({data,project}:{data:MomDocumentData;project?:MomProjectFacts}){
   const f=data.fields;
   const photos=data.photos??[];
   const customer=f.customer||f.company;
   const number=momNumber(f);
+  const photoColumns=Math.max(1,Math.min(3,Math.round(Number(f.columns)||2)));
+  const photoRows=Array.from({length:Math.ceil(photos.length/photoColumns)},(_,index)=>photos.slice(index*photoColumns,(index+1)*photoColumns));
+  const formatted=(value?:string)=>value?dateLabel(value):'-';
+  const narrative=(label:string,value?:string)=><div className="mom-result" data-document-text><h4 data-keep-with-next>{label}</h4><p className="pre-wrap">{value?.trim()?value:'-'}</p></div>;
+  const footer=<footer className="paper-footer" data-document-text style={{gridColumn:'1 / -1',marginTop:8}}>
+    <p className="pre-wrap"><strong>Alamat:</strong> {f.address||'-'}</p>
+    <p className="pre-wrap"><strong>Kontak:</strong> {f.contact||'-'}</p>
+  </footer>;
   return <>
     <header className="document-letterhead">
-      {data.logo!==''&&<img className="paper-logo" src={data.logo??defaultDocumentLogo} alt="Logo dokumen"/>}
-      {f.letterhead&&<p>{f.letterhead}</p>}
+      {data.logo!==''&&<SafeDocumentLogo className="paper-logo" logo={data.logo??defaultDocumentLogo} alt="Logo dokumen"/>}
       <h2>Notulen Rapat</h2>
-      {number&&<p className="document-number">{number}</p>}
+      <p className="document-number">{number||(f.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>
     </header>
-    {momSteps.map((group,index)=>{
-      const populated=group.fields.filter(([key])=>!['attendees','numberMode','number','columns','letterhead','address','contact','approval','revisionMode'].includes(key)&&f[key]);
-      const hasParticipants=index===2&&participantGroups.some(({key})=>participantNames(f[key]).length);
-      const hasSignatures=index===7&&(data.signatures?.writer||data.signatures?.manager);
-      const hasApproval=index===8&&(customer||data.signatures?.approver1||data.signatures?.approver2);
-      if(index===3&&!photos.length||index===5&&!data.followups.length||index===8&&f.approval!=='Tampilkan'||
-        !populated.length&&![3,5].includes(index)&&!hasParticipants&&!hasSignatures&&!hasApproval)return null;
-      return <section key={group.title} className="paper-section">
-        <h3>{group.title}</h3>
-        {index===4?populated.map(([key,label])=><div className="mom-result" key={key}><h4>{label}</h4><Outcome value={f[key]}/></div>):
-          (populated.length>0||hasParticipants||index===8&&customer)&&<PaperFacts rows={[
-            ...populated.map(([key,label,type])=>[label,type==='date'?dateLabel(f[key]):f[key]] as const),
-            ...(index===8&&customer?[['Nama perusahaan pelanggan',customer] as const]:[]),
-            ...(index===2?participantGroups.flatMap(({key,label})=>{
-              const names=participantNames(f[key]);
-              return names.length?[[label,names.join(', ')] as const]:[];
-            }):[]),
-          ]}/>}
-        {index===6&&f.revisionMode==='Tampilkan'&&f.revisionDate&&
-          <p>Mohon sampaikan koreksi atas notulen ini paling lambat {dateLabel(f.revisionDate)}.</p>}
-        {index===3&&<div className="paper-photos" style={{gridTemplateColumns:'repeat('+Number(f.columns||2)+',1fr)'}}>{photos.map((src,i)=><img src={src} alt={'Foto rapat '+(i+1)} key={i}/>)}</div>}
-        {index===5&&<table className="space-top">
-          <thead><tr><th>Pihak</th><th>Uraian</th><th>PIC</th><th>Tenggat</th></tr></thead>
-          <tbody>{data.followups.map(row=><tr key={row.id}><td>{row.side}</td><td>{row.note}</td><td>{row.pic}</td><td>{row.due}</td></tr>)}</tbody>
-        </table>}
-        {index===7&&<SignaturePreview keys={['writer','manager']} data={data}/>}
-        {index===8&&<SignaturePreview keys={['approver1','approver2']} data={data}/>}
-      </section>;
-    })}
-    {[f.address,f.contact].some(Boolean)&&<footer className="paper-footer">{[f.address,f.contact].filter(Boolean).join(' · ')}</footer>}
+    <section className="paper-section">
+      <h3 data-keep-with-next>Informasi Dokumen</h3>
+      <PaperFacts rows={[['Tempat',f.place||'-'],['Tanggal rapat',formatted(f.date)]]}/>
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Informasi Proyek</h3>
+      {data.projectId?<PaperFacts rows={[
+        ['Proyek',f.projectName||project?.name||'-'],
+        ['Nomor proyek',f.projectNo||project?.code||data.projectId],
+        ['Pelanggan proyek',f.projectCustomer||project?.customer||'-'],
+      ]}/>:<p>Rapat Umum / Tidak terkait proyek</p>}
+    </section>
+    <section className="paper-section" data-document-text><h3 data-keep-with-next>Tujuan Rapat</h3><p className="pre-wrap">{f.purpose?.trim()?f.purpose:'-'}</p></section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Waktu &amp; media</h3>
+      <PaperFacts rows={[['Waktu mulai',f.start],['Waktu selesai',f.end],['Lokasi luring',f.location],['Tautan daring',f.online]]}/>
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Peserta</h3>
+      <PaperFacts rows={[['Pihak internal',f.internal],['Pihak pelanggan',customer]]}/>
+      {participantGroups.map(({key,label})=>{
+        // Legacy participant entries may include duplicate pasted names. Keep
+        // distinct groups (meaningful roles) while showing each group once.
+        const names=[...new Map(participantNames(f[key]).map(name=>[name.toLocaleLowerCase('id'),name])).values()];
+        if(key==='attendees'&&!names.length)return null;
+        return <div key={key}><h4 data-keep-with-next>{label}</h4>
+          {names.length?<ul className="mom-paper-attendees" style={{marginBlock:".2rem .35rem",paddingInlineStart:"1.25rem"}}>{names.map((name,index)=><li key={name+index}>{name}</li>)}</ul>:<p>-</p>}
+        </div>;
+      })}
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Lampiran foto</h3>
+      {photoRows.length?photoRows.map((row,index)=><div className="paper-photos" key={index}
+        style={{gridTemplateColumns:'repeat('+photoColumns+',minmax(0,1fr))'}}>{row.map((src,column)=>
+          <img src={src} alt={'Foto rapat '+(index*photoColumns+column+1)} key={column}/>)}</div>):<p>Belum ada lampiran foto.</p>}
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Hasil rapat</h3>
+      {(['previous','result'] as const).map((key,index)=><div className="mom-result" key={key} data-document-text>
+        <h4 data-keep-with-next>{index===0?'Hasil Rapat Sebelumnya':'Hasil Rapat Saat Ini'}</h4>
+        {f[key]?.trim()?<Outcome value={f[key]} plain={f[key+'Format']==='plain'}/>:<p>-</p>}
+      </div>)}
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Tindak lanjut</h3>
+      {data.followups.length?<table className="space-top mom-paper-followups">
+        <thead><tr><th>Pihak</th><th>Uraian</th><th>PIC</th><th>Tenggat</th></tr></thead>
+        <tbody>{data.followups.map(row=><tr key={row.id}><td>{row.side||'-'}</td><td><div data-document-text><p className="pre-wrap">{row.note||'-'}</p></div></td><td>{row.pic||'-'}</td><td>{formatted(row.due)}</td></tr>)}</tbody>
+      </table>:<p>Belum ada tindak lanjut.</p>}
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Catatan revisi</h3>
+      <PaperFacts rows={[['Batas pengajuan',formatted(f.revisionDate)]]}/>
+      {f.revisionMode==='Tampilkan'&&f.revisionDate&&<p>Mohon sampaikan koreksi atas notulen ini paling lambat {formatted(f.revisionDate)}.</p>}
+      {narrative('Catatan khusus',f.revisionNote)}
+    </section>
+    <section className="paper-section">
+      <h3 data-keep-with-next>Penandatanganan</h3>
+      {narrative('Kalimat penutup',f.closing)}
+      <PaperFacts rows={[['Tanggal penutup',formatted(f.signDate)]]}/>
+      <SignaturePreview signers={[{key:'writer',label:'Notulis',title:f.writerTitle},{key:'manager',label:'Penyetuju internal',title:f.managerTitle}]} data={data}>{f.approval!=='Tampilkan'&&footer}</SignaturePreview>
+    </section>
+    {f.approval==='Tampilkan'&&<section className="paper-section">
+      <h3 data-keep-with-next>{f.approvalLabel||'Persetujuan pelanggan'}</h3>
+      <SignaturePreview signers={[{key:'approver1',label:'Penyetuju pelanggan 1'},{key:'approver2',label:'Penyetuju pelanggan 2'}]} data={data}>{footer}</SignaturePreview>
+    </section>}
+
   </>;
 }
 
-function SignaturePreview({keys,data}: {keys:string[];data:MomDocumentData}) {
-  return <div className="signature-preview">{keys.filter(key=>data.fields[key]||data.signatures?.[key]).map(key=><div key={key}>{data.signatures?.[key]&&<img src={data.signatures[key]} alt="Tanda tangan"/>}<p>{data.fields[key]}</p></div>)}</div>;
+function SignaturePreview({signers,data,children}:{signers:{key:string;label:string;title?:string}[];data:MomDocumentData;children?:ReactNode}){
+  return <div className="signature-preview">{signers.map(({key,label,title})=><div key={key}>
+    <p><strong>{label}</strong></p>
+    <div className="paper-signature-space">{data.signatures?.[key]&&<img src={data.signatures[key]} alt={'Tanda tangan '+label}/>}</div>
+    <p>{data.fields[key]||'-'}</p>{title&&<p>{title}</p>}
+  </div>)}{children}</div>;
 }
-
 export function AssistantMomFile({mom}:{mom:MomData}){
   const logo=useDocumentLogo();
   const [error,setError]=useState('');

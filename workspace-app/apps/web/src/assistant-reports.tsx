@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { useDocumentLogo } from './document-branding';
 import { FileChartColumn, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -97,7 +98,7 @@ export function AssistantRevenueExport({report}:{report:RevenueExport}){
     <div hidden>
       <article ref={paper} className="paper">
         <header className="document-letterhead">
-          <img src={logo} className="paper-logo" alt="Logo dokumen"/>
+          <SafeDocumentLogo logo={logo} className="paper-logo" alt="Logo dokumen"/>
           <h2>Ringkasan pendapatan {report.year}</h2>
           <p><strong>{report.title}</strong></p>
           <p>{report.rows.length} proyek · Sumber Daftar Proyek Shockwave PMO</p>

@@ -4,3 +4,15 @@
 .document-editor-cards .document-field-card:is(.mom-editor-section,.bast-edit-group){border:1px solid var(--line);margin:0;padding:var(--space-4,16px)}
 .document-editor-cards .document-field-card>h3{margin-block:0 var(--space-3,12px)}
 .document-editor-cards .document-field-card .field-grid{min-width:0}
+.document-readiness{min-width:0;border:1px solid var(--line);margin:0}.document-readiness h3{margin:0 0 .5rem}.document-readiness p{margin:.25rem 0}.document-readiness ul{margin:.5rem 0 0;padding-inline-start:1.5rem}.document-ready{font-weight:700;color:#15803d}
+.risk-map-register-card .risk-map-embedded{margin-block-end:var(--space-4,16px);padding-block-end:var(--space-4,16px);border-bottom:1px solid var(--line)}
+.risk-signature-help{margin-block:var(--space-3,12px) var(--space-2,8px)}
+.bast-template-selectors.bast-template-spacing{margin-block:var(--space-2,8px) var(--space-4,16px)}
+.document-logo-card{display:grid;gap:var(--space-2,8px)}
+.document-classification-Big{color:#9b1c1c!important;background-color:#fee2e2!important;border-color:#f87171!important;font-weight:700}
+.document-classification-Sedang{color:#854d0e!important;background-color:#fef3c7!important;border-color:#eab308!important;font-weight:700}
+.document-classification-Small{color:#166534!important;background-color:#dcfce7!important;border-color:#4ade80!important;font-weight:700}
+@media(forced-colors:active){.document-classification{color:ButtonText!important;background:ButtonFace!important;border-color:ButtonText!important}}
+
+/* The outer ordinary BAST fieldset is the editor card container, not an inset form. */
+.bast-editor > fieldset.clean-fieldset.document-editor-cards {margin-block-start:0}

@@ -28,6 +28,10 @@ export const lessonDataSchema=z.object({
   preparedByName:z.string().max(160),
   projectManagerName:z.string().max(160),
   documentDate:z.string().refine(value=>value===''||lessonDateValid(value),'Tanggal dokumen tidak valid.'),
+  place:z.string().max(160).optional(),
+  signatureMode:z.literal('manager').optional(),
+  numberMode:z.enum(['Otomatis','Manual']).optional(),
+  number:z.string().max(160).refine(value=>[...value].every(c=>c.charCodeAt(0)>=32&&c.charCodeAt(0)!==127),'Nomor dokumen tidak valid.').optional(),
   categories:z.array(categorySchema).max(100),
   description:z.string().max(24000),
   layout:z.object({font:z.enum(['Arial','Georgia','Times New Roman']),size:z.number().int().min(9).max(16),
@@ -72,7 +76,7 @@ export interface LessonIndex {
 }
 export interface LessonArchiveRow {
   id:string; status:LessonStatus; updatedAt:string; finalizedAt:string|null;
-  projectId:string; projectName:string; preparedByName:string; documentDate:string;
+  projectId:string; projectName:string; preparedByName:string; documentDate:string; number?:string;
 }
 
 export const lessonWriteSchema=z.object({
@@ -106,8 +110,9 @@ export function lessonFinalErrors(data:LessonData){
   const count=lessonCounts(data.categories);
   return [
     !data.projectName.trim()&&'Isi nama proyek.',
-    !data.preparedByName.trim()&&'Isi nama penyusun.',
+    data.signatureMode!=='manager'&&!data.preparedByName.trim()&&'Isi nama penyusun.',
     !lessonDateValid(data.documentDate)&&'Isi tanggal dokumen yang valid.',
+    data.numberMode==='Manual'&&!data.number?.trim()&&'Masukkan nomor dokumen.',
     !data.projectManagerName.trim()&&'Isi nama Project Manager.',
     !count.total?'Tambahkan minimal satu pertanyaan.':count.unanswered>0&&'Lengkapi semua jawaban.',
   ].filter((message):message is string=>Boolean(message));

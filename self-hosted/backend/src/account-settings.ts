@@ -52,7 +52,7 @@ export class AccountSettingsController {
   async sitesBranding(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     const input=parse(z.object({scope:z.enum(['global',...documentLogoMenus]),logo:z.string().refine(isSessionLogo)}),body);
-    const menu=input.scope==='assignment'?'assignments':input.scope==='risk'?'risks':input.scope;
+    const menu=input.scope==='assignment'?'assignments':input.scope==='risk'?'risks':input.scope==='lesson-learned'?'closure':input.scope;
     if(menu==='global'?u.role!=='admin':!mayAct(u.access_group,menu,'update'))throw new ForbiddenException();
     const path=input.scope==='global'?['global']:['menus',input.scope];
     const result=await this.db.query("UPDATE sessions SET sites_branding=jsonb_set(sites_branding,$1,to_jsonb($2::text)) WHERE token_hash=$3 RETURNING sites_branding",[path,input.logo,tokenHash(req.cookies[sessionCookie])]);

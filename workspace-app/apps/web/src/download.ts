@@ -1,3 +1,4 @@
+import {documentLogoPng} from './safe-document-logo';
 export function downloadFile(blob: Blob, name: string) {
   const url=URL.createObjectURL(blob);
   const link=document.createElement('a');
@@ -7,25 +8,11 @@ export function downloadFile(blob: Blob, name: string) {
 
 export async function word(name:string, title:string, lines:string[], table?:string[][], customLogo?:string) {
   const {Document,HeadingLevel,ImageRun,Packer,Paragraph,Table,TableCell,TableRow}=await import('docx');
-  const response=await fetch(customLogo||'/brand/sdd.png');
-  if(!response.ok)throw new Error('Logo dokumen gagal dimuat.');
-  let logo=new Uint8Array(await response.arrayBuffer());
+  const logo=await documentLogoPng(customLogo??'/brand/sdd.png');
   let logoWidth=111,logoHeight=49;
-  if(customLogo){
-    const bitmap=await createImageBitmap(new Blob([logo],{type:response.headers.get('content-type')||'image/png'}));
-    try{
-      const canvas=document.createElement('canvas');
-      canvas.width=bitmap.width;canvas.height=bitmap.height;
-      canvas.getContext('2d')!.drawImage(bitmap,0,0);
-      const image=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
-      if(!image)throw new Error('Logo dokumen tidak dapat diproses.');
-      logo=new Uint8Array(await image.arrayBuffer());
-      const scale=Math.min(111/bitmap.width,56/bitmap.height);
-      logoWidth=Math.max(1,Math.round(bitmap.width*scale));logoHeight=Math.max(1,Math.round(bitmap.height*scale));
-    }finally{bitmap.close()}
-  }
+  if(customLogo&&logo){const scale=Math.min(111/logo.width,56/logo.height);logoWidth=Math.max(1,Math.round(logo.width*scale));logoHeight=Math.max(1,Math.round(logo.height*scale));}
   const content = [
-    new Paragraph({children:[new ImageRun({type:'png',data:logo,transformation:{width:logoWidth,height:logoHeight}})]}),
+    ...(logo?[new Paragraph({children:[new ImageRun({type:'png',data:logo.bytes,transformation:{width:logoWidth,height:logoHeight}})]})]:[]),
     new Paragraph({text:title,heading:HeadingLevel.TITLE}),
     ...lines.flatMap(line=>line.split('\n').map(text=>{
       if(text.startsWith('## '))return new Paragraph({text:text.slice(3),heading:HeadingLevel.HEADING_2});
