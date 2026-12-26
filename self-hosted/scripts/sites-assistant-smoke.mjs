@@ -1783,7 +1783,10 @@ try {
     for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
     if(template==='BAST Pekerjaan'){
       await page.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).first().fill('1234567');
-      await page.locator('.bast-paper tbody').getByText('Rp 1.234.567',{exact:true}).first().waitFor();
+      // Document source is intentionally hidden: the visible preview is a rendered PDF.
+      // Assert the underlying value is correct without requiring the source cell to be visible.
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.bast-paper tbody td'))
+        .some(cell=>cell.textContent?.trim()==='Rp 1.234.567'));
     }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
     await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
