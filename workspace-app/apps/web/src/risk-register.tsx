@@ -55,8 +55,8 @@ export function RiskMapDocument({risks}:{risks:Risk[]}){
   </section>;
 }
 
-type RiskMapProps={risks:Risk[];filter:RiskFilter|null;changeFilter:(filter:RiskFilter|null)=>void;highlight:(id:string)=>void;openRisk:(risk:Risk)=>void};
-export function RiskMap({risks,filter,changeFilter,highlight,openRisk}:RiskMapProps){
+type RiskMapProps={risks:Risk[];filter:RiskFilter|null;changeFilter:(filter:RiskFilter|null)=>void;highlight:(id:string)=>void;openRisk:(risk:Risk)=>void;embedded?:boolean};
+export function RiskMap({risks,filter,changeFilter,highlight,openRisk,embedded=false}:RiskMapProps){
   const entries=new Map<string,{risk:Risk;number:number}[]>();
   risks.forEach((risk,index)=>{
     const key=risk.severity+'/'+risk.probability;
@@ -64,7 +64,7 @@ export function RiskMap({risks,filter,changeFilter,highlight,openRisk}:RiskMapPr
     cell.push({risk,number:index+1});
     entries.set(key,cell);
   });
-  return <section className="panel padded" aria-labelledby="risk-map-title">
+  return <section className={embedded?'risk-map-embedded':'panel padded'} aria-labelledby="risk-map-title">
       <div className="split risk-table-heading">
         <h2 id="risk-map-title">Peta risiko</h2>
         <small className="muted">Pilih sel untuk memfilter atau nomor untuk membuka risiko.</small>
@@ -113,10 +113,10 @@ function riskIssue(row:Risk){
   return '';
 }
 
-export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,remove,apply,cancel,busy,conflict,dirty,logo,footer,saveState,highlighted,jump}:{
+export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,remove,apply,cancel,busy,conflict,dirty,logo,footer,afterRows,map,saveState,highlighted,jump}:{
   risks:Risk[];saved:Risk[];canEdit:boolean;filter:RiskFilter|null;changeFilter:(value:RiskFilter|null)=>void;
   update:(update:(rows:Risk[])=>Risk[])=>void;remove:(risk:Risk)=>void;
-  apply:()=>void;cancel:()=>void;busy:boolean;conflict:boolean;dirty:boolean;logo?:ReactNode;footer?:ReactNode;saveState:string;
+  apply:()=>void;cancel:()=>void;busy:boolean;conflict:boolean;dirty:boolean;logo?:ReactNode;footer?:ReactNode;afterRows?:ReactNode;map?:ReactNode;saveState:string;
   highlighted:string;jump:{id:string}|null;
 }){
   const drag=useRef<{id:string;y:number;target:string}>();
@@ -198,7 +198,8 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
   const visible=risks.map((risk,index)=>({risk,index}))
     .filter(({risk})=>isRiskVisible(risk,baseline.get(risk.id),filter,dirty));
   const hasExtraRows=Boolean(filter&&visible.some(({risk})=>!matchesRiskFilter(risk,filter)));
-  return <><section className="panel padded" aria-labelledby="risk-register-title">
+  return <><section className="panel padded risk-map-register-card" aria-labelledby="risk-register-title">
+    {map}
     <div className="split risk-table-heading">
       <div><h2 id="risk-register-title" tabIndex={-1}>Risiko terdaftar</h2>
         <p className="muted">{filter?visible.length+' dari '+risks.length+' risiko ditampilkan':risks.length+' risiko'}</p></div>
@@ -266,9 +267,9 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
                   onChange={event=>change(risk.id,{impacts:event.target.checked?[...impacts,value]:impacts.filter(item=>item!==value)})}>{value}</Checkbox>)}
                 {impacts.filter(value=>!impactOptions.includes(value)).map(value=><span key={value} className="muted">{value}</span>)}
               </fieldset>
-              <FormField label="Keparahan" required={canEdit}><Select required={canEdit} aria-label={'Keparahan risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
+              <FormField label="Keparahan" required={canEdit}><Select searchable required={canEdit} aria-label={'Keparahan risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.severity} onChange={event=>change(risk.id,{severity:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
-              <FormField label="Probabilitas" required={canEdit}><Select required={canEdit} aria-label={'Probabilitas risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
+              <FormField label="Probabilitas" required={canEdit}><Select searchable required={canEdit} aria-label={'Probabilitas risiko '+(index+1)} aria-describedby={errorId} disabled={busy||!canEdit}
                 value={risk.probability} onChange={event=>change(risk.id,{probability:event.target.value})}>{levels.map(option=><option key={option}>{option}</option>)}</Select></FormField>
               <div className="span-full risk-score">
                 <span>Tingkat risiko terhitung</span><Pill tone={riskTone(level)}>{level}</Pill>
@@ -290,6 +291,7 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
       </div>}
     {logo}
   </section>
+    {afterRows}
     {canEdit&&dirty?<DocumentEditorFooter status={<span role="status">{busy||saveState==='Gagal menyimpan'?saveState:'Perubahan belum diterapkan'}</span>}>
       <Button type="button" className="button" disabled={busy} onClick={cancel}>Batalkan perubahan</Button>
       <Button type="button" className="button primary" disabled={busy||conflict} onClick={submit}>{busy?'Menyimpan…':'Terapkan perubahan'}</Button>

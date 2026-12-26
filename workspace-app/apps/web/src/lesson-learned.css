@@ -11,7 +11,7 @@
 .lesson-category-heading > input {flex:1;min-width:8rem}
 .lesson-category-heading {flex-wrap:wrap}
 .lesson-row-actions [aria-disabled=true] {opacity:.45;cursor:default}
-.lesson-editor input,.lesson-editor textarea,.lesson-editor select {width:100%}
+.lesson-editor input:not([type=checkbox]):not([type=radio]):not([type=file]),.lesson-editor textarea,.lesson-editor select {width:100%}
 .lesson-workspace .document-editor {min-width:0}
 .lesson-module .error-box ul {margin-block:.5rem 0}
 @media (max-width: 640px) {
@@ -94,7 +94,7 @@
 }
 
 .paper.lesson-paper { color: #14224b; line-height: 1.5; }
-.lesson-paper .lesson-paper-header { text-align: left; border-bottom: 2px solid #223b78; padding-bottom: .75rem; }
+.lesson-paper .lesson-paper-header { text-align: left; border-bottom: 0; padding-bottom: 0; }
 .lesson-paper .lesson-paper-header small { display: block; color: #526079; margin-top: .25rem; }
 .lesson-paper h2 { color: #14224b; font-family: inherit; font-size: 1.35em; font-weight: 750; line-height: 1.25; }
 .lesson-paper h3 { padding: .5rem .65rem; margin-block: 1rem .5rem; background: #edf2fc; color: #172f67; border-radius: .25rem; }
@@ -102,3 +102,19 @@
 .lesson-paper th { background: #f2f5fc; color: #233a69; }
 .lesson-paper .lesson-paper-category th { background: #e5edfb; }
 .lesson-paper .lesson-paper-description { border-color: #dbe3f0; border-radius: .35rem; padding: .75rem; }
+
+.lesson-editor .lesson-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--control-radius,8px);padding:var(--space-4,16px);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.lesson-answer-option span{display:grid;place-items:center;min-width:36px;font-size:1.1rem;font-weight:750}
+.lesson-answer-option[data-choice="YES"] span,.lesson-question-answer[data-choice="YES"]{color:#15803d}
+.lesson-answer-option[data-choice="NO"] span,.lesson-question-answer[data-choice="NO"]{color:#b91c1c}
+.lesson-answer-option[data-choice="NA"] span,.lesson-question-answer[data-choice="NA"]{color:#64748b}
+.lesson-answer-option input:checked+span{outline:1px solid currentColor;background:var(--active)}
+.lesson-paper h2:first-child{margin-top:12px}
+
+.lesson-paper .signature-preview.lesson-manager-only{display:block;max-width:none;margin-inline:0;text-align:left}
+.lesson-paper .lesson-manager-signature{margin-top:.75rem;text-align:left}
+.lesson-paper .lesson-manager-signature .signature-space{margin-top:.5rem}
+.lesson-paper .lesson-manager-signature .paper-signature-space{justify-content:flex-start}
+.lesson-paper .lesson-manager-signature .signed-image{display:block;width:auto;max-width:min(12rem,100%);max-height:5rem;object-fit:contain}
+
+.lesson-editor .document-logo-control{margin-block-start:var(--space-3)}

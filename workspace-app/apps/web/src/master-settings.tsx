@@ -15,7 +15,7 @@ type Status=(typeof filters)[number]['id'];
 type MasterTab='customer'|'corporate-target'|'project'|'imports';
 
 export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterEntry[];current?:string;disabled?:boolean}){
-  return <Select name="unitId" defaultValue={current} disabled={disabled}>
+  return <Select searchable searchLabel="Department" name="unitId" defaultValue={current} disabled={disabled}>
     <option value="">Belum ada Department</option>
     {entries.filter(row=>row.kind==='unit'&&(row.active||row.id===current)).map(row=>
       <option key={row.id} value={row.id}>{row.name}{row.active?'':' (Nonaktif)'}</option>)}
@@ -129,7 +129,7 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
     {editing!==undefined&&<Dialog title={(editing?'Edit ':'Tambah ')+label} restoreFocus close={()=>{if(!busy)setEditing(undefined)}}>
       <form onSubmit={save}>
         <div className="dialog-content fields">
-          {isPerson&&<FormField label="Akun pengguna"><Select value={userId} onChange={event=>setUserId(event.target.value)}>
+          {isPerson&&<FormField label="Akun pengguna"><Select searchable searchLabel="Akun pengguna" value={userId} onChange={event=>setUserId(event.target.value)}>
             <option value="">Tanpa akun pengguna</option>
             {directory.people.map(row=><option key={row.id} value={row.id}>{row.name} · {row.email}</option>)}
           </Select></FormField>}

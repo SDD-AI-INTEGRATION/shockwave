@@ -14,10 +14,10 @@ import { CurrencyInput } from './money-input';
 import { FolderOpen, Plus } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { ProjectRow } from '../../../packages/shared/domain';
-import { DocumentPreview, DocumentWorkspace } from './document-workspace';
+import { DocumentEditorFooter, DocumentPreview, DocumentReadiness, DocumentWorkspace } from './document-workspace';
 import { SearchableSelect } from './search-select';
 import { DateInput } from './date-input';
-import { DocumentExport } from './document-export';
+import { DocumentExport, DocumentPrint } from './document-export';
 import { paperLayout } from './document-layout';
 import { DocumentRevisions } from './document-revisions';
 import { useProjectEditGuard } from './project-edit-guard';
@@ -89,6 +89,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
 }){
   const [kind,setKind]=useState<BastKind>('bast1');
   const [baKind,setBaKind]=useState<BaKind>();
+  const [logoPreviewOverride,setLogoPreviewOverride]=useState<boolean>();
   const [baDrafts,setBaDrafts]=useState<Partial<Record<BaKind,BaDraft>>>({});
   const [drafts,setDrafts]=useState(()=>({
     ...Object.fromEntries(templateKeys.map(id=>[id,newBastDraft(id)])) as Record<BastKind,BastDraft>,
@@ -108,6 +109,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const category = baKind?baCategory:bastTemplates[kind].category;
   const availableTemplates = templateKeys.filter(id => bastTemplates[id].category === category);
   function selectCategory(next:string){
+    setLogoPreviewOverride(undefined);
     if(next===baCategory){
       const first=baTemplateKeys[0];
       setBaDrafts(previous=>previous[first]?previous:{...previous,[first]:newBaDraft(first)});
@@ -119,6 +121,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     setError('');
   }
   function selectTemplate(next:string) {
+    setLogoPreviewOverride(undefined);
     if(category===baCategory&&isBaKind(next)){
       setBaDrafts(previous=>previous[next]?previous:{...previous,[next]:newBaDraft(next)});
       setBaKind(next);
@@ -141,7 +144,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const paper=useRef<HTMLElement>(null);
   const editor=useRef<HTMLElement>(null);
   const draft=drafts[kind];
-  const showLogo=draft.showLogo===true;
+  const showLogo=logoPreviewOverride??draft.showLogo===true;
   const fields=draft.fields;
   const isAcknowledgment=bastTemplates[kind].form==='acknowledgment';
   const isWork=bastTemplates[kind].form==='work'||isAcknowledgment;
@@ -180,6 +183,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     }:fields});
   }
   function install(next?:BastRecord){
+    setLogoPreviewOverride(undefined);
     const nextKind=next?.data.kind??kind;
     setKind(nextKind);
     setDrafts(previous=>({...previous,[nextKind]:next?recordDraft(next):newBastDraft(nextKind)}));
@@ -192,6 +196,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   }
   function open(next?:BastRecord){
     if(writing.current)return;
+    setLogoPreviewOverride(undefined);
     const nextKind=next?.data.kind??kind;
     if(hasChanges(nextKind))setReplace({record:next});else install(next);
   }
@@ -239,6 +244,11 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   const requiredFields=new Set(bastRequiredFields(kind));
   const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent||invalidTable;
   const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
+  const fieldLabels:Record<string,string>={...Object.fromEntries([...common,...customer,...provider,...reference,...monitoring(bastSubject(kind)),...verification(bastSubject(kind))].map(item=>[item.key,item.label])),tableRows:'Isi tabel',details:'Keterangan'};
+  const readinessIssues=[...[...requiredFields].filter(key=>!fields[key].trim()).map(key=>'Lengkapi '+(fieldLabels[key]??key)),
+    ...(invalidDate?['Periksa tanggal dokumen']:[]),...(invalidPeriod?['Periode pekerjaan tidak valid']:[]),
+    ...(invalidBilling?['Periksa nilai tagihan']:[]),...(invalidPercent?['Periksa persentase']:[]),...(invalidTable?['Periksa tabel']:[])];
+  const documentName=bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'');
   const inputs=(items:Field[])=>items.map(({key,label,type})=>{
     const placeholder=examples[key]??'';
     const required=requiredFields.has(key);
@@ -263,18 +273,18 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     <div className="no-print">
       <Heading title="BAST" description="Susun berita acara Infrastructure, Software, Managed Service, dan dokumen lainnya." actions={<>
         <Button className="button" disabled={busy} onClick={()=>{setError('');setArchive(true);retry()}}><FolderOpen size={16}/> Arsip dokumen</Button>
-        {canCreate&&!baKind&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> Dokumen baru</Button>}
+        {canCreate&&!baKind&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> BAST Baru</Button>}
         {record&&<DocumentRevisions key={record.id} path={endpoint+'/'+record.id} version={record.version}/>}
       </>}/>
     </div>
-    <div className="bast-template-selectors no-print">
+    <div className="bast-template-selectors bast-template-spacing no-print">
       <label>BA Template — Kategori
-        <Select value={category} disabled={busy} onChange={event=>selectCategory(event.currentTarget.value)}>
+        <Select searchable searchLabel="Kategori BA" value={category} disabled={busy} onChange={event=>selectCategory(event.currentTarget.value)}>
           {templateCategories.map(value => <option key={value}>{value}</option>)}
         </Select>
       </label>
       <label>Jenis berita acara
-        <Select value={baKind??kind} disabled={busy} onChange={event=>selectTemplate(event.currentTarget.value)}>
+        <Select searchable searchLabel="Jenis berita acara" value={baKind??kind} disabled={busy} onChange={event=>selectTemplate(event.currentTarget.value)}>
           {baKind?baTemplateKeys.map(id=><option key={id} value={id}>{baTemplates[id].label}</option>):
             availableTemplates.map(id => <option key={id} value={id}>{bastTemplates[id].label}</option>)}
         </Select>
@@ -286,29 +296,29 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     {error&&<ErrorBox message={error}/>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
-        {kind!=='ceklis'&&<label className="check"><input type="checkbox" checked={showLogo} disabled={!allowDraft} onChange={event=>patch({showLogo:event.target.checked})}/> Tampilkan logo</label>}</>}
-      actions={<>{<DocumentExport disabled={blocked} paper={paper} name={bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'')} formats={['Word','PDF']} onError={setError}/>}</>}>
+        {!record?.data.published&&<span className="muted" role="status">{readinessIssues.length?readinessIssues.length+' hal belum lengkap':'Isian siap'}</span>}
+        {kind!=='ceklis'&&<label className="check"><input type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>}</>}
+      actions={<><DocumentPrint disabled={blocked} paper={paper} name={documentName} onError={setError}/><DocumentExport disabled={blocked} paper={paper} name={documentName} formats={['Word','PDF']} onError={setError}/></>}>
       <article ref={paper} className="paper bast-paper" {...paperLayout({font:'Arial',size:hasBastSourceLayout(kind)?9:11,margin:hasBastSourceLayout(kind)?15:25.4,showLogo})}>
          {hasBastSourceLayout(kind)?<BastReferencePaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:
            <BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/>}
        </article>
     </DocumentPreview>}>
       {allowDraft&&<section ref={editor} tabIndex={-1} className="no-print bast-editor document-editor-cards" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset document-editor-cards">
-        <h2>Isi dokumen</h2>
-        <EditGroup title="Identitas dokumen">
+        <EditGroup title="Informasi Dokumen">{inputs(common.slice(1,3))}{hasBastSourceLayout(kind)&&kind!=='ceklis'&&inputs([{key:'documentNumber',label:'Nomor dokumen BA'}])}</EditGroup>
+        <EditGroup title="Informasi Proyek">
           {(projects.length>0||Boolean(draft.projectId))&&<div className="span-full field"><label htmlFor="bast-project">Proyek</label>
             <SearchableSelect id="bast-project" label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual" example="Proyek Contoh A"
               legacyLabel={allProjects.find(project=>project.id===draft.projectId)?.detail.name||fields.work}
               options={projects.map(project=>({id:project.id,label:[project.code,project.detail.name].filter(Boolean).join(' · ')}))} disabled={Boolean(record)||busy} onChange={chooseProject}/>
           </div>}
-          {inputs(common.slice(0,3))}
+          {inputs(common.slice(0,1))}
           {isWork&&inputs([{key:'start',label:'Awal periode pekerjaan',type:'date'},{key:'end',label:'Akhir periode pekerjaan',type:'date'}])}
           {inputs(common.slice(3))}
           {inputs([{key:'attachments',label:'Catatan dan lampiran',type:'textarea'}])}
         </EditGroup>
         {kind==='ceklis'&&<EditGroup title="Tanggal pengesahan">{inputs([{key:'signatureDate',label:'Tanggal penandatanganan (apabila berbeda)',type:'date'}])}</EditGroup>}
         {hasBastSourceLayout(kind)&&kind!=='ceklis'&&<EditGroup title="Referensi sesuai template BA">
-          {inputs([{key:'documentNumber',label:'Nomor dokumen BA'}])}
           {(['monitoring','monitoringTkdn','verifikasi','capaianTkdn','onboarding','sla','pekerjaan','sit','uat','golive'] as BastKind[]).includes(kind)&&inputs([{key:'periodLabel',label:'Periode atau keterangan dokumen'}])}
           {(['bast1','parsial','progress100','laporan100'] as BastKind[]).includes(kind)&&inputs([
             {key:'contractValue',label:'Nilai kontrak awal'},{key:'finalContractValue',label:'Nilai kontrak akhir'},
@@ -317,13 +327,13 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           ])}
           {kind==='bast1'&&inputs([{key:'maintenanceDays',label:'Masa pemeliharaan (hari)'}])}
         </EditGroup>}
-        {(isWork||bastCounterpartyKinds.includes(kind))&&<EditGroup title="Pihak Pertama">{inputs(customer)}</EditGroup>}
+        {(isWork||bastCounterpartyKinds.includes(kind))&&<EditGroup title="Pihak Pertama">{inputs(customer.slice(0,2))}</EditGroup>}
         <EditGroup title={isWork||bastCounterpartyKinds.includes(kind)?'Pihak Kedua':'Penyedia barang dan/atau jasa'}>
-          {inputs(isWork?provider:[...provider,{key:'address',label:'Alamat penyedia',type:'textarea'}])}
+          {inputs(isWork?provider.slice(0,1):[...provider.slice(0,1),{key:'address',label:'Alamat penyedia',type:'textarea'}])}
         </EditGroup>
         {isWork?<><EditGroup title="Dasar serah terima">{inputs(reference)}</EditGroup>
           {!isAcknowledgment&&<EditGroup title="Rincian tagihan">
-            <label>Perlakuan PPN<Select value={fields.ppn} onChange={e=>changeField('ppn',e.target.value)}>
+            <label>Perlakuan PPN<Select searchable searchLabel="Perlakuan PPN" value={fields.ppn} onChange={e=>changeField('ppn',e.target.value)}>
               <option>Termasuk PPN</option><option>Belum termasuk PPN</option><option>Tanpa keterangan</option>
             </Select></label>
             {draft.billing.map((row,index)=><fieldset key={row.id} className="clean-fieldset bast-billing-row span-full">
@@ -357,11 +367,11 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               <tbody>{tableRows.map((row,index)=><tr key={index}>
                 {tableSpec.columns.map((column,columnIndex)=><td key={column}>
                   {kind==='ceklis'&&columnIndex===0?
-                    <Select aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
+                    <Select searchable aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
                       <option value="">Pilih</option><option value="A">A — Telepon</option><option value="B">B — LAN</option><option value="C">C — Tata Suara</option><option value="D">D — VoIP</option>
                     </Select>:
                     kind==='ceklis'&&(columnIndex===7||columnIndex===8)?
-                    <Select aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
+                    <Select searchable aria-label={column+' baris '+(index+1)} value={row[columnIndex]??''} onChange={event=>changeTableCell(index,columnIndex,event.target.value)}>
                       <option value="">—</option><option value="✓">✓</option>
                     </Select>:
                     <TextInput aria-label={column+' baris '+(index+1)} type="text" value={row[columnIndex]??''}
@@ -387,12 +397,17 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               kind==='manualBook'?'Uraian dokumen panduan yang diserahkan':
               kind==='pekerjaan'?'Rincian pelaksanaan dan bukti pendukung':
               'Catatan monitoring atau verifikasi',type:'textarea'}])}</EditGroup>}
-        {allowLogoChange&&<section className="panel padded document-field-card"><SessionDocumentLogo scope="bast"/></section>}
-        <div className="heading-actions">
-          <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
-          <Button className="button primary" disabled={busy||blocked} onClick={()=>setPublish(true)}>Terbitkan BAST</Button>
-        </div>
+        <EditGroup title="Penandatanganan">
+          {(isWork||bastCounterpartyKinds.includes(kind))&&inputs(customer.slice(2))}
+          {inputs(provider.slice(1))}
+        </EditGroup>
+        {kind!=='ceklis'&&<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3><label className="check"><input type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan Logo</label>{allowLogoChange&&<SessionDocumentLogo scope="bast"/>}</section>}
+        <DocumentReadiness issues={readinessIssues}/>
       </fieldset></section>}
+      {allowDraft&&<DocumentEditorFooter status={<span role="status">{busy?'Menyimpan.':blocked?'Lengkapi isian dokumen':'Isian siap'}</span>}>
+        <Button className="button" disabled={busy||invalid||Boolean(record&&!hasChanges(kind))} onClick={()=>void save()}>Simpan draf</Button>
+        <Button className="button primary" disabled={busy||blocked} onClick={()=>setPublish(true)}>Terbitkan Dokumen</Button>
+      </DocumentEditorFooter>}
     </DocumentWorkspace>
     </>}
     {archive&&<Dialog title="Arsip dokumen BAST" restoreFocus close={()=>{if(!busy)setArchive(false)}}>

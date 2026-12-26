@@ -5,7 +5,7 @@ import { ActionMenu } from './action-menu';
 import { FormatIcon } from './download-menu';
 import { FieldLabel, FormField, TextInput, Textarea, Select } from './form-controls';
 import { Camera, FileUp, FilePlus2, FileText, FolderOpen, Plus, RotateCcw, Save } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { pillarOptions, resolvePillar, type ProjectRow } from '../../../packages/shared/domain';
 import type { MomFollowup as Follow } from '../../../packages/shared/mom-sample';
 import { ApiError, Button, api, ConfirmDialog, dateLabel, Dialog, Empty, ErrorBox, Heading, Pill, type User } from './ui';
@@ -20,7 +20,7 @@ import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
 import { DocumentExport, DocumentPrint } from './document-export';
 import { downloadFile } from './download';
-import { DocumentEditorFooter, DocumentPreview, DocumentWorkspace } from './document-workspace';
+import { DocumentEditorFooter, DocumentPreview, DocumentReadiness, DocumentWorkspace } from './document-workspace';
 import { defaultDocumentLogo, documentImage } from './document-logo';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { SearchableSelect } from './search-select';
@@ -42,14 +42,14 @@ type Saved<T> = {id:string;updated:string;version:number;data:T};
 type Input = [key:string,label:string,type?:string];
 
 const settings: Record<Kind,{title:string; description:string; docTitle:string; add:string}> = {
-  assignment:{title:'Penunjukan PM',description:'Siapkan dan terbitkan surat penunjukan manajer proyek.',docTitle:'Surat Penunjukan Project Manager',add:'Buat surat baru'},
-  risk:{title:'Daftar risiko',description:'Identifikasi risiko proyek dan tetapkan tindak lanjut.',docTitle:'Manajemen Risiko – Penilaian Risiko',add:'Buat daftar risiko'},
-  mom:{title:'Notulen (MOM)',description:'Susun notulen rapat dengan lampiran, tindak lanjut, dan persetujuan.',docTitle:'Notulen Rapat',add:'Notulen baru'},
+  assignment:{title:'Penunjukan PM',description:'Siapkan dan terbitkan surat penunjukan manajer proyek.',docTitle:'Surat Penunjukan Project Manager',add:'Penunjukan PM Baru'},
+  risk:{title:'Daftar risiko',description:'Identifikasi risiko proyek dan tetapkan tindak lanjut.',docTitle:'Manajemen Risiko – Penilaian Risiko',add:'Daftar Risiko Baru'},
+  mom:{title:'Notulen Rapat',description:'Susun notulen rapat dengan lampiran, tindak lanjut, dan persetujuan.',docTitle:'Notulen Rapat',add:'Notulen Rapat Baru'},
 };
 const today=()=>new Date().toISOString().slice(0,10);
 const classificationLabel=(value:string)=>value==='Small'?'Kecil':value==='Big'?'Besar':value;
-const assignmentFields:Input[] = [['projectName','Nama proyek'],['projectNo','Nomor proyek'],['customer','Pelanggan'],['classification','Klasifikasi','select:Small,Sedang,Big'],['pm','Nama manajer proyek'],['pmTitle','Jabatan PM'],['pmUnit','Department'],['signerTitle','Jabatan'],['signerDepartment','Department'],['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor surat'],['place','Tempat'],['date','Tanggal surat','date']];
-const riskHeaderFields:Input[]=[['projectName','Nama proyek pada dokumen'],['author','Disusun oleh'],['date','Tanggal','date']];
+const assignmentFields:Input[] = [['projectName','Nama proyek'],['projectNo','Nomor proyek'],['customer','Pelanggan'],['classification','Klasifikasi','select:Small,Sedang,Big'],['pm','Nama manajer proyek'],['pmTitle','Jabatan PM'],['pmUnit','Department'],['signerTitle','Jabatan'],['signerDepartment','Department'],['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor surat'],['place','Tempat surat'],['date','Tanggal surat','date']];
+const riskHeaderFields:Input[]=[['numberMode','Penomoran','select:Otomatis,Manual'],['number','Nomor daftar risiko'],['place','Tempat surat'],['date','Tanggal surat','date']];
 const documentExamples:Record<string,string>={
   projectName:'Pengembangan Portal Layanan',projectNo:'P014',customer:'PT Contoh Dokumen 01',
   classification:'Sedang',pm:'PM Dokumen Contoh 01',pmTitle:'Manajer Proyek',pmUnit:'Software Development',
@@ -75,7 +75,7 @@ function plusWorkingDays(value:string) {
 function initial(kind:Kind, user:User):DocData {
   const defaults:Record<Kind,Record<string,string>>={
     assignment:{signerId:'',numberMode:'Otomatis',place:'Jakarta'},
-    risk:{author:user.name,authorId:user.id},
+    risk:{author:'',authorId:'',authorMode:'project-pm',numberMode:'Otomatis'},
     mom:{division:'PMO',numberMode:'Otomatis',columns:'2',revisionMode:'Tampilkan',revisionDate:plusWorkingDays(today()),writer:user.name,managerTitle:'Manager PMO',place:'Jakarta',signDate:today(),approval:'Sembunyikan',approvalLabel:'Persetujuan pelanggan',letterhead:'PT Swadharma Duta Data',closing:'Demikian notulen ini dibuat sebagai catatan dan tindak lanjut rapat.'},
   };
   return {fields:{date:today(),...defaults[kind]},projectId:'',logo:'',photos:[],signatures:{},risks:[],followups:[],layout:{font:'Arial',size:11,margin:25.4,showLogo:false}};
@@ -92,6 +92,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const directory=directoryRows[0];
 
   const [draft,setDraft]=useState(()=>initial(kind,user));
+  const riskDirectory=useLoadingList<DocumentDirectory>(kind==='risk'&&draft.projectId&&draft.fields.issued!=='true'?'/document-directory?riskProjectId='+encodeURIComponent(draft.projectId):undefined);
   const [documentId,setDocumentId]=useState<string>(id);
   const [version,setVersion]=useState(0);
   const {items:list,setItems:setList,loading:listLoading,error:listError,retry:retryList}=useLoadingList<Saved<DocData>>(endpoint);
@@ -130,7 +131,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const permissions=kind==='mom'?user.momPermissions:kind==='risk'?user.riskPermissions:user.assignmentPermissions;
   const canCreate=permissions?.create??roleCanEdit;
   const canEdit=(version>0?(permissions?.update??roleCanEdit):canCreate)&&draft.fields.issued!=='true';
-  const publishLabel=kind==='risk'?'Terbitkan daftar risiko':kind==='mom'?'Terbitkan notulen':'Terbitkan surat';
+  const publishLabel=kind==='risk'?'Terbitkan daftar risiko':kind==='mom'?'Terbitkan notulen':'Terbitkan Dokumen';
   const available=kind==='risk'&&user.role==='PM'?projects.filter(p=>p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()):projects;
   const f=draft.fields;
   const archiveRows=archiveQuery.trim()?list.filter(doc=>{
@@ -150,14 +151,26 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const signerName=f.issued==='true'?f.signerName:selectedSigner?.name??f.signerName;
   const signerTitle=f.issued==='true'?f.signerTitle:selectedSigner?.title??f.signerTitle;
   const signerDepartment=f.issued==='true'?f.signerDepartment:selectedSigner?.department??f.signerDepartment;
-  const required=kind==='assignment'?[['signerId','nama penandatangan'],['pm','PM'],['projectName','proyek'],['customer','pelanggan'],['classification','klasifikasi'],['date','tanggal surat'],...(f.numberMode==='Manual'?[['number','nomor surat']]:[])]:kind==='risk'?[['projectName','nama proyek'],['date','tanggal'],['author','penyusun']]:[['purpose','tujuan rapat'],['date','tanggal']];
+  const required=kind==='assignment'?[['signerId','nama penandatangan'],['pm','PM'],['projectName','proyek'],['customer','pelanggan'],['classification','klasifikasi'],['date','tanggal surat']]:kind==='risk'?[['projectName','nama proyek'],['date','tanggal'],['author','penyusun']]:[['purpose','tujuan rapat'],['date','tanggal']];
   const missing=required.filter(([key])=>!f[key]?.trim()).map(([,label])=>label);
+  const numberIssue=f.numberMode==='Manual'&&(!f.number?.trim()||f.number.trim().length>160)?'nomor dokumen manual (maksimal 160 karakter)':'';
+  const publishMissing=numberIssue?[...missing,numberIssue]:missing;
 
   useEffect(()=>{
     if(kind!=='assignment'||!directory||!draft.projectId||version>0||f.pmId||f.issued==='true'||!f.pm)return;
     const person=directory.pm.find(row=>row.name.toLocaleLowerCase('id')===f.pm.toLocaleLowerCase('id'));
     if(person)change(current=>({fields:{...current.fields,...assignedManager(person)}}));
   },[kind,directory,draft.projectId,version,f.pmId,f.pm,f.issued]);
+
+  const scopedRiskDirectory=riskDirectory.items[0]?.riskProjectId===draft.projectId?riskDirectory.items[0]:undefined;
+  const projectRiskAuthor=scopedRiskDirectory?.riskProjectAuthor;
+  useEffect(()=>{
+    if(kind!=='risk'||!canEdit||f.authorMode!=='project-pm'||!scopedRiskDirectory)return;
+    const person=projectRiskAuthor;
+    const next={authorId:person?.id??'',author:person?.name??'',authorTitle:person?.title??'',authorDepartment:person?.department??''};
+    if(Object.entries(next).every(([key,value])=>(f[key]??'')===value))return;
+    change(current=>({fields:{...current.fields,...next},...(current.fields.authorId!==next.authorId?{signatures:{...current.signatures,author:''}}:{})}));
+  },[kind,canEdit,scopedRiskDirectory,f.authorMode,f.authorId,f.author,f.authorTitle,f.authorDepartment]);
 
   const riskRowsInEditor=riskWorking??draft.risks;
   const rowDirty=Boolean(riskWorking&&riskRowsChanged(draft.risks,riskWorking));
@@ -213,7 +226,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     if(kind!=='mom'||!active.current){setState('Perubahan belum disimpan');setError('')}
   }
   function fieldChange(key:string,value:string){
-    change(current=>({fields:{...current.fields,[key]:value,...(kind==='mom'&&key==='date'?{revisionDate:plusWorkingDays(value)}:{})}}));
+    change(current=>({fields:{...current.fields,[key]:value,...(key==='numberMode'&&value==='Otomatis'?{number:''}:{}),...(kind==='mom'&&key==='date'?{revisionDate:plusWorkingDays(value)}:{})}}));
   }
   function selectProject(key:string){
     const p=projects.find(p=>p.id===key);
@@ -222,7 +235,8 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       ...(p?{projectName:p.detail.name,projectNo:p.code||p.id,customer:p.detail.customer}:
         kind==='risk'?{projectName:''}:{}),
       ...(kind==='assignment'&&p?assignedManager(preferred,p.detail.pm):{}),
-    },...(key!==draft.projectId?{signatures:{...draft.signatures,[kind==='assignment'?'signer':'manager']:''}}:{})});
+      ...(kind==='risk'&&key!==draft.projectId?{authorMode:'project-pm',authorId:'',author:'',authorTitle:'',authorDepartment:''}:{})
+    },...(key!==draft.projectId?{signatures:{...draft.signatures,[kind==='assignment'?'signer':kind==='risk'?'author':'manager']:''}}:{})});
 
     if(kind==='risk'&&rowDirty&&key!==draft.projectId)riskGuard.exit(()=>{discardRiskRows();update()});
     else update();
@@ -243,7 +257,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       setError('Periksa tanggal yang belum valid sebelum menyimpan.');setState('Gagal menyimpan');return false;
     }
     if(!stagedRisks&&!dirty&&!publish&&version>0)return true;
-    if(publish&&missing.length){setError('Lengkapi '+missing.join(', ')+'.');return false}
+    if(publish&&publishMissing.length){setError('Lengkapi '+publishMissing.join(', ')+'.');return false}
     active.current=true;setState('Menyimpan…');setError('');
     const at=revision.current;
     try{
@@ -286,8 +300,8 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     if(kind==='mom')resetMomTransient();
     const defaults=initial(kind,user);
     const savedFields=saved?.data.fields;
-    setDraft(saved?{...defaults,...saved.data,fields:kind==='assignment'&&savedFields?.issued==='true'?
-      saved.data.fields:{...defaults.fields,...savedFields},photos:saved.data.photos??[],signatures:saved.data.signatures??{},risks:saved.data.risks??[],followups:saved.data.followups??[]}:defaults);setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
+    setDraft(saved?{...defaults,...saved.data,fields:(kind==='assignment'||kind==='risk')&&savedFields?.issued==='true'?
+      saved.data.fields:{...defaults.fields,...savedFields,...(kind==='risk'&&!savedFields?.authorMode&&savedFields?.authorId?{authorMode:'manual'}:{})},photos:saved.data.photos??[],signatures:saved.data.signatures??{},risks:saved.data.risks??[],followups:saved.data.followups??[]}:defaults);setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
     setSavedAt(saved?.updated??'');setState(saved?'Tersimpan':'');setRiskWorking(null);setRemoveRisk(null);
     setRiskConflict(false);setInvalidRiskDate(false);setRiskFilter(null);setHighlightedRisk('');setRiskJump(null);setError('');setHistory(false);
     setLogoPreviewOverride(undefined);
@@ -368,6 +382,9 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     workspace.current?.querySelector<HTMLElement>('#risk-register-title')?.focus({preventScroll:true});
   }
 
+  const riskAuthor=f.authorMode==='project-pm'?projectRiskAuthor:directory?.authors.find(person=>person.id===f.authorId);
+  const riskAuthorTitle=f.authorTitle??(f.issued==='true'?'':riskAuthor?.title??'');
+  const riskAuthorDepartment=f.authorDepartment??(f.issued==='true'?'':riskAuthor?.department??'');
   const riskSigners=[['author','Penyusun',f.author]] as const;
   const riskRows=[['No','Identifikasi','Dampak','Keparahan','Probabilitas','Tindak lanjut'],...riskRowsInEditor.map((r,i)=>[String(i+1),r.description,normalizeRiskImpacts(r.impacts).join(', '),r.severity,r.probability,r.response])];
   const fileName=kind==='assignment'?'Penunjukan-PM-'+(f.projectNo||f.date||'Draf')
@@ -376,35 +393,46 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const riskDownloadBlocked=kind==='risk'&&(rowDirty||riskBusy||riskConflict);
   const riskDownloadHint=riskConflict?'Muat ulang versi tersimpan untuk mengunduh.':
     riskBusy?'Tunggu hingga penyimpanan selesai untuk mengunduh.':'Terapkan perubahan untuk mengunduh.';
+  const readinessIssues=[...publishMissing.map(label=>'Lengkapi '+label),...(kind==='assignment'?[
+      ...(!draft.projectId?['Pilih proyek terkait']:[]),...(!f.pmId?['Pilih Project Manager dari direktori']:[]),
+      ...(user.approvalAccess===false?['Penerbitan memerlukan hak persetujuan']:[])
+    ]:kind==='risk'?[
+      ...(!draft.projectId?['Pilih proyek terkait']:[]),...(!draft.risks.length?['Tambahkan minimal satu risiko']:[]),
+      ...(rowDirty?['Terapkan perubahan risiko']:[]),...(riskConflict?['Muat ulang versi tersimpan']:[]),
+      ...(invalidRiskDate?['Periksa tanggal']:[])
+    ]: [...(photosLoading?['Tunggu pemrosesan foto']:[]),...(attendeeDraft?['Tambahkan peserta yang sedang diketik']:[]),...(momInvalidDates.length?['Periksa tanggal yang belum valid']:[])])];
+  const readiness=<DocumentReadiness issues={readinessIssues}/>;
+  const momProject=kind==='mom'?allProjects.find(project=>project.id===draft.projectId):undefined;
   const previewPane=<DocumentPreview key={documentId} paper={paper} showRefreshStatus={kind==='risk'} className={kind==='mom'?'mom-paper-stage':''}
     toolbar={<>{f.issued==='true'?<Pill tone="green">Terbit</Pill>:kind==='mom'?<Pill tone="gray">Draf</Pill>:null}
       <label className="check"><input type="checkbox" checked={showDocumentLogo}
         onChange={event=>canEdit?change(current=>({layout:{font:current.layout?.font??'Arial',size:current.layout?.size??11,margin:25.4,showLogo:event.target.checked}})):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>
+      {f.issued!=='true'&&<span className="muted" role="status">{readinessIssues.length?readinessIssues.length+' hal belum lengkap':'Isian siap'}</span>}
       {riskDownloadBlocked&&<span className="muted document-download-hint" id={riskDownloadHintId}>{riskDownloadHint}</span>}</>}
-    actions={<>{kind==='assignment'&&<DocumentPrint paper={paper} name={fileName} onError={setError}/>}
+    actions={<><DocumentPrint paper={paper} name={fileName} onError={setError} disabled={riskDownloadBlocked}/>
       <DocumentExport paper={paper} name={fileName} formats={kind==='mom'?['Word','PDF']:undefined} onError={setError}
         disabled={riskDownloadBlocked} describedBy={riskDownloadBlocked?riskDownloadHintId:undefined}/></>}>
       <article ref={paper} className={'paper '+kind+'-paper'} {...paperLayout({...draft.layout,margin:25.4,font:draft.layout?.font??'Arial',size:draft.layout?.size??11,showLogo:showDocumentLogo})}>
-        {kind==='mom'?<MomDocumentContents data={{...draft,logo:previewLogo}}/>:<header className="document-letterhead">
+        {kind==='mom'?<MomDocumentContents data={{...draft,logo:previewLogo}} project={momProject?{name:momProject.detail.name,code:momProject.code||momProject.id,customer:momProject.detail.customer}:undefined}/>:<header className="document-letterhead">
           {previewLogo&&<img className="paper-logo" src={previewLogo} alt="Logo dokumen"/>}
           {f.letterhead&&<p>{f.letterhead}</p>}
           <h2>{info.docTitle}</h2>
-          {kind==='assignment'&&<p className="document-number">{f.number||'Otomatis saat diterbitkan'}</p>}
-          {kind==='risk'&&<p className="document-number">{f.issued==='true'?(f.number||'-'):'Otomatis saat diterbitkan'}</p>}
+          {kind==='assignment'&&<p className="document-number">{f.number||(f.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>}
+          {kind==='risk'&&<p className="document-number">{f.number||(f.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>}
         </header>}
         {kind==='assignment'&&<>
 
           <section className="paper-section">
-            <h3>Penandatangan</h3>
+            <h3>Penandatanganan</h3>
             <PaperFacts rows={[['Nama',signerName],['Jabatan',signerTitle],['Department',signerDepartment]]}/>
             <p>Menunjuk <strong>{f.pm||'—'}</strong> sebagai Project Manager untuk proyek berikut.</p>
-            <h3>Informasi proyek</h3>
+            <h3>Informasi Proyek</h3>
             <PaperFacts rows={[['Proyek',f.projectName],['Nomor proyek',f.projectNo],['Pelanggan',f.customer],
-              ['Klasifikasi',f.classificationLabel||classificationLabel(f.classification)],
+              ['Klasifikasi',f.classification?<span className={'paper-classification paper-classification-'+(f.classification==='Small'?'green':f.classification==='Big'?'red':'amber')}>{f.classificationLabel||classificationLabel(f.classification)}</span>:'-'],
               ['Project Manager',f.pm],['Jabatan PM',f.pmTitle],['Department',f.pmUnit]]}/>
             <div className="assignment-signature"><p>{f.place||'—'}, {dateLabel(f.date)}</p>
               <div className="signature-space">
-                {draft.signatures.signer&&<img className="signed-image" src={draft.signatures.signer} alt="Tanda tangan penandatangan"/>}
+                <div className="paper-signature-space">{draft.signatures.signer&&<img className="signed-image" src={draft.signatures.signer} alt="Tanda tangan penandatangan"/>}</div>
                 <p><strong>{signerName||'—'}</strong></p>
               </div>
               {signerTitle&&<p>{signerTitle}</p>}
@@ -413,23 +441,23 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         </>}
         {kind==='risk'&&<>
           <section className="paper-section"><h3>Informasi penilaian</h3>
-            <PaperFacts rows={[['Proyek',f.projectName],['Penyusun',f.author],['Tanggal',dateLabel(f.date)],
+            <PaperFacts rows={[['Proyek',f.projectName],['Penyusun',f.author],['Tempat',f.place],['Tanggal',dateLabel(f.date)],
               ['Jumlah risiko',String(riskRowsInEditor.length)]]}/>
           </section>
           <RiskMapDocument risks={riskRowsInEditor}/>
-          <section className="paper-section"><h3>Daftar risiko</h3><PaperTable rows={riskRows} riskLevels/></section>
-          <section className="paper-section"><h3>Tanda tangan</h3><div className="signature-preview">
-            {riskSigners.map(([key,label,name])=><div key={key}><strong>{label}</strong>
-              {draft.signatures[key]&&<img src={draft.signatures[key]} alt={'Tanda tangan '+label}/>}
-              <p>{name||'—'}</p>
+          <section className="paper-section"><h3>Daftar risiko</h3><PaperTable rows={riskRows} riskLevels/>
+            {riskSigners.map(([key,label,name])=><div key={key} className="assignment-signature"><p>{f.place||'—'}, {dateLabel(f.date)}</p>
+              <div className="signature-space">
+              <div className="paper-signature-space">{draft.signatures[key]&&<img className="signed-image" src={draft.signatures[key]} alt={'Tanda tangan '+label}/>}</div>
+              <p><strong>{name||'—'}</strong></p></div>{riskAuthorTitle&&<p>{riskAuthorTitle}</p>}{riskAuthorDepartment&&<p>{riskAuthorDepartment}</p>}
             </div>)}
-          </div></section>
+          </section>
         </>}
       </article>
   </DocumentPreview>;
   function renderFields(fields:Input[], fullWidth=false){
     return fields.filter(([key])=>(key!=='number'||f.numberMode==='Manual')&&!(kind==='mom'&&['attendees','previous','result'].includes(key))).map(([key,label,type])=>{
-      const mandatory=required.some(([requiredKey])=>requiredKey===key);
+      const mandatory=key==='number'&&f.numberMode==='Manual'||required.some(([requiredKey])=>requiredKey===key);
       const placeholder=kind==='assignment'&&type!=='date'
         ?(type?.startsWith('select:')?'Pilih ':'Isi ')+label[0].toLocaleLowerCase('id-ID')+label.slice(1)
         :kind==='mom'&&key==='number'?'NTLN/241126/PMO/2026':documentExamples[key];
@@ -442,7 +470,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         const hasOption=options.some(option=>option.id===pickerValue);
         const displayValue=hasOption?pickerValue:currentName?'__saved__':'';
         if(currentName&&!hasOption)options.push({id:'__saved__',label:currentName,keywords:undefined});
-        return <div className="field" key={key}>
+        return <div className="field span-full" key={key}>
           <label htmlFor={controlId}>{kind==='risk'?<FieldLabel label={label} required={mandatory}/>:label}</label>
           <SearchableSelect id={controlId} label={label} value={displayValue} options={options}
             emptyLabel={directoryLoading?'Memuat daftar…':'Pilih '+label.toLocaleLowerCase('id')}
@@ -450,39 +478,41 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
             onChange={next=>{
               const person=personOptions.find(row=>row.id===next);
               if(next==='__saved__')return;
-              change(current=>({fields:{...current.fields,...(kind==='assignment'?assignedManager(person):{author:person?.name??'',authorId:person?.id??''})},
+              change(current=>({fields:{...current.fields,...(kind==='assignment'?assignedManager(person):{author:person?.name??'',authorId:person?.id??'',authorTitle:person?.title??'',authorDepartment:person?.department??''})},
                 ...(kind==='risk'&&next!==current.fields.authorId?{signatures:{...current.signatures,author:''}}:{})}));
             }}/>
           {directoryError&&<button type="button" className="table-link" onClick={retryDirectory}>Gagal memuat daftar. Coba lagi.</button>}
         </div>;
       }
-      return <FormField label={label} required={mandatory} className={fullWidth||type==='textarea'||key==='projectName'?'span-full':''} key={key}>
+      return <FormField label={label} required={mandatory} className={fullWidth||type==='textarea'||key==='projectName'||(kind==='assignment'||kind==='risk'||kind==='mom')&&(key==='date'||key==='classification'||key==='place'&&f.numberMode==='Manual')||kind==='mom'&&key==='columns'?'span-full':''} key={key}>
         {type==='textarea'?<Textarea grow="note" placeholder={placeholder} aria-required={mandatory||undefined} value={f[key]||''} onChange={e=>fieldChange(key,e.target.value)}/>
-          :type?.startsWith('select:')?<Select aria-required={mandatory||undefined} placeholder={placeholder}
+          :type?.startsWith('select:')?<Select searchable searchLabel={label} className={key==='classification'?'document-classification document-classification-'+(f.classification||'none'):undefined} disabled={key==='numberMode'&&kind==='risk'&&version>0&&Boolean(f.number)&&f.numberMode!=='Manual'} aria-required={mandatory||undefined} placeholder={placeholder}
             clearLabel={mandatory||['approval','numberMode','columns','revisionMode'].includes(key)?undefined:'Hapus nilai '+label}
-            aria-describedby={key==='columns'?'mom-photo-layout-help':undefined} value={f[key]||''} onChange={e=>fieldChange(key,e.target.value)}>
+            aria-describedby={key==='columns'?'mom-photo-layout-help':undefined} value={key==='numberMode'?(f[key]||'Otomatis'):f[key]||''} onChange={e=>fieldChange(key,e.target.value)}>
             {type.slice(7).split(',').map(value=><option key={value} value={value}>{key==='classification'?classificationLabel(value):value}</option>)}
           </Select>:type==='date'?<DateInput label={label} placeholder={placeholder} aria-required={mandatory||undefined} value={f[key]||''} key={kind==='risk'?documentId:undefined} onInvalidDraft={kind==='risk'?setInvalidRiskDate:kind==='mom'?invalid=>markMomDate(key,invalid):undefined} onValue={value=>fieldChange(key,value)}/>
           :type==='time'?<span className="input-example" data-example={!f[key]?placeholder:undefined}>
             <TextInput aria-required={mandatory||undefined} type="time" value={f[key]||''} onChange={e=>fieldChange(key,e.target.value)}/>
-          </span>:<TextInput aria-required={mandatory||undefined} type={type||'text'} value={(key==='signerTitle'?signerTitle:key==='signerDepartment'?signerDepartment:f[key])||''}
+          </span>:<TextInput aria-required={mandatory||undefined} maxLength={key==='number'?160:undefined} type={type||'text'} value={(key==='signerTitle'?signerTitle:key==='signerDepartment'?signerDepartment:f[key])||''}
             disabled={autoField} placeholder={key==='pmUnit'?'Dari master PM':placeholder} onChange={e=>fieldChange(key,e.target.value)}/>}
       </FormField>;
     });
   }
-  const logoField=canEdit&&<SessionDocumentLogo scope={kind} disabled={riskBusy}/>;
+  const logoField=<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3>
+    <label className="check"><input type="checkbox" checked={showDocumentLogo}
+      onChange={event=>canEdit?change(current=>({layout:{font:current.layout?.font??'Arial',size:current.layout?.size??11,margin:25.4,showLogo:event.target.checked}})):setLogoPreviewOverride(event.target.checked)}/> Tampilkan Logo</label>
+    {canEdit&&<SessionDocumentLogo scope={kind} disabled={riskBusy}/>}
+  </section>;
   function momFields(step:number){
-    return <fieldset disabled={!canEdit} className="field-grid clean-fieldset">
+    return <fieldset disabled={!canEdit} className={"field-grid clean-fieldset"+(step===0?" assignment-fields":"")}>
       {step===9?<>
         {renderFields(steps[step].fields.filter(([key])=>key!=='address'))}
         {renderFields(steps[step].fields.filter(([key])=>key==='address'))}
-      </>:renderFields(step===8&&f.approval!=='Tampilkan'?steps[step].fields.slice(0,1):steps[step].fields,step===8&&f.approval!=='Tampilkan')}
-      {step===8&&f.approval==='Tampilkan'&&<FormField label="Nama perusahaan pelanggan">
-        <TextInput readOnly value={f.customer||f.company||''} placeholder="Mengikuti pihak pelanggan"/>
-      </FormField>}
+      </>:renderFields(step===8&&f.approval!=='Tampilkan'?steps[step].fields.slice(0,1):step===0?steps[step].fields.filter(([key])=>key!=='purpose'):steps[step].fields,step===8&&f.approval!=='Tampilkan')}
+
       {step===2&&<AttendeeFields key={documentId} fields={f} onDraftChange={setAttendeeDraft}
         change={values=>change(current=>({fields:{...current.fields,...values}}))}/>}
-      {step===4&&steps[4].fields.map(([key,label])=><OutcomeField key={key} label={label} readOnly={!canEdit} value={f[key]||''} change={value=>fieldChange(key,value)}/>)}
+      {step===4&&steps[4].fields.map(([key,label])=><OutcomeField key={key} label={label} readOnly={!canEdit} value={f[key]||''} plain={f[key+'Format']==='plain'} change={value=>change(current=>({fields:{...current.fields,[key]:value,[key+'Format']:'plain'}}))}/>)}
       {step===3&&<div className="span-full fields">
         <p className="muted" id="mom-photo-layout-help">Jumlah foto dalam satu baris pada pratinjau dokumen.</p>
         <div className="photo-drop" tabIndex={canEdit?0:undefined} onDragOver={event=>{if(canEdit)event.preventDefault()}}
@@ -517,50 +547,60 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       </div>}
       {step===5&&<div className="span-full fields">{draft.followups.map(item=>{
           const update=(key:keyof Follow,value:string)=>change({followups:draft.followups.map(r=>r.id===item.id?{...r,[key]:value}:r)});
-          return <div className="row-editor fields" key={item.id}><label>Pihak<Select value={item.side} onChange={e=>update('side',e.target.value)}><option>Internal</option><option>Pelanggan</option></Select></label><label>Uraian<Textarea placeholder="Kirim hasil pengujian ke pelanggan" value={item.note} onChange={e=>update('note',e.target.value)}/></label><label>PIC<TextInput placeholder="PM Dokumen Contoh 01" value={item.pic} onChange={e=>update('pic',e.target.value)}/></label><label>Tenggat<DateInput label="Tenggat" value={item.due} onInvalidDraft={invalid=>markMomDate(item.id,invalid)} onValue={value=>update('due',value)}/></label><button className="subtle-button danger-text" onClick={()=>{markMomDate(item.id,false);change({followups:draft.followups.filter(v=>v.id!==item.id)})}}><NavIcon name="trash"/> Hapus</button></div>
+          return <div className="row-editor fields" key={item.id}><label>Pihak<Select searchable searchLabel="Pihak" value={item.side} onChange={e=>update('side',e.target.value)}><option>Internal</option><option>Pelanggan</option></Select></label><label>Uraian<Textarea placeholder="Kirim hasil pengujian ke pelanggan" value={item.note} onChange={e=>update('note',e.target.value)}/></label><label>PIC<TextInput placeholder="PM Dokumen Contoh 01" value={item.pic} onChange={e=>update('pic',e.target.value)}/></label><label>Tenggat<DateInput label="Tenggat" value={item.due} onInvalidDraft={invalid=>markMomDate(item.id,invalid)} onValue={value=>update('due',value)}/></label><button className="subtle-button danger-text" onClick={()=>{markMomDate(item.id,false);change({followups:draft.followups.filter(v=>v.id!==item.id)})}}><NavIcon name="trash"/> Hapus</button></div>
         })}<Button className="button" onClick={()=>change({followups:[...draft.followups,{id:id(),side:'Internal',note:'',pic:'',due:''}]})}><Plus size={15}/> Tambah tindak lanjut</Button></div>}
       {(step===7||step===8&&f.approval==='Tampilkan')&&<div className="span-full signature-grid">{(step===7?[['writer','Notulis'],['manager','Penyetuju internal']]:[['approver1','Penyetuju pelanggan 1'],['approver2','Penyetuju pelanggan 2']]).map(([key,label])=><Signature key={key} label={label} disabled={!canEdit} value={draft.signatures[key]||''} change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}</div>}
     </fieldset>;
   }
-  const documentActions=canEdit&&<DocumentEditorFooter status={<><span role="status">{kind==='assignment'&&missing.length?'Lengkapi '+missing.join(', '):(state||'Dokumen baru')}</span>
+  const documentActions=canEdit&&<DocumentEditorFooter status={<><span role="status">{kind==='assignment'&&missing.length?'Lengkapi '+missing.join(', '):(state||'Draf belum disimpan')}</span>
     {kind==='assignment'&&user.approvalAccess===false&&<p id="assignment-approval-permission" className="space-small">Penerbitan surat memerlukan hak persetujuan.</p>}</>}>
     <Button className="button"
       disabled={state==='Menyimpan…'||kind==='mom'&&photosLoading||kind==='risk'&&(rowDirty||riskConflict||!draft.projectId||Boolean(missing.length))||(!dirty&&version>0&&!(kind==='mom'&&momInvalidDates.length))}
       onClick={()=>persist()}><Save size={16}/>
       {kind==='mom'&&state==='Menyimpan…'?state:kind!=='assignment'&&state==='Gagal menyimpan'?'Coba simpan lagi':version?'Simpan perubahan':'Simpan draf'}
     </Button>
-    <Button className="button primary" disabled={state==='Menyimpan…'||Boolean(missing.length)||
+    <Button className="button primary" disabled={state==='Menyimpan…'||Boolean(publishMissing.length)||
       (kind==='mom'?photosLoading:kind==='risk'?rowDirty||riskConflict||invalidRiskDate||!draft.projectId||!draft.risks.length:
         !draft.projectId||!f.pmId||user.approvalAccess===false)}
       aria-describedby={kind==='assignment'&&user.approvalAccess===false?'assignment-approval-permission':undefined}
       onClick={()=>setPublish(true)}>{publishLabel}</Button>
   </DocumentEditorFooter>;
-  const projectLabel=kind==='risk'?'Proyek terkait':'Proyek';
-  const projectPicker=<div className="span-full field"><label htmlFor={kind==='assignment'?'assignment-project':'document-project'}><FieldLabel label={projectLabel} required/></label>
+  const projectLabel=kind==='assignment'?'Proyek':'Proyek terkait';
+  const savedLinkedMom=kind==='mom'&&Boolean(list.find(row=>row.id===documentId)?.data.projectId);
+  const projectPicker=<div className="span-full field"><label htmlFor={kind==='assignment'?'assignment-project':'document-project'}><FieldLabel label={projectLabel} required={kind!=='mom'}/></label>
     <SearchableSelect id={kind==='assignment'?'assignment-project':'document-project'} label={projectLabel} value={draft.projectId}
-      required disabled={!canEdit||state==='Menyimpan…'}
-      emptyLabel={kind==='risk'?'Pilih proyek':'Pilih proyek atau isi manual'}
+      required={kind!=='mom'} disabled={!canEdit||savedLinkedMom||state==='Menyimpan…'}
+      emptyLabel={kind==='mom'?'Rapat Umum / Tidak terkait proyek':kind==='risk'?'Pilih proyek':'Pilih proyek atau isi manual'}
       legacyLabel={[draft.projectId,f.projectName||allProjects.find(project=>project.id===draft.projectId)?.detail.name].filter(Boolean).join(' · ')}
-      options={available.map(p=>({id:p.id,label:(p.code||p.id)+' · '+p.detail.name}))} onChange={selectProject}/></div>;
-  const editorPane=kind==='risk'?<section className="panel padded no-print document-editor risk-identity">
-    <h2>Identitas daftar risiko</h2>
-    <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">
-      {projectPicker}{renderFields(riskHeaderFields)}
-    </fieldset>
-  </section>:<div className="document-editor no-print document-editor-cards">
-    <h2 id={kind==='mom'?'mom-editor-title':undefined} tabIndex={kind==='mom'?-1:undefined}>{kind==='mom'?'Isi notulen':'Detail penunjukan'}</h2>
+      options={[...(kind==='mom'?[{id:'',label:'Rapat Umum / Tidak terkait proyek'}]:[]),...available.map(p=>({id:p.id,label:(p.code||p.id)+' · '+p.detail.name}))]} onChange={key=>{
+        if(kind!=='mom'){selectProject(key);return}
+        const related=available.find(project=>project.id===key);
+        change(current=>({projectId:key,fields:{...current.fields,
+          projectName:related?.detail.name??'',projectNo:related?(related.code||related.id):'',projectCustomer:related?.detail.customer??''}}));
+      }}/>{savedLinkedMom&&<small className="muted">Proyek dokumen yang tersimpan tidak dapat diganti.</small>}</div>;
+  const editorPane=kind==='risk'?<div className="document-editor-cards no-print">
+    <section className="panel padded document-field-card risk-identity"><h3>Informasi Dokumen</h3>
+      <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{renderFields(riskHeaderFields)}</fieldset>
+    </section>
+    <section className="panel padded document-field-card risk-identity"><h3>Informasi Proyek</h3>
+      <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{projectPicker}</fieldset>
+    </section>
+  </div>:<div className="document-editor no-print document-editor-cards">
+
     {kind==='mom'?<div className="document-editor-cards mom-sections">
-      {steps.map((section,index)=><section className="panel padded mom-editor-section document-field-card" key={section.title}
-        aria-labelledby={'mom-section-'+index}>
-        <h3 id={'mom-section-'+index}>{section.title}</h3>
+      {[0,1,2,3,4,5,6,9,7,8].map(index=>{const section=steps[index];return <Fragment key={section.title}><section className="panel padded mom-editor-section document-field-card"
+        aria-labelledby={index===0?'mom-editor-title':'mom-section-'+index}>
+        <h3 id={index===0?'mom-editor-title':'mom-section-'+index} tabIndex={index===0?-1:undefined}>{index===0?'Informasi Dokumen':index===7?'Penandatanganan':section.title}</h3>
         {momFields(index)}
-      </section>)}
+      </section>{index===0&&<section className="panel padded document-field-card"><h3>Informasi Proyek</h3><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{projectPicker}</fieldset></section>}{index===0&&<section className="panel padded document-field-card"><h3>Tujuan Rapat</h3><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{renderFields(steps[0].fields.filter(([key])=>key==='purpose'))}</fieldset></section>}</Fragment>})}
     </div>:<>
-      <section className="panel padded document-field-card"><h3>Informasi proyek</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
-        {projectPicker}{renderFields(assignmentFields.slice(0,4))}
+      <section className="panel padded document-field-card"><h3>Informasi Dokumen</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(9))}</fieldset></section>
+      <section className="panel padded document-field-card"><h3>Informasi Proyek</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
+        {projectPicker}{renderFields(assignmentFields.filter(([key])=>key==='classification'))}
       </fieldset></section>
-      <section className="panel padded document-field-card"><h3>Penandatangan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
-        <FormField label="Nama" required>
+      <section className="panel padded document-field-card"><h3>Project Manager</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.filter(([key])=>key==='pm'))}</fieldset></section>
+      <section className="panel padded document-field-card"><h3>Penandatanganan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
+        <FormField label="Nama" required className="span-full">
           <SearchableSelect label="Nama" value={f.signerId||(f.issued==='true'&&signerName?'__archive__':'')} required emptyLabel="Pilih nama"
             legacyLabel={signerName} options={(directory?.signers??[]).map(({id,name})=>({id,label:name}))}
             disabled={!canEdit||directoryLoading||state==='Menyimpan…'} onChange={id=>{
@@ -570,20 +610,45 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
                 ...(current.fields.signerId!==person.id?{signatures:{...current.signatures,signer:''}}:{})}));
             }}/>
         </FormField>
-        {renderFields(assignmentFields.slice(7,9))}
-        <div className="span-full"><Signature key={documentId+f.signerId+draft.projectId} label="Penandatangan"
+        <p className="span-full muted">Gambar tanda tangan opsional.</p><div className="span-full"><Signature key={documentId+f.signerId+draft.projectId} label="Penandatangan"
           value={draft.signatures.signer||''} disabled={!canEdit||state==='Menyimpan…'||!f.signerId}
           change={signature=>change(current=>({signatures:{...current.signatures,signer:signature}}))}/></div>
       </fieldset></section>
-      <section className="panel padded document-field-card"><h3>Informasi Project Manager</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(4,7))}</fieldset></section>
-      <section className="panel padded document-field-card"><h3>Informasi surat</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(9))}</fieldset></section>
+
+
+
     </>}
-    {logoField&&<section className="panel padded document-field-card">{logoField}</section>}
+
+    {logoField}
+    {canEdit&&readiness}
   </div>;
-  const riskPane=<RiskRegister key={documentId} risks={riskRowsInEditor} saved={draft.risks} canEdit={canEdit}
+  const riskAuthorOptions=[...(projectRiskAuthor?[{id:'__project_pm__',label:projectRiskAuthor.name+' (PM proyek)'}]:[]),
+    ...(directory?.authors??[]).filter(person=>person.id!==projectRiskAuthor?.id).map(person=>({id:person.id,label:person.name}))];
+  const riskAuthorPicker=<div className="span-full field"><label htmlFor="risk-author"><FieldLabel label="Nama" required/></label>
+    <SearchableSelect id="risk-author" label="Nama" required value={f.authorMode==='project-pm'?(projectRiskAuthor?'__project_pm__':f.issued==='true'?f.authorId||'__saved__':''):f.authorId||''}
+      legacyLabel={f.author} options={riskAuthorOptions} emptyLabel="Pilih penandatangan"
+      disabled={!canEdit||riskBusy||directoryLoading} onChange={next=>{
+        const person=next==='__project_pm__'?projectRiskAuthor:directory?.authors.find(candidate=>candidate.id===next);
+        if(!person)return;
+        change(current=>({fields:{...current.fields,authorMode:next==='__project_pm__'?'project-pm':'manual',authorId:person.id,author:person.name,authorTitle:person.title??'',authorDepartment:person.department??''},
+          ...(current.fields.authorId!==person.id?{signatures:{...current.signatures,author:''}}:{})}));
+      }}/>
+    {f.authorMode==='project-pm'&&draft.projectId&&!projectRiskAuthor&&<small className="muted" role="status">{riskDirectory.error?'PM proyek tidak dapat dimuat. Pilih penandatangan yang diizinkan atau coba lagi.':scopedRiskDirectory?'PM proyek belum terhubung ke akun aktif. Pilih penandatangan yang diizinkan.':'Memuat PM proyek…'}</small>}
+    {riskDirectory.error&&<Button type="button" className="table-link" onClick={riskDirectory.retry}>Coba lagi</Button>}
+  </div>;
+  const riskPane=<RiskRegister key={documentId} risks={riskRowsInEditor} saved={draft.risks}
+    map={<RiskMap embedded risks={riskRowsInEditor} filter={riskFilter} changeFilter={setRiskFilter} highlight={setHighlightedRisk} openRisk={risk=>{
+      if(!isRiskVisible(risk,draft.risks.find(row=>row.id===risk.id),riskFilter,rowDirty))setRiskFilter(null);
+      setRiskJump({id:risk.id});
+    }}/>} canEdit={canEdit}
     filter={riskFilter} changeFilter={setRiskFilter} update={stageRisks} remove={setRemoveRisk}
     highlighted={highlightedRisk} jump={riskJump}
     dirty={rowDirty} busy={riskBusy} conflict={riskConflict} footer={documentActions} saveState={state}
+    afterRows={<><section className="panel padded no-print document-field-card"><h3>Penandatanganan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset">{riskAuthorPicker}</fieldset><p className="muted risk-signature-help">Gambar tanda tangan opsional.</p><div className="signature-grid">
+        {riskSigners.map(([key,label,name])=><Signature key={documentId+key+name} label="Tanda tangan"
+          disabled={!canEdit||riskBusy||!name} value={draft.signatures[key]||''}
+          change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}
+      </div></section>{logoField}{canEdit&&readiness}</>}
     apply={()=>void persist(false,riskRowsInEditor)} cancel={()=>riskGuard.exit(()=>{
       discardRiskRows();requestAnimationFrame(focusRiskTable);
     })}/>;
@@ -591,20 +656,10 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   {error&&<ErrorBox message={error}/>}
   {riskConflict&&<Button type="button" className="button" disabled={riskBusy}
     onClick={()=>riskGuard.exit(()=>void reloadRisk())}>Muat ulang versi tersimpan</Button>}
-  <div className="document-top no-print"><small className="muted" role="status">{state||'Dokumen baru'}{state==='Tersimpan'&&savedAt&&' · '+new Date(savedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'}</small></div>
+  {state&&<div className="document-top no-print"><small className="muted" role="status">{state}{state==='Tersimpan'&&savedAt&&' · '+new Date(savedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'}</small></div>}
   {!canEdit&&!version&&<p className="source-note">Buka dokumen yang tersimpan untuk meninjaunya.</p>}
   <DocumentWorkspace userId={user.id} preview={previewPane} key={kind==='mom'?documentId:kind}>
     {kind==='risk'?<div className="risk-document-editor">{editorPane}
-      <RiskMap risks={riskRowsInEditor} filter={riskFilter} changeFilter={setRiskFilter} highlight={setHighlightedRisk} openRisk={risk=>{
-        if(!isRiskVisible(risk,draft.risks.find(row=>row.id===risk.id),riskFilter,rowDirty))setRiskFilter(null);
-        setRiskJump({id:risk.id});
-      }}/>
-      <section className="panel padded no-print"><h3>Tanda tangan</h3><div className="signature-grid">
-        {riskSigners.map(([key,label,name])=><Signature key={documentId+key+name} label={name?label+' · '+name:label}
-          disabled={!canEdit||riskBusy||!name} value={draft.signatures[key]||''}
-          change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}
-      </div></section>
-      {logoField&&<section className="panel padded document-field-card">{logoField}</section>}
       {riskPane}
     </div>:editorPane}
     {kind!=='risk'&&documentActions}
@@ -661,7 +716,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
 
 function PaperTable({rows,riskLevels=false}: {rows:string[][];riskLevels?:boolean}) {
   return <table className={riskLevels?'space-top risk-register-paper-table':'space-top'}>
-    {riskLevels&&<colgroup>{[5,23,13,14,14,31].map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>}
+    {riskLevels&&<colgroup>{[5,22,14,16,19,24].map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>}
     <thead><tr>{rows[0].map((x,i)=><th scope="col" key={i}>{x}</th>)}</tr></thead><tbody>{rows.slice(1).map((row,i)=><tr key={i}>{row.map((x,j)=><td key={j}>{riskLevels&&(j===3||j===4)?<Pill tone={riskTone(x)}>{x}</Pill>:x}</td>)}</tr>)}</tbody>
   </table>;
 }
@@ -865,7 +920,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const saveAction=canEditPlan&&<Button className="button"
     disabled={!pending||weightLocked||!operationWeights(pending.data).balanced||state==='Menyimpan…'}
     onClick={async()=>{if(await save())notify('Rencana operasional disimpan.')}}><Save size={16}/> {state==='Gagal menyimpan'?'Coba simpan lagi':'Simpan'}</Button>;
-  return <><Heading title="Operasional" actions={<Button className="button" onClick={()=>setArchiveOpen(true)}>
+  return <><Heading title="Operasional" description="Pilih proyek untuk mengelola rencana kerja, linimasa, dan laporan mingguan." actions={<Button className="button" onClick={()=>setArchiveOpen(true)}>
       <FolderOpen size={16}/> Arsip operasional</Button>}/>
     <p className="muted ops-save-status" role="status">{state}</p>
     {weightLocked&&<ErrorBox message={'Total bobot WBS saat ini '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(weightStatus.total)+'%. Lengkapi atau sesuaikan bobot ke tepat 100% untuk menyimpan dan membuka Linimasa atau Laporan Mingguan.'}/>}

@@ -343,7 +343,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
   }finally{host.remove()}
 }
 
-export async function printDocument(paper:HTMLElement,name:string){
+export async function printDocument(paper:HTMLElement,name:string,pdfBuilder=buildDocumentPdf){
   const documentPage=documentSettings(paper);
   const tab=window.open('about:blank','_blank');
   if(!tab)throw new Error('Izinkan jendela baru untuk mencetak dokumen.');
@@ -354,7 +354,7 @@ export async function printDocument(paper:HTMLElement,name:string){
   let pdf:import('pdfjs-dist').PDFDocumentProxy|undefined;
   try{
     const [blob,pdfjs,worker]=await Promise.all([
-      buildDocumentPdf(paper,name),import('pdfjs-dist'),import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      pdfBuilder(paper,name),import('pdfjs-dist'),import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
     ]);
     if(tab.closed)return;
     pdfjs.GlobalWorkerOptions.workerSrc=worker.default;
@@ -362,10 +362,11 @@ export async function printDocument(paper:HTMLElement,name:string){
     const css=target.createElement('style');
     css.textContent=`
       body{margin:0;background:#edf0f5;color:#222;font:14px Arial,sans-serif}
-      button{margin:12px;padding:8px 16px}
+      .print-toolbar{display:flex;align-items:center;gap:12px;padding:12px;flex-wrap:wrap}
+      button{padding:8px 16px}
       canvas{display:block;width:${documentPage.width}mm;height:${documentPage.height}mm;margin:0 auto 8px;background:white}
       @page{size:A4 ${documentPage.landscape?'landscape':'portrait'};margin:0}
-      @media print{body{background:white}button{display:none}canvas{margin:0;break-after:page}canvas:last-child{break-after:auto}}
+      @media print{body{background:white}.print-toolbar{display:none}canvas{margin:0;break-after:page}canvas:last-child{break-after:auto}}
     `;
     target.head.append(css);
     const pages=target.createDocumentFragment();
@@ -382,28 +383,35 @@ export async function printDocument(paper:HTMLElement,name:string){
       pages.append(canvas);
     }
     if(tab.closed)return;
+    const toolbar=target.createElement('div');
+    toolbar.className='print-toolbar';
     const button=target.createElement('button');
+    button.type='button';
     button.textContent='Cetak';
     button.addEventListener('click',()=>tab.print());
-    target.body.replaceChildren(button,pages);
-    tab.focus();
-    tab.print();
+    const help=target.createElement('span');
+    help.textContent='Klik Cetak untuk membuka dialog pencetakan browser.';
+    toolbar.append(button,help);
+    target.body.replaceChildren(toolbar,pages);
+    // Never automatically open a native modal print dialog from the opener.
+    // The explicit print action is available in this separate preview tab;
+    // the main app can immediately clear its preparing state and remain usable.
   }catch(error){
     tab.close();throw error;
   }finally{await pdf?.destroy()}
 }
 
-export function DocumentPrint({paper,name,onError}:{paper:RefObject<HTMLElement>;name:string;onError:(message:string)=>void}){
+export function DocumentPrint({paper,name,onError,disabled,pdfBuilder}:{paper:RefObject<HTMLElement>;name:string;onError:(message:string)=>void;disabled?:boolean;pdfBuilder?:(source:HTMLElement,name:string)=>Promise<Blob>}){
   const [printing,setPrinting]=useState(false);
   const working=useRef(false);
   async function print(){
-    if(!paper.current||working.current)return;
+    if(!paper.current||working.current||disabled)return;
     working.current=true;setPrinting(true);onError('');
-    try{await printDocument(paper.current,name)}
+    try{await printDocument(paper.current,name,pdfBuilder)}
     catch(error){onError('Cetak gagal. '+(error as Error).message)}
     finally{working.current=false;setPrinting(false)}
   }
-  return <PendingButton className="button" type="button" pending={printing?'Menyiapkan cetak…':undefined} onClick={()=>void print()}>
+  return <PendingButton className="button" type="button" disabled={disabled} pending={printing?'Menyiapkan cetak…':undefined} onClick={()=>void print()}>
     <NavIcon name="print"/> Cetak
   </PendingButton>;
 }

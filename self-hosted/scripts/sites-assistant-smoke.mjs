@@ -1328,9 +1328,15 @@ try {
   const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data});
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
   const mom=randomUUID();
+  const riskId=randomUUID();
+  // This synthetic project deliberately has no linked active PM. The new default
+  // must reject that case, while an authorized administrator can select a manual author.
+  const riskAuthor=(await pool.query("SELECT id,name FROM users WHERE email='sites@example.test'")).rows[0];
+  const unlinkedRisk=await send('/api/v1/documents/risk/'+riskId,'PUT',{version:0,data:{fields:{date:'2026-12-01',authorMode:'project-pm'},projectId:project.id,risks:[]}});
+  assert.equal(unlinkedRisk.status(),400,await unlinkedRisk.text());
   for(const [kind,id,data] of [
     ['mom',mom,{fields:{purpose:'Uji Notulen',attendeesInternal:'Internal QA',attendeesCustomer:'Pelanggan QA'},projectId:project.id,logo:'',photos:[],signatures:{},risks:[],followups:[]}],
-    ['risk',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id,risks:[]}],
+    ['risk',riskId,{fields:{date:'2026-12-01',authorMode:'manual',authorId:riskAuthor.id},projectId:project.id,risks:[]}],
     ['assignment',randomUUID(),{fields:{date:'2026-12-01'},projectId:project.id}],
     ['operations',project.id,{version:2,project:{name:'Proyek Bersama QA',start:'2026-12-01',end:'2026-12-29',status:'2026-12-01'},phases:[{uid:'qa-phase',name:'QA phase',color:'#266FF1',items:[{uid:'qa-task',name:'QA task',w:100,s:0,v:[100],m:'rata',actual:{}}]}],report:{kendala:[],weeks:{}}}],
     ['logbook','logbook-'+project.id+'-W3',{projectId:project.id,week:3,entries:[]}]
@@ -1658,7 +1664,7 @@ try {
       await pool.query('UPDATE users SET access_group_id=$1 WHERE id=$2',[previousGroup,member.id]);
     }
   }
-  await page.getByRole('button',{name:'Notulen (MOM)',exact:true}).first().click();
+  await page.getByRole('button',{name:'Notulen Rapat',exact:true}).first().click();
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
   const archive=page.getByRole('dialog',{name:'Arsip dokumen'});
   // The archive button's accessible name includes its title AND draft/date metadata.
@@ -1712,8 +1718,8 @@ try {
   const failures=[];
   page.on('pageerror',e=>failures.push(e.message));
   page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=400)failures.push(r.status()+' '+new URL(r.url()).pathname)});
-  const modulePaths={'Rapat korporat':'meetings','Penunjukan PM':'assignment','Daftar risiko':'risk','Operasional':'operations','Notulen (MOM)':'mom','BAST':'bast','Lesson Learned':'lesson-learned','Pengaturan':'account'};
-  for(const title of ['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan']){
+  const modulePaths={'Rapat korporat':'meetings','Penunjukan PM':'assignment','Daftar risiko':'risk','Operasional':'operations','Notulen Rapat':'mom','BAST':'bast','Lesson Learned':'lesson-learned','Pengaturan':'account'};
+  for(const title of ['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen Rapat','BAST','Lesson Learned','Pengaturan']){
     await page.goto(origin+'/#'+modulePaths[title]);
     // A same-document hash navigation can be held by the previous module's
     // unsaved-change guard. Reload so every module assertion starts on its URL.
@@ -1731,16 +1737,22 @@ try {
       console.error('Module navigation diagnostic',title,await page.evaluate(()=>location.hash),await page.locator('main').first().getAttribute('class'),(await page.locator('main').first().innerText()).slice(0,1200));
       throw error;
     }
-    await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen (MOM)','BAST','Lesson Learned','Pengaturan'].indexOf(title));
+    await capture('module-'+['Rapat korporat','Penunjukan PM','Daftar risiko','Operasional','Notulen Rapat','BAST','Lesson Learned','Pengaturan'].indexOf(title));
     if(title==='Daftar risiko'){
-      const author=page.getByRole('button',{name:/^Disusun oleh:/});
+      const author=page.locator('#risk-author');
       await author.click();
-      const authorList=page.getByRole('listbox',{name:'Disusun oleh',exact:true});
+      const authorList=page.getByRole('listbox',{name:'Nama',exact:true});
+      await authorList.waitFor();
+      assert.ok(await authorList.getByRole('option').count()>1);
+      // No project selected: default PM does not invent a signatory. Choose the
+      // authorized synthetic administrator and exercise identical keyboard behavior.
+      assert.equal(await authorList.getByRole('option',{selected:true}).count(),0);
+      await authorList.getByRole('option',{name:riskAuthor.name,exact:true}).click();
+      await author.click();
       const selectedAuthor=authorList.getByRole('option',{selected:true});
       await selectedAuthor.waitFor();
       const authorName=await selectedAuthor.innerText();
-      assert.ok(await authorList.getByRole('option').count()>1);
-      const searchAuthor=page.getByRole('combobox',{name:'Cari disusun oleh',exact:true});
+      const searchAuthor=page.getByRole('combobox',{name:'Cari nama',exact:true});
       assert.equal(await searchAuthor.getAttribute('aria-activedescendant'),await selectedAuthor.getAttribute('id'));
       await searchAuthor.press('Enter');
       await authorList.waitFor({state:'hidden'});
@@ -1858,7 +1870,11 @@ try {
       'Kota penandatanganan':'Jakarta',
       'Nama penanda tangan':'Penguji Penyedia',
       'Jabatan penanda tangan':'Manajer Proyek',
-    }))await checklistEditor.getByRole('textbox',{name:label,exact:true}).first().fill(value);
+    })){
+      const field=checklistEditor.getByRole('textbox',{name:label,exact:true});
+      // The consultant's optional name now precedes the required provider signatory.
+      await (label==='Nama penanda tangan'?field.and(checklistEditor.locator('input[aria-required=true]')):field.first()).fill(value);
+    }
     const checklistDownload=page.getByRole('button',{name:'Unduh',exact:true});
     assert.equal(await checklistDownload.isEnabled(),true,'Ceklis with all required fields should permit export');
     const source=page.locator('.document-page-source > article.bast-paper');
@@ -1883,7 +1899,7 @@ try {
     assert.match(xml,/w:gridSpan/);
     // This document is a synthetic export-only fixture. Discard its unsaved
     // changes before the archive regression (which expects three saved BASTs).
-    await page.getByRole('button',{name:'Dokumen baru',exact:true}).click();
+    await page.getByRole('button',{name:'BAST Baru',exact:true}).click();
     const discardCeklis=page.getByRole('dialog',{name:'Ganti draf aktif',exact:true});
     await discardCeklis.getByRole('button',{name:'Lanjutkan',exact:true}).click();
     await discardCeklis.waitFor({state:'hidden'});

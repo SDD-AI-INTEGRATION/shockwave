@@ -10,28 +10,31 @@ const company='PT. SWADHARMA DUTA DATA';
 const instruction='Place your cursor in the appropriate boxes and type an X. (Insert additional rows as needed)';
 const headings=['No.','Lesson Learned','Yes','No','N/A'];
 const mark=(answer:string|null,index:number)=>answer===lessonAnswers[index][0]?'X':'';
-const widths=[6,70,8,8,8];
+const widths=[8,68,8,8,8];
 const columnLabels=(data:LessonData)=>[
-  ['Project Name:',data.projectName],['Prepared by:',data.preparedByName],['Date:',lessonDateLabel(data.documentDate)],
+  ['Project Name:',data.projectName],['Prepared by:',data.preparedByName],['Date:',lessonDateLabel(data.documentDate)],['Document No.:',data.number||(data.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')],
 ];
-const descriptionLabels=(data:LessonData)=>[['Project Name:',data.projectName],['Project Manager:',data.projectManagerName]];
+const descriptionLabels=(data:LessonData)=>[['Project Name:',data.projectName],['Project Manager:',data.projectManagerName],['Document No.:',data.number||(data.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')]];
 const signers=(data:LessonData)=>[
-  {label:'Penyusun',name:data.preparedByName,image:data.signatures?.prepared},
+  ...(data.signatureMode==='manager'?[]:[{label:'Penyusun',name:data.preparedByName,image:data.signatures?.prepared}]),
   {label:'Project Manager',name:data.projectManagerName,image:data.signatures?.manager},
 ];
 
+const signatureDate=(data:LessonData)=>[data.place?.trim(),lessonDateLabel(data.documentDate)].filter(Boolean).join(', ');
+
 export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper:RefObject<HTMLElement>}){
   let offset=0;
-  const header=()=><header className="document-letterhead lesson-paper-header">
-    <div>{data.layout?.showLogo===true&&<img src={logo} alt="Logo SDD"/>}<div>{company}</div></div>
+  const header=(title:string)=><header className="document-letterhead lesson-paper-header">
+    {data.layout?.showLogo===true&&logo&&<img className="paper-logo" src={logo} alt="Logo SDD"/>}
+    <h2>{title}</h2>
+    <p className="document-number">{data.number||(data.numberMode==='Manual'?'Nomor manual belum diisi':'Otomatis saat diterbitkan')}</p>
   </header>;
   const identities=(fields:string[][])=><table className="lesson-identities"><tbody>
     {fields.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
   </tbody></table>;
   return <article ref={paper} className="paper document-paper lesson-paper" data-page-margin={25.4}
     data-page-orientation="portrait" style={{fontFamily:data.layout?.font??'Arial',fontSize:(data.layout?.size??11)+'pt',padding:'25.4mm'}}>
-    {header()}
-    <h2>PROJECT LESSONS-LEARNED CHECKLIST</h2>
+    {header('PROJECT LESSONS-LEARNED CHECKLIST')}
     {identities(columnLabels(data))}
     <h3>1. {checklist}</h3>
     <table className="lesson-paper-checklist">
@@ -45,16 +48,17 @@ export function LessonPaper({data,logo,paper}:{data:LessonData;logo:string;paper
       })}</tbody>
     </table>
     <section data-document-page-break>
-      {header()}
+      {header('PROJECT LESSONS-LEARNED DESCRIPTION')}
       <h3>2. {description}</h3>
       {identities(descriptionLabels(data))}
       <div className="lesson-paper-description" data-document-text>
         {data.description.split('\n').map((line,i)=><p key={i}>{line||'\u00a0'}</p>)}
       </div>
-      <section className="signature-preview" aria-label="Tanda tangan">
-        {signers(data).map(({label,name,image})=><div key={label}>
-          <strong>{label}</strong>{image&&<img src={image} alt={'Tanda tangan '+label}/>}<p>{name||'—'}</p>
-        </div>)}
+      <section className={'signature-preview'+(data.signatureMode==='manager'?' lesson-manager-only':'')} aria-label="Tanda tangan">
+        {signers(data).map(({label,name,image})=>data.signatureMode==='manager'?<div key={label} className="assignment-signature lesson-manager-signature">{signatureDate(data)&&<p>{signatureDate(data)}</p>}
+          <div className="signature-space"><div className="paper-signature-space">{image&&<img className="signed-image" src={image} alt={'Tanda tangan '+label}/>}</div>
+            <p><strong>{name||'—'}</strong></p></div><p>{label}</p>
+        </div>:<div key={label}><strong>{label}</strong><div className="paper-signature-space">{image&&<img src={image} alt={'Tanda tangan '+label}/>}</div><p>{name||'—'}</p></div>)}
       </section>
     </section>
   </article>;
@@ -68,8 +72,22 @@ function CategoryPaper({category,offset}:{category:LessonData['categories'][numb
 
 async function logoBytes(logo:string){
   const response=await fetch(logo);
-  if(!response.ok)throw new Error('Logo resmi SDD gagal dimuat.');
-  return new Uint8Array(await response.arrayBuffer());
+  if(!response.ok)throw new Error('Logo dokumen gagal dimuat.');
+  const blob=await response.blob();
+  if(blob.type==='image/png')return new Uint8Array(await blob.arrayBuffer());
+  const url=URL.createObjectURL(blob);
+  try{
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    const scale=Math.min(1,480/image.naturalWidth,240/image.naturalHeight);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    canvas.getContext('2d')!.drawImage(image,0,0,canvas.width,canvas.height);
+    const png=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Logo gagal dikonversi.')),'image/png'));
+    return new Uint8Array(await png.arrayBuffer());
+  }finally{URL.revokeObjectURL(url)}
 }
 
 async function signaturePng(source?:string){
@@ -135,6 +153,7 @@ export async function lessonWord(data:LessonData,logo:string){
       new Paragraph({spacing:{before:120}}),
       table([new TableRow({children:[new TableCell({children:data.description.split('\n').map(line=>para(line))})]})]),
       table([new TableRow({cantSplit:true,children:signatures.map(({label,name,png})=>new TableCell({children:[
+        ...(data.signatureMode==='manager'&&signatureDate(data)?[para(signatureDate(data),{keepNext:true})]:[]),
         para(label,{bold:true,keepNext:true}),
         ...(png?[new Paragraph({keepNext:true,children:[new ImageRun({type:'png',data:png.base64,transformation:{width:png.width,height:png.height}})]})]:[]),
         para(name||'—'),
@@ -177,8 +196,8 @@ export async function lessonExcel(data:LessonData,logo:string){
     if(date)row.getCell(2).numFmt='dd/mm/yyyy';
   }
   section(sheet,'1. '+checklist,5);
-  sheet.addRow(headings).font={bold:true};
-  sheet.pageSetup.printTitlesRow='7:7';
+  const headingRow=sheet.addRow(headings);headingRow.font={bold:true};
+  sheet.pageSetup.printTitlesRow=headingRow.number+':'+headingRow.number;
   const help=sheet.addRow([instruction]);
   sheet.mergeCells(help.number,1,help.number,5);
   let number=0;
@@ -204,6 +223,7 @@ export async function lessonExcel(data:LessonData,logo:string){
       row.getCell(1).alignment={wrapText:true,vertical:'top'};
     }
   }
+  if(data.signatureMode==='manager'&&signatureDate(data))notes.addRow([signatureDate(data)]);
   notes.addRow(signatures.map(({label})=>label)).font={bold:true};
   const images=notes.addRow([]);
   if(signatures.some(({png})=>png))images.height=43;

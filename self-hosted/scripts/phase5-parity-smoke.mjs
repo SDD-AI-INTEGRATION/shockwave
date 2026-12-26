@@ -329,9 +329,18 @@ async function commonScope(surface){
   await navigate(surface,'Penunjukan PM');values.assignment=await inspectPicker(surface,'assignment-project','Proyek');
   await navigate(surface,'Daftar risiko');values.risk=await inspectPicker(surface,'document-project','Proyek terkait');
   await navigate(surface,'Lesson Learned');values.lessons=await inspectPicker(surface,'ll-project','Proyek terkait');
-  await navigate(surface,'Notulen (MOM)');
-  assert.equal(await surface.page.locator('#document-project').count(),0,'The MOM form has no mandatory project picker');
-  if(surface.kind==='self-hosted')await surface.page.getByRole('heading',{name:'Isi notulen',exact:true}).waitFor();
+  await navigate(surface,surface.kind==='published'?'Notulen (MOM)':'Notulen Rapat');
+  if(surface.kind==='published'){
+    assert.equal(await surface.page.locator('#document-project').count(),0,'Published v133 has no project picker');
+  }else{
+    // Self-hosted now supports an optional project association, while the standalone MOM persists.
+    const picker=surface.page.locator('#document-project');
+    assert.equal(await picker.count(),1);
+    assert.equal(await picker.getAttribute('aria-label'),'Proyek terkait: Rapat Umum / Tidak terkait proyek');
+    values.mom=await inspectPicker(surface,'document-project','Proyek terkait');
+    assert.deepEqual(values.mom,['Rapat Umum / Tidak terkait proyek',...values.risk]);
+    await surface.page.locator('.document-editor-pane').getByRole('heading',{name:'Tujuan Rapat',exact:true}).waitFor();
+  }
   await navigate(surface,'Proyek');return values;
 }
 
@@ -423,16 +432,24 @@ async function selfHostedProtections(surface,restricted,users,projects){
     await navigate(actor,'Penunjukan PM');await actor.page.getByRole('button',{name:/^Arsip dokumen/}).click();
     const archive=actor.page.getByRole('dialog',{name:'Arsip dokumen',exact:true});
     await archive.getByRole('button',{name:/^Zulu acceptance/}).click();await archive.waitFor({state:'hidden'});
-    assert.equal(await actor.page.getByRole('button',{name:'Terbitkan surat',exact:true}).isEnabled(),allowed,'Complete assignment approval capability');
+    assert.equal(await actor.page.getByRole('button',{name:'Terbitkan Dokumen',exact:true}).isEnabled(),allowed,'Complete assignment approval capability');
     if(!allowed)await actor.page.locator('#assignment-approval-permission').waitFor();
-    const savedAssignment=actor.page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/v1/documents/assignment/'+assignmentId);
-    await actor.page.getByLabel('Tempat',{exact:true}).fill('Synthetic editable draft '+key);
-    assert.equal(await actor.page.getByRole('button',{name:'Simpan perubahan',exact:true}).isEnabled(),true,'Draft editing remains available');
-    await actor.page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
-    const assignmentResponse=await savedAssignment;assert.equal(assignmentResponse.status(),200,await assignmentResponse.text());
+    const editor=actor.page.locator('.document-editor-pane');
+    await editor.getByLabel('Tempat surat',{exact:true}).fill('Synthetic editable draft '+key);
+    assert.equal(await editor.getByLabel('Tempat surat',{exact:true}).inputValue(),'Synthetic editable draft '+key);
+    const saveAssignment=actor.page.getByRole('button',{name:'Simpan perubahan',exact:true});
+    assert.equal(await saveAssignment.isEnabled(),true,'Draft editing remains available');
+    const assignmentResponse=await Promise.all([
+      actor.page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/v1/documents/assignment/'+assignmentId),
+      saveAssignment.click(),
+    ]).then(([response])=>response).catch(async error=>{
+      console.log('Assignment save diagnostics',key,await actor.page.locator('[role=alert]').allTextContents(),await editor.locator('[data-date-control]').evaluateAll(inputs=>inputs.map(input=>({value:input.value,valid:input.validity.valid,message:input.validationMessage}))));
+      throw error;
+    });
+    assert.equal(assignmentResponse.status(),200,await assignmentResponse.text());
     assert.equal((await assignmentResponse.json()).data.fields.place,'Synthetic editable draft '+key);
-    assert.equal(await actor.page.getByLabel('Tempat',{exact:true}).inputValue(),'Synthetic editable draft '+key);
-    await navigate(actor,'Lesson Learned');await actor.page.getByRole('button',{name:'Arsip dokumen',exact:true}).click();
+    assert.equal(await editor.getByLabel('Tempat surat',{exact:true}).inputValue(),'Synthetic editable draft '+key);
+    await navigate(actor,'Lesson Learned');await actor.page.getByRole('button',{name:/^Arsip dokumen \(/}).click();
     await actor.page.getByRole('button',{name:/^Zulu acceptance/}).click();
     await actor.page.getByText('Siap terbit',{exact:true}).first().waitFor();
     assert.equal(await actor.page.getByRole('button',{name:'Terbitkan',exact:true}).isEnabled(),allowed,'Answered checklist approval capability');

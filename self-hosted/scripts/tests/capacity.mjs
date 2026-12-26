@@ -65,7 +65,7 @@ try {
   await editor.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).fill('145000000');
   const [draftResponse]=await Promise.all([
     bast.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname.startsWith('/api/v1/documents/bast/')),
-    editor.getByRole('button',{name:'Simpan draf',exact:true}).click(),
+    bast.getByRole('button',{name:'Simpan draf',exact:true}).click(),
   ]);
   assert.equal(draftResponse.status(),200,await draftResponse.text());
   assert.equal((await draftResponse.json()).version,1);

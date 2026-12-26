@@ -1,5 +1,5 @@
 export const defaultDocumentLogo='/brand/sdd.png';
-export const documentLogoMenus=['assignment','risk','mom','meetings','operations','bast'] as const;
+export const documentLogoMenus=['assignment','risk','mom','meetings','operations','bast','lesson-learned'] as const;
 export type DocumentLogoMenu=typeof documentLogoMenus[number];
 export type DocumentBranding={global:string;menus:Partial<Record<DocumentLogoMenu,string>>};
 export const defaultDocumentBranding:DocumentBranding={global:'',menus:{}};

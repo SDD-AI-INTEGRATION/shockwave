@@ -6,6 +6,10 @@ import { audit, transaction, visibleProjects } from "./db.js";
 import { lessonWriteSchema, publicLesson, writeLesson, type LessonIndex } from "./lesson-learned.js";
 
 import {recordRevision} from './document-workflow.js';
+import {defaultDocumentBranding,effectiveDocumentLogo} from './sites-branding.js';
+import {sessionCookie} from './sessions.js';
+import {tokenHash} from './security.js';
+import {autoLessonNumber,manualNumber,requireDocumentNumber} from './document-numbering.js';
 import {workflowScope,lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 import {mayAct} from './menu-access.js';
 
@@ -27,8 +31,8 @@ export class LessonsController {
     );
     return { projects: projects.rows, records: documents.rows.map(({ record }) => {
       const { id, status, updatedAt, finalizedAt, data } = record;
-      const { projectId, projectName, preparedByName, documentDate } = data;
-      return { id, status, updatedAt, finalizedAt, projectId, projectName, preparedByName, documentDate };
+      const { projectId, projectName, preparedByName, documentDate, number } = data;
+      return { id, status, updatedAt, finalizedAt, projectId, projectName, preparedByName, documentDate, number };
     }) };
   }
 
@@ -78,12 +82,23 @@ export class LessonsController {
         throw new ConflictException("Proyek dokumen yang tersimpan tidak dapat diganti.");
       await projectAccess(client,user,project.id);
       if(!previous)await assertWorkflowProject(client,user,project.id);
-      const result = writeLesson(previous?.record, id, input.data, user.id, new Date().toISOString(), "/brand/sdd.png");
+      const session=await client.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
+      const logo=effectiveDocumentLogo(session.rows[0]?.sites_branding??defaultDocumentBranding,'lesson-learned');
+      const result = writeLesson(previous?.record, id, input.data, user.id, new Date().toISOString(), logo);
       if ("error" in result) {
         if (result.status === 422) throw new UnprocessableEntityException(result.error);
         throw new ConflictException(result.error);
       }
       if (result.changed) {
+        // Reserve numbers only after optimistic-lock, idempotency and final
+        // validation have succeeded. Retries reuse the original response.
+        const data={...result.record.data};
+        if(data.numberMode==='Manual'){
+          data.number=manualNumber(data.number,result.record.status==='FINAL');
+          if(result.record.status==='FINAL')await requireDocumentNumber(client,'lesson-learned',data.number,id);
+        }else if(result.record.status==='FINAL')data.number=await autoLessonNumber(client,id,data.documentDate);
+        else delete data.number;
+        result.record.data=data;
         await client.query(
           `INSERT INTO lesson_documents(id,project_id,record) VALUES($1,$2,$3)
            ON CONFLICT(id) DO UPDATE SET record=EXCLUDED.record`, [id, project.id, result.record],

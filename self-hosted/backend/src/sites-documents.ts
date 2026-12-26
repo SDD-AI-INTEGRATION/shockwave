@@ -13,12 +13,13 @@ import {defaultDocumentBranding,effectiveDocumentLogo} from './sites-branding.js
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
 import {balancedWeights,riskDate,riskNumber,recordRevision} from './document-workflow.js';
+import {autoMomNumber,manualNumber,requireDocumentNumber,reserveDocumentNumber,validateNumberMode} from './document-numbering.js';
 import {lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 import {validateSitesBast} from './sites-bast.js';
 import {documentSignatures,prepareSitesMom} from './sites-mom.js';
 import { mayAct, workspaceDocumentMenus } from './menu-access.js';
-import { documentSignersQuery } from './document-directory.js';
+import { documentSignersQuery, riskProjectAuthor } from './document-directory.js';
 const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
@@ -117,7 +118,7 @@ export class SitesDocumentsController {
         throw new ConflictException('Proyek dokumen yang tersimpan tidak dapat diganti.');
       if(changingProject&&data.signatures){
         const signatures=data.signatures as Record<string,string>;
-        const key=kind==='assignment'?'signer':'manager';
+        const key=kind==='assignment'?'signer':kind==='risk'?'author':'manager';
         if(signatures[key]===old.data.signatures?.[key])delete signatures[key];
       }
       if(project){
@@ -187,32 +188,70 @@ export class SitesDocumentsController {
         }
         if(kind==='risk'){
           riskDate(f.date??'');
-          const authorId=f.authorId?validId(f.authorId):u.id;
-          if(authorId!==u.id&&u.role!=='admin'&&old?.data.fields?.authorId!==authorId)throw new ForbiddenException('Penyusun tidak dapat dipilih.');
-          const {rows:[author]}=await c.query('SELECT name FROM users WHERE id=$1 AND active',[authorId]);
-          if(!author)throw new BadRequestException('Penyusun tidak aktif.');
-          f.authorId=authorId;f.author=author.name;
-          // Existing legacy reservations remain stable; new drafts never consume a number.
-          if(old?.data.fields?.number)f.number=old.data.fields.number;
-          else if(input.publish)f.number=await riskNumber(c,f.date);
-          else delete f.number;
+          const mode=f.authorMode??(f.authorId?'manual':'project-pm');
+          if(mode!=='project-pm'&&mode!=='manual')throw new BadRequestException('Pilihan penyusun tidak valid.');
+          let author;
+          if(mode==='project-pm'){
+            author=await riskProjectAuthor(c,await projectAccess(c,u,project!));
+            if(!author)throw new BadRequestException('PM proyek belum terhubung ke akun aktif. Pilih penandatangan yang diizinkan.');
+          }else{
+            const authorId=validId(f.authorId??'');
+            const previousAllowed=old?.data.fields?.authorId===authorId&&old.data.fields.authorMode!=='project-pm';
+            if(authorId!==u.id&&u.role!=='admin'&&!previousAllowed)throw new ForbiddenException('Penyusun tidak dapat dipilih.');
+            ({rows:[author]}=await c.query(documentSignersQuery+' AND u.id=$1',[authorId]));
+            if(!author)throw new BadRequestException('Penyusun tidak aktif.');
+          }
+          if(old?.data.fields?.authorId&&old.data.fields.authorId!==author.id&&data.signatures){
+            const signatures=data.signatures as Record<string,string>;
+            if(signatures.author===old.data.signatures?.author)delete signatures.author;
+          }
+          f.authorMode=mode;f.authorId=author.id;f.author=author.name;f.authorTitle=author.title;f.authorDepartment=author.department;
+          // Old automatically numbered drafts had a permanent reservation. Do
+          // not renumber them; new manual draft values aren't reserved until issue.
+          validateNumberMode(f);
+          const legacy=old?.data.fields?.number&&old.data.fields.numberMode!=='Manual';
+          if(legacy){
+            f.number=old.data.fields.number;
+            f.numberMode='Otomatis';
+            if(input.publish)await requireDocumentNumber(c,'risk',f.number,id,true);
+          }else if(f.numberMode==='Manual'){
+            f.number=manualNumber(f.number,!!input.publish);
+            if(input.publish)await requireDocumentNumber(c,'risk',f.number,id);
+          }else if(input.publish){
+            do { f.number=await riskNumber(c,f.date); }
+            while(!await reserveDocumentNumber(c,'risk',f.number,id));
+          }else delete f.number;
           if(input.publish)f.issued='true';
         }
       }
       if(kind==='assignment'){
         if(input.publish&&u.access_group?.approve===false)throw new ForbiddenException();
         const f=data.fields as Record<string,string>;
-        let number=0;
-        if(input.publish&&f.numberMode!=='Manual'&&/^\d{4}-\d\d-\d\d$/.test(f.date)){
-          const result=await c.query('INSERT INTO assignment_sequences VALUES($1,1) ON CONFLICT(year) DO UPDATE SET last_number=assignment_sequences.last_number+1 RETURNING last_number',[Number(f.date.slice(0,4))]);
-          number=result.rows[0].last_number;
+        validateNumberMode(f);
+        if(f.numberMode==='Manual')f.number=manualNumber(f.number,!!input.publish);
+        else if(!input.publish)delete f.number;
+        for(;;){
+          let number=0;
+          if(input.publish&&f.numberMode!=='Manual'&&/^\d{4}-\d\d-\d\d$/.test(f.date)){
+            const result=await c.query('INSERT INTO assignment_sequences VALUES($1,1) ON CONFLICT(year) DO UPDATE SET last_number=assignment_sequences.last_number+1 RETURNING last_number',[Number(f.date.slice(0,4))]);
+            number=result.rows[0].last_number;
+          }
+          try{prepareAssignment(f,!!input.publish,old?.data.fields,()=>number)}catch(e){throw new ConflictException((e as Error).message)}
+          if(!input.publish)break;
+          if(await reserveDocumentNumber(c,'assignment',f.number,id))break;
+          if(f.numberMode==='Manual')throw new ConflictException('Nomor surat sudah digunakan.');
         }
-        try{prepareAssignment(f,!!input.publish,old?.data.fields,()=>number)}catch(e){throw new ConflictException((e as Error).message)}
         if(input.publish){
           const session=await c.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
           data.logo=effectiveDocumentLogo(session.rows[0].sites_branding,'assignment');
           if(project&&!(await c.query('INSERT INTO issued_assignment_numbers VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[f.number,project,id,data.logo])).rowCount)throw new ConflictException('Nomor surat sudah digunakan.');
         }
+      }
+      if(kind==='mom'&&input.publish){
+        const f=data.fields as Record<string,string>;
+        f.number=f.numberMode==='Manual'
+          ?await requireDocumentNumber(c,'mom',manualNumber(f.number),id)
+          :await autoMomNumber(c,id,f.date,f.division);
       }
       if((kind==='bast'||kind==='mom'||kind==='risk')&&input.publish){
         const session=await c.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
