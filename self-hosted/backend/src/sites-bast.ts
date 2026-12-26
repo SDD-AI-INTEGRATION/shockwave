@@ -6,7 +6,7 @@ import {parse} from './db.js';
 // Sites uses locale-formatted text values. Validate that representation and
 // the existing backend numeric model before retaining the original draft.
 const fieldNames=['work','location','date','city','attachments','start','end','customer','division','customerSigner','customerRole','provider','providerSigner','providerRole','address','spk','spkDate','pks','pksDate','ppn','commitment','progress','interim','final','details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','signatureDate','consultant','consultantSigner','consultantRole'] as const;
-const optionalFields=new Set<string>(['details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','consultant','consultantSigner','consultantRole']);
+const optionalFields=new Set<string>(['details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','signatureDate','consultant','consultantSigner','consultantRole']);
 const fieldShape=Object.fromEntries(fieldNames.map(k=>{const field=z.string().max(k==='tableRows'?50000:['location','attachments','address','details','additionalSigners'].includes(k)?3000:250);return [k,optionalFields.has(k)?field.optional():field]})) as Record<typeof fieldNames[number],z.ZodString|z.ZodOptional<z.ZodString>>;
 const draftSchema=z.strictObject({
   kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
