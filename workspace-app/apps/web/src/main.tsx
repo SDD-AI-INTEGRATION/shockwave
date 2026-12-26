@@ -426,7 +426,7 @@ function App() {
           canUpdate={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canDelete={!user.demo&&(user.bastPermissions?.delete??user.role==='SUPER_ADMIN')}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
+        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} recycleChanged={async()=>{setMasterRevision(revision=>revision+1);await reload()}} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&(import.meta.env.MODE==='self-hosted'?<Audit/>:<Admin notify={notify} user={user}/>)}
       </main></ShellBackTarget.Provider>
     </div>

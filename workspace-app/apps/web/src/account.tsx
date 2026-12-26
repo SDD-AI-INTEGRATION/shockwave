@@ -242,7 +242,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
+export function Account({user,appearance,changeAppearance,notify,masterChanged,recycleChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;recycleChanged?:()=>Promise<void>;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
   type Category='personal'|'access'|'master'|'documents'|'target'|'recycle';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
@@ -277,7 +277,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
-      :selected==='recycle'&&user.workspaceAdmin?<RecycleBin notify={notify} changed={masterChanged}/>
+      :selected==='recycle'&&user.workspaceAdmin?<RecycleBin notify={notify} changed={recycleChanged??masterChanged}/>
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>

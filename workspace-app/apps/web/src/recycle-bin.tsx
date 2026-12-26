@@ -7,7 +7,7 @@ import { api, Button, ConfirmDialog, DataTable, dateLabel, ErrorBox, PendingStat
 const labels={project:'Proyek',document:'Dokumen',lesson:'Lesson Learned'};
 type Recycled={kind:keyof typeof labels;id:string;name:string;deleted_at:string};
 
-export function RecycleBin({notify,changed}:{notify:(message:string)=>void;changed:()=>void}) {
+export function RecycleBin({notify,changed}:{notify:(message:string)=>void;changed:()=>void|Promise<void>}) {
   const [rows,setRows]=useState<Recycled[]|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -28,9 +28,9 @@ export function RecycleBin({notify,changed}:{notify:(message:string)=>void;chang
     try {
       await api('/recycle-bin/'+row.kind+'/'+encodeURIComponent(row.id)+'/restore','POST',{});
       setRows(current=>current?.filter(item=>item.kind!==row.kind||item.id!==row.id)??null);
+      try { await changed();notify('Data berhasil dipulihkan.'); }
+      catch { notify('Data dipulihkan, tetapi daftar workspace gagal diperbarui. Muat ulang aplikasi.'); }
       setConfirmation(null);
-      changed();
-      notify('Data berhasil dipulihkan.');
       await refresh();
     } catch (error) { setError((error as Error).message); }
     finally { setBusy(false); }
