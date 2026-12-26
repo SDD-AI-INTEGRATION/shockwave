@@ -19,6 +19,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   const serverAssistant = import.meta.env.MODE === 'self-hosted' &&
     (path === '/assistant/status' || path === '/assistant/chat');
   let url = '/api/v1' + path;
+  if(import.meta.env.MODE==='self-hosted'&&/^\/admin\/users\/[\da-f-]+\/password$/i.test(path))url='/api'+path;
   if(import.meta.env.MODE==='self-hosted'&&path.startsWith('/documents/lesson-learned')) url=path.replace('/documents/lesson-learned','/api/lessons');
   if(import.meta.env.MODE==='self-hosted'&&path==='/me/document-branding')url='/api/auth/sites-branding';
   if (serverAssistant) {

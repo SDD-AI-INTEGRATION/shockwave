@@ -873,7 +873,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     {error&&<ErrorBox message={error}/>}
     {selected?<TabWorkspace label="Area Operasional" tabs={operationTabs.map(item=>({...item,
       disabled:['scheduling','report'].includes(item.id)&&weightLocked}))} value={tab} onChange={next=>void switchTo(project,next)}>
-    {tab==='detail'&&<OperationsProjectDetail key={selected.id} project={selected} openProject={openProject}
+    {tab==='detail'&&<OperationsProjectDetail key={'detail/'+selected.id} project={selected} openProject={openProject}
       canEdit={canEditProject} assignedWorkbookAccess={user.assignedWorkbookAccess} financeAccess={Boolean(user.financeAccess||user.workspaceAdmin)}/>}
     {(tab==='main'||tab==='scheduling')&&<div className="heading-actions ops-tools wbs-toolbar">
       {tab==='main'&&writable&&own(project)&&<>
@@ -937,7 +937,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
         weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} logbook={logbook} notify={notify}/>
     </>}
     {tab==='detail'&&import.meta.env.MODE==='self-hosted'&&(user.workspaceAdmin||user.menus?.includes('risk'))&&
-      <OperationsRisks key={selected.id} projectId={selected.id} projectName={selected.detail.name}/>}
+      <OperationsRisks key={'risks/'+selected.id} projectId={selected.id} projectName={selected.detail.name}/>}
     {tab==='report'&&(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
     </TabWorkspace>:<Empty>Pilih proyek untuk membuka rencana.</Empty>}
     {archiveOpen&&<OperationsArchive plans={records} projects={allProjects}

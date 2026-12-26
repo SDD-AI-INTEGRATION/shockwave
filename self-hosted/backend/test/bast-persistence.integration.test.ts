@@ -15,6 +15,12 @@ const billing=[{id:randomUUID(),document:'BAST',description:'QA',amount:'145.000
 const draft={kind:'pekerjaan',projectId:'',fields,billing};
 test('BAST validation rejects invalid dates, duplicate rows, decimals, limits and extra payload',()=>{
  assert.deepEqual(validateSitesBast(draft),draft);
+ // BA Ceklis signatureDate was introduced after existing drafts had been persisted.
+ // Ceklis does not support billing; never reuse the work-handover fixture's invoice.
+ const checklistDraft={...draft,kind:'ceklis',billing:[]};
+ assert.deepEqual(validateSitesBast(checklistDraft),checklistDraft);
+ assert.equal(validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-06-01'}}).fields.signatureDate,'2027-06-01');
+ assert.throws(()=>validateSitesBast({...checklistDraft,fields:{...fields,signatureDate:'2027-02-30'}}));
  assert.deepEqual(validateSitesBast({...draft,showLogo:false}),{...draft,showLogo:false});
  assert.throws(()=>validateSitesBast({...draft,showLogo:'false'}));
  for(const data of [
@@ -30,11 +36,25 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
 });
-test('all 20 BA templates publish with fields relevant to their form',()=>{
- const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook']);
+test('reference BA tables accept valid blank structures and reject malformed row shapes',()=>{
+ const valid={...draft,kind:'onboarding',fields:{...fields,tableRows:'1 | Posisi Contoh | Tenaga Ahli Contoh | 2026-12-01',additionalSigners:''},billing:[]};
+ assert.equal(validateSitesBast(valid,true).kind,'onboarding');
+ assert.throws(()=>validateSitesBast({...valid,fields:{...valid.fields,tableRows:'1 | Posisi Contoh | Kurang Kolom'}},true));
+ assert.throws(()=>validateSitesBast({...valid,fields:{...valid.fields,tableRows:'1 | A | B | C\n'.repeat(351)}},true));
+ const sit={...valid,kind:'sit',fields:{...valid.fields,tableRows:'1 | Positif | Tes contoh | OK'}};
+ assert.equal(validateSitesBast(sit,true).kind,'sit');
+ // SIT now supports module-grouped 5-column rows; six columns are invalid.
+ const grouped={...sit,fields:{...sit.fields,tableRows:'Modul A | 1 | Positif | Tes contoh | OK'}};
+ assert.equal(validateSitesBast(grouped,true).kind,'sit');
+ const malformed={...sit,fields:{...sit.fields,tableRows:'Modul A | 1 | Positif | Tes contoh | OK | Tambahan'}};
+ assert.throws(()=>validateSitesBast(malformed,true));
+});
+
+test('all 22 BA templates publish with fields relevant to their form',()=>{
+ const work=new Set(['pekerjaan','bast1','bast2','parsial','manualBook','laporan100','onboarding']);
  const monitoring=new Set(['monitoring','monitoringTkdn']);
  const verification=new Set(['verifikasi','capaianTkdn']);
- assert.equal(bastKinds.length,20);
+ assert.equal(bastKinds.length,22);
  for(const kind of bastKinds){
   const relevant={...fields,commitment:'',progress:'',interim:'',final:''};
   if(monitoring.has(kind))Object.assign(relevant,{commitment:'80',progress:'75',interim:'82,5'});

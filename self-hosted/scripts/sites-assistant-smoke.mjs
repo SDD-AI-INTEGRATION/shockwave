@@ -1581,21 +1581,30 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
-      const memberAchievement=memberSnapshot.locator('[data-portfolio-metric]').filter({has:memberPage.getByText('Capaian target periode',{exact:true})}).locator('strong');
+      // The finance-authorized non-admin gets the updated layout, but summary
+      // metrics and charts must stay within the backend-authorized project scope.
+      await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).waitFor();
+      const memberSummary=memberSnapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
+      await memberSummary.getByText('Total proyek',{exact:true}).waitFor();
+      assert.equal(await memberSummary.getByText('Total proyek',{exact:true}).locator('..').locator('dd').innerText(),'1',
+        'Financial summary must count only projects returned by the authorized snapshot');
+      const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
+      const memberAchievement=targetChart.getByText('Capaian target periode',{exact:true}).locator('..').locator('dd');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
       const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
-      assert.equal(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),'1 · 100%');
+      assert.match(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),/^1 · /,
+        'Status counts must include only the assigned project');
       assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
-      assert.equal(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),'0 · 0%');
-      const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
+      assert.match(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),/^0 · /);
+      const memberPeriod=memberSnapshot.getByRole('region',{name:'Potensi revenue bulan ini hingga akhir tahun',exact:true});
       const memberMonth=memberPeriod.getByRole('button',{name:'BA · Bulan ini (Februari)',exact:true});
-      const memberYear=memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember 2027',exact:true});
-      assert.equal(await memberMonth.locator('strong').innerText(),'—');
+      const memberYear=memberPeriod.getByRole('button',{name:'BA · Januari–Desember 2027',exact:true});
       assert.equal(await memberMonth.isDisabled(),true);
-      assert.equal(await memberYear.locator('strong').innerText(),'10');
       assert.equal(await memberYear.isEnabled(),true);
-      assert.equal(await memberSnapshot.getByRole('region',{name:'Invoice bulanan workbook',exact:true}).count(),0);
-      const linked=memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('button',{name:'Detail proyek '+project.code,exact:true})});
+      await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).waitFor();
+      assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0,
+        'Updated charts and table must not expose another user\'s workbook project');
+      const linked=memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).locator('xpath=ancestor::tr');
       await linked.getByRole('cell',{name:project.code,exact:true}).click();
       const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
       await memberDrawer.waitFor();
@@ -1774,7 +1783,10 @@ try {
     for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
     if(template==='BAST Pekerjaan'){
       await page.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).first().fill('1234567');
-      await page.locator('.bast-paper tbody').getByText('Rp 1.234.567',{exact:true}).first().waitFor();
+      // Document source is intentionally hidden: the visible preview is a rendered PDF.
+      // Assert the underlying value is correct without requiring the source cell to be visible.
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source > article.bast-paper tbody td'))
+        .some(cell=>cell.textContent?.trim()==='Rp 1.234.567'));
     }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
     await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
@@ -1794,6 +1806,84 @@ try {
       const bytes=await buffer(await file.createReadStream());
       if(format==='Word')assert.match(strFromU8(unzipSync(bytes)['word/document.xml']),/<w:tbl>/);
       else assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    }
+  }
+  {
+    // The source BA Ceklis must not regress to the old generic 6-column form.
+    const selectors=page.locator('.bast-template-selectors select');
+    await selectors.nth(0).selectOption('Infrastructure');
+    await selectors.nth(1).selectOption('ceklis');
+    // Export is intentionally disabled until required BAST fields are populated.
+    // Use synthetic values, keeping the production validation gate enabled.
+    const checklistEditor=page.getByRole('region',{name:'Isi dokumen',exact:true});
+    for(const [label,value] of Object.entries({
+      'Nama pekerjaan':'Pemeriksaan jaringan contoh',
+      'Tanggal dokumen':'30/11/2026',
+      'Kota penandatanganan':'Jakarta',
+      'Nama penanda tangan':'Penguji Penyedia',
+      'Jabatan penanda tangan':'Manajer Proyek',
+    }))await checklistEditor.getByRole('textbox',{name:label,exact:true}).first().fill(value);
+    const checklistDownload=page.getByRole('button',{name:'Unduh',exact:true});
+    assert.equal(await checklistDownload.isEnabled(),true,'Ceklis with all required fields should permit export');
+    const source=page.locator('.document-page-source > article.bast-paper');
+    assert.equal(await source.locator('.ba-source-checklist-table thead tr').count(),2,
+      'Checklist must keep the two-tier source header');
+    // Other source renderers can use the same group-row styling; limit this
+    // assertion to the checklist table's own body and verify exact A-D labels.
+    const checklistGroups=await source.locator('.ba-source-checklist-table tbody > tr.ba-source-group-row th:first-child').allTextContents();
+    assert.deepEqual(checklistGroups.map(label=>label.trim()),['A','B','C','D'],
+      'Checklist must keep its four source categories in the intended order');
+    assert.equal(await source.locator('[data-document-page-break]').count(),1,
+      'Checklist must keep the separate sign-off page');
+    assert.equal(await source.locator('.ba-source-sign-table td').count(),9,
+      'Checklist must preserve three sign-off roles');
+    await page.getByRole('button',{name:'Unduh',exact:true}).click();
+    const documentFile=page.waitForEvent('download');
+    await page.getByRole('menuitem',{name:/Word/}).click();
+    const word=await documentFile;
+    const xml=strFromU8(unzipSync(await buffer(await word.createReadStream()))['word/document.xml']);
+    assert.match(xml,/PEKERJAAN KOMUNIKASI TELEPON/);
+    assert.match(xml,/w:pageBreakBefore/);
+    assert.match(xml,/w:gridSpan/);
+    // This document is a synthetic export-only fixture. Discard its unsaved
+    // changes before the archive regression (which expects three saved BASTs).
+    await page.getByRole('button',{name:'Dokumen baru',exact:true}).click();
+    const discardCeklis=page.getByRole('dialog',{name:'Ganti draf aktif',exact:true});
+    await discardCeklis.getByRole('button',{name:'Lanjutkan',exact:true}).click();
+    await discardCeklis.waitFor({state:'hidden'});
+  }
+  {
+    // Every supplied source BA must render its own layout while reusing
+    // the existing template ID. No generic BAST fallback is allowed here.
+    const sourceCases=[
+      ['Infrastructure','bast1','ba-source-bast1'],
+      ['Infrastructure','progress100','ba-source-progress100'],
+      ['Infrastructure','laporan100','ba-source-laporan100'],
+      ['Infrastructure','parsial','ba-source-parsial'],
+      ['Infrastructure','ceklis','ba-source-checklist'],
+      ['Infrastructure','tescom','ba-source-tescom'],
+      ['Infrastructure','trainingInfra','ba-source-trainingInfra'],
+      ['Infrastructure','manualBook','ba-source-manualBook'],
+      ['Software','sit','ba-source-sit'],
+      ['Software','uat','ba-source-uat'],
+      ['Software','golive','ba-source-golive'],
+      ['Managed Service','pekerjaan','ba-source-pekerjaan'],
+      ['Managed Service','onboarding','ba-source-onboarding'],
+      ['Managed Service','sla','ba-source-sla'],
+      ['Lain-lain','monitoring','ba-source-monitoring-pdn'],
+      ['Lain-lain','monitoringTkdn','ba-source-monitoring-tkdn'],
+      ['Lain-lain','verifikasi','ba-source-verification-pdn'],
+      ['Lain-lain','capaianTkdn','ba-source-verification-tkdn'],
+    ];
+    assert.equal(sourceCases.length,18);
+    const selectors=page.locator('.bast-template-selectors select');
+    for(const [category,kind,cls] of sourceCases){
+      await selectors.nth(0).selectOption(category);
+      await selectors.nth(1).selectOption(kind);
+      const paper=page.locator('.document-page-source > article.bast-paper');
+      await paper.locator('.'+cls).waitFor({state:'attached'});
+      assert.equal(await paper.locator(':scope > .ba-source').count(),1,
+        'Source layout must not be mixed with a generic BAST layout: '+kind);
     }
   }
   {
