@@ -49,17 +49,17 @@ function readColumnOrder(key:string,legacyKey:string,defaults:string[],all:strin
   return defaults;
 }
 
-export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[],defaults:string[],userId:string,table:'projects'|'snapshot'){
-  const legacyKey=(table==='projects'?'shockwave:project-columns:':'shockwave:snapshot-columns:')+userId;
-  const key='shockwave:dashboard-layout:'+table+':'+userId;
+export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[],defaults:string[],userId:string,table:'projects'|'snapshot'|'master-projects'){
+  const legacyKey=(table==='master-projects'?'shockwave:master-project-columns:':table==='projects'?'shockwave:project-columns:':'shockwave:snapshot-columns:')+userId;
+  const key=(table==='master-projects'?'shockwave:master-layout:':'shockwave:dashboard-layout:')+table+':'+userId;
   const all=columns.map(column=>column.id);
   const byId=new Map(columns.map(column=>[column.id,column]));
   const last=table==='snapshot'?'detail':'open';
-  const [preference,setPreference]=useState(()=>({key,ids:readColumnOrder(key,legacyKey,defaults,all)}));
+  const [preference,setPreference]=useState(()=>({key,ids:readColumnOrder(key,legacyKey,defaults,all),customized:false}));
   const [draft,setDraft]=useState<string[]|null>(null);
   const [query,setQuery]=useState('');
   const drag=useRef<string|null>(null);
-  const saved=preference.key===key?preference.ids:readColumnOrder(key,legacyKey,defaults,all);
+  const saved=preference.key===key&&(table!=='master-projects'||preference.customized)?preference.ids:readColumnOrder(key,legacyKey,defaults,all);
   function available(ids:string[]){
     const ordered=[...new Set(['number',...ids,...required])].filter(id=>id!==last&&byId.has(id));
     if(byId.has(last))ordered.push(last);
@@ -70,7 +70,7 @@ export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[
   const movable=selected.filter(id=>id!=='number'&&id!==last);
   function apply(ids:string[]){
     const next=available(ids);
-    setPreference({key,ids:next});
+    setPreference({key,ids:next,customized:true});
     try{localStorage.setItem(key,JSON.stringify(next))}catch{}
   }
   function change(id:string,checked:boolean){

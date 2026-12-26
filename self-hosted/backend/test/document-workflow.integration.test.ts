@@ -31,6 +31,36 @@ test('Workflow document master references, server numbering, histories and ACL',
   const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
   async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const c=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(c);return c}
   const ac=await login(admin.email),sc=await login(staff.email),oc=await login(other.email);
+   const staffProfile=await (await call('/auth/me','GET',undefined,sc)).json();
+   const {rows:[staffDepartment]}=await pool.query('SELECT d.name FROM users u JOIN master_units d ON d.id=u.master_unit_id WHERE u.id=$1',[staff.id]);
+   assert.ok(staffDepartment?.name);assert.equal(staffProfile.user.department_name,staffDepartment.name);
+   assert.equal((await (await call('/auth/me','GET',undefined,ac)).json()).user.department_name,null);
+   // Identity is admin-only, validated, persisted across logins, and independent of logo branding.
+   const identityPath='/auth/document-identity';
+   const blankIdentity={companyName:'',companyAddress:'',companyEmail:'',description:''};
+   const identity={companyName:'Contoh QA',companyAddress:'Alamat fiktif',companyEmail:'qa@example.test',description:'Contoh pengujian'};
+   assert.equal((await call(identityPath,'GET',undefined,sc)).status,403);
+   assert.equal((await call(identityPath,'PATCH',identity,sc)).status,403);
+   assert.equal((await call(identityPath,'PATCH',{...identity,companyEmail:'invalid'},ac)).status,400);
+   const defaultIdentity={"companyName":"PT Swadharma Duta Data","companyAddress":"Jl. Dewi Sartika No. 262, Cawang, Kramat Jati, Jakarta Timur, DKI Jakarta 13630, Indonesia","companyEmail":"contact@swadharma.com","description":"Penyedia solusi dan layanan teknologi informasi."};
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),defaultIdentity);
+   const defaultSeed=await readFile(new URL('../../database/036-default-document-identity.sql',import.meta.url),'utf8');
+   assert.equal((await call(identityPath,'PATCH',blankIdentity,ac)).status,200);
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),defaultIdentity);
+   assert.equal((await call(identityPath,'PATCH',identity,ac)).status,200);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),identity);
+   const otherAdminCookie=await login(admin.email);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,otherAdminCookie)).json(),identity);
+   // Reapplying the seed must not overwrite a partially or fully customized record.
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),identity);
+   const partialIdentity={...blankIdentity,companyName:'Nama khusus'};
+   assert.equal((await call(identityPath,'PATCH',partialIdentity,ac)).status,200);
+   await pool.query(defaultSeed);
+   assert.deepEqual(await (await call(identityPath,'GET',undefined,ac)).json(),partialIdentity);
+   const branding=await (await call('/auth/workspace-preferences','GET',undefined,ac)).json();
+   assert.equal(branding.documentBranding.global,'');assert.deepEqual(branding.documentBranding.menus,{});
   const path=(kind:string,id:string)=>'/v1/documents/'+kind+'/'+id;
   const save=(kind:string,id:string,version:number,data:unknown,cookie=ac,publish=false)=>call(path(kind,id),'PUT',{version,data,publish},cookie);
   const risk=randomUUID(),riskData={projectId:project.id,fields:{date:'2027-06-01',authorId:admin.id,author:'Spoof',projectName:'Spoof'},risks:[]};
@@ -38,14 +68,15 @@ test('Workflow document master references, server numbering, histories and ACL',
   assert.equal((await save('risk',risk,0,{...riskData,fields:{date:'2027-02-30'}})).status,400);
   assert.equal((await save('risk',risk,0,riskData,oc)).status,403);
   const created=await save('risk',risk,0,riskData);assert.equal(created.status,200,await created.clone().text());const first=await created.json();
-  assert.equal(first.data.fields.number,'001/PR/PMO-SDD/VI/2027');assert.equal(first.data.fields.author,'Admin');assert.equal(first.data.fields.projectName,'Workflow project');
+  assert.equal(first.data.fields.number,undefined);assert.equal(first.data.fields.author,'Admin');assert.equal(first.data.fields.projectName,'Workflow project');
   const revised=await save('risk',risk,1,{...first.data,fields:{...first.data.fields,number:'fake',date:'2027-07-01'}});assert.equal(revised.status,200,await revised.clone().text());assert.equal((await revised.json()).data.fields.number,first.data.fields.number);
   assert.equal((await save('risk',risk,1,riskData)).status,409);
   const revisions=await call(path('risk',risk)+'/revisions','GET',undefined,ac);assert.equal(revisions.status,200,await revisions.clone().text());assert.deepEqual((await revisions.json()).map((r:{version:number})=>r.version),[2,1]);
   assert.equal((await call(path('risk',risk)+'/revisions','GET',undefined,oc)).status,404);
   assert.equal((await call(path('risk',risk),'DELETE',undefined,ac)).status,200);
   assert.equal((await save('risk',risk,0,riskData)).status,409);
-  const next=await save('risk',randomUUID(),0,riskData);assert.equal((await next.json()).data.fields.number,'002/PR/PMO-SDD/VI/2027');
+  const nextId=randomUUID();const next=await save('risk',nextId,0,riskData);assert.equal(next.status,200);assert.equal((await next.json()).data.fields.number,undefined);
+   const issuedRisk=await save('risk',nextId,1,{...riskData,risks:[{id:randomUUID(),description:'Risiko uji',impacts:['Jadwal'],severity:'Sedang',probability:'Rendah',response:'Mitigasi'}]},ac,true);assert.equal(issuedRisk.status,200,await issuedRisk.clone().text());assert.equal((await issuedRisk.json()).data.fields.number,'001/PR/PMO-SDD/VI/2027');
   const assignment=randomUUID(),fields={pmId:pm.id,pm:'Spoof',classification:'Small',date:'2027-06-01',numberMode:'Otomatis'};
   const issued=await save('assignment',assignment,0,{projectId:project.id,fields},ac,true);assert.equal(issued.status,200,await issued.clone().text());const letter=await issued.json();
   assert.equal(letter.data.fields.pm,'Master PM');assert.equal(letter.data.fields.projectNo,'WF001');assert.equal(letter.data.fields.customer,'Client');assert.equal(letter.data.fields.issued,'true');

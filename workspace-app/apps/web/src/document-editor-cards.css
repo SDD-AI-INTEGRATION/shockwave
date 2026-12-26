@@ -1,0 +1,6 @@
+/* Separate editor sections; leave report/preview paper styles untouched. */
+.document-editor-cards{display:grid;gap:var(--space-4,16px);min-width:0}
+.document-editor-cards>.document-field-card{min-width:0;margin:0}
+.document-editor-cards .document-field-card:is(.mom-editor-section,.bast-edit-group){border:1px solid var(--line);margin:0;padding:var(--space-4,16px)}
+.document-editor-cards .document-field-card>h3{margin-block:0 var(--space-3,12px)}
+.document-editor-cards .document-field-card .field-grid{min-width:0}

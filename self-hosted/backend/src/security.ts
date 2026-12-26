@@ -25,4 +25,4 @@ export const importedProjectSchema = projectSchema.safeExtend({
   sub_pillar: z.string().trim().max(150).default(""),
   revenue_forecast: z.number().min(0).max(1e14).default(0),
 });
-export type User = { id: string; email: string; name: string; role: 'admin' | 'pm' | 'viewer'; must_change_password?:boolean; access_group?: GroupPermissions | null };
+export type User = { id: string; email: string; name: string; department_name?:string|null; role: 'admin' | 'pm' | 'viewer'; must_change_password?:boolean; access_group?: GroupPermissions | null };

@@ -362,7 +362,7 @@ function App() {
       ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={['projects','operations'].includes(currentPage)&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
-  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} legacyDashboard={Boolean(user.workspaceAdmin||user.financeAccess)&&standardDashboard} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
+  const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} workspaceAdmin={adminLayout} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
   const railToggleLabel=collapsed?'Perluas sidebar':'Ciutkan sidebar';
   const showAssistant=assistant&&available('assistant');
   return <DocumentBrandingContext.Provider value={{branding:documentBranding,update:updateDocumentBranding}}><ProjectExitGuard.Provider value={projectExitGuard}><div className={'app-shell '+(animateRail?'motion-shell ':'')+(collapsed?'rail-collapsed ':'')+(showAssistant?'with-assistant':'')}
@@ -377,9 +377,6 @@ function App() {
     }}>
       <button className="brand" onClick={()=>navigate('dashboard')} title="Shockwave PMO"><img src="/brand/shockwave-mark.png" alt=""/><span><strong>Shockwave</strong><small>SDD Project Management Office</small></span></button>
       <button className="icon-button mobile-close" ref={menuClose} onClick={closeMobile} aria-label="Tutup navigasi"><X size={19}/></button>
-      <nav>{visibleNavigation.map(group=><div className="nav-group" key={group.group}><div className="nav-group-title">{group.group}</div>{group.items.filter(item=>item.id!=='assignment'||user.role!=='NOTULIS').map(item=><button aria-label={item.label} key={item.id} onPointerEnter={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onBlur={()=>setRailHint(undefined)} onClick={()=>{setRailHint(undefined);navigate(item.id)}} className="nav-item" aria-current={currentPage===item.id?'page':undefined}><NavIcon name={item.id}/><span className="nav-label">{item.label}</span>{item.id==='meetings'&&draftBadge&&draftBadge.count>0&&<b className="nav-count" title={draftBadge.count+' proyek belum ditinjau pada draf '+dateLabel(draftBadge.date)}>{draftBadge.count}</b>}</button>)}</div>)}</nav>
-      <div className="rail-bottom">
-        <button className="nav-item" onClick={()=>navigate('account')} aria-current={['account','projects'].includes(currentPage)?'page':undefined} aria-label="Pengaturan" onPointerEnter={e=>showRailHint(e.currentTarget,'Pengaturan')} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,'Pengaturan')} onBlur={()=>setRailHint(undefined)}><NavIcon name="settings"/><span className="nav-label">Pengaturan</span></button>
         <button className="nav-item rail-toggle" onClick={toggleRail} title={railToggleLabel} aria-label={railToggleLabel}
           aria-expanded={!collapsed} aria-controls="primary-navigation">
           <svg className="rail-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -389,6 +386,10 @@ function App() {
           </svg>
           <span className="nav-label">{railToggleLabel}</span>
         </button>
+      <nav>{visibleNavigation.map(group=><div className="nav-group" key={group.group}><div className="nav-group-title">{group.group}</div>{group.items.filter(item=>item.id!=='assignment'||user.role!=='NOTULIS').map(item=><button aria-label={item.label} key={item.id} onPointerEnter={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onBlur={()=>setRailHint(undefined)} onClick={()=>{setRailHint(undefined);navigate(item.id)}} className="nav-item" aria-current={currentPage===item.id?'page':undefined}><NavIcon name={item.id}/><span className="nav-label">{item.label}</span>{item.id==='meetings'&&draftBadge&&draftBadge.count>0&&<b className="nav-count" title={draftBadge.count+' proyek belum ditinjau pada draf '+dateLabel(draftBadge.date)}>{draftBadge.count}</b>}</button>)}</div>)}</nav>
+      <div className="rail-bottom">
+        <button className="nav-item" onClick={()=>navigate('account')} aria-current={['account','projects'].includes(currentPage)?'page':undefined} aria-label="Pengaturan" onPointerEnter={e=>showRailHint(e.currentTarget,'Pengaturan')} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,'Pengaturan')} onBlur={()=>setRailHint(undefined)}><NavIcon name="settings"/><span className="nav-label">Pengaturan</span></button>
+
         <div className="account-wrap">
           {account&&<div className="account-menu">
             <div className="account-identity">
@@ -409,7 +410,7 @@ function App() {
             aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded={mobile}><NavIcon name="menu"/></button>
           <div className="topbar-context" ref={setBackTarget}/>
         </div>
-        <div className="topbar-actions"><button className="global-search" aria-label="Cari proyek atau halaman" onClick={()=>setSearch(true)}><NavIcon name="search"/><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd></button>{available('assistant')&&<Button className="button assistant-button" data-sweep-paused={!ready||showAssistant?'true':undefined} aria-label="Tanya asisten" aria-expanded={showAssistant} aria-controls={showAssistant?'assistant-workspace':undefined} ref={assistantTrigger} onClick={()=>setAssistant(value=>!value)}><AssistantSpark/><span>Tanya asisten</span></Button>}</div>
+        <div className="topbar-actions"><button className="global-search" aria-label="Cari proyek atau halaman" onClick={()=>setSearch(true)}><NavIcon name="search"/><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd></button>{available('assistant')&&<Button className="button assistant-button" data-sweep-paused={!ready||showAssistant?'true':undefined} aria-label="Tanya AI" aria-expanded={showAssistant} aria-controls={showAssistant?'assistant-workspace':undefined} ref={assistantTrigger} onClick={()=>setAssistant(value=>!value)}><AssistantSpark/><span>Tanya AI</span></Button>}</div>
       </header>
       <ShellBackTarget.Provider value={backTarget}><main key={currentPage==='projects'?'account':currentPage} className={'content content-'+currentPage+(ready?' motion-page':'')}>
         {error&&<ErrorBox message={error}/>}
@@ -425,7 +426,7 @@ function App() {
           canUpdate={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canDelete={!user.demo&&(user.bastPermissions?.delete??user.role==='SUPER_ADMIN')}/>}
         {ready&&currentPage==='lesson-learned'&&<LessonLearned user={user} notify={notify}/>}
-        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
+        {ready&&['account','projects'].includes(currentPage)&&<Account projectContent={available('projects')?projectView(false):undefined} showProjects={currentPage==='projects'} openProjects={()=>navigate('projects')} openSettings={()=>navigate('account')} masterChanged={()=>setMasterRevision(revision=>revision+1)} recycleChanged={async()=>{setMasterRevision(revision=>revision+1);await reload()}} user={user} appearance={appearance} changeAppearance={changeAppearance} notify={notify}/>}
         {ready&&currentPage==='admin'&&(import.meta.env.MODE==='self-hosted'?<Audit/>:<Admin notify={notify} user={user}/>)}
       </main></ShellBackTarget.Provider>
     </div>
@@ -440,9 +441,16 @@ function App() {
 
 function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow[];close:()=>void;choose:(value:ProjectRow|string)=>void;available:(id:string)=>boolean}) {
   const [query,setQuery]=useState('');
+  const [resultPage,setResultPage]=useState(1);
   const q=query.trim().toLowerCase();
   const pages=[...navigation.flatMap(group=>group.items),{id:'projects',label:'Proyek'}].filter(p=>available(p.id)&&p.id!=='admin'&&(p.label.toLowerCase().includes(q)||p.id==='lesson-learned'&&'lessons learned'.includes(q)));
-  const matching=q?projects.filter(p=>[p.id,p.detail.name,p.detail.customer,p.detail.pm].join(' ').toLowerCase().includes(q)).slice(0,7):[];
+  const matching=q?projects.filter(p=>[p.id,p.detail.name,p.detail.customer,p.detail.pm].join(' ').toLowerCase().includes(q)):[];
+  const results=[...matching.map(project=>({type:'project' as const,project})),...pages.map(page=>({type:'page' as const,page}))];
+  const pageCount=Math.max(1,Math.ceil(results.length/10));
+  const currentPage=Math.min(resultPage,pageCount);
+  const visible=results.slice((currentPage-1)*10,currentPage*10);
+  const matchingPage=visible.flatMap(result=>result.type==='project'?[result.project]:[]);
+  const menuPage=visible.flatMap(result=>result.type==='page'?[result.page]:[]);
   const field=useRef<HTMLInputElement>(null);
   function move(event:ReactKeyboardEvent<HTMLDivElement>){
     if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
@@ -457,15 +465,16 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
   return <Dialog title="Cari proyek atau halaman" close={close} restoreFocus initialFocus={field} className="global-search-dialog">
     <div className="dialog-content command-search" onKeyDown={move}>
       <label className="search-box"><Search size={18} aria-hidden="true"/>
-        <TextInput ref={field} aria-label="Cari proyek atau halaman" placeholder="Cari proyek…" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <TextInput ref={field} aria-label="Cari proyek atau halaman" placeholder="Cari proyek…" value={query} onChange={e=>{setQuery(e.target.value);setResultPage(1)}}/>
       </label>
-      {matching.length>0&&<div className="command-results"><small>Proyek</small>{matching.map(p=><button type="button" key={p.id} onClick={()=>choose(p)}>
+      {matchingPage.length>0&&<div className="command-results"><small>Proyek</small>{matchingPage.map(p=><button type="button" key={p.id} onClick={()=>choose(p)}>
         <FolderClosed size={17} aria-hidden="true"/><span className="command-label"><strong>{p.detail.name}</strong>
           <small>{[p.id,p.detail.customer,p.detail.pm].filter(Boolean).join(' · ')}</small></span><ChevronRight size={16} aria-hidden="true"/>
       </button>)}</div>}
-      {pages.length>0&&<div className="command-results"><small>Halaman</small>{pages.map(p=><button type="button" key={p.id} onClick={()=>choose(p.id)}>
+      {menuPage.length>0&&<div className="command-results"><small>Halaman</small>{menuPage.map(p=><button type="button" key={p.id} onClick={()=>choose(p.id)}>
         <NavIcon name={p.id}/><span className="command-label"><strong>{p.label}</strong></span><ChevronRight size={16} aria-hidden="true"/>
       </button>)}</div>}
+      {results.length>10&&<div className="heading-actions command-pagination" aria-label="Halaman hasil pencarian"><button type="button" className="button" disabled={currentPage===1} onClick={()=>setResultPage(currentPage-1)}>Sebelumnya</button><span aria-live="polite">Halaman {currentPage} / {pageCount} · {results.length} hasil</span><button type="button" className="button" disabled={currentPage===pageCount} onClick={()=>setResultPage(currentPage+1)}>Berikutnya</button></div>}
       {pages.length===0&&matching.length===0&&<p role="status" className="muted">Tidak ada hasil untuk “{query}”.</p>}
     </div>
   </Dialog>;
@@ -558,7 +567,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     if(conversation.current)conversation.current.scrollTop=conversation.current.scrollHeight;
   },[messages,busy]);
   const clampWidth=(value:number)=>Math.min(Math.max(360,value),600);
-  return <aside id="assistant-workspace" ref={panel} className="assistant-workspace" aria-label="Tanya asisten"
+  return <aside id="assistant-workspace" ref={panel} className="assistant-workspace" aria-label="Tanya AI"
     onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close()}}}>
     <div className="assistant-resizer" role="separator" aria-orientation="vertical" aria-label="Lebar panel asisten"
       aria-valuemin={360} aria-valuemax={600} aria-valuenow={width} tabIndex={0} title="Seret atau gunakan tombol panah"
@@ -569,7 +578,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();resize(clampWidth(width+(event.key==='ArrowLeft'?20:-20)))}
       }}/>
     <header className="assistant-header">
-      <h2>Tanya asisten</h2>
+      <h2>Tanya AI</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
         <span className="assistant-mode">{assistantStatus.gateway?'Mode layanan AI':'Mode lokal · Pertanyaan dan tindakan yang tersedia'}</span>

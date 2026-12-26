@@ -7,7 +7,7 @@ const menuKeys: Record<WorkspaceMenu,string> = {
 };
 
 type ServerUser = {
-  id:string;name:string;email:string;role:string;must_change_password:boolean;
+  id:string;name:string;email:string;role:string;must_change_password:boolean;department_name?:string|null;
   access_group?: {id?:string;name?:string;dataScope?:string;pmoAuthority?:'none'|'staff'|'manager';pmoDepartment?:boolean;menus:string[];edit:boolean;approve?:boolean;permissions?:Partial<Record<string,string[]>>|null}|null;
 };
 
@@ -25,7 +25,7 @@ function sessionUser(user:ServerUser) {
   const projectPermissions=documentPermissions('projects');
   if(staffPmo)projectPermissions.create=false;
   return {
-    id:user.id,name:user.name,email:user.email,nik:'',demo:false,
+    id:user.id,name:user.name,email:user.email,nik:'',demo:false,departmentName:user.department_name??undefined,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
     role:admin?'SUPER_ADMIN':pmoAdmin?'ADMIN_PMO':user.role==='viewer'||!group?.edit?'VIEWER':'MANAGER_PMO',
     accessGroupName:admin?undefined:group?.name??'Belum ada grup akses',

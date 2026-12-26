@@ -7,10 +7,10 @@ import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings'
 import { MasterSettings } from './master-settings';
 import { RecycleBin } from './recycle-bin';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Moon, Plus, Sun } from 'lucide-react';
+import { Moon, Plus, Sun, Unlock, ToggleLeft, ToggleRight, KeyRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
-import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, type Appearance, type User } from './ui';
+import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, TableAction, type Appearance, type User } from './ui';
 
 type MfaChallenge={mfa:true;token:string;setupKey:string|null};
 type Security={mfa:boolean;sessions:{id:string;created:number;seen:number;current:boolean}[]};
@@ -210,6 +210,7 @@ function SettingsProfile({user}:{user:User}){
       </div>
       <dl className="detail-grid settings-profile-details">
         <div><dt>Email</dt><dd>{user.email||'—'}</dd></div>
+        <div><dt>Department</dt><dd>{user.departmentName||'Belum ditetapkan'}</dd></div>
         {user.nik&&<div><dt>NIK</dt><dd>{user.nik}</dd></div>}
       </dl>
     </div>
@@ -241,7 +242,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
   </section>;
 }
 
-export function Account({user,appearance,changeAppearance,notify,masterChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
+export function Account({user,appearance,changeAppearance,notify,masterChanged,recycleChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;recycleChanged?:()=>Promise<void>;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
   type Category='personal'|'access'|'master'|'documents'|'target'|'recycle';
   const [category,setCategory]=useState<Category>('personal');
   const settingsTabs:Array<{id:Category;label:string}>=[{id:'personal',label:'Personal'}];
@@ -276,7 +277,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>
-      :selected==='recycle'&&user.workspaceAdmin?<RecycleBin notify={notify} changed={masterChanged}/>
+      :selected==='recycle'&&user.workspaceAdmin?<RecycleBin notify={notify} changed={recycleChanged??masterChanged}/>
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
@@ -285,8 +286,8 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,p
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
-        {selfHosted&&!user.demo&&<details className="space-top"><summary>Passkey</summary><PasskeySettings notify={notify}/></details>}
       </section>
+      {selfHosted&&!user.demo&&<PasskeySettings notify={notify}/>}
       <section className="panel padded">
         <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
@@ -307,6 +308,13 @@ const auditMeanings = {
   E:'Export = ekspor data',
   I:'Import = impor data',
 } as const;
+
+const auditTones:Record<keyof typeof auditMeanings,string> = {
+  C:'green',R:'blue',U:'amber',D:'red',E:'audit-purple',I:'audit-cyan',
+};
+function AuditActionBadge({code,legend=false}:{code:keyof typeof auditMeanings;legend?:boolean}) {
+  return <span className="audit-action-badge" title={auditMeanings[code]}><Pill tone={auditTones[code]}>{code}</Pill>{legend&&<span>{auditMeanings[code]}</span>}</span>;
+}
 
 function auditCode(action:string):keyof typeof auditMeanings {
   const value = action.toLowerCase();
@@ -342,7 +350,7 @@ function AuditLog({logs}:{logs:Log[]}) {
     {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
     {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor??'Sistem'},
     {id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},
-    {id:'about',label:'Objek',render:l=>l.subject},
+    {id:'about',label:'Objek',sort:l=>l.subject??'',render:l=>l.subject},
   ]} empty="Belum ada aktivitas."/></section>;
 }
 
@@ -362,7 +370,7 @@ export function Audit() {
     {error&&<ErrorBox message={error}/>}
     <section className="panel padded">
       <h2>Keterangan aksi</h2>
-      <p className="muted">{Object.entries(auditMeanings).map(([code,meaning])=>code+' '+meaning).join(' · ')}</p>
+      <div className="audit-action-legend">{(Object.keys(auditMeanings) as (keyof typeof auditMeanings)[]).map(code=><AuditActionBadge key={code} code={code} legend/>)}</div>
     </section>
     <section className="panel space-top">
       <div className="table-heading spaced">
@@ -373,8 +381,8 @@ export function Audit() {
         {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
         {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor||'Sistem'},
         {id:'menu',label:'Menu',sort:auditMenu,render:auditMenu},
-        {id:'code',label:'Aksi',sort:l=>auditCode(l.action),render:l=><Pill>{auditCode(l.action)}</Pill>},
-        {id:'about',label:'Objek / aktivitas',render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
+        {id:'code',label:'Aksi',sort:l=>auditCode(l.action),render:l=><AuditActionBadge code={auditCode(l.action)}/>},
+        {id:'about',label:'Objek / aktivitas',sort:l=>(l.subject??'')+' '+l.action,render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
       ]} empty="Belum ada aktivitas."/> : !error&&<PendingStatus message="Memuat log aktivitas…"/>}
     </section>
   </>;
@@ -395,17 +403,17 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
     try{await api('/users','POST',Object.fromEntries(new FormData(e.currentTarget)));await refresh();notify('Pengguna ditambahkan.');setAdding(false)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  return <><Heading title="Pengguna & audit" description="Kelola akses dan tinjau aktivitas ruang kerja." actions={<Button className="button primary" onClick={()=>{setError('');setAdding(true)}}><Plus size={17}/> Tambah pengguna</Button>}/>{error&&!adding&&<ErrorBox message={error}/>}<section className="panel"><div className="table-heading spaced"><h2>Pengguna</h2><button className={'chip '+(locked?'filter-selected':'')} onClick={()=>setLocked(!locked)}>Terkunci</button></div><DataTable rows={people.filter(p=>!locked||p.locked)} rowKey={p=>p.id} columns={[
+  return <><Heading title="Pengguna & audit" description="Kelola akses dan tinjau aktivitas ruang kerja." actions={<Button className="button primary" onClick={()=>{setError('');setAdding(true)}}><Plus size={17}/> Tambah Pengguna</Button>}/>{error&&!adding&&<ErrorBox message={error}/>}<section className="panel"><div className="table-heading spaced"><h2>Pengguna</h2><button className={'chip '+(locked?'filter-selected':'')} onClick={()=>setLocked(!locked)}>Terkunci</button></div><DataTable rows={people.filter(p=>!locked||p.locked)} rowKey={p=>p.id} columns={[
     {id:'name',label:'Nama',sort:p=>p.name,render:p=><><strong>{p.name}</strong><br/><small>{p.email}</small></>},
     {id:'role',label:'Peran',sort:p=>p.role,render:p=>p.id===user.id||p.demo?roleNames[p.role]:<Select aria-label={'Peran '+p.name} value={p.role} onChange={e=>patch(p.id,{role:e.target.value})}>{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select>},
-    {id:'state',label:'Status',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
-    {id:'mfa',label:'MFA',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
-    {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<Button className="button compact" onClick={()=>patch(p.id,{unlock:true})}>Buka kunci</Button>}<Button className="button compact" onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?'Aktifkan':'Nonaktifkan'}</Button>{p.mfa&&<Button className="button compact" onClick={()=>setResetAccount(p)}>Reset MFA</Button>}</div>},
+    {id:'state',label:'Status',sort:p=>p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
+    {id:'mfa',label:'MFA',sort:p=>p.mfa?'Aktif':'Belum aktif',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
+    {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<TableAction label="Buka kunci" onClick={()=>patch(p.id,{unlock:true})}><Unlock size={17} aria-hidden="true"/></TableAction>}<TableAction label={p.disabled?'Aktifkan':'Nonaktifkan'} onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?<ToggleLeft size={19} aria-hidden="true"/>:<ToggleRight size={19} aria-hidden="true"/>}</TableAction>{p.mfa&&<TableAction label="Reset MFA" onClick={()=>setResetAccount(p)}><KeyRound size={17} aria-hidden="true"/></TableAction>}</div>},
   ]}/></section><AuditLog logs={logs}/>
   {resetAccount&&<ConfirmDialog title="Reset MFA" object={resetAccount.name}
     consequence="Konfigurasi MFA direset dan seluruh sesi pengguna ini dicabut." confirmLabel="Reset MFA"
     onCancel={()=>setResetAccount(undefined)} onConfirm={()=>{void patch(resetAccount.id,{resetMfa:true});setResetAccount(undefined)}}/>}
-  {adding&&<Dialog title="Tambah pengguna" close={()=>setAdding(false)}><form onSubmit={add}><div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput name="name" placeholder="Rani Pratama" required/></label><label><FieldLabel label="Email" required/><TextInput name="email" type="email" placeholder="rani@example.com" required/></label><label><FieldLabel label="NIK" required/><TextInput name="nik" placeholder="20260014" required/></label><label>Peran<Select name="role" defaultValue="VIEWER">{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select></label><PasswordField label="Kata sandi awal" name="password" minLength={12} placeholder="Minimal 12 karakter" required autoComplete="new-password"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Buat pengguna</Button></div></form></Dialog>}</>;
+  {adding&&<Dialog title="Tambah Pengguna" close={()=>setAdding(false)}><form onSubmit={add}><div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput name="name" placeholder="Rani Pratama" required/></label><label><FieldLabel label="Email" required/><TextInput name="email" type="email" placeholder="rani@example.com" required/></label><label><FieldLabel label="NIK" required/><TextInput name="nik" placeholder="20260014" required/></label><label>Peran<Select name="role" defaultValue="VIEWER">{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select></label><PasswordField label="Kata sandi awal" name="password" minLength={12} placeholder="Minimal 12 karakter" required autoComplete="new-password"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Buat pengguna</Button></div></form></Dialog>}</>;
 }
 
 export function RequiredPasswordChange({done}:{done:()=>void}){

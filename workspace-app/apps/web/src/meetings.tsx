@@ -1,15 +1,15 @@
 import { rupiahJuta } from '../../../packages/shared/money-display';
-import { matchesSettingsSearch } from './settings-search';
+import { matchesSettingsSearch, SettingsSearch } from './settings-search';
 import { NavIcon } from './nav-icon';
 import { FilterChips } from './choice-bar';
 import { defaultDocumentLogo } from './document-logo';
 import { useProjectEditGuard } from './project-edit-guard';
 import { ShellBack } from './shell-back';
 import { FormField, TextInput, Textarea, Select } from './form-controls';
-import { ArrowLeft, ArrowRight, Check, FileText, FolderOpen, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, FileText, FolderOpen, Info, LockKeyhole, Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { actionStatuses, categoryOptions, contractAmount, formatContractValue, healthOptions, meetingReadiness, previousCondition, reviewText, type Meeting, type ProjectRow, type Review } from '../../../packages/shared/domain';
-import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, ErrorBox, Heading, Meter, Pill, PendingButton, type User } from './ui';
+import { Button, api, FieldLabel, ConfirmDialog, DataTable, dateLabel, Dialog, ErrorBox, Heading, Meter, Pill, PendingButton, TableAction, type User } from './ui';
 import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
 import { ActionMenu } from './action-menu';
@@ -232,27 +232,23 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
   </>}/>
     {error&&!creating&&<ErrorBox message={error}/>}
     <MeetingTimeline rows={rows} open={row=>open(row,row.status==='final'?'preview':'work')} create={canCreate?()=>openForm(null):undefined}/>
-    <section className="panel"><div className="table-heading spaced meeting-list-filters"><div><h2>Daftar rapat</h2><p>{matching.length} dari {rows.length} rapat</p>
-        <FilterChips label="Status rapat" choices={[{id:'',label:'Semua'},{id:'draft',label:'Draf'},{id:'final',label:'Final'}]}
-          value={statusFilter} onChange={setStatusFilter}/>
-      </div>
-        <label className="search-box"><Search size={15} aria-hidden="true"/><TextInput ref={archiveSearch} type="search" aria-label="Cari rapat" placeholder="Cari judul, tanggal, notulis, atau proyek" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-    </div>
+    <section className="panel"><div className="table-heading spaced"><h2>Daftar rapat</h2></div><div className="standard-table-toolbar"><SettingsSearch inputRef={archiveSearch} label="Cari rapat" placeholder="Cari judul, tanggal, notulis, atau proyek" value={query} change={setQuery} count={matching.length} total={rows.length}/><div className="standard-table-filters"><FilterChips label="Status rapat" choices={[{id:'',label:'Semua'},{id:'draft',label:'Draf'},{id:'final',label:'Final'}]}
+          value={statusFilter} onChange={setStatusFilter}/></div></div>
     <DataTable rows={matching} rowKey={row=>row.id} searchKey={query+'|'+statusFilter} columns={[
       {id:'date',label:'Tanggal',sort:r=>r.date,render:r=><strong>{dateLabel(r.date,'short')}</strong>},
       {id:'title',label:'Judul',sort:r=>r.title,render:r=><><button className="table-link" onClick={()=>open(r,r.status==='final'?'preview':'work')}>{r.title}</button><small className="block muted">{r.projects.length} proyek</small></>},
       {id:'status',label:'Status',sort:r=>r.status,render:r=><Pill tone={r.status==='final'?'green':'neutral'} dot>{r.status==='final'?'Final':'Draf'}</Pill>},
       {id:'review',label:'Tinjauan',sort:r=>r.projects.filter(p=>p.review.status!=='pending').length,render:r=>{const done=r.projects.filter(p=>p.review.status!=='pending').length;return <div className="meeting-meter"><small>{done} / {r.projects.length}</small>{r.status==='draft'&&r.projects.length>done&&<small>{r.projects.length-done} proyek belum ditinjau</small>}<Meter value={r.projects.length?100*done/r.projects.length:0}/></div>}},
-      {id:'ref',label:'Referensi',render:r=>dateLabel(r.previousDate,'short')},
+      {id:'ref',label:'Referensi',sort:r=>r.previousDate??'',render:r=>dateLabel(r.previousDate,'short')},
       {id:'actions',label:'Tindakan',render:r=>{
         const final=r.status==='final';
         const stats=meetingReadiness(r);
         const preview=final||stats.ready;
         const reason=final?'Rapat final terkunci.':!canDelete?'Grup Anda tidak dapat menghapus rapat.':rows.some(row=>row.previousId===r.id)?'Rapat dipakai sebagai referensi.':rows.length<=1?'Rapat terakhir tidak dapat dihapus.':'';
         return <div className="row-actions">
-          <Button type="button" className="button compact" onClick={()=>open(r,preview?'preview':'work')}>
-            {final?'Lihat dokumen':stats.ready?'Tinjau dokumen':stats.reviewed?'Lanjutkan tinjauan':'Mulai tinjauan'}
-          </Button>
+          <TableAction label={final?'Lihat dokumen':stats.ready?'Tinjau dokumen':stats.reviewed?'Lanjutkan tinjauan':'Mulai tinjauan'} onClick={()=>open(r,preview?'preview':'work')}>
+            {preview?<FileText size={17} aria-hidden="true"/>:<ClipboardCheck size={17} aria-hidden="true"/>}
+          </TableAction>
           <ActionMenu compact label="Tindakan lainnya" items={[
             ...(!final?[
               {id:'preview',label:'Pratinjau dokumen',icon:<FileText size={16} aria-hidden="true"/>,run:()=>open(r,'preview')},

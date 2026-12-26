@@ -188,10 +188,10 @@ try {
   assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
   await settingsTabs.getByRole('tab',{name:'Pengguna',exact:true}).click();
   assert.equal(await page.locator('.settings-document').count(),0);
-  const usersTable=page.locator('table.workspace-users');
+  const usersTable=page.locator('.settings-admin table.workspace-user-table');
   await usersTable.waitFor();
   await usersTable.locator('tbody tr').first().waitFor();
-  assert.deepEqual(await usersTable.getByRole('columnheader').allTextContents(),['Nama dan email','Grup','Department','Status','Tindakan']);
+  assert.deepEqual(await usersTable.getByRole('columnheader').allTextContents(),['No.','Nama','Email','Grup','Department','Status','Tindakan']);
   const qaRow=usersTable.getByRole('row').filter({has:page.getByText('Sites QA',{exact:true})});
   // Verify the real authenticated API before testing the separately rendered value.
   const masterResponse=await page.request.get(origin+'/api/v1/workspace/master');
@@ -199,7 +199,7 @@ try {
   const masterDirectory=await masterResponse.json();
   assert.equal(masterDirectory.people.find(person=>person.email==='sites@example.test')?.unitId,qaUnit);
   assert.equal(masterDirectory.entries.find(entry=>entry.kind==='unit'&&entry.id===qaUnit)?.name,'QA Unit');
-  const unitValue=qaRow.getByRole('cell').nth(2);
+  const unitValue=qaRow.locator('td[data-label="Department"]');
   await unitValue.filter({hasText:'QA Unit'}).waitFor();
   assert.equal(await unitValue.innerText(),'QA Unit');
   // Verify that Pengguna saves the selected Department and refreshes project choices.
@@ -230,11 +230,13 @@ try {
   const rejectedUnit=await page.request.patch(origin+'/api/v1/workspace/user-unit',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{userId:unitParityUser.id,unitId:randomUUID()}});
   assert.equal(rejectedUnit.status(),400);
   assert.equal((await pool.query('SELECT master_unit_id FROM users WHERE id=$1',[unitParityUser.id])).rows[0].master_unit_id,qaUnit);
-  assert.equal(await qaRow.getByRole('cell').nth(3).getByText('Aktif',{exact:true}).count(),1);
-  assert.equal(await qaRow.getByRole('cell').count(),5);
-  assert.equal(await page.getByRole('button',{name:'Tambah pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
+  assert.equal(await qaRow.locator('td[data-label="Status"]').getByText('Aktif',{exact:true}).count(),1);
+  assert.equal(await qaRow.getByRole('cell').count(),7);
+  assert.equal(await qaRow.locator('td[data-label="Email"]').innerText(),'sites@example.test');
+  assert.equal(await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
   // Directory roles now appear under their Department. Global Super Admin is assignable from the user dialog.
   const departmentTable=page.getByRole('region',{name:'Department',exact:true});
+  await departmentTable.getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('25');
   const workspaceResponse=await page.request.get(origin+'/api/v1/workspace');
   assert.equal(workspaceResponse.status(),200);
   const workspaceDirectory=await workspaceResponse.json();
@@ -249,8 +251,8 @@ try {
   await pmoAdminRow.getByRole('button',{name:'Atur hak akses',exact:true}).waitFor();
   assert.equal(await pmoAdminRow.getByRole('button',{name:'Hapus grup Administrator PMO',exact:true}).count(),0);
   assert.equal(await pmoRoles.getByText('Super Admin',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'Tambah pengguna',exact:true}).click();
-  const addUserDialog=page.getByRole('dialog',{name:'Tambah pengguna',exact:true});
+  await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).click();
+  const addUserDialog=page.getByRole('dialog',{name:'Tambah Pengguna',exact:true});
   await addUserDialog.locator('select[name=unitId]').selectOption(qaUnit);
   assert.deepEqual(await addUserDialog.locator('select[name=groupId] option').filter({hasText:'Super Admin'}).allTextContents(),['Super Admin']);
   await page.keyboard.press('Escape');
@@ -298,10 +300,13 @@ try {
   await capture('administration-desktop');
   const desktopViewport=page.viewportSize();
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await usersTable.locator('tbody tr').first().evaluate(el=>getComputedStyle(el).display),'grid');
-  assert.equal(await qaRow.getByRole('cell').nth(1).evaluate(el=>getComputedStyle(el).gridColumnEnd),'auto');
-  assert.equal(await qaRow.getByRole('cell').nth(2).locator('.workspace-user-label').isVisible(),true);
-  assert.equal(await qaRow.getByRole('cell').nth(3).locator('.workspace-user-label').isVisible(),true);
+  // Shared DataTable deliberately uses a horizontal scroll viewport rather than the retired card-grid table.
+  const mobileUserScroll=usersTable.locator('..');
+  assert.equal(await mobileUserScroll.evaluate(el=>el.scrollWidth>el.clientWidth),true,'Mobile table remains horizontally scrollable');
+  const overflow=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,wide:[...document.querySelectorAll('body *')].filter(e=>!e.closest('.table-scroll')).map(e=>({tag:e.tagName,className:String(e.className),width:e.getBoundingClientRect().width,right:e.getBoundingClientRect().right,scrollWidth:e.scrollWidth})).filter(e=>e.right>innerWidth+2&&e.width>0).slice(0,25)}));
+  assert.ok(overflow.documentWidth<=overflow.width+2,'Table must not overflow the page: '+JSON.stringify(overflow));
+  assert.equal(await qaRow.locator('td[data-label="Department"]').innerText(),'QA Unit');
+  assert.equal(await qaRow.locator('td[data-label="Status"]').getByText('Aktif',{exact:true}).count(),1);
   await capture('administration-mobile');
   if(desktopViewport)await page.setViewportSize(desktopViewport);
   await settingsTabs.getByRole('tab',{name:'Master',exact:true}).click();
@@ -314,11 +319,16 @@ try {
   await settingsTabs.getByRole('tab',{name:'Pengguna',exact:true}).click();
   const unitRegion=page.getByRole('region',{name:'Department',exact:true});
   assert.equal(await page.getByRole('heading',{name:'Unit pengguna',exact:true}).count(),0,'The assignment control is now in Akun & akses');
-  await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
+  await unitRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).waitFor();
+  assert.equal(await unitRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).inputValue(),'10');
+  assert.equal(await unitRegion.locator('tbody tr').count(),10);
+  await unitRegion.getByRole('button',{name:'Halaman berikutnya',exact:true}).click();
+  assert.equal(await unitRegion.locator('tbody tr').count(),2);
+  await unitRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('25');
   assert.equal(await unitRegion.locator('tbody tr').count(),12);
-  assert.equal(await unitRegion.locator('.pagination').count(),0);
+  await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
   await unitRegion.getByRole('button',{name:'Urutkan menurut Nama',exact:true}).click();
-  assert.equal(await unitRegion.locator('tbody tr').first().locator('td').first().innerText(),'Pagination Unit 01');
+  assert.equal(await unitRegion.locator('tbody tr').first().locator('td[data-label="Nama"]').innerText(),'Pagination Unit 01');
   await unitRegion.getByRole('searchbox',{name:'Cari Department'}).fill('Pagination Unit 10');
   await unitRegion.getByRole('button',{name:'Edit Pagination Unit 10',exact:true}).waitFor();
   assert.equal(await unitRegion.locator('tbody tr').count(),1);
@@ -339,7 +349,7 @@ try {
   await renameMasterUnit('Pagination Unit 10 QA','Pagination Unit 10');
   await settingsTabs.getByRole('tab',{name:'Master',exact:true}).click();
   await masterTabs.getByRole('tab',{name:'Target Korporat',exact:true}).click();
-  await page.getByRole('button',{name:'Tambah tahun',exact:true}).click();
+  await page.getByRole('button',{name:'Tambah Tahun',exact:true}).click();
   const targetForm=page.getByRole('dialog',{name:'Tambah target korporat'});
   assert.equal(await targetForm.getByRole('checkbox',{name:'Atur bobot bulanan per kuartal'}).count(),0);
   assert.equal(await targetForm.locator('input[name^="month-"]').count(),0);
@@ -347,12 +357,15 @@ try {
   await targetForm.locator('input[name=amount]').fill('120000000');
   for(let i=0;i<4;i++)await targetForm.locator('input[name=quarter-'+i+']').fill('25');
   await targetForm.getByRole('button',{name:'Simpan',exact:true}).click();
-  await page.getByRole('button',{name:'Ubah target 2027'}).waitFor();
   const targetRegion=page.getByRole('region',{name:'Target korporat',exact:true});
+  await targetRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).waitFor();
+  assert.equal(await targetRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).inputValue(),'10');
+  assert.equal(await targetRegion.locator('tbody tr').count(),10);
+  await targetRegion.getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('25');
+  await page.getByRole('button',{name:'Ubah target 2027'}).waitFor();
   assert.equal(await targetRegion.locator('tbody tr').count(),11);
-  assert.equal(await targetRegion.locator('.pagination').count(),0);
   await targetRegion.getByRole('button',{name:'Urutkan menurut Tahun',exact:true}).click();
-  assert.equal(await targetRegion.locator('tbody tr').first().locator('td').first().innerText(),'2000');
+  assert.equal(await targetRegion.locator('tbody tr').first().locator('td[data-label="Tahun"]').innerText(),'2000');
   await targetRegion.getByRole('button',{name:'Ubah target 2000',exact:true}).click();
   const editTarget=page.getByRole('dialog',{name:'Ubah target 2000'});
   await editTarget.waitFor();
@@ -427,7 +440,8 @@ try {
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
   await page.goto(origin+'/#projects');
-  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+  await page.locator('.page-heading').getByRole('button',{name:'Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel'});
   assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
   await importer.getByLabel('Jenis impor',{exact:true}).selectOption('portfolio');
@@ -1097,11 +1111,12 @@ try {
   assert.doesNotMatch(strFromU8(snapshotXml['xl/sharedStrings.xml']),/Workbook QA B/);
   // Dashboard uses the direct report export. Master Project still provides the template.
   assert.equal(await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
+  assert.equal(await projectHeader.getByRole('button',{name:'Excel',exact:true}).count(),0);
   await page.goto(origin+'/#projects');
   const masterHeader=page.locator('.page-heading').filter({has:page.getByRole('heading',{name:'Proyek',exact:true})});
-  await masterHeader.getByRole('button',{name:'Unduh Excel',exact:true}).click();
+  await masterHeader.getByRole('button',{name:'Excel',exact:true}).click();
   const emptyTemplateDownload=page.waitForEvent('download');
-  await masterHeader.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click();
+  await masterHeader.getByRole('menuitem',{name:'Unduh template kosong (.xlsx)',exact:true}).click();
   const emptyTemplateFile=await emptyTemplateDownload;
   assert.equal(emptyTemplateFile.suggestedFilename(),'Template-Kosong-Data-Proyek.xlsx');
   const emptyTemplateXml=unzipSync(await buffer(await emptyTemplateFile.createReadStream()));
@@ -1166,7 +1181,7 @@ try {
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
   await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM projects')).rows[0].n,0);
-  await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+  await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
   assert.equal(await page.getByLabel('Model GPT').count(),0);
   // Real file downloads must work without a model request or any project records.
   const summaryResponse=await page.request.get(origin+'/api/assistant/report?kind=all');
@@ -1220,8 +1235,8 @@ try {
   assert.equal(financialBeforeNative.length,5,'Compare every report financial metric before adding a native project');
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
-  await page.getByRole('button',{name:'Tambah proyek',exact:true}).first().click();
-  const form=page.getByRole('dialog',{name:'Tambah proyek'});
+  await page.getByRole('button',{name:'Tambah Proyek',exact:true}).first().click();
+  const form=page.getByRole('dialog',{name:'Tambah Proyek'});
   await form.locator('input[name=name]').fill('Proyek Bersama QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
   await form.locator('input[name=value]').fill('1234567');
@@ -1270,7 +1285,7 @@ try {
     await page.reload();
     await assertUnifiedProjects();
     await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Tanya asisten',exact:true}).click();
+    await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
     for(const format of ['Word','PDF','Excel']){
       await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
       await page.getByRole('button',{name:'Kirim',exact:true}).click();
@@ -1341,13 +1356,29 @@ try {
   await archiveConfirm.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor({state:'hidden'});
   assert.ok((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at);
-  await page.getByRole('button',{name:'Arsip proyek',exact:true}).click();
-  const projectArchive=page.getByRole('dialog',{name:'Arsip proyek'});
-  await projectArchive.getByRole('button',{name:'Pulihkan Proyek Bersama QA',exact:true}).click();
-  await projectArchive.getByText('Arsip kosong.',{exact:true}).waitFor();
-  await projectArchive.getByRole('button',{name:'Tutup',exact:true}).last().click();
-  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0,'Master restore is centralized in Recycle Bin');
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+  await page.getByRole('tab',{name:'Recycle Bin',exact:true}).click();
+  const projectArchive=page.getByRole('region',{name:'Recycle Bin',exact:true});
+  const recycledProject=(await ok(await send('/api/v1/recycle-bin'))).find(item=>item.kind==='project'&&item.id===project.id);
+  assert.ok(recycledProject);assert.ok(recycledProject.name.includes(project.code)&&recycledProject.name.includes('Proyek Bersama QA'));
+  const restoreProjectButton=projectArchive.getByRole('button',{name:'Pulihkan '+recycledProject.name,exact:true});
+  await projectArchive.getByRole('searchbox',{name:'Cari Recycle Bin',exact:true}).fill('Proyek Bersama QA');
+  await restoreProjectButton.click();
+  const restoreConfirm=page.getByRole('dialog',{name:'Pulihkan data',exact:true});
+  await restoreConfirm.getByRole('button',{name:'Tidak',exact:true}).click();
+  await restoreConfirm.waitFor({state:'hidden'});
+  assert.ok((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at);
+  await restoreProjectButton.click();
+  await restoreConfirm.getByRole('button',{name:'Iya',exact:true}).click();
+  await restoreConfirm.waitFor({state:'hidden'});
+  await restoreProjectButton.waitFor({state:'hidden'});
   assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
+  await page.goto(origin+'/#projects');
+  const restoredProjectSearch=page.getByRole('searchbox',{name:'Cari proyek',exact:true});
+  await restoredProjectSearch.fill('Proyek Bersama QA');
+  await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
+  await restoredProjectSearch.fill('');
   assert.equal((await ok(await send('/api/v1/documents/mom/'+mom))).version,1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_members WHERE project_id=$1',[project.id])).rows[0].n,1);
   const groupUnit=(await pool.query("SELECT id FROM master_units WHERE lower(btrim(code))='pmo'")).rows[0]?.id||qaUnit;
@@ -1397,6 +1428,8 @@ try {
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  // The rollback operation now exercises the API directly, so reload to observe external state.
+  await page.reload();
   await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).click();
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
@@ -1410,13 +1443,12 @@ try {
   assert.match(weeklyXml,/QA Catatan baru/);
   const currentList=snapshot.locator('.portfolio-workbook-list');
   const rolloverButton=page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Pindahkan semua ke minggu lalu',exact:true});
-  const rolloverDialog=page.getByRole('dialog',{name:'Pindahkan semua ke minggu lalu?',exact:true});
   const projectSearch=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
   // Published v133 project picker: the selected IDs constrain the same list,
   // drawer navigation and actual downloaded workbook, not just the search UI.
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
-  await page.getByRole('button',{name:'Tambah proyek',exact:true}).first().click();
+  await page.getByRole('button',{name:'Tambah Proyek',exact:true}).first().click();
   await form.locator('input[name=name]').fill('Proyek Pilihan QA');
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
   await form.getByRole('button',{name:'Simpan proyek'}).click();
@@ -1439,6 +1471,7 @@ try {
   await currentList.getByRole('button',{name:'Proyek Pilihan QA',exact:true}).waitFor();
   assert.equal(await currentList.locator('table.data-table tbody tr').count(),2,'Selected IDs constrain the unified project list');
   assert.equal(await projectHeader.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
+  assert.equal(await projectHeader.getByRole('button',{name:'Excel',exact:true}).count(),0);
   const pickedReportDownload=page.waitForEvent('download');
   await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
   const pickedReportWorkbook=strFromU8(unzipSync(await buffer(await (await pickedReportDownload).createReadStream()))['xl/sharedStrings.xml']);
@@ -1450,6 +1483,7 @@ try {
   assert.equal(await projectSearch.inputValue(),'');
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
+  await page.getByRole('searchbox',{name:'Cari proyek',exact:true}).fill('Proyek Pilihan QA');
   await page.getByRole('button',{name:'Arsipkan Proyek Pilihan QA',exact:true}).click();
   const temporaryArchive=page.getByRole('dialog',{name:'Hapus proyek dari daftar?',exact:true});
   await temporaryArchive.getByRole('button',{name:'Pindahkan ke arsip',exact:true}).click();
@@ -1457,23 +1491,23 @@ try {
   const masterSearch=page.getByRole('searchbox',{name:'Cari proyek',exact:true});
   await masterSearch.fill('Nonexistent QA project');
   await page.getByRole('region',{name:'Daftar proyek',exact:true}).locator('tbody tr').first().waitFor({state:'hidden'});
-  await rolloverButton.click();
-  await rolloverDialog.getByText('1 proyek akan diperbarui. Keterangan minggu lalu pada 1 proyek akan diganti.',{exact:true}).waitFor();
-  await rolloverDialog.getByRole('button',{name:'Batal',exact:true}).click();
-  await rolloverDialog.waitFor({state:'hidden'});
+  // The bulk rollover button has intentionally been removed from Master Projects.
+  // Keep the backend preview/commit assertions, independent of the currently empty UI filter.
+  assert.equal(await rolloverButton.count(),0);
+  const rolloverPath='/api/v1/projects/weekly-notes/rollover';
+  const impact=await ok(await send(rolloverPath));
+  assert.equal(impact.count,1);assert.equal(impact.replaced,1);assert.match(impact.token,/^[a-f0-9]{64}$/);
   assert.equal((await pool.query('SELECT current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0].current_week,'QA Catatan baru');
-  await rolloverButton.click();
-  await rolloverDialog.waitFor({state:'visible'});
-  const rollResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/projects/weekly-notes/rollover');
-  await rolloverDialog.getByRole('button',{name:'Pindahkan semua',exact:true}).click();
-  const rolled=await rollResponse;assert.equal(rolled.status(),200,await rolled.text());
+  const checkedAgain=await ok(await send(rolloverPath));assert.deepEqual(checkedAgain,impact);
+  const rolled=await send(rolloverPath,'POST',{token:checkedAgain.token});assert.equal(rolled.status(),200,await rolled.text());
   assert.deepEqual(await rolled.json(),{count:1});
-  await rolloverDialog.waitFor({state:'hidden'});
-  await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent?.trim()==='Pindahkan semua ke minggu lalu');return Boolean(b?.disabled)});
+  assert.equal((await ok(await send(rolloverPath))).count,0);
   await masterSearch.fill('');
   assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan baru',current_week:''});
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  // The rollback operation now exercises the API directly, so reload to observe external state.
+  await page.reload();
   await snapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).click();
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
   assert.equal(await weekly.locator('dd').last().innerText(),'—');
@@ -1581,13 +1615,15 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
-      // The finance-authorized non-admin gets the updated layout, but summary
-      // metrics and charts must stay within the backend-authorized project scope.
-      await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).waitFor();
+      // The finance-authorized non-admin uses the standard finance layout.
+      // Metrics and charts must stay within the backend-authorized project scope.
+      assert.equal(await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).count(),0,
+        'Super Admin dashboard hero must not replace the standard member layout');
       const memberSummary=memberSnapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
-      await memberSummary.getByText('Total proyek',{exact:true}).waitFor();
-      assert.equal(await memberSummary.getByText('Total proyek',{exact:true}).locator('..').locator('dd').innerText(),'1',
-        'Financial summary must count only projects returned by the authorized snapshot');
+      await memberSummary.waitFor();
+      await memberSnapshot.getByRole('status').filter({hasText:'1 dari 1 proyek dalam cakupan'}).waitFor();
+      assert.equal(await memberSummary.getByText('Capaian target periode',{exact:true}).locator('..').locator('strong').innerText(),'—',
+        'Partial project scope must not expose corporate target achievement');
       const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
       const memberAchievement=targetChart.getByText('Capaian target periode',{exact:true}).locator('..').locator('dd');
       assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
@@ -1596,12 +1632,12 @@ try {
         'Status counts must include only the assigned project');
       assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
       assert.match(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),/^0 · /);
-      const memberPeriod=memberSnapshot.getByRole('region',{name:'Potensi revenue bulan ini hingga akhir tahun',exact:true});
+      const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
       const memberMonth=memberPeriod.getByRole('button',{name:'BA · Bulan ini (Februari)',exact:true});
-      const memberYear=memberPeriod.getByRole('button',{name:'BA · Januari–Desember 2027',exact:true});
+      const memberYear=memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember 2027',exact:true});
       assert.equal(await memberMonth.isDisabled(),true);
       assert.equal(await memberYear.isEnabled(),true);
-      await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).waitFor();
+      assert.equal(await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).count(),0,'Detailed Super Admin invoice chart is not a standard member control');
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0,
         'Updated charts and table must not expose another user\'s workbook project');
       const linked=memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).locator('xpath=ancestor::tr');
@@ -1969,7 +2005,8 @@ try {
   const splitBytes=Buffer.from(zipSync(splitParts));
   async function publishSplit(bytes,name,revision,integrate=false,expectedRows=[splitValues],impactText='0 terhubung · 0 perlu persetujuan UUID · 1 proyek baru · 0 konflik'){
     await page.goto(origin+'/#projects');
-    await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('button',{name:'Excel',exact:true}).click();
+    await page.locator('.page-heading').getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
     assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
     await importer.getByLabel('Jenis impor',{exact:true}).selectOption('portfolio');
     await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});

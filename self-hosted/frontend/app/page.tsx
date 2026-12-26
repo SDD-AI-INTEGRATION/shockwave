@@ -529,7 +529,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
               <Search size={17} /><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd>
             </button>
             {mayOpen(user, "Asisten PMO") && <button className="primary sw-assistant-button" onClick={() => navigate("Asisten PMO")}>
-              <Sparkles size={16} /> Tanya asisten
+              <Sparkles size={16} /> Tanya AI
             </button>}
           </div>
         </header>

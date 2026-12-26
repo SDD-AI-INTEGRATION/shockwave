@@ -101,7 +101,7 @@ async function newPage(kind,origin,email,password,state,compareStandard=false){
   if(compareStandard){
     // v133 uses the standard workbook layout. Check the admin default before switching.
     await page.getByRole('button',{name:'Dashboard',exact:true}).first().click();
-    await page.getByRole('heading',{name:/^(Project Management|Dashboard)$/,level:1}).waitFor();
+    await page.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
     await page.evaluate(()=>sessionStorage.setItem('shockwave:dashboard-layout','standard'));
     await page.reload();
     await page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
@@ -156,7 +156,11 @@ async function layout(surface,role,viewport,part='table'){
 async function publish(surface,fixture=phase5Fixture){
   const {page,kind}=surface;await page.setViewportSize(report.viewports[0]);
   if(kind==='self-hosted')await page.goto(surface.origin+'/#projects');
-  await page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).click();
+  const heading=page.locator('.page-heading');
+  if(kind==='self-hosted'){
+    await heading.getByRole('button',{name:'Excel',exact:true}).click();
+    await heading.getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
+  }else await heading.getByRole('button',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
   if(kind==='self-hosted')assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio','The dashboard import opens in explicit Master Project mode');
   await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:fixture.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbookBytes(fixture)});
@@ -334,7 +338,9 @@ async function commonScope(surface){
 async function matchedRole(surface,role){
   await sortByName(surface);assert.deepEqual(await codes(surface),parityExpectations.alphabeticalCodes);
   await assertSingleProjectSurface(surface);
-  assert.equal(await surface.page.locator('.page-heading').getByRole('button',{name:'Impor Excel',exact:true}).count(),0,'Only administrator imports');
+  const heading=surface.page.locator('.page-heading');
+  assert.equal(await heading.getByRole('button',{name:'Impor Excel',exact:true}).count(),0,'Only administrator imports');
+  if(surface.kind==='self-hosted')assert.equal(await heading.getByRole('button',{name:'Excel',exact:true}).count(),0,'The Dashboard must not offer the Master Project import menu');
   for(const [index,viewport] of report.viewports.entries()){
     await surface.page.setViewportSize(viewport);await table(surface).scrollIntoViewIfNeeded();
     const dialog=await openDrawer(surface,'QA-P5-Z');
@@ -550,8 +556,8 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   const summaryBefore=await financialSummary(surface);
   const manualName='ZZ F1 manual native',importedName='ZZZ F1 imported native';
   await page.goto(surface.origin+'/#projects');
-  await page.locator('.page-heading').getByRole('button',{name:'Tambah proyek',exact:true}).click();
-  const form=page.getByRole('dialog',{name:'Tambah proyek',exact:true});
+  await page.locator('.page-heading').getByRole('button',{name:'Tambah Proyek',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Tambah Proyek',exact:true});
   await form.locator('input[name=name]').fill(manualName);
   await form.locator('select[name=pillarId]').selectOption('pilar-infrastruktur-jaringan');
   await form.locator('input[name=value]').fill('1234567');
@@ -568,10 +574,11 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.deepEqual(await financialSummary(surface),summaryBefore,'Adding a native project does not change report-only financial metrics');
   await page.goto(surface.origin+'/#projects');
   const heading=page.locator('.page-heading');
-  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  const headerTemplate=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Template kosong (.xlsx)',exact:true}).click());
+  await heading.getByRole('button',{name:'Excel',exact:true}).click();
+  const headerTemplate=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Unduh template kosong (.xlsx)',exact:true}).click());
   const headerContract=masterTemplateContract(headerTemplate,fixture.year);
-  await heading.getByRole('button',{name:'Impor Excel',exact:true}).click();
+  await heading.getByRole('button',{name:'Excel',exact:true}).click();
+  await heading.getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
   const importer=page.getByRole('dialog',{name:'Impor Excel',exact:true});
   const mode=importer.getByLabel('Jenis impor',{exact:true});assert.equal(await mode.inputValue(),'portfolio');
   assert.deepEqual(await mode.locator('option').allTextContents(),['Master Project (Rp juta)','Proyek operasional (Rupiah)']);
@@ -603,8 +610,8 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   verifyWorkbook(await exportWorkbook(surface),fixture,expectedCodes);
 
   await page.goto(surface.origin+'/#projects');
-  await heading.getByRole('button',{name:'Unduh Excel',exact:true}).click();
-  const currentBook=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Data proyek (.xlsx)',exact:true}).click());
+  await heading.getByRole('button',{name:'Excel',exact:true}).click();
+  const currentBook=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Unduh data proyek (.xlsx)',exact:true}).click());
   const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet);
   const currentHeaders=currentSheet.getRow(1).values.slice(1);
   assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
@@ -616,7 +623,8 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1 ORDER BY source_row',[activePublication.id])).rows,sourceBefore,'Native Add/import leaves immutable source rows unchanged');
   assert.deepEqual(await originalBytes(page,'/api/v1/projects/master-project-history/'+activePublication.id+'/file'),workbookBytes(fixture));
 
-  await heading.getByRole('button',{name:'Impor Excel',exact:true}).click();
+  await heading.getByRole('button',{name:'Excel',exact:true}).click();
+  await heading.getByRole('menu',{name:'Excel',exact:true}).getByRole('menuitem',{name:'Impor Excel',exact:true}).click();
   assert.equal(await importer.getByLabel('Jenis impor',{exact:true}).inputValue(),'portfolio');
   await importer.getByLabel('Pilih file .xlsx',{exact:true}).setInputFiles({name:fixture.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbookBytes(fixture)});
   await importer.getByText(new RegExp('^'+fixture.rows.length+' baris valid · tahun '+fixture.year+'\\.$')).waitFor();
@@ -718,10 +726,12 @@ try{
   const savedPreview=await readPreviewState(published.page);savedPreview.loggedIn=false;delete savedPreview.sessionUser;
   for(const role of roles){
     const referenceRole=await newPage('published',publishedOrigin,users[role.key].email,publicReferenceLogin.password,savedPreview);
-    // Compare canonical v133 against the explicitly selected legacy layout.
-    // The default modern dashboard for finance-enabled staff is separately
-    // exercised under real role ACL in sites-assistant-smoke.
-    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password,undefined,true);users[role.key].surface=productionRole;
+    // The modern dashboard is restricted to workspace administrators. Finance-enabled
+    // members already receive the standard layout, so preserve their actual default
+    // and compare its authorized behavior to v133 without forcing a layout override.
+    const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password);users[role.key].surface=productionRole;
+    await productionRole.page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
+    assert.equal(await productionRole.page.getByRole('heading',{name:'Project Management',level:1,exact:true}).count(),0,'Non-admin retains the standard Dashboard layout');
     assert.deepEqual(await matchedRole(productionRole,role),await matchedRole(referenceRole,role));
     report.comparisons.push({name:'matched '+role.key+' role on desktop/mobile',status:'passed'});
   }

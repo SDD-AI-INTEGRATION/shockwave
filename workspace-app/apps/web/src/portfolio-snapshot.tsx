@@ -365,8 +365,8 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)}/>:<>
       {ready&&report?.snapshot?<>
         <div className="panel portfolio-controls">
-          <div className="portfolio-filter-toolbar">
-            <div className="portfolio-search-controls">
+          <div className="portfolio-filter-toolbar standard-table-toolbar">
+            <div className="portfolio-search-controls standard-table-search-inline">
               <div className="search-box" ref={searchAnchor} tabIndex={-1}>
                 <Search size={16} aria-hidden="true"/>
                 <TextInput type="search" aria-label="Cari proyek portofolio" placeholder={adminDashboard?'Nomor, nama, alias…':'Cari proyek…'} value={search}
@@ -382,8 +382,9 @@ export function PortfolioSnapshot({showDashboard=true,weeklyReports,importFile,c
                   <CheckOptions options={matchingChecks(projectOptions,search)} selected={filters.project??[]} change={value=>updateFilter('project',value)} narrowed={Boolean(search.trim())}/>
                 </FloatingPopover>}
               </div>
+              <small className="muted" role="status">{rows.length} dari {all.length} hasil</small>
             </div>
-            <div className="portfolio-filter-actions">
+            <div className="portfolio-filter-actions standard-table-filters">
               <div className="project-filter-group dashboard-status-filter"><span>Status proyek</span><FilterChips label="Status portofolio" choices={statusChoices}
                 value={filters.status?.length===1?filters.status[0]:''} onChange={value=>updateFilter('status',value?[value]:[])}/></div>
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
@@ -604,11 +605,21 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
             <h4>Rekonsiliasi proyek operasional</h4>
             <p>Daftar ini menggantikan pilihan proyek aktif di Rapat Korporat, Penunjukan PM, WBS, BAST, MOM, Risk, Lesson Learned, dan Asisten. Review proyek yang keluar disimpan pada rapat draft dan dipulihkan jika UUID yang sama kembali. Rapat final dan dokumen tersimpan tetap tersedia.</p>
             <p><strong>{reconciliation.linked} terhubung · {reconciliation.review} perlu persetujuan UUID · {reconciliation.created} proyek baru · {reconciliation.conflicts} konflik</strong></p>
-            <div className="table-scroll"><table><thead><tr><th>Kode workbook</th><th>Proyek</th><th>Tindakan</th><th>UUID / kode existing</th><th>Catatan</th></tr></thead><tbody>{reconciliation.rows.map(row=><tr key={row.row}><td>{row.code}</td><td>{row.name}</td><td>{{link:'Hubungkan',review:'Konfirmasi relasi',create:'Buat proyek',conflict:'Konflik'}[row.action]}</td><td>{row.projectId?row.projectCode+' · '+row.projectId:'—'}</td><td>{row.messages.join(' ')}</td></tr>)}</tbody></table></div>
+            <DataTable rows={reconciliation.rows} rowKey={row=>String(row.row)} columns={[
+              {id:'code',label:'Kode workbook',sort:row=>row.code,render:row=>row.code},
+              {id:'name',label:'Proyek',sort:row=>row.name,render:row=>row.name},
+              {id:'actionType',label:'Tindakan',sort:row=>row.action,render:row=>({link:'Hubungkan',review:'Konfirmasi relasi',create:'Buat proyek',conflict:'Konflik'}[row.action])},
+              {id:'existing',label:'UUID / kode existing',sort:row=>row.projectCode??'',render:row=>row.projectId?row.projectCode+' · '+row.projectId:'-'},
+              {id:'note',label:'Catatan',sort:row=>row.messages.join(' '),render:row=>row.messages.join(' ')}
+            ]}/>
             {reconciliation.conflicts>0&&<ErrorBox message="Selesaikan konflik data sebelum menerbitkan dengan integrasi."/>}
             {reconciliation.review>0&&<label><input type="checkbox" checked={approveNameMatches} disabled={busy||checking||reconciliation.conflicts>0} onChange={e=>{setConfirmed(false);setApproveNameMatches(e.target.checked)}}/> Saya menyetujui semua relasi UUID berkode berbeda yang tercantum di atas.</label>}
           </section>}
-        </section>:<Button type="button" disabled={busy||!month} onClick={()=>setPreviewAttempt(n=>n+1)}>Periksa ulang publikasi</Button>}<div className="table-scroll"><table><thead><tr><th>No project</th><th>Nama</th><th>Realisasi (Rp juta)</th></tr></thead><tbody>{data.rows.map(r=><tr key={r.row}><td>{String(r.values[1])}</td><td>{String(r.values[2])}</td><td>{typeof r.values[11]==='number'?rupiahJuta(Math.round(r.values[11]*1_000_000)):'—'}</td></tr>)}</tbody></table></div><label><input type="checkbox" checked={confirmed} disabled={busy||checking||!impact} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</label></>}
+        </section>:<Button type="button" disabled={busy||!month} onClick={()=>setPreviewAttempt(n=>n+1)}>Periksa ulang publikasi</Button>}<DataTable rows={data.rows} rowKey={row=>String(row.row)} columns={[
+ {id:'code',label:'No project',sort:row=>String(row.values[1]??''),render:row=>String(row.values[1]??'')},
+ {id:'name',label:'Nama',sort:row=>String(row.values[2]??''),render:row=>String(row.values[2]??'')},
+ {id:'actual',label:'Realisasi (Rp juta)',sort:row=>typeof row.values[11]==='number'?row.values[11]:'',render:row=>typeof row.values[11]==='number'?rupiahJuta(Math.round(row.values[11]*1_000_000)):'-'}
+]}/><label><input type="checkbox" checked={confirmed} disabled={busy||checking||!impact} onChange={e=>setConfirmed(e.target.checked)}/> Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</label></>}
       {error&&<ErrorBox message={error}/>}
     </div><div className="dialog-actions"><Button disabled={busy} onClick={close}>Batal</Button><PendingButton disabled={!data||!month||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
   </Dialog>;

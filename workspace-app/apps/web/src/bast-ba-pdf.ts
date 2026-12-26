@@ -32,8 +32,9 @@ async function capturePages(source:HTMLElement,name:string){
       const length=Math.max(Math.ceil(bounds.height),page.scrollHeight);
       const nominal=Math.round(Number.parseFloat(getComputedStyle(page).minHeight))||length;
       if(!width||!length)throw new Error('Ukuran halaman dokumen tidak dapat dibaca.');
-      const format:[number,number]=[width*25.4/96,nominal*25.4/96];
-      const orientation=format[0]>format[1]?'landscape':'portrait';
+      const orientation=width>nominal?'landscape':'portrait';
+      const format:[number,number]=orientation==='landscape'?[297,210]:[210,297];
+      const scale=Math.min(format[0]/width,format[1]/nominal);
       const possibleBreaks=Array.from(page.querySelectorAll('article > p, article tr'),node=>Math.floor(node.getBoundingClientRect().top-bounds.top));
       const options={scale:1.6,backgroundColor:'#ffffff',logging:false,windowWidth:Math.max(width,window.innerWidth)};
       for(let start=0;start<length;){
@@ -43,7 +44,7 @@ async function capturePages(source:HTMLElement,name:string){
         const canvas=await html2canvas(page,{...options,y:start,width,height:end-start});
         if(!pdf){pdf=new jsPDF({format,orientation,unit:'mm',compress:true});pdf.setProperties({title:name,creator:'Shockwave PMO'})}
         else pdf.addPage(format,orientation);
-        pdf.addImage(canvas.toDataURL('image/jpeg',0.94),'JPEG',0,0,format[0],(end-start)*25.4/96);
+        pdf.addImage(canvas.toDataURL('image/jpeg',0.94),'JPEG',(format[0]-width*scale)/2,0,width*scale,(end-start)*scale);
         canvas.width=0;
         start=end;
       }

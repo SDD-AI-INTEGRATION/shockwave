@@ -2,6 +2,14 @@ import { pillars, resolvePillar, type ProjectRow } from './domain';
 
 const sortValues = {
   name: (project:ProjectRow) => project.detail.name,
+  code: (project:ProjectRow) => project.code??project.id,
+  owner: (project:ProjectRow) => project.ownerDepartment?.code??'',
+  'owner-department': (project:ProjectRow) => project.ownerDepartment?.code??'',
+  subpillar: (project:ProjectRow) => project.sub,
+  sales: (project:ProjectRow) => project.detail.sales,
+  billing: (project:ProjectRow) => project.detail.billing,
+  start: (project:ProjectRow) => project.contractDates?.[0]??null,
+  note: (project:ProjectRow) => project.detail.notes,
   pillar: (project:ProjectRow) => pillars.indexOf(project.pillar),
   customer: (project:ProjectRow) => projectCustomer(project),
   pm: (project:ProjectRow) => project.detail.pm,
