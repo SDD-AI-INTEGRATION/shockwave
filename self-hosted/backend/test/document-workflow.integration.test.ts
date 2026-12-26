@@ -92,8 +92,8 @@ test('Workflow document master references, server numbering, histories and ACL',
   assert.equal(scopedDirectory.status,200,await scopedDirectory.clone().text());
   const scoped=(await scopedDirectory.json())[0];
   assert.deepEqual(scoped.authors,[staffAuthor]);assert.equal(scoped.riskProjectAuthor.id,other.id);
-  const initiallyHidden=await call('/v1/document-directory?riskProjectId='+pmProject.id,'GET',undefined,oc);
-  // Actor Other may own the project but the scoped caller cannot query arbitrary unrelated PMs.
+  const initiallyHidden=await call('/v1/document-directory?riskProjectId='+project.id,'GET',undefined,oc);
+  assert.equal(initiallyHidden.status,403,'the scoped caller cannot query PMs for an unrelated project');
   const staffScopedId=randomUUID();
   const scopedRisk={projectId:pmProject.id,fields:{date:'2027-06-01',authorMode:'project-pm',authorId:admin.id,author:'Spoof',numberMode:'Manual',number:'RISK-QA-SCOPED'},risks:[]};
   const scopedSaved=await save('risk',staffScopedId,0,scopedRisk,sc);

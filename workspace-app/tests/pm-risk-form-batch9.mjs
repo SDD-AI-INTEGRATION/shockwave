@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {createRequire} from 'node:module';
-import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const require=createRequire(new URL('../../self-hosted/package.json',import.meta.url));
 const {chromium}=require('playwright');
@@ -63,9 +62,7 @@ try {
       continue;
     }
     assert.equal(await editor.getByText('Nama proyek pada dokumen',{exact:true}).count(),0);
-    const heading=editor.getByRole('heading',{name:'Penandatanganan',exact:true});
-    const signerCard=editor.locator('section').filter({has:heading}).last();
-    const author=editor.locator('#risk-author'); assert.ok((await author.locator('xpath=ancestor::section[1]').textContent()).includes('Penandatanganan'));
+    const author=editor.locator('#risk-author'); assert.ok((await author.locator('xpath=ancestor::section[1]').textContent()).includes('Penandatanganan'),'risk author is inside the signature card');
     await page.locator('#document-project').click();
     await page.getByRole('listbox',{name:'Proyek terkait'}).getByRole('option',{name:/QA project/}).click();
     await author.click();

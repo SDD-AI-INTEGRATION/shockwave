@@ -33,7 +33,7 @@ function closeReportSelect(restoreFocus=false) {
 function positionReportSelect() {
   const current=reportSelectSearch;
   if(!current)return;
-  if(!current.field.isConnected||!isReportEntrySelect(current.field)){closeReportSelect();return}
+  if(!current.field.isConnected||!isReportEntrySelect(current.field)){closeReportSelect();return;}
   const rect=current.field.getBoundingClientRect(),margin=8,gap=5;
   const width=Math.min(Math.max(rect.width,210),Math.max(100,window.innerWidth-margin*2));
   const above=rect.top-margin-gap,below=window.innerHeight-rect.bottom-margin-gap;

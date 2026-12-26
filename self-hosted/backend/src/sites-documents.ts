@@ -236,7 +236,7 @@ export class SitesDocumentsController {
             const result=await c.query('INSERT INTO assignment_sequences VALUES($1,1) ON CONFLICT(year) DO UPDATE SET last_number=assignment_sequences.last_number+1 RETURNING last_number',[Number(f.date.slice(0,4))]);
             number=result.rows[0].last_number;
           }
-          try{prepareAssignment(f,!!input.publish,old?.data.fields,()=>number)}catch(e){throw new ConflictException((e as Error).message)}
+          try{prepareAssignment(f,!!input.publish,old?.data.fields,()=>number);}catch(e){throw new ConflictException((e as Error).message);}
           if(!input.publish)break;
           if(await reserveDocumentNumber(c,'assignment',f.number,id))break;
           if(f.numberMode==='Manual')throw new ConflictException('Nomor surat sudah digunakan.');

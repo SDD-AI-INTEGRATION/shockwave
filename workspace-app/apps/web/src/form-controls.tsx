@@ -117,7 +117,7 @@ export function Select({placeholder,clearLabel,searchable=false,searchLabel,valu
     const field=select.current;
     if(!field||field.matches(':disabled')){close();return}
     const current=field.options[option.index];
-    if(!current||current.value!==option.value||current.disabled||current.hidden||current.parentElement instanceof HTMLOptGroupElement&&current.parentElement.disabled)return;
+    if(!current || current.value!==option.value || current.disabled || current.hidden || (current.parentElement instanceof HTMLOptGroupElement && current.parentElement.disabled))return;
     if(field.selectedIndex!==option.index){
       field.selectedIndex=option.index;
       // Use the real native select and bubbling change event. Existing form
@@ -139,7 +139,7 @@ export function Select({placeholder,clearLabel,searchable=false,searchLabel,valu
     let next=event.key==='Home'?-1:event.key==='End'?visible.length:active;
     if(next<0&&direction<0)next=visible.length;
     for(let i=next+direction;i>=0&&i<visible.length;i+=direction){
-      if(!visible[i].disabled){setActive(i);document.getElementById(listId+'-'+i)?.scrollIntoView({block:'nearest'});break}
+      if(!visible[i].disabled){setActive(i);document.getElementById(listId+'-'+i)?.scrollIntoView({block:'nearest'});break;}
     }
   }
   const hasSearch=searchable&&!props.multiple&&Number(props.size??1)<=1;
