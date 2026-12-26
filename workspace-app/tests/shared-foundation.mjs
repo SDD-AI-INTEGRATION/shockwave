@@ -307,7 +307,10 @@ test('v140: published document, search and dashboard interactions remain in the 
   assert.ok(mom.includes("[{label:'Lokasi',value:f.location||f.online}],"));
   assert.ok(!mom.includes("{label:'Divisi',value:f.division}"));
   assert.ok(history.includes('<SettingsSearch label="Cari riwayat impor"'));
-  assert.ok(history.includes('rows={rows} searchKey={query}'));
+  // Both search and upload-status changes reset the shared table pagination.
+  assert.ok(history.includes('rows={rows} searchKey={JSON.stringify([query,status])}'));
+  assert.ok(history.includes('<SearchableFilter label="Filter status unggahan" value={status} onChange={setStatus}'));
+  assert.ok(history.includes("(!status||(status==='active'?entry.is_active:!entry.is_active))&&matchesSettingsSearch(query,"));
   assert.ok(select.includes('const [active,setActive]=useState(-1)'));
   assert.ok(select.includes('const option=visible[active]??(search?visible[0]:undefined)'));
   assert.ok(invoice.includes("<span>{year} · Rp juta</span>"));
