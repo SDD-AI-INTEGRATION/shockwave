@@ -79,7 +79,7 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
   return <Dialog restoreFocus title="Impor Excel" close={askClose} className="project-modal project-import">
     <div className="dialog-content fields">
       {stage!=='result'&&<>
-        {openPortfolio&&<FormField label="Jenis impor"><Select aria-label="Jenis impor" value={mode} disabled={busy} onChange={event=>changeMode(event.target.value as ImportMode)}>
+        {openPortfolio&&<FormField label="Jenis impor"><Select searchable aria-label="Jenis impor" value={mode} disabled={busy} onChange={event=>changeMode(event.target.value as ImportMode)}>
           <option value="portfolio">Master Project (Rp juta)</option>
           <option value="operational">Proyek operasional (Rupiah)</option>
         </Select></FormField>}

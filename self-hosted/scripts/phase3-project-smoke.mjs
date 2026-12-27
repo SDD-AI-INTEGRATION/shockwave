@@ -5,6 +5,22 @@ import {buffer} from 'node:stream/consumers';
 const requireWorkspace=createRequire(new URL('../../workspace-app/package.json',import.meta.url));
 const ExcelJS=requireWorkspace('exceljs');
 
+// CI executes many authenticated scenarios in one process/session. Start this
+// independent phase in a fresh server-side fixed-minute budget, without
+// raising the production rate limit or changing the browser's fixture clock.
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function freshRateWindow(label){
+  const wait=60_000-Date.now()%60_000+250;
+  console.info('Phase 3 '+label+': waiting '+Math.ceil(wait/1000)+'s for the next rate window.');
+  await sleep(wait);
+  return Date.now();
+}
+
+function retryAfterMs(value){
+  const seconds=Number(value);
+  return Number.isInteger(seconds)&&seconds>=1&&seconds<=60?seconds*1000+250:undefined;
+}
+
 // Uses the real deployed UI and downloads. The caller supplies an isolated,
 // integrated two-project publication and its unchanged uploaded workbook.
 export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,pool,origin,period,sourceRows,originalBytes}){
@@ -14,6 +30,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   const sourceByCode=new Map(expectedSource.map(values=>[String(values[1]),values]));
   assert.deepEqual([...sourceByCode.keys()].sort(),['QA-V133','QA-V133-B']);
   assert.equal(period.year,2027);assert.equal(period.month,9);assert.equal(period.revision,4);
+  let rateWindow=await freshRateWindow('start');
 
   const periodSelector=snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true});
   assert.equal(await periodSelector.count(),0);
@@ -180,17 +197,73 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   const edited={lastWeek:'Phase 3 previous week from UI',currentWeek:'Phase 3 current week from UI'};
   await editor.getByRole('textbox',{name:'Keterangan Minggu Lalu',exact:true}).fill(edited.lastWeek);
   await editor.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true}).fill(edited.currentWeek);
-  const responseEvent=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname.endsWith('/weekly-notes'));
-  await editor.getByRole('button',{name:'Simpan keterangan',exact:true}).click();
-  const response=await responseEvent;assert.equal(response.status(),200,await response.text());
+  // Keep a fresh budget for the critical write if earlier UI work took most
+  // of the minute. Never blindly repeat mutations on transport errors or 5xx.
+  if(Date.now()-rateWindow>=45_000)rateWindow=await freshRateWindow('before weekly-note save');
+  const projectId=(await pool.query('SELECT id FROM projects WHERE code=$1',['QA-V133'])).rows[0].id;
+  const weeklyState=async()=>(await pool.query('SELECT * FROM project_weekly_notes WHERE project_id=$1',[projectId])).rows;
+  const beforeSave=await weeklyState();
+  async function saveNotes(){
+    const [response]=await Promise.all([
+      page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname.endsWith('/projects/'+projectId+'/weekly-notes')),
+      editor.getByRole('button',{name:'Simpan keterangan',exact:true}).click(),
+    ]);
+    return response;
+  }
+  let response=await saveNotes();
+  if(response.status()===429){
+    // This exact middleware rejection and unchanged DB row demonstrate the
+    // controller did not mutate anything. Respect Retry-After once, then
+    // re-submit the still-visible form and verify the exact same request.
+    assert.equal((await response.json()).message,'Batas permintaan tercapai. Coba lagi sebentar.');
+    const wait=retryAfterMs(response.headers()['retry-after']);
+    assert.ok(wait,'Rate-limited weekly-note save must include bounded Retry-After');
+    assert.deepEqual(await weeklyState(),beforeSave,'Rejected weekly-note mutation must leave DB unchanged');
+    const rejected=response.request().postDataJSON();
+    await editor.waitFor({state:'visible'});
+    assert.equal(await editor.getByRole('textbox',{name:'Keterangan Minggu Lalu',exact:true}).inputValue(),edited.lastWeek);
+    assert.equal(await editor.getByRole('textbox',{name:'Keterangan Saat Ini',exact:true}).inputValue(),edited.currentWeek);
+    console.info('Phase 3 weekly-note save rejected by rate limiter; retrying once after '+Math.ceil(wait/1000)+'s.');
+    await sleep(wait);
+    rateWindow=Date.now();
+    response=await saveNotes();
+    assert.deepEqual(response.request().postDataJSON(),rejected,'Retry must send identical weekly-note payload and baseline');
+  }
+  assert.equal(response.status(),200,await response.text());
   await editor.waitFor({state:'hidden'});await weekly.getByText(edited.currentWeek,{exact:true}).waitFor();
   await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
   await projectDialog.waitFor({state:'hidden'});
   // Verify the saved notes against a fresh dashboard load, independent of the editor's local state.
+  // Even when the write succeeded, a near-boundary burst can throttle the
+  // fresh dashboard's GET bootstrap. Pace before this critical read, then
+  // permit one reload only when all observed failures are explicit GET 429s.
+  if(Date.now()-rateWindow>=45_000)await freshRateWindow('before fresh dashboard read');
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await page.waitForURL('**/#dashboard');
-  await page.reload();
-  await projectHeader.waitFor();
+  const reloadFailures=[];
+  const trackReload=response=>{
+    const path=new URL(response.url()).pathname;
+    if(path.startsWith('/api/')&&response.status()>=400)reloadFailures.push({
+      path,method:response.request().method(),status:response.status(),retryAfter:response.headers()['retry-after'],
+    });
+  };
+  page.on('response',trackReload);
+  try{
+    await page.reload();
+    try{await projectHeader.waitFor()}catch(error){
+      const waits=reloadFailures.map(failure=>failure.method==='GET'&&failure.status===429?retryAfterMs(failure.retryAfter):undefined);
+      if(!waits.length||waits.some(wait=>!wait))throw error;
+      const wait=Math.max(...waits);
+      console.info('Phase 3 dashboard GET bootstrap throttled; retrying once after '+Math.ceil(wait/1000)+'s.');
+      await sleep(wait);
+      await page.reload();
+      await projectHeader.waitFor();
+    }
+  }catch(error){
+    const route=await page.evaluate(()=>({hash:location.hash,heading:[...document.querySelectorAll('h1')].map(el=>el.textContent),alerts:[...document.querySelectorAll('[role=alert]')].map(el=>el.textContent)}));
+    console.error('Phase 3 dashboard reload diagnostic',JSON.stringify({route,reloadFailures}));
+    throw error;
+  }finally{page.off('response',trackReload)}
   await rowFor('QA-V133-B').waitFor();
   await sortAscending('Kontrak porsi 2027');
   await rowFor('QA-V133').getByRole('cell',{name:edited.currentWeek,exact:true}).waitFor();

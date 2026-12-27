@@ -294,12 +294,12 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             <FormField label="Email" required><TextInput name="email" type="email" required maxLength={254} value={assignment.email}
               onChange={event=>setAssignment({...assignment,email:event.target.value})}/></FormField>
           </>}
-          {selfHosted&&<FormField label="Department" required><Select name="unitId" required={!!accessChanged} value={assignment.unitId}
+          {selfHosted&&<FormField label="Department" required><Select searchable searchLabel="Department" name="unitId" required={!!accessChanged} value={assignment.unitId}
             onChange={event=>setAssignment({...assignment,unitId:event.target.value,groupId:''})}>
             <option value="" disabled>Pilih Department</option>
             {directory.units.filter(unit=>unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </Select></FormField>}
-          <FormField label={selfHosted?'Role akses':'Grup'} required><Select name="groupId" required={!!accessChanged} value={assignment.groupId}
+          <FormField label={selfHosted?'Role akses':'Grup'} required><Select searchable searchLabel={selfHosted?'Role akses':'Grup'} name="groupId" required={!!accessChanged} value={assignment.groupId}
             onChange={event=>setAssignment({...assignment,groupId:event.target.value})}>
             {selfHosted&&<option value="" disabled>Pilih role akses</option>}
             {!groups.some(item=>item.id===assignment.groupId)&&<option disabled value={assignment.groupId}>{directory.groups.find(item=>item.id===assignment.groupId)?.name??'Grup saat ini'}</option>}
@@ -332,15 +332,15 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
     {openUser&&<Dialog title="Tambah Pengguna" restoreFocus close={()=>{if(!busy)setOpenUser(false)}}><form onSubmit={addUser}>
       <div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput required name="name" placeholder="Rani Pratama" maxLength={100}/></label><label><FieldLabel label="Email" required/><TextInput required name="email" type="email" placeholder="rani@example.com"/></label>
         {selfHosted?<>
-          <FormField label="Department" required><Select name="unitId" required value={newUserUnit} onChange={event=>setNewUserUnit(event.target.value)}>
+          <FormField label="Department" required><Select searchable searchLabel="Department" name="unitId" required value={newUserUnit} onChange={event=>setNewUserUnit(event.target.value)}>
             <option value="" disabled>Pilih Department</option>
             {directory?.units.filter(unit=>unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </Select></FormField>
-          <FormField label="Role akses" required><Select key={newUserUnit} name="groupId" required disabled={!newUserUnit} placeholder="Pilih role">
+          <FormField label="Role akses" required><Select searchable searchLabel="Role akses" key={newUserUnit} name="groupId" required disabled={!newUserUnit} placeholder="Pilih role">
             {rolesForUnit(groups,newUserUnit).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </Select></FormField>
         </>:<>
-          <label><FieldLabel label="Grup" required/><Select name="groupId" required placeholder="Pilih grup">{groups.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
+          <label><FieldLabel label="Grup" required/><Select searchable searchLabel="Grup" name="groupId" required placeholder="Pilih grup">{groups.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
           <FormField label="Department"><MasterUnitSelect entries={directory?.units??[]}/></FormField>
         </>}
         <PasswordField label="Kata sandi awal" required minLength={12} maxLength={128} name="password" placeholder="Minimal 12 karakter" autoComplete="new-password"/>
@@ -353,18 +353,18 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
         <label><FieldLabel label={selfHosted?'Nama role':'Nama grup'} required/><TextInput required maxLength={80} placeholder={selfHosted?'Manager PMO':'Tim Infrastruktur'} value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
         {!selfHosted&&<FormField label="Department" required>{editGroup
           ?<p className="muted">{directory?.units.find(unit=>unit.id===group.unitId)?.name??"Department tidak ditemukan"} · Tidak dapat diubah pada pengaturan hak akses.</p>
-          :<Select name="unitId" required value={group.unitId} onChange={event=>setGroup({...group,unitId:event.target.value})}>
+          :<Select searchable searchLabel="Department" name="unitId" required value={group.unitId} onChange={event=>setGroup({...group,unitId:event.target.value})}>
             <option value="">Pilih Department</option>
             {directory?.units.filter(unit=>unit.kind==="unit"&&unit.active).map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </Select>}</FormField>}
         {selfHosted&&directory?.units.find(unit=>unit.id===group.unitId)?.code?.trim().toLowerCase()==='pmo'&&
-          <FormField label="Kewenangan PMO"><Select value={group.pmoAuthority} onChange={event=>setGroup({...group,pmoAuthority:event.target.value as WorkspacePmoAuthority})}>
+          <FormField label="Kewenangan PMO"><Select searchable searchLabel="Kewenangan PMO" value={group.pmoAuthority} onChange={event=>setGroup({...group,pmoAuthority:event.target.value as WorkspacePmoAuthority})}>
             <option value="none">Tanpa kewenangan khusus</option><option value="staff">Staff PMO</option><option value="manager">Manager PMO</option>
           </Select></FormField>}
         <fieldset><legend>Izin per menu</legend>
           <p className="muted">Persetujuan dan tindakan khusus administrator tetap mengikuti aturan modul.</p>
           {selfHosted&&<>
-            <FormField label="Cakupan data proyek"><Select value={group.dataScope} onChange={event=>setGroup({...group,dataScope:event.target.value as WorkspaceDataScope})}>
+            <FormField label="Cakupan data proyek"><Select searchable searchLabel="Cakupan data proyek" value={group.dataScope} onChange={event=>setGroup({...group,dataScope:event.target.value as WorkspaceDataScope})}>
               {group.dataScope==='assigned'&&<option value="assigned">Penugasan (aturan lama)</option>}
               {group.dataScope==='department'&&<option value="department">Department (aturan lama)</option>}
               {group.dataScope==='assigned_pm_sales'&&<option value="assigned_pm_sales">Penugasan atau proyek sebagai PM atau Sales</option>}

@@ -410,6 +410,7 @@ button.overview-stat[aria-pressed=true]{background:var(--active)}
 .search-select-menu .select-option-list{margin:0}
 .search-select-menu li{padding:7px 8px;border-radius:4px;cursor:pointer}
 .search-select-menu li:is(.highlighted,:hover,[aria-selected=true]){background:var(--active);color:var(--ink)}
+.form-select-menu li[aria-disabled=true]{cursor:not-allowed;opacity:.55;background:transparent;color:var(--muted)}
 .search-select-menu p{padding:6px 8px}
 .search-option-group{display:block;color:var(--muted);font-weight:400;font-size:var(--type-meta)}
 .project-field-error{color:var(--red)}
@@ -754,7 +755,9 @@ summary{cursor:pointer}
 .signature-preview{grid-template-columns:1fr 1fr}
 .signature-preview img{max-width:100%;max-height:70px;object-fit:contain}
 .signature-field{border:1px solid var(--line);border-radius:7px;padding:7px}
-.signature-field canvas,.signature-field>img{display:block;max-width:100%;height:85px;touch-action:none;background:white;border:1px solid var(--line);border-radius:4px;margin:6px 0}
+.signature-field canvas,.signature-field>img{display:block;width:min(100%,440px);max-width:100%;height:auto;aspect-ratio:44/13;box-sizing:border-box;background:white;border:1px solid var(--line);border-radius:4px;margin:6px 0}
+.signature-field canvas{touch-action:none;cursor:crosshair}
+.signature-field canvas[aria-disabled=true]{cursor:not-allowed;touch-action:auto}
 .signature-field>img{object-fit:contain}
 .photo-drop{border:1px dashed var(--line);border-radius:8px;padding:13px;display:grid;justify-items:center;text-align:center;gap:7px}
 .paper-footer{font-size:10px;color:#596987;border-top:1px solid #e3e6ef;margin-top:18px;padding-top:7px}
@@ -1173,7 +1176,7 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .wbs-template-picker{width:min(100%,14rem)}
 .wbs-toolbar .button{min-height:var(--field-height)}
 
-.mom-sections{display:grid;gap:var(--space-4);margin-block-start:var(--space-4)}
+.mom-sections{display:grid;gap:var(--space-4);margin-block-start:0}
 .mom-editor-section{border-top:1px solid var(--line);padding-block-start:var(--space-4);min-width:0}
 .mom-editor-section>h3{margin:0;font-size:var(--type-body)}
 .document-editor:has(.mom-sections,.assignment-fields){container-type:inline-size}
@@ -1317,9 +1320,9 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .weekly-report-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-2)}
 .weekly-report-toolbar .heading-actions{flex-wrap:wrap}
 .ops-save-status:empty{display:none}
-.signature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:var(--space-3)}
+.signature-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3)}
 .signature-grid .signature-field{min-width:0}
-.signature-grid canvas{height:auto;aspect-ratio:44/13}
+
 @supports(field-sizing:content){.risk-editable-table textarea{field-sizing:content}}
 .risk-drag-handle{display:grid;place-items:center;align-self:stretch;flex:none;width:1.5rem;color:var(--muted);cursor:grab;touch-action:none;user-select:none}
 .risk-drag-handle:active{cursor:grabbing}
@@ -1824,9 +1827,9 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .paper.risk-paper .risk-register-paper-table { table-layout: fixed; }
 .paper.risk-paper .risk-register-paper-table th { font-size: 9pt; }
 
-.assignment-paper .assignment-signature { margin-top: .75rem; }
-.assignment-paper .signature-space { margin-top: .5rem; }
-.assignment-paper .signed-image { display: block; width: auto; max-width: min(12rem, 100%); max-height: 5rem; object-fit: contain; }
+.paper:is(.assignment-paper,.risk-paper) .assignment-signature { margin-top: .75rem; }
+.paper:is(.assignment-paper,.risk-paper) .signature-space { margin-top: .5rem; }
+.paper:is(.assignment-paper,.risk-paper) .signed-image { display: block; width: auto; max-width: min(12rem, 100%); max-height: 5rem; object-fit: contain; }
 
 .weekly-gantt { margin-block: 1rem; min-width: 0; }
 .gantt-scroll { overflow-x: auto; }
@@ -1923,3 +1926,46 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .meeting-project-results label { display: flex; gap: .625rem; padding: .5rem .25rem; align-items: flex-start; border-top: 1px solid var(--line); }
 .meeting-form-dialog:modal { width: min(56rem, calc(100vw - 28px)); }
 .meeting-form-dialog .meeting-project-picker .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+
+/* Ordinary document paper only (also matches the HTML-to-PDF paper clone).
+   Inline, explicitly saved fontFamily/fontSize continues to override default body
+   typography. Source-layout BA and the DOCX-backed special BA are excluded. */
+:is(.paper.assignment-paper,.paper.risk-paper,.paper.mom-paper,.paper.lesson-paper,.paper.weekly-paper,.paper.bast-paper:has(> .document-letterhead),.paper:has(> .paper-footer)){
+  font-family:Arial,sans-serif;
+  font-size:11pt;
+}
+:is(.paper.assignment-paper,.paper.risk-paper,.paper.mom-paper,.paper.lesson-paper,.paper.weekly-paper,.paper.bast-paper:has(> .document-letterhead),.paper:has(> .paper-footer)) :is(p,li,ol,ul,dl,dt,dd,table,thead,tbody,tfoot,tr,td,th,caption,figcaption,footer,small,.paper-fields,.paper-meta,.paper-facts,.document-number,.signature-preview,.assignment-signature,.lesson-paper-description,.bast-body,.paper-section,.pill,.bast-fields,.mom-result,.mom-outcome-preview):not(:where(.weekly-chart-page :is(table,thead,tbody,tfoot,tr,td,th),.bast-work-title,.lesson-paper-category th)){
+  font-family:inherit;
+  font-size:inherit;
+}
+:is(.paper.assignment-paper,.paper.risk-paper,.paper.mom-paper,.paper.lesson-paper,.paper.weekly-paper,.paper.bast-paper:has(> .document-letterhead),.paper:has(> .paper-footer)) :is(h1,h2){
+  font-family:inherit;
+  font-size:14pt;
+  font-weight:700;
+}
+:is(.paper.assignment-paper,.paper.risk-paper,.paper.mom-paper,.paper.lesson-paper,.paper.weekly-paper,.paper.bast-paper:has(> .document-letterhead),.paper:has(> .paper-footer)) :is(h3,h4,h5,h6,.bast-work-title,.lesson-paper-category th){
+  font-family:inherit;
+  font-size:12pt;
+  font-weight:700;
+}
+
+/* Fit document pages to the visible sheet viewport; zoom is relative to that fit. */
+.document-sheet-scroll{max-height:none;scrollbar-gutter:stable}
+.document-preview:fullscreen .document-sheet-scroll{max-height:none}
+.paper :is(.paper-signature-space){height:24mm;min-height:24mm;display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box}
+.paper .paper-signature-space img{display:block;width:auto;height:auto;max-width:100%;max-height:20mm;object-fit:contain}
+.paper .signature-preview>div,.paper .assignment-signature{break-inside:avoid}
+.paper.bast-paper:has(> .document-letterhead) .bast-signatures tr[data-export-row-height]{height:24mm}
+.paper.assignment-paper .paper-classification{display:inline-block;padding:1px 8px;border-radius:4px;font-weight:700}
+.paper.assignment-paper .paper-classification-green{color:#146045;background:#dcf1e8}
+.paper.assignment-paper .paper-classification-amber{color:#75500b;background:#fff0cf}
+.paper.assignment-paper .paper-classification-red{color:#902f40;background:#fbe2e4}
+.paper.risk-paper .risk-register-paper-table :is(th,td){white-space:normal;overflow-wrap:normal;word-break:normal;padding:3px 2px}
+.paper.risk-paper .risk-register-paper-table :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5)){text-align:center;overflow-wrap:anywhere}
+.paper.risk-paper .risk-register-paper-table .pill{display:inline-flex;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:2px 3px;min-height:0}
+.paper.risk-paper .risk-register-paper-table td:nth-child(2),.paper.risk-paper .risk-register-paper-table td:nth-child(6){overflow-wrap:anywhere}
+.paper.lesson-paper .document-letterhead{display:block;border-bottom:2px solid #223b78;padding-bottom:.45rem;margin-bottom:.55rem}
+.paper.lesson-paper .document-letterhead h2{margin:.3rem 0;color:#14224b}
+.paper.lesson-paper .document-letterhead .paper-logo{max-height:2rem;width:auto;object-fit:contain}
+.paper.lesson-paper .document-letterhead h2,.paper.lesson-paper .document-letterhead .document-number{text-align:left}
+.paper.lesson-paper .lesson-paper-checklist thead tr:first-child th:first-child{white-space:nowrap;overflow-wrap:normal;word-break:normal;padding-inline:2px;text-align:center}

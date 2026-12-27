@@ -40,14 +40,14 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
     <section className="field-grid project-fields-section" aria-labelledby={prefix+'main'}>
       <h3 className="span-full" id={prefix+'main'}>Informasi proyek</h3>
       {field('name','Nama proyek',text('name'),true,true)}
-      {field('pillarId','Pilar',<Select {...props('pillarId')} required placeholder="IT Infrastructure" value={draft.pillarId}
+      {field('pillarId','Pilar',<Select searchable searchLabel="Pilar" {...props('pillarId')} required placeholder="IT Infrastructure" value={draft.pillarId}
         onChange={e=>update('pillarId',e.target.value)}>
         {pillarOptions.map(option=><option value={option.id} key={option.id}>{option.label}</option>)}
       </Select>,false,true)}
-      {field('status','Status proyek',<Select {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>
+      {field('status','Status proyek',<Select searchable searchLabel="Status proyek" {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>
         {projectStatuses.map(status=><option key={status}>{status}</option>)}
       </Select>)}
-      {catalog.departments&&field('departmentId','Department pemegang proyek',<Select {...props('departmentId')} value={draft.departmentId??''} onChange={event=>{
+      {catalog.departments&&field('departmentId','Department pemegang proyek',<Select searchable searchLabel="Department pemegang proyek" {...props('departmentId')} value={draft.departmentId??''} onChange={event=>{
         const departmentId=event.target.value;
         update('departmentId',departmentId);
         if(departmentId&&!catalog.pmId.some(pm=>pm.id===draft.pmId&&pm.departmentId===departmentId))update('pmId','');

@@ -1,8 +1,8 @@
 import { NavIcon } from './nav-icon';
 import { Button } from './ui';
 import { Select, TextInput, Textarea } from './form-controls';
-import { useId, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
-import { Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { Pencil, Plus, X } from 'lucide-react';
 
 import { participantGroups, participantNames, type ParticipantKey } from '../../../packages/shared/document-workflow';
 
@@ -39,7 +39,7 @@ export function AttendeeFields({fields,change,onDraftChange}: {fields:Record<str
           onPaste={event=>{const text=event.clipboardData.getData('text');if(/[\r\n;]/.test(text)){event.preventDefault();commit(text)}}}/>
       </label>
       <label className="field"><span>Pihak peserta</span>
-        <Select value={group} onChange={event=>{
+        <Select searchable searchLabel="Pihak peserta" value={group} onChange={event=>{
           const next=event.target.value as ParticipantKey;
           setGroup(next);onDraftChange(Boolean(edit?edit.group!==next||input.trim()!==list(edit.group)[edit.index]:input.trim()));
         }}>
@@ -88,187 +88,50 @@ export function readOutcome(value:string):OutcomeBlock[]{
   return blocks;
 }
 
-function outcomeElement(tag:string,text:string){
-  const block=document.createElement(tag);
-  if(text)block.textContent=text;
-  else block.append(document.createElement('br'));
-  return block;
-}
+// Previous rich editor stored line markers rather than HTML. Some older
+// imported records may contain HTML; parse that only in an inert template and
+// read text, never insert markup or load resources. Nothing is rewritten
+// unless the user actually edits this field.
+const legacyHtml=/<(?:div|p|h[1-6]|ul|ol|li|br|strong|b|em|i)\b[^>]*>/i;
 
-function loadOutcome(editable:HTMLElement,value:string){
-  const contents=document.createDocumentFragment();
-  let list:HTMLElement|undefined;
-  for(const raw of value.split(/\r?\n/)){
-    const line=raw.trimStart();
-    const marker=syntax.exec(line);
-    const prefix=marker?raw.slice(0,raw.length-line.length+marker[0].length):'';
-    const text=raw.slice(prefix.length);
-    const type=marker?.[1]==='#'?'H3':marker?.[1]==='##'||marker?.[1]==='>'?'H4':marker?.[1]==='-'?'UL':marker?'OL':'P';
-    const block=outcomeElement(type==='UL'||type==='OL'?'li':type.toLowerCase(),text);
-    if(prefix){
-      block.dataset.outcomeType=type;
-      block.dataset.outcomePrefix=prefix;
-      block.dataset.outcomeText=text;
+function legacyHtmlText(value:string){
+  const template=document.createElement('template');
+  template.innerHTML=value;
+  function text(node:Node):string{
+    if(node.nodeType===Node.TEXT_NODE)return node.textContent??'';
+    if(!(node instanceof Element)||node.matches('script,style,iframe,object,svg,img,link,template,noscript'))return '';
+    if(node.tagName==='BR')return '\n';
+    if(node.matches('ul,ol')){
+      return Array.from(node.children).filter(item=>item.tagName==='LI').map((item,index)=>
+        (node.tagName==='OL'?(index+1)+'. ':'• ')+Array.from(item.childNodes,text).join('').trim()+'\n').join('');
     }
-    if(type==='UL'||type==='OL'){
-      if(list?.tagName!==type){list=document.createElement(type);contents.append(list)}
-      list.append(block);
-    }else{
-      list=undefined;
-      contents.append(block);
-    }
+    const content=Array.from(node.childNodes,text).join('');
+    return node.matches('p,div,h1,h2,h3,h4,h5,h6,section,article,li,blockquote')?content+'\n':content;
   }
-  editable.replaceChildren(contents);
+  return Array.from(template.content.childNodes,text).join('').trimEnd();
 }
 
-function outcomeText(node:Node):string {
-  if(node.nodeType===Node.TEXT_NODE)return node.textContent??'';
-  if(!(node instanceof Element)||node.matches('script,style,iframe,object,svg'))return '';
-  if(node.tagName==='BR')return '\n';
-  const text=Array.from(node.childNodes,outcomeText).join('');
-  return ((node.lastChild instanceof Element) && (node.lastChild.tagName === 'BR')) ? text.slice(0,-1) : text;
+export function plainOutcome(value:string,plain=false){
+  if(plain)return value;
+  if(legacyHtml.test(value))return legacyHtmlText(value);
+  // Remove only the rich text heading/list syntax, retaining textual labels,
+  // blank lines, and the numbering itself. Untouched values remain original.
+  return value.split(/\r?\n/).map(line=>line.replace(/^(\s*)(?:#{1,2}|>)[ \t]+/,'$1')
+    .replace(/^(\s*)-[ \t]+/,'$1• ')).join('\n');
 }
 
-function outcomeValue(editable:HTMLElement){
-  const structured='p,div,h3,h4,ol,ul';
-  function block(node:Node):string[]{
-    if(!(node instanceof HTMLElement))return [outcomeText(node)];
-    if(node.matches('ol,ul')){
-      return Array.from(node.children).flatMap((item,index)=>item instanceof HTMLElement?
-        lines(item,node.tagName,node.tagName==='OL'?(index+1)+'. ':'- '):[]);
-    }
-    return lines(node,node.tagName,node.tagName==='H3'?'# ':node.tagName==='H4'?'> ':'');
-  }
-  function lines(element:HTMLElement,type:string,prefix:string):string[]{
-    const text=outcomeText(element);
-    const original=element.dataset.outcomeType===type&&element.dataset.outcomeText===text?element.dataset.outcomePrefix:undefined;
-    if(!Array.from(element.children).some(child=>child.matches(structured))){
-      return text.split('\n').map(line=>line?(original??prefix)+line:line);
-    }
-    const result:string[]=[];
-    let inline='';
-    function flush(){
-      if(inline){result.push(prefix+inline);inline=''}
-    }
-    for(const child of element.childNodes){
-      if ((child instanceof HTMLElement) && child.matches(structured)){flush();result.push(...block(child))}
-      else inline+=outcomeText(child);
-    }
-    flush();
-    return result;
-  }
-  return Array.from(editable.childNodes).flatMap(block).join('\n');
-}
-
-function pasteBlocks(html:string){
-  const source=new DOMParser().parseFromString(html,'text/html');
-  const safe=document.createElement('div');
-  function append(node:Node){
-    if ((node instanceof HTMLElement) && node.matches('article,section,main,div') && Array.from(node.children).some(child=>child.matches('div,p,ol,ul,h1,h2,h3,h4,h5,h6'))){
-      node.childNodes.forEach(append);
-      return;
-    }
-    if ((node instanceof HTMLElement) && node.matches('ul,ol')){
-      const list=document.createElement(node.tagName);
-      for(const item of Array.from(node.children))if(item.tagName==='LI')list.append(outcomeElement('li',outcomeText(item)));
-      if(list.childElementCount)safe.append(list);
-    }else{
-      const text=outcomeText(node);
-      if(!text.trim())return;
-      const tag = ((node instanceof HTMLElement) && node.matches('h1,h2'))
-  ? 'h3'
-  : (((node instanceof HTMLElement) && node.matches('h3,h4,h5,h6')) ? 'h4' : 'p');
-      for(const line of text.split('\n'))safe.append(outcomeElement(tag,line));
-    }
-  }
-  source.body.childNodes.forEach(append);
-  return safe.innerHTML;
-}
-
-export function OutcomeField({label,value,change,readOnly=false}: {label:string;value:string;change:(value:string)=>void;readOnly?:boolean}){
+export function OutcomeField({label,value,plain=false,change,readOnly=false}:{
+  label:string;value:string;plain?:boolean;change:(value:string)=>void;readOnly?:boolean;
+}){
   const id=useId();
-  const field=useRef<HTMLDivElement>(null);
-  const rendered=useRef<string>();
-  const selectionRange=useRef<Range>();
-  const [sourceMode,setSourceMode]=useState(false);
-  useLayoutEffect(()=>{
-    if(sourceMode||readOnly||!field.current){rendered.current=undefined;return}
-    if(rendered.current!==value){
-      loadOutcome(field.current,value);
-      rendered.current=value;
-    }
-  },[sourceMode,readOnly,value]);
-
-  function sync(){
-    if(!field.current)return;
-    const next=outcomeValue(field.current);
-    if(next===rendered.current)return;
-    rendered.current=next;
-    change(next);
-  }
-  function rememberSelection(){
-    const selection=document.getSelection();
-    if(selection?.rangeCount&&field.current?.contains(selection.anchorNode)){
-      selectionRange.current=selection.getRangeAt(0).cloneRange();
-    }
-  }
-  function format(command:string,argument?:string){
-    const editable=field.current;
-    const selection=document.getSelection();
-    const range=selectionRange.current;
-    editable?.focus();
-    if(range&&selection&&editable?.contains(range.commonAncestorContainer)){
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
-    if(command==='formatBlock'){
-      if(document.queryCommandState('insertOrderedList'))document.execCommand('insertOrderedList');
-      else if(document.queryCommandState('insertUnorderedList'))document.execCommand('insertUnorderedList');
-    }
-    document.execCommand(command,false,argument);
-    rememberSelection();sync();
-  }
-  function paste(event:ClipboardEvent<HTMLDivElement>){
-    event.preventDefault();
-    const html=event.clipboardData.getData('text/html');
-    const safe=html?pasteBlocks(html):'';
-    if(safe)document.execCommand('insertHTML',false,safe);
-    else document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));
-    sync();
-  }
-  if(readOnly)return <div className="field span-full">
-    <span>{label}</span><div className="mom-outcome-preview" aria-label={label}><Outcome value={value}/></div>
-  </div>;
-  const commands=[
-    ['Paragraf','formatBlock','p'],['Judul','formatBlock','h3'],['Subjudul','formatBlock','h4'],
-    ['Daftar poin','insertUnorderedList'],['Daftar bernomor','insertOrderedList'],
-  ];
-  return <div className="mom-outcome-editor field span-full">
-    <label id={id+'-label'} htmlFor={id}>{label}</label>
-    <div className="mom-format" role="group" aria-label={'Format '+label}>
-      {!sourceMode&&<>
-        {commands.map(([caption,command,argument])=><Button className="button" type="button" key={caption}
-          onMouseDown={event=>event.preventDefault()} onClick={()=>format(command,argument)}>{caption}</Button>)}
-        <Button type="button" className="button" aria-label="Urungkan" title="Urungkan"
-          onMouseDown={event=>event.preventDefault()} onClick={()=>format('undo')}><Undo2 size={16}/></Button>
-        <Button type="button" className="button" aria-label="Ulangi" title="Ulangi"
-          onMouseDown={event=>event.preventDefault()} onClick={()=>format('redo')}><Redo2 size={16}/></Button>
-      </>}
-      <Button type="button" className="button" aria-pressed={sourceMode} onClick={()=>setSourceMode(mode=>!mode)}>Mode teks</Button>
-    </div>
-    {sourceMode?<Textarea id={id} value={value} grow={label==='Hasil rapat saat ini'?'paragraph':'note'}
-      onChange={event=>change(event.target.value)} aria-describedby={id+'-hint'} placeholder="Tulis hasil dan keputusan rapat."/>:
-      <div ref={field} id={id} className="mom-visual-input" role="textbox" aria-multiline="true" aria-labelledby={id+'-label'}
-        aria-describedby={id+'-hint'} contentEditable suppressContentEditableWarning onInput={sync} onPaste={paste} onDrop={event=>event.preventDefault()}
-        onBlur={rememberSelection} onKeyUp={rememberSelection} onMouseUp={rememberSelection}
-        data-placeholder="Tulis hasil dan keputusan rapat."/>}
-    <small id={id+'-hint'} className="muted">{sourceMode?'Gunakan # untuk judul, > untuk subjudul, - untuk poin, dan 1. untuk daftar bernomor.':
-      'Pilih paragraf atau teks, lalu pilih format. Enter melanjutkan daftar.'}</small>
-    {sourceMode&&value.trim()&&<div className="mom-outcome-preview" aria-label={'Pratinjau '+label}><Outcome value={value}/></div>}
+  return <div className="field span-full mom-outcome-editor">
+    <label htmlFor={id}>{label}</label>
+    <Textarea id={id} value={plainOutcome(value,plain)} grow={label==='Hasil Rapat Saat Ini'?'paragraph':'note'}
+      readOnly={readOnly} placeholder="Tulis hasil dan keputusan rapat." onChange={event=>change(event.target.value)}/>
   </div>;
 }
-
-export function Outcome({value}: {value:string}){
+export function Outcome({value,plain=false}: {value:string;plain?:boolean}){
+  if(plain||legacyHtml.test(value))return <p className="pre-wrap">{plainOutcome(value,plain)}</p>;
   return <>{readOutcome(value).map(({type,lines},i)=>{
     if(type==='heading')return <h5 key={i}>{lines[0]}</h5>;
     if(type==='subheading')return <h6 key={i}>{lines[0]}</h6>;

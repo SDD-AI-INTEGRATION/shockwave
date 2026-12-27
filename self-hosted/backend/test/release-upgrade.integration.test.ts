@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
-const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql','037-document-numbering.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -25,10 +25,12 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,member.id]);
     await pool.query("INSERT INTO progress_updates(project_id,progress,user_id) VALUES($1,37,$2)",[project.id,owner.id]);
     await pool.query("INSERT INTO audit_logs(user_id,action,resource_id) VALUES($1,'synthetic legacy event',$2)",[owner.id,project.id]);
-    const docId=randomUUID(),lessonId=randomUUID();
+    const docId=randomUUID(),lessonId=randomUUID(),issuedLegacyRisk=randomUUID(),legacyAssignment=randomUUID();
     const legacyLesson={version:3,updatedAt:'2026-06-01T00:00:00Z',title:'Legacy lesson'};
     await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('risk',$1,$2,$3,$4,7)",[docId,owner.id,project.id,JSON.stringify({projectId:project.id,fields:{number:'042/PR/PMO-SDD/VI/2026'},risks:[]})]);
     await pool.query("INSERT INTO lesson_documents(id,project_id,record) VALUES($1,$2,$3)",[lessonId,project.id,JSON.stringify(legacyLesson)]);
+    await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('risk',$1,$2,$3,$4,1)",[issuedLegacyRisk,owner.id,project.id,JSON.stringify({projectId:project.id,fields:{number:'042/PR/PMO-SDD/VI/2026',issued:'true'},risks:[]})]);
+    await pool.query("INSERT INTO issued_assignment_numbers(number,project_id,letter_id,logo) VALUES($1,$2,$3,'')",['LEGACY-PM',project.id,legacyAssignment]);
     const tables=['users','projects','project_members','progress_updates','audit_logs','access_groups','workspace_documents','lesson_documents'];
     const snapshot=async()=>Object.fromEntries(await Promise.all(tables.map(async name=>{
       const {rows}=await pool.query('SELECT to_jsonb(t) AS row FROM '+name+' t');
@@ -88,6 +90,13 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     const payload=(await pool.query("SELECT data::text AS payload FROM workspace_documents WHERE kind='risk' AND id=$1",[docId])).rows[0].payload;
     assert.deepEqual(risk,{version:7,event:'baseline',content_hash:createHash('sha256').update(payload,'utf8').digest('hex')});
     assert.equal(String((await pool.query("SELECT last_number FROM risk_document_sequences WHERE year=2026")).rows[0].last_number),'42');
+    // Migration tolerates historical duplicate numbers without rewriting
+    // either document; the issued document owns the unique reservation.
+    assert.deepEqual((await pool.query("SELECT kind,number,document_id FROM document_number_reservations ORDER BY kind")).rows,[
+      {kind:'assignment',number:'LEGACY-PM',document_id:legacyAssignment},
+      {kind:'risk',number:'042/PR/PMO-SDD/VI/2026',document_id:issuedLegacyRisk},
+    ]);
+    const reservations=(await pool.query("SELECT * FROM document_number_reservations ORDER BY kind")).rows;
     assert.equal((await pool.query("SELECT version FROM workspace_document_revisions WHERE kind='lesson-learned' AND document_id=$1",[lessonId])).rows[0].version,3);
     const bastId=randomUUID();
     await pool.query("INSERT INTO workspace_documents(kind,id,owner_id,project_id,data,version) VALUES('bast',$1,$2,$3,'{}',1)",[bastId,owner.id,project.id]);
@@ -100,6 +109,7 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshots WHERE id=$1',[legacySnapshot.id])).rows[0],legacySnapshot);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM portfolio_snapshot_files WHERE snapshot_id=$1',[legacySnapshot.id])).rows[0].n,0);
     assert.deepEqual((await pool.query('SELECT singleton,identity FROM document_identity')).rows,[{singleton:true,identity:customIdentity}]);
+    assert.deepEqual((await pool.query("SELECT * FROM document_number_reservations ORDER BY kind")).rows,reservations);
     const rerun=await snapshot();
     for(const name of tables)assert.deepEqual(ordered(rerun[name]),ordered(persisted[name]),name);
     assert.deepEqual((await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows,versions);

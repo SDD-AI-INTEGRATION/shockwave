@@ -89,6 +89,10 @@ export function DocumentWorkspace({children,preview,className='',userId,singlePa
   </div>;
 }
 
+export function DocumentReadiness({issues,label="Kesiapan terbit"}:{issues:string[];label?:string}){
+  return <section className="panel padded document-field-card document-readiness" aria-live="polite"><h3>{label}</h3>{issues.length?<><p>{issues.length} hal perlu dilengkapi</p><ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></>:<p className="document-ready">Isian siap</p>}</section>;
+}
+
 export function DocumentEditorFooter({children,status}:{children:ReactNode;status:ReactNode}){
   return <div className="document-editor-footer no-print">
     <div className="document-editor-footer-status muted">{status}</div>
@@ -103,10 +107,12 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
   const [pdf,setPdf]=useState<PDFDocumentProxy>();
   const [page,setPage]=useState(1);
   const [zoom,setZoom]=useState(100);
+  const [sheetSpace,setSheetSpace]=useState({width:0,height:0});
   const [error,setError]=useState('');
   const [rendering,setRendering]=useState(true);
   const stage=useRef<HTMLElement>(null);
   const scroll=useRef<HTMLDivElement>(null);
+  const normalPanelTop=useRef<number>();
   const retryRender=useRef<()=>void>();
   const [fullscreen,setFullscreen]=useState(false);
   const fullscreenLabel=fullscreen?'Keluar dari layar penuh':'Layar penuh';
@@ -164,6 +170,49 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
     return ()=>{active=false;retryRender.current=undefined;clearTimeout(timer);sizes.disconnect();mutations.disconnect()};
   },[paper,pdfBuilder]);
 
+  useLayoutEffect(()=>{
+    const container=scroll.current;
+    const panel=stage.current;
+    if(!container||!panel||!pdf)return;
+    function measure(){
+      if(!container||!panel||!panel.clientWidth)return;
+      const viewport=window.visualViewport?.height??window.innerHeight;
+      const panelStyle=getComputedStyle(panel);
+      // The sticky panel moves as the editor scrolls. Measure only its own
+      // chrome, not its viewport top, so scrolling never changes page scale.
+      const chrome=container.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop;
+      const full=document.fullscreenElement===panel;
+      // Reserve the top chrome of the normal editor at its first visible
+      // layout. Keep this anchor when sticky positioning or a scroll moves it.
+      if(!full&&normalPanelTop.current===undefined)
+        normalPanelTop.current=Math.max(0,panel.getBoundingClientRect().top);
+      const budget=full?viewport:Math.min(.85*viewport,viewport-(normalPanelTop.current??0)-24);
+      const available=Math.max(180,Math.floor(budget-chrome-parseFloat(panelStyle.paddingBottom)-parseFloat(panelStyle.borderBottomWidth)));
+      if(container.style.height!==available+'px')container.style.height=available+'px';
+      const style=getComputedStyle(container);
+      const width=container.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      const height=container.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+      setSheetSpace(previous=>previous.width===width&&previous.height===height?previous:{width,height});
+    }
+    const observer=new ResizeObserver(measure);
+    observer.observe(container);
+    observer.observe(panel);
+    const toolbar=panel.querySelector('.document-toolbar');
+    const navigation=panel.querySelector('.document-page-navigation');
+    if(toolbar)observer.observe(toolbar);
+    if(navigation)observer.observe(navigation);
+    window.addEventListener('resize',measure);
+    document.addEventListener('fullscreenchange',measure);
+    window.visualViewport?.addEventListener('resize',measure);
+    measure();
+    return ()=>{
+      observer.disconnect();
+      window.removeEventListener('resize',measure);
+      document.removeEventListener('fullscreenchange',measure);
+      window.visualViewport?.removeEventListener('resize',measure);
+    };
+  },[pdf]);
+
   useEffect(()=>()=>{if(pdf)void pdf.destroy()},[pdf]);
 
   function goTo(next:number){
@@ -185,7 +234,7 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
     <div className="document-tabs document-toolbar no-print">
       <label className="document-zoom">
         <span>Zoom</span><input type="range" min={50} max={200} step={5} value={zoom}
-          aria-label="Zoom pratinjau dokumen" aria-valuetext={zoom+'% dari ukuran panel'}
+          aria-label="Zoom pratinjau dokumen" aria-valuetext={zoom+'% dari ukuran pas halaman'}
           onChange={event=>setZoom(event.currentTarget.valueAsNumber)}/>
         <span>{zoom}%</span>
       </label>
@@ -211,20 +260,20 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
           <button type="button" className="icon-button" title="Halaman berikutnya" aria-label="Halaman berikutnya" disabled={page===pdf.numPages} onClick={()=>goTo(page+1)}><ChevronRight size={17}/></button>
         </div>
         <div className="document-sheet-scroll" ref={scroll} onScroll={trackPage} tabIndex={0} aria-label="Gulir halaman dokumen">
-          {Array.from({length:pdf.numPages},(_,index)=><PreviewSheet key={index+1} pdf={pdf} page={index+1} zoom={zoom} landscape={landscape} showStatus={showRefreshStatus&&!rendering}/>)}
+          {Array.from({length:pdf.numPages},(_,index)=><PreviewSheet key={index+1} pdf={pdf} page={index+1} zoom={zoom} space={sheetSpace} landscape={landscape} showStatus={showRefreshStatus&&!rendering}/>)}
         </div>
       </>}
     </div>
   </section>;
 }
 
-function PreviewSheet({pdf,page,zoom,landscape,showStatus}:{pdf:PDFDocumentProxy;page:number;zoom:number;landscape:boolean;showStatus:boolean}){
+function PreviewSheet({pdf,page,zoom,space,landscape,showStatus}:{pdf:PDFDocumentProxy;page:number;zoom:number;space:{width:number;height:number};landscape:boolean;showStatus:boolean}){
   const sheet=useRef<HTMLDivElement>(null);
   const [visible,setVisible]=useState(false);
-  const [wide,setWide]=useState(landscape);
+  const [ratio,setRatio]=useState(landscape?297/210:210/297);
   useEffect(()=>{
     let active=true;
-    void pdf.getPage(page).then(result=>{if(active){const size=result.getViewport({scale:1});setWide(size.width>size.height)}}).catch(()=>{});
+    void pdf.getPage(page).then(result=>{if(active){const size=result.getViewport({scale:1});setRatio(size.width/size.height)}}).catch(()=>{});
     return ()=>{active=false};
   },[pdf,page]);
   useEffect(()=>{
@@ -232,7 +281,8 @@ function PreviewSheet({pdf,page,zoom,landscape,showStatus}:{pdf:PDFDocumentProxy
     const observer=new IntersectionObserver(entries=>setVisible(entries.some(entry=>entry.isIntersecting)),{root:node.parentElement,rootMargin:'300px'});
     observer.observe(node);return ()=>observer.disconnect();
   },[]);
-  return <div ref={sheet} data-preview-page={page} className="document-sheet" style={{width:'min('+zoom+'%, '+(wide?297:210)*zoom/100+'mm)',aspectRatio:wide?'297 / 210':'210 / 297'}}>
+  const fitWidth=Math.min(space.width,space.height*ratio);
+  return <div ref={sheet} data-preview-page={page} className="document-sheet" style={{width:fitWidth>0?fitWidth*zoom/100+'px':'100%',aspectRatio:String(ratio)}}>
     {visible&&<PdfPage pdf={pdf} page={page} showStatus={showStatus}/>}
   </div>;
 }

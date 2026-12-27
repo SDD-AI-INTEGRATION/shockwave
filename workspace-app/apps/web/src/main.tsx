@@ -41,7 +41,7 @@ const navigation = [
     {id:'assignment',label:'Penunjukan PM'},
     {id:'risk',label:'Daftar risiko'},
     {id:'operations',label:'Operasional'},
-    {id:'mom',label:'Notulen (MOM)'},
+    {id:'mom',label:'Notulen Rapat'},
     {id:'bast',label:'BAST'},
     {id:'lesson-learned',label:'Lesson Learned'},
   ]},

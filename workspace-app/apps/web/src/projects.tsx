@@ -13,7 +13,7 @@ import { SettingsSearch } from './settings-search';
 import { dashboardProjectLabels, defaultDashboardColumns, snapshotTableColumns, WeeklyReportLink } from './snapshot-table';
 import { snapshotDateLabel, sortSnapshotRows } from '../../../packages/shared/snapshot-table';
 import { TextInput, Textarea, FormField, Select } from './form-controls';
-import { Archive, ChevronLeft, ChevronRight, Eye, FolderOpen, History, Maximize2, Minimize2, Pencil, Search, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Eye, FolderOpen, History, Pencil, Search, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type MutableRefObject } from 'react';
 import { contractAmount, formatContractValue, parseContractDates, pillars, type Pillar, type ProjectRow, type WeeklyNotes } from '../../../packages/shared/domain';
 import { projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectDraft, type ProjectErrors } from '../../../packages/shared/project-entry';
@@ -55,22 +55,6 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
   const searchAnchor=useRef<HTMLDivElement>(null);
   const searchId=useId();
   const [searchOpen,setSearchOpen]=useState(false);
-  const [masterFullView,setMasterFullView]=useState(false);
-  const masterFullToggle=useRef<HTMLButtonElement>(null);
-  const masterHeading=useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{
-    if(dashboard||!masterFullView)return;
-    const exit=(event:KeyboardEvent)=>{
-      if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
-      setMasterFullView(false);masterFullToggle.current?.focus({preventScroll:true});
-    };
-    document.addEventListener('keydown',exit);
-    return ()=>document.removeEventListener('keydown',exit);
-  },[dashboard,masterFullView]);
-  function toggleMasterFullView(){
-    setMasterFullView(value=>!value);
-    requestAnimationFrame(()=>{masterFullToggle.current?.focus({preventScroll:true});masterHeading.current?.scrollIntoView({block:'start'});});
-  }
   const [metadataFilters,setMetadataFilters]=useState<ProjectMetadataFilters>({});
   const [metadataOpen,setMetadataOpen]=useState(false);
   const selectedIds=new Set(projectIds);
@@ -378,12 +362,12 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
         <div className="overview-stat static-stat"><span>Capaian prognosa</span><strong className="blue-text"><CountUp value={realization} format={value=>value+'%'}/></strong><small>Untuk proyek dengan realisasi dan prognosa</small></div>
       </div>
     </section>}
-    <section id={adminDashboard?'admin-dashboard-projects':undefined} className={scopedDashboard||adminDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel padded portfolio-workbook-list master-projects-panel'+(masterFullView?' admin-dashboard-full-table':'')} aria-label="Daftar proyek">
-      <div className="table-heading spaced split"><div><h2 ref={!dashboard?masterHeading:undefined} tabIndex={adminDashboard||!dashboard?-1:undefined}>{adminDashboard?'Data proyek':'Daftar proyek'}</h2>{dashboard&&<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>}</div>
+    <section id={adminDashboard?'admin-dashboard-projects':undefined} className={scopedDashboard||adminDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel padded portfolio-workbook-list master-projects-panel'} aria-label="Daftar proyek">
+      <div className="table-heading spaced split"><div><h2 tabIndex={adminDashboard?-1:undefined}>{adminDashboard?'Data proyek':'Daftar proyek'}</h2>{dashboard&&<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>}</div>
         <div className="heading-actions">
           {adminDashboard&&<div className="heading-actions no-print">{operationalExport}</div>}
           {scopedDashboard&&columnSettings.control}
-          {!dashboard&&<><Button ref={masterFullToggle} type="button" className="button no-print" aria-pressed={masterFullView} onClick={toggleMasterFullView}>{masterFullView?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {masterFullView?'Kembali ke tampilan normal':'Lihat full view'}</Button>{masterColumnSettings.control}</>}
+          {!dashboard&&masterColumnSettings.control}
           {rolloverAction}
         </div>
       </div>

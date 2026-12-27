@@ -50,7 +50,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     await page.getByRole('button',{name,exact:true}).first().click();
     await page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
   }
-  async function picker(id,label,display='code-first'){
+  async function picker(id,label,display='code-first',empty){
     const trigger=page.locator('#'+id);
     await trigger.waitFor();
     await trigger.click();
@@ -61,7 +61,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
       if(display==='name-code')return project.name+project.code;
       return project.code+' · '+project.name;
     });
-    assert.deepEqual(await options.getByRole('option').allTextContents(),expected,label+' uses the same ordered active projects');
+    assert.deepEqual(await options.getByRole('option').allTextContents(),empty?[empty,...expected]:expected,label+' uses the same ordered active projects');
     await page.keyboard.press('Escape');
     await options.waitFor({state:'hidden'});
   }
@@ -80,8 +80,10 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.equal(historical.snapshot.revision,2);
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
   await navigate('Daftar risiko');await picker('document-project','Proyek terkait');
-  await navigate('Notulen (MOM)');
-  assert.equal(await page.locator('#document-project').count(),0);
+  await navigate('Notulen Rapat');
+  const momPicker=page.locator('#document-project');
+  assert.equal(await momPicker.getAttribute('aria-label'),'Proyek terkait: Rapat Umum / Tidak terkait proyek');
+  await picker('document-project','Proyek terkait','code-first','Rapat Umum / Tidak terkait proyek');
 
   // Saved MOM content and revision access are independent of new-project choices.
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
@@ -91,7 +93,8 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await momArchive.getByRole('button',{name:new RegExp('^'+escaped(momTitle)+'(?:\\s|$)')}).click();
   await momArchive.waitFor({state:'hidden'});
   assert.equal((await get('/api/v1/documents/mom/'+oldMom.id)).data.projectId,outside.id);
-  await page.getByRole('heading',{name:'Isi notulen',exact:true}).waitFor();
+  await page.locator('.document-editor-pane').getByRole('heading',{name:'Tujuan Rapat',exact:true}).waitFor();
+  assert.equal(await momPicker.isDisabled(),true,'Saved linked MOM must not be reassigned');
   const revisions=await get('/api/v1/documents/mom/'+oldMom.id+'/revisions');
   assert.ok(revisions.length>0,'The inactive-project MOM retains revision history');
   assert.ok(revisions.some(revision=>revision.version===oldMom.version));

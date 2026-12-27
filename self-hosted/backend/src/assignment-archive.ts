@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { AccessibleProject } from "./access.js";
 import type { Assignment } from "./pmo-models.js";
 import type { User } from "./security.js";
+import {manualNumber,reserveDocumentNumber} from './document-numbering.js';
 
 const months = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
@@ -25,11 +26,16 @@ export async function updateAssignmentArchive(
   if (!letter || archived.has(publishId)) throw new ConflictException("Pilih surat draf untuk diterbitkan.");
   if (![letter.pm, letter.signer, project.name, project.customer].every((value) => value.trim()))
     throw new BadRequestException("Lengkapi PM, penandatangan, proyek, dan pelanggan.");
-  const register = (number: string) => client.query(
-    "INSERT INTO issued_assignment_numbers(number,project_id,letter_id,logo) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-    [number, project.id, letter.id, logo],
-  );
-  const otherNumbers = new Set(next.filter((entry) => entry.id !== letter.id).map((entry) => entry.number));
+  const register = async(number:string) => {
+    if(!await reserveDocumentNumber(client,'assignment',number,letter.id))return false;
+    const inserted=await client.query(
+      "INSERT INTO issued_assignment_numbers(number,project_id,letter_id,logo) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+      [number, project.id, letter.id, logo],
+    );
+    if(!inserted.rowCount)throw new ConflictException('Nomor surat sudah digunakan.');
+    return true;
+  };
+  const otherNumbers = new Set(next.filter((entry) => entry.id !== letter.id).map((entry) => entry.number.trim().toLowerCase()));
   if (letter.number_mode === "auto") {
     const [year, month] = letter.date.split("-").map(Number);
     for (;;) {
@@ -39,13 +45,15 @@ export async function updateAssignmentArchive(
          RETURNING last_number`, [year],
       );
       const number = `${String(sequence.last_number).padStart(3, "0")}/PM/PMO-SDD/${months[month - 1]}/${year}`;
-      if (!otherNumbers.has(number) && (await register(number)).rowCount) {
+      if (!otherNumbers.has(number.toLowerCase()) && await register(number)) {
         letter.number = number;
         break;
       }
     }
-  } else if (!letter.number.trim() || otherNumbers.has(letter.number) || !(await register(letter.number)).rowCount) {
-    throw new ConflictException("Nomor surat sudah digunakan.");
+  } else {
+    letter.number=manualNumber(letter.number);
+    if(otherNumbers.has(letter.number.toLowerCase())||!await register(letter.number))
+      throw new ConflictException("Nomor surat sudah digunakan.");
   }
   letter.issued_at = new Date().toISOString();
   letter.project_snapshot = { name: project.name, code: project.code, customer: project.customer };

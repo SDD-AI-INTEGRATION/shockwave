@@ -10,22 +10,23 @@ import { SearchableSelect } from './search-select';
 import { DocumentWorkspace, DocumentEditorFooter, DocumentPreview } from './document-workspace';
 import { useProjectEditGuard } from './project-edit-guard';
 import { DownloadMenu, type DownloadFormat } from './download-menu';
-import { defaultDocumentLogo } from './document-logo';
+import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { printDocument } from './document-export';
 import { downloadLesson, LessonPaper } from './lesson-learned-document';
 import { NavIcon } from './nav-icon';
 import { ArrowDown, ArrowUp, ArrowRightLeft, ChevronDown, FileText, FolderOpen, Pencil, Plus, RotateCcw } from 'lucide-react';
-import { ShellBack } from './shell-back';
+
 import { ActionMenu } from './action-menu';
 import { LoadingArea } from './loading-list';
 import { matchesSettingsSearch, SettingsSearch } from './settings-search';
 import './lesson-learned.css';
 
 const endpoint='/documents/lesson-learned';
+const answerSymbols={YES:String.fromCharCode(0x2713),NO:String.fromCharCode(0x2715),NA:String.fromCharCode(0x2212)};
 const answerLabels={YES:'Ya',NO:'Tidak',NA:'N/A'};
 const statusLabel=(status:LessonStatus)=>status==='FINAL'?'Terbit':'Draf';
-const blank=(user:User):LessonData=>({
-  projectId:'',projectName:'',preparedByName:user.name,projectManagerName:'',documentDate:lessonToday(),categories:lessonSeed(),description:'',layout:{font:'Arial',size:11,margin:25.4,showLogo:false},
+const blank=():LessonData=>({
+  projectId:'',projectName:'',preparedByName:'',projectManagerName:'',documentDate:lessonToday(),place:'',signatureMode:'manager',numberMode:'Otomatis',number:'',categories:lessonSeed(),description:'',layout:{font:'Arial',size:11,margin:25.4,showLogo:false},
 });
 type EditorState={id:string;data:LessonData;record?:LessonRecord;initial:LessonData};
 type Confirmation={title:string;object:string;consequence:string;label:string;run:()=>void;danger?:boolean};
@@ -36,7 +37,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   const [index,setIndex]=useState<LessonIndex>();
   const [editor,setEditor]=useState<EditorState|undefined>(()=>{
     if(!canCreate(user))return undefined;
-    const data=blank(user);
+    const data=blank();
     return {id:crypto.randomUUID(),data,initial:data};
   });
   const [error,setError]=useState('');
@@ -64,7 +65,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
     return ()=>{active.current=false};
   },[]);
   function start(){
-    const data=blank(user);
+    const data=blank();
     setEditor({id:crypto.randomUUID(),data,initial:data});
   }
   async function open(id:string){
@@ -86,7 +87,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   </section>;
   const allRecords=index?.records??[];
   const records=allRecords.filter(row=>matchesSettingsSearch(query,row.projectName,row.preparedByName,row.documentDate,
-    lessonDateLabel(row.documentDate),statusLabel(row.status),dateLabel(row.updatedAt,'short')));
+    lessonDateLabel(row.documentDate),statusLabel(row.status),dateLabel(row.updatedAt,'short'),row.number));
 
   function renderArchive(openRecord:(id:string)=>void){
     return archiveOpen&&<Dialog title="Arsip dokumen" restoreFocus close={()=>{if(!request.current)setArchiveOpen(false)}}>
@@ -97,7 +98,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
           records.length?records.map(row=><div className="history-row" key={row.id}>
             <Button type="button" className="table-link" onClick={()=>openRecord(row.id)}>
               <FileText size={16} aria-hidden="true"/> {row.projectName||'Lesson Learned'}
-              <small className="block muted">{statusLabel(row.status)} · {dateLabel(row.updatedAt,'short')}</small>
+              <small className="block muted">{statusLabel(row.status)} · {dateLabel(row.updatedAt,'short')}{row.number?' · '+row.number:''}</small>
             </Button>
             {canDelete&&<Button type="button" className="icon-button danger-text" aria-label={'Hapus '+(row.projectName||'dokumen Lesson Learned')}
               onClick={()=>{setRemoveError('');setRemove(row)}}><NavIcon name="trash"/></Button>}
@@ -108,12 +109,12 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
 
   return <>
     {editor&&index?<LessonEditor key={editor.id} first={editor} projects={index.projects} user={user}
-      notify={notify} archive={showArchive} createNew={start} renderArchive={renderArchive} openArchived={id=>void open(id)}/>:
+      notify={notify} archive={showArchive} archiveCount={index.records.length} onSaved={saved=>setIndex(previous=>previous&&{...previous,records:[{id:saved.id,status:saved.status,updatedAt:saved.updatedAt,finalizedAt:saved.finalizedAt,projectId:saved.data.projectId,projectName:saved.data.projectName,preparedByName:saved.data.preparedByName,documentDate:saved.data.documentDate,number:saved.data.number},...previous.records.filter(row=>row.id!==saved.id)]})} createNew={start} renderArchive={renderArchive} openArchived={id=>void open(id)}/>:
       <section className="lesson-module">
         <Heading title="Lesson Learned" description="Susun checklist dan catat pembelajaran dari pelaksanaan proyek." actions={<>
-          <Button className="button" disabled={Boolean(busy)} onClick={showArchive}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen</Button>
+          <Button className="button" disabled={Boolean(busy)} onClick={showArchive}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen {index?'('+index.records.length+')':''}</Button>
           {canCreate(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}>
-            <RotateCcw size={16} aria-hidden="true"/> Buat checklist baru
+            <RotateCcw size={16} aria-hidden="true"/> Lesson Learned Baru
           </Button>}
         </>}/>
         {renderArchive(id=>void open(id))}
@@ -133,8 +134,8 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
   </>;
 }
 
-function LessonEditor({first,projects,user,notify,archive,createNew,renderArchive,openArchived}:{first:EditorState;projects:LessonProject[];user:User;
-  notify:(message:string)=>void;archive:()=>void;createNew:()=>void;
+function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,createNew,renderArchive,openArchived}:{first:EditorState;projects:LessonProject[];user:User;
+  notify:(message:string)=>void;archive:()=>void;archiveCount:number;onSaved:(saved:LessonRecord)=>void;createNew:()=>void;
   renderArchive:(openRecord:(id:string)=>void)=>ReactNode;openArchived:(id:string)=>void}){
   const [state,setState]=useState(first);
   const [logoPreviewOverride,setLogoPreviewOverride]=useState<boolean>();
@@ -148,7 +149,6 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   const [exporting,setExporting]=useState(false);
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const [projectChange,setProjectChange]=useState<LessonProject>();
-  const [keepProjectIdentity,setKeepProjectIdentity]=useState(false);
   const [notice,setNotice]=useState('');
   const [answerPrompts,setAnswerPrompts]=useState<Record<string,string>>({});
   const pending=useRef(false);
@@ -159,6 +159,8 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   const [structure,setStructure]=useState(false);
   const [collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
   const {record,data}=state;
+  const managerOnly=data.signatureMode==='manager';
+  const sessionLogo=useDocumentLogo('lesson-learned');
   const readonly=record?.status==='FINAL'||!(record?(user.lessonPermissions?.update??user.role!=='VIEWER'):canCreate(user));
   const dirty=!readonly&&(dateInvalid||JSON.stringify(data)!==JSON.stringify(state.initial));
   const guard=useProjectEditGuard(dirty||Boolean(saving)||exporting,()=>pending.current||exportPending.current,()=>{});
@@ -167,16 +169,18 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   const pendingReviews=data.categories.flatMap(category=>category.items).some(needsReview);
   const canOutput=record&&!dirty&&!saving;
   const schemaResult=lessonDataSchema.safeParse(data);
+  const numberMissing=data.numberMode==='Manual'&&(!data.number?.trim()||data.number.trim().length>160);
   const regularIssues=[
+    {id:'ll-number',label:'Isi nomor manual (maksimal 160 karakter)',missing:numberMissing},
     {id:'ll-project',label:'Pilih proyek',missing:!data.projectId},
-    {id:'ll-projectName',label:'Isi nama proyek',missing:!data.projectName.trim()},
-    {id:'ll-preparedByName',label:'Isi nama penyusun',missing:!data.preparedByName.trim()},
+    {id:managerOnly?'ll-project':'ll-projectName',label:'Isi nama proyek',missing:!data.projectName.trim()},
+    {id:'ll-preparedByName',label:'Isi nama penyusun',missing:!managerOnly&&!data.preparedByName.trim()},
     {id:'ll-document-date',label:'Isi tanggal dokumen yang valid',missing:dateInvalid||!lessonDateValid(data.documentDate)},
-    {id:'ll-projectManagerName',label:'Isi nama Project Manager',missing:!data.projectManagerName.trim()},
+    {id:managerOnly?'ll-project':'ll-projectManagerName',label:'Isi nama Project Manager',missing:!data.projectManagerName.trim()},
   ].filter(item=>item.missing);
   const invalidStructure=!schemaResult.success&&schemaResult.error.issues.some(issue=>issue.path[0]==='categories');
-  const ready=!readonly&&!dateInvalid&&!pendingReviews&&schemaResult.success&&lessonFinalErrors(data).length===0;
-  const logo=record?.logo??defaultDocumentLogo;
+  const ready=!readonly&&!dateInvalid&&!pendingReviews&&!numberMissing&&schemaResult.success&&lessonFinalErrors(data).length===0;
+  const logo=record&&(record.status==='FINAL'||!managerOnly)?record.logo:sessionLogo;
   const showDocumentLogo=logoPreviewOverride??data.layout?.showLogo===true;
 
   useEffect(()=>title.current?.focus(),[]);
@@ -223,14 +227,13 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   function chooseProject(id:string){
     const project=projects.find(value=>value.id===id);
     if(!project||project.id===data.projectId)return;
-    if(!data.projectId){patch({projectId:id,projectName:project.name,projectManagerName:project.pm});return}
-    setKeepProjectIdentity(false);
+    if(!data.projectId){patch({projectId:id,projectName:project.name,projectManagerName:project.pm,...(managerOnly?{preparedByName:project.pm}:{})});return}
     setProjectChange(project);
   }
   function confirmProjectChange(){
     if(!projectChange)return;
-    const next={...data,projectId:projectChange.id,signatures:undefined,
-      ...(!keepProjectIdentity?{projectName:projectChange.name,projectManagerName:projectChange.pm}:{})};
+    const next={...data,projectId:projectChange.id,number:record?'':data.number,signatures:undefined,signatureMode:'manager' as const,
+      projectName:projectChange.name,projectManagerName:projectChange.pm,preparedByName:projectChange.pm};
     if(record){
       setState({id:crypto.randomUUID(),data:next,initial:data});
       lastAttempt.current=undefined;
@@ -306,7 +309,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
     lastAttempt.current=attempt;
     try{
       const saved=await api<LessonRecord>(endpoint+'/'+state.id,'PUT',attempt);
-      setState({id:saved.id,record:saved,data:saved.data,initial:saved.data});
+      setState({id:saved.id,record:saved,data:saved.data,initial:saved.data});onSaved(saved);
       setConfirmation(undefined);lastAttempt.current=undefined;
       notify(target==='FINAL'?'Lesson Learned diterbitkan.':'Draf Lesson Learned disimpan.');
     }catch(error){
@@ -332,7 +335,7 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
     exportPending.current=true;setExporting(true);setError('');
     const name='Lesson Learned - '+(record.data.projectName||record.id).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-')+(record.status==='DRAFT'?' - Draf':'');
     try{
-      if(format)await downloadLesson(format,{...record.data,layout:{font:record.data.layout?.font??'Arial',size:record.data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}},record.logo,paper.current,name);
+      if(format)await downloadLesson(format,{...record.data,layout:{font:record.data.layout?.font??'Arial',size:record.data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}},logo,paper.current,name);
       else await printDocument(paper.current,name);
     }catch(error){setError(errorMessage(error));focus('ll-save-error')}
     finally{exportPending.current=false;setExporting(false)}
@@ -341,19 +344,13 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
   const invalid=(path:string)=>invalidPaths.some(value=>value===path);
   let ordinal=0;
   return <section className="lesson-module">
-    <ShellBack label="Arsip Lesson Learned" onClick={archive}/>
+
     <div>
-    <Heading title="Lesson Learned" description={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}{dirty?' · Belum disimpan':''}</Pill>
-      {!readonly&&<span className="lesson-header-readiness">
-        {ready?'Siap terbit':!data.projectId?<Button className="table-link" onClick={()=>focus('ll-project')}>Pilih proyek</Button>:
-          counts.unanswered?<Button className="table-link" onClick={()=>jumpToAnswer()}>{counts.unanswered} pertanyaan belum terisi</Button>:
-          <Button className="table-link" onClick={()=>focus('ll-readiness')}>Lihat kelengkapan dokumen</Button>}
-      </span>}
-    </>} actions={<>
-      <Button className="button" onClick={archive} disabled={Boolean(saving)||exporting}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen</Button>
-      {canCreate(user)&&projects.length>0&&<Button className="button" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Buat checklist baru</Button>}
+    <Heading title="Lesson Learned" description="Pilih proyek untuk menyusun checklist dan mencatat pembelajaran dari pelaksanaan proyek." actions={<>
+      <Button className="button" onClick={archive} disabled={Boolean(saving)||exporting}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen ({archiveCount})</Button>
+      {canCreate(user)&&projects.length>0&&<Button className="button primary" disabled={Boolean(saving)||exporting} onClick={()=>guard.exit(createNew)}><RotateCcw size={16} aria-hidden="true"/> Lesson Learned Baru</Button>}
     </>}/>
-    <h2 ref={title} className="sr-only" tabIndex={-1}>Editor Lesson Learned</h2>
+
     {error&&<div id="ll-save-error" tabIndex={-1}><ErrorBox message={error}/>
       {conflict&&<Button className="button" onClick={reloadVersion}>Muat versi terbaru</Button>}
     </div>}
@@ -364,21 +361,28 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
       <DocumentPreview paper={paper} toolbar={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}</Pill>
         <label className="check"><input type="checkbox" checked={showDocumentLogo}
           onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan logo</label>
-        {!readonly&&<span className="muted">{ready?'Siap terbit':counts.answered+'/'+counts.total+' terjawab'}</span>}</>}
-        actions={canOutput?<><DownloadMenu available={['Word','Excel','PDF']} busy={exporting} download={format=>void output(format)}/>
-          <Button className="button" disabled={exporting} onClick={()=>void output()}>Cetak</Button></>:undefined}>
+        {!readonly&&<span className="muted">{ready?'Siap terbit':counts.answered+'/'+counts.total+' terjawab'+(numberMissing?' · Nomor belum lengkap':regularIssues.length?' · '+regularIssues.length+' isian belum lengkap':'')}</span>}</>}
+        actions={<><DownloadMenu available={['Word','Excel','PDF']} disabled={!canOutput} busy={exporting} download={format=>void output(format)}/>
+          <Button className="button" disabled={!canOutput||exporting} onClick={()=>void output()}>Cetak</Button></>}>
         <LessonPaper data={{...data,layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:showDocumentLogo}}} logo={logo} paper={paper}/>
       </DocumentPreview>
     }>
       <div className="lesson-editor document-editor-cards">
-        <section className="card lesson-card document-field-card">
-          <h3>Identitas dokumen</h3>
-          <div className="lesson-identity-grid">
-            <div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
+        <section className="panel padded document-field-card">
+          <h3 ref={title} tabIndex={-1}>Informasi Dokumen</h3>
+          <fieldset disabled={controlsDisabled} className="field-grid clean-fieldset assignment-fields">
+            <FormField label="Penomoran"><Select searchable searchLabel="Penomoran" placeholder="Pilih penomoran" value={data.numberMode??'Otomatis'} onChange={event=>patch({numberMode:event.currentTarget.value as 'Otomatis'|'Manual',...(event.currentTarget.value==='Otomatis'?{number:''}:{})})}><option>Otomatis</option><option>Manual</option></Select></FormField>
+            {data.numberMode==='Manual'&&<FormField label="Nomor dokumen" required><TextInput id="ll-number" value={data.number??''} maxLength={160} placeholder="Isi nomor dokumen" aria-required="true" onChange={event=>patch({number:event.target.value})}/></FormField>}
+            <FormField label="Tempat" className={data.numberMode==='Manual'?'span-full':''}><TextInput id="ll-place" value={data.place??''} maxLength={160} placeholder="Isi tempat" onChange={event=>patch({place:event.target.value})}/></FormField>
+            <FormField label="Tanggal dokumen" required className="span-full"><DateInput id="ll-document-date" key={fieldEpoch} label="Tanggal dokumen" value={data.documentDate} aria-required="true"
+                onValue={documentDate=>patch({documentDate})} onInvalidDraft={setDateInvalid}/></FormField>
+          </fieldset>
+        </section>
+        <section className="card lesson-card document-field-card"><h3>Informasi Proyek</h3><div className="lesson-identity-grid"><div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
               <SearchableSelect id="ll-project" label="Proyek terkait" options={projects.map(project=>({id:project.id,label:project.name,keywords:[project.id,project.pm].join(' ')}))}
                 value={data.projectId} legacyLabel={data.projectName} emptyLabel="Pilih proyek" required disabled={controlsDisabled} onChange={chooseProject}/>
             </div>
-            {([
+            {!managerOnly&&([
               ['projectName','Nama proyek','Modernisasi layanan TI',220],
               ['preparedByName','Disusun oleh','Nama penyusun',160],
               ['projectManagerName','Project Manager','Nama manajer proyek',160],
@@ -386,17 +390,13 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
               <TextInput id={'ll-'+key} value={data[key]} placeholder={placeholder} maxLength={max} readOnly={controlsDisabled} aria-required="true"
                 onChange={event=>patch({[key]:event.target.value})}/>
             </label>)}
-            <label><FieldLabel label="Tanggal dokumen" required/>
-              <DateInput id="ll-document-date" key={fieldEpoch} label="Tanggal dokumen" value={data.documentDate} readOnly={controlsDisabled} aria-required="true"
-                onValue={documentDate=>patch({documentDate})} onInvalidDraft={setDateInvalid}/>
-            </label>
-          </div>
-        </section>
+            {managerOnly&&data.projectId&&!data.projectManagerName&&<p className="muted lesson-span">Project Manager belum ditetapkan pada data master proyek.</p>}
+            </div></section>
         <section className="card lesson-card document-field-card" id="ll-checklist" tabIndex={-1}>
           <div className="split lesson-checklist-title">
             <h3>Checklist</h3>
-            {!readonly&&<Button type="button" className="button" disabled={controlsDisabled} aria-pressed={structure}
-              onClick={()=>setStructure(value=>!value)}><Pencil size={15} aria-hidden="true"/> {structure?'Selesai edit struktur':'Edit struktur checklist'}</Button>}
+            {!readonly&&<Button type="button" className="icon-button" disabled={controlsDisabled} aria-pressed={structure} aria-label={structure?'Selesai edit struktur':'Edit struktur checklist'} title={structure?'Selesai edit struktur':'Edit struktur checklist'}
+              onClick={()=>setStructure(value=>!value)}><Pencil size={15} aria-hidden="true"/></Button>}
           </div>
           <div className="lesson-counts"><strong>{counts.answered} dari {counts.total} terjawab</strong>
             {!readonly&&counts.unanswered>0&&<Button className="table-link" onClick={()=>jumpToAnswer()}>Ke pertanyaan belum terisi</Button>}
@@ -433,14 +433,14 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
                       readOnly={controlsDisabled} rows={3} placeholder="Tuliskan pertanyaan" aria-invalid={invalid('categories.'+index+'.items.'+row+'.prompt')||undefined}
                       onChange={event=>question(value.id,item.id,{prompt:event.target.value})}/></FormField>:
                       <p id={promptId} className="lesson-question-prompt">{item.prompt||'Pertanyaan belum ditulis'}</p>}
-                    {readonly?<span className="lesson-question-answer">{item.answer?answerLabels[item.answer]:'Belum terisi'}</span>:
+                    {readonly?<span className="lesson-question-answer" data-choice={item.answer??undefined} title={item.answer?answerLabels[item.answer]:undefined} aria-label={item.answer?answerLabels[item.answer]:'Belum terisi'}>{item.answer?answerSymbols[item.answer]:'Belum terisi'}</span>:
                       <div className="lesson-question-answer">
                         <fieldset className="lesson-answer-options" disabled={controlsDisabled} aria-describedby={promptId}>
                           <legend><FieldLabel label={'Jawaban pertanyaan '+number} required/></legend>
-                          {lessonAnswers.map(([answer],index)=><label className="lesson-answer-option" key={answer}>
+                          {lessonAnswers.map(([answer],index)=><label className="lesson-answer-option" key={answer} data-choice={answer} title={answerLabels[answer]}>
                             <input type="radio" id={index===0?'ll-answer-'+item.id:undefined} name={'ll-answer-'+item.id}
-                              required={index===0} checked={item.answer===answer} onChange={()=>question(value.id,item.id,{answer})}/>
-                            <span>{answerLabels[answer]}</span>
+                              aria-label={answerLabels[answer]} required={index===0} checked={item.answer===answer} onChange={()=>question(value.id,item.id,{answer})}/>
+                            <span aria-hidden="true">{answerSymbols[answer]}</span>
                           </label>)}
                         </fieldset>
                         {item.answer?<Button className="table-link" disabled={controlsDisabled} aria-label={'Kosongkan jawaban pertanyaan '+number}
@@ -470,6 +470,11 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
           <Textarea id="ll-description" grow="paragraph" placeholder="Tuliskan pembelajaran dari pelaksanaan proyek." value={data.description}
             maxLength={24000} readOnly={controlsDisabled} onChange={event=>patch({description:event.target.value})}/>
         </section>
+      {!readonly&&<section className="card lesson-card document-field-card"><h3>Penandatanganan</h3><div className="signature-grid">
+        {(managerOnly?([['manager','Project Manager']] as const):([['prepared','Penyusun'],['manager','Project Manager']] as const)).map(([key,label])=><Signature key={key} label={label}
+          disabled={controlsDisabled||managerOnly&&!data.projectManagerName} value={data.signatures?.[key]??''} change={value=>changeSignature(key,value)}/>)}
+      </div></section>}
+        <section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3><label className="check"><input type="checkbox" checked={showDocumentLogo} onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan Logo</label>{!readonly&&(!record||managerOnly)&&!user.demo&&(user.lessonPermissions?.update??user.role!=='VIEWER')&&<SessionDocumentLogo scope="lesson-learned" disabled={controlsDisabled}/>}</section>
         {!readonly&&<section className="card lesson-card document-field-card">
           <div id="ll-readiness" className="lesson-readiness" tabIndex={-1} aria-live="polite">
             <h3>Kesiapan terbit</h3>
@@ -483,10 +488,6 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
           </div>
         </section>}
       </div>
-      {!readonly&&<section className="card lesson-card document-field-card"><h3>Tanda tangan</h3><div className="signature-grid">
-        {([['prepared','Penyusun'],['manager','Project Manager']] as const).map(([key,label])=><Signature key={key} label={label}
-          disabled={controlsDisabled} value={data.signatures?.[key]??''} change={value=>changeSignature(key,value)}/>)}
-      </div></section>}
       {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap terbit':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
           disabled={!data.projectId||Boolean(record&&!dirty)||Boolean(saving)||exporting} onClick={()=>void save('DRAFT')}>{error?'Coba simpan lagi':'Simpan draf'}</Button>
@@ -504,14 +505,9 @@ function LessonEditor({first,projects,user,notify,archive,createNew,renderArchiv
       <div className="lesson-project-dialog-content">
         <div className="lesson-project-route"><div><small>Proyek saat ini</small><strong>{projects.find(value=>value.id===data.projectId)?.name||data.projectName}</strong></div>
           <span aria-hidden="true">→</span><div><small>Proyek tujuan</small><strong>{projectChange.name}</strong></div></div>
-        <p>Checklist, deskripsi, penyusun, dan tanggal tetap ada. Tanda tangan perlu diisi ulang untuk proyek tujuan.</p>
+        <p>Checklist, deskripsi, dan tanggal tetap ada. Penyusun dan Project Manager mengikuti proyek tujuan. Tanda tangan perlu diisi ulang.</p>
         {record&&<p className="lesson-project-copy-note">Perubahan akan disiapkan sebagai draf baru yang belum disimpan. Tekan Simpan draf setelah mengganti proyek. Draf lama tetap di arsip.</p>}
-        <fieldset className="lesson-project-options"><legend>Nama pada dokumen</legend>
-          <label className="lesson-project-option"><input type="radio" name="lesson-project-identity" checked={!keepProjectIdentity} onChange={()=>setKeepProjectIdentity(false)}/>
-            <span><strong>Gunakan data proyek tujuan</strong><small>Nama proyek: {projectChange.name}<br/>Project Manager: {projectChange.pm||'belum tersedia, isi manual setelah mengganti'}</small></span></label>
-          <label className="lesson-project-option"><input type="radio" name="lesson-project-identity" checked={keepProjectIdentity} onChange={()=>setKeepProjectIdentity(true)}/>
-            <span><strong>Pertahankan nama pada dokumen</strong><small>Nama proyek dan Project Manager yang sudah Anda isi tidak berubah.</small></span></label>
-        </fieldset>
+        <p className="muted">Nama proyek dan Project Manager mengikuti data proyek tujuan: {projectChange.pm||'belum ditetapkan'}. </p>
       </div>
       <div className="dialog-actions"><Button className="button" onClick={()=>setProjectChange(undefined)}>Batal</Button>
         <Button className="button primary" onClick={confirmProjectChange}>{record?'Lanjutkan sebagai draf baru':'Ganti proyek'}</Button></div>

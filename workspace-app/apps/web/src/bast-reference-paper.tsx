@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import type {BastDraft,BastFields,BastKind} from './bast-templates';
 import {percentLabel,verificationComparison,currencyLabel,terbilang} from './bast-templates';
 import {parseRupiahInput} from '../../../packages/shared/money';
@@ -32,7 +33,7 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
     <h2>BERITA ACARA</h2><h3>{title}</h3><h3>PEKERJAAN {shown(f.work).toUpperCase()}</h3><div className="ba-source-blue-rule"/>
   </header>;
   if(variant==='infrastructure')return <header className="ba-source-heading ba-source-heading-infrastructure">
-    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    {showLogo&&<SafeDocumentLogo className="paper-logo" logo={logo} alt="Logo dokumen"/>}
     <table className="ba-source-infrastructure-header" aria-label="Identitas berita acara pekerjaan"><tbody>
       <tr><th rowSpan={3} className="ba-source-infra-project">{shown(f.work).toUpperCase()}</th>
         <th>Berita Acara</th><td className="ba-source-infra-colon">:</td><td>{title.replace(/^BERITA ACARA\s*/i,'')}</td></tr>
@@ -42,7 +43,7 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
     </tbody></table>
   </header>;
   if(variant==='managed')return <header className="ba-source-heading ba-source-heading-managed">
-    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    {showLogo&&<SafeDocumentLogo className="paper-logo" logo={logo} alt="Logo dokumen"/>}
     <table className="ba-source-managed-header" aria-label="Identitas berita acara layanan"><tbody>
       <tr><th className="ba-source-managed-project">{shown(f.work).toUpperCase()}</th>
         <th className="ba-source-managed-type">{title.toUpperCase()}
@@ -55,7 +56,7 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
     </tbody></table>
   </header>;
   if(variant==='software')return <header className="ba-source-heading ba-source-heading-software">
-    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    {showLogo&&<SafeDocumentLogo className="paper-logo" logo={logo} alt="Logo dokumen"/>}
     <table className="ba-source-software-header" aria-label="Identitas berita acara aplikasi"><tbody>
       <tr><th>{title.toUpperCase()}</th><td rowSpan={2}>
         <div>SPK: {shown(f.spk)}</div>
@@ -66,7 +67,7 @@ function SourceHeader({f,title,logo,showLogo,compact=false,subtitle,variant='com
     </tbody></table>
   </header>;
   return <header className="ba-source-heading ba-source-heading-compliance">
-    {showLogo&&<img className="paper-logo" src={logo} alt="Logo dokumen"/>}
+    {showLogo&&<SafeDocumentLogo className="paper-logo" logo={logo} alt="Logo dokumen"/>}
     <table className="ba-source-heading-grid" aria-label="Identitas laporan monitoring/verifikasi"><tbody>
       <tr><td>
         <strong>{shown(f.work).toUpperCase()}</strong>

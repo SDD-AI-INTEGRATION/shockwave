@@ -27,6 +27,10 @@ export const lessonDataSchema=z.object({
   preparedByName:z.string().max(160),
   projectManagerName:z.string().max(160),
   documentDate:z.string().refine(value=>value===''||lessonDateValid(value),'Tanggal dokumen tidak valid.'),
+  place:z.string().max(160).optional(),
+  signatureMode:z.literal('manager').optional(),
+  numberMode:z.enum(['Otomatis','Manual']).optional(),
+  number:z.string().max(160).refine(value=>[...value].every(c=>c.charCodeAt(0)>=32&&c.charCodeAt(0)!==127),'Nomor dokumen tidak valid.').optional(),
   categories:z.array(categorySchema).max(100),
   description:z.string().max(24000),
   layout:z.object({font:z.enum(['Arial','Georgia','Times New Roman']),size:z.number().int().min(9).max(16),
@@ -71,7 +75,7 @@ export interface LessonIndex {
 }
 export interface LessonArchiveRow {
   id:string; status:LessonStatus; updatedAt:string; finalizedAt:string|null;
-  projectId:string; projectName:string; preparedByName:string; documentDate:string;
+  projectId:string; projectName:string; preparedByName:string; documentDate:string; number?:string;
 }
 
 export const lessonWriteSchema=z.object({
@@ -105,8 +109,9 @@ export function lessonFinalErrors(data:LessonData){
   const count=lessonCounts(data.categories);
   return [
     !data.projectName.trim()&&'Isi nama proyek.',
-    !data.preparedByName.trim()&&'Isi nama penyusun.',
+    data.signatureMode!=='manager'&&!data.preparedByName.trim()&&'Isi nama penyusun.',
     !lessonDateValid(data.documentDate)&&'Isi tanggal dokumen yang valid.',
+    data.numberMode==='Manual'&&!data.number?.trim()&&'Masukkan nomor dokumen.',
     !data.projectManagerName.trim()&&'Isi nama Project Manager.',
     !count.total?'Tambahkan minimal satu pertanyaan.':count.unanswered>0&&'Lengkapi semua jawaban.',
   ].filter((message):message is string=>Boolean(message));
@@ -146,11 +151,13 @@ export function writeLesson(current:StoredLesson|undefined,id:string,request:Les
   }
   if(current?.status==='FINAL')return {error:'Dokumen final terkunci.',status:409};
   if((current?.version??0)!==request.expectedVersion)return {error:'Versi dokumen telah berubah. Periksa versi terbaru sebelum menyimpan.',status:409};
+  if(current&&current.data.signatureMode!==request.data.signatureMode)return {error:'Format penandatanganan dokumen tersimpan tidak dapat diganti.',status:409};
+  if(request.data.signatureMode==='manager'&&request.data.signatures?.prepared)return {error:'Lesson Learned baru hanya menggunakan tanda tangan Project Manager.',status:422};
   const errors=request.status==='FINAL'?lessonFinalErrors(request.data):[];
   if(errors.length)return {error:errors.join(' '),status:422};
   return {changed:true,record:{
     id,data:request.data,status:request.status,version:request.expectedVersion+1,
-    templateVersion:lessonTemplate,formCode:lessonCode,logo:current?.logo??logo,
+    templateVersion:lessonTemplate,formCode:lessonCode,logo:request.data.signatureMode==='manager'?logo:current?.logo??logo,
     createdAt:current?.createdAt??now,createdBy:current?.createdBy??actor,updatedAt:now,updatedBy:actor,
     finalizedAt:request.status==='FINAL'?now:null,finalizedBy:request.status==='FINAL'?actor:null,
     lastRequest:{id:request.requestId,signature},

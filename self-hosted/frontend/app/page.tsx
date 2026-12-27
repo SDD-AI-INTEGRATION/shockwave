@@ -139,7 +139,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 ];
 const displayPage: Record<string, string> = {
   "Corporate Meeting": "Rapat korporat", "PM Assignment": "Penunjukan PM", "Risk Register": "Daftar risiko",
-  "MOM": "Notulen (MOM)", "Laporan": "Operasional",
+  "MOM": "Notulen Rapat", "Laporan": "Operasional",
 };
 const pageMenus: Record<string, MenuKey> = {
   Dashboard: "projects", Proyek: "projects", Timeline: "projects", "Pengaturan proyek": "projects",

@@ -1,3 +1,4 @@
+import {documentLogoPng} from './safe-document-logo';
 import { participantGroups, participantNames } from '../../../packages/shared/document-workflow';
 import { defaultDocumentLogo } from './document-logo';
 import type { MomData } from '../../../packages/shared/mom-sample';
@@ -55,23 +56,11 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
     });
   }
   const docDate=(date:string|undefined)=>date?dateLabel(date):'—';
-  const response=await fetch(logoUrl);
-  if(!response.ok)throw new Error('Logo dokumen gagal dimuat.');
-  const logo=new Uint8Array(await response.arrayBuffer());
-  let imageData=logo,widthPx=84,heightPx=37;
-  if(logoUrl!==defaultDocumentLogo){
-    const bitmap=await createImageBitmap(new Blob([logo],{type:'image/webp'}));
-    try{
-      const scale=Math.min(widthPx/bitmap.width,heightPx/bitmap.height);
-      widthPx=Math.max(1,Math.round(bitmap.width*scale));
-      heightPx=Math.max(1,Math.round(bitmap.height*scale));
-      const canvas=document.createElement('canvas');
-      canvas.width=bitmap.width;canvas.height=bitmap.height;
-      canvas.getContext('2d')!.drawImage(bitmap,0,0);
-      const png=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
-      if(!png)throw new Error('Logo dokumen gagal dikonversi.');
-      imageData=new Uint8Array(await png.arrayBuffer());
-    }finally{bitmap.close()}
+  const safeLogo=await documentLogoPng(logoUrl,700,700);
+  let widthPx=84,heightPx=37;
+  if(safeLogo&&logoUrl!==defaultDocumentLogo){
+    const scale=Math.min(widthPx/safeLogo.width,heightPx/safeLogo.height);
+    widthPx=Math.max(1,Math.round(safeLogo.width*scale));heightPx=Math.max(1,Math.round(safeLogo.height*scale));
   }
 
   const metadataWidths=[4953,4953];
@@ -83,7 +72,7 @@ export async function downloadMomWord(mom:MomData,logoUrl=defaultDocumentLogo) {
   const followupHeaders=['No.','Tindak lanjut','Pihak','PIC','Tenggat'];
   const discussion=[f.previous,f.result].filter(Boolean).flatMap(readOutcome);
   const children:Part[]=[
-    new Paragraph({spacing:{after:48},children:[new ImageRun({type:'png',data:imageData,transformation:{width:widthPx,height:heightPx}})]}),
+    ...(safeLogo?[new Paragraph({spacing:{after:48},children:[new ImageRun({type:'png',data:safeLogo.bytes,transformation:{width:widthPx,height:heightPx}})]})]:[]),
     new Paragraph({
       heading:HeadingLevel.TITLE,keepNext:true,spacing:{before:0,after:24,line:290},
       children:[run('Notulen Rapat',{size:46,bold:true,color:navy})],

@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {WorkspaceAccessSettings} from '../../apps/web/src/workspace-settings';
 import {Projects,initialProjectListState} from '../../apps/web/src/projects';
 import {projectMetrics,type Project,type ProjectRow} from '../../packages/shared/domain';
 import '../../apps/web/src/styles.css';
@@ -10,6 +11,8 @@ function App(){
   const [list,updateList]=useState(initialProjectListState);
   const scroll=useRef(0);
   const financeAccess=new URLSearchParams(location.search).get('finance')==='1';
-  return <Projects userId={financeAccess?'fixture-admin':'fixture-user'} projects={projects} workflowProjects={projects} catalogError="" catalog={{customerId:[],pmId:[],salesId:[]}} canImport={financeAccess} canManage={false} financeAccess={financeAccess} reload={async()=>{}} notify={()=>{}} openProject={()=>{}} renderDrawer={()=>null} list={list} updateList={updateList} scroll={scroll}/>;
+  const dashboard=new URLSearchParams(location.search).get('dashboard')==='1';
+  if(new URLSearchParams(location.search).get('settings')==='1')return <WorkspaceAccessSettings currentUserId="fixture-admin" notify={()=>{}} masterChanged={()=>{}}/>;
+  return <Projects dashboard={dashboard} workspaceAdmin={dashboard&&financeAccess} userId={financeAccess?'fixture-admin':'fixture-user'} projects={projects} workflowProjects={projects} catalogError="" catalog={{customerId:[{id:'customer-a',label:'Customer A'}],pmId:[{id:'pm-pmo',label:'PM PMO',departmentId:'unit-pmo'},{id:'pm-ops',label:'PM Operations',departmentId:'unit-ops'}],salesId:[{id:'sales-a',label:'Sales A'}],departments:[{id:'unit-pmo',name:'Project Management Office',code:'PMO'},{id:'unit-ops',name:'Operations',code:'OPS'}]}} canImport={financeAccess&&!dashboard} canManage={financeAccess&&!dashboard} financeAccess={financeAccess} reload={async()=>{}} notify={()=>{}} openProject={()=>{}} renderDrawer={()=>null} list={list} updateList={updateList} scroll={scroll}/>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

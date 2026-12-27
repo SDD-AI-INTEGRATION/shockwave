@@ -1,7 +1,7 @@
 export const menuOptions = [
   ["dashboard", "Dashboard"], ["projects", "Proyek"], ["operations", "Operasional"],
   ["meetings", "Rapat Korporat"], ["assignments", "Penunjukan PM"],
-  ["risks", "Daftar Risiko"], ["mom", "Notulen (MOM)"], ["bast", "Templat BAST"],
+  ["risks", "Daftar Risiko"], ["mom", "Notulen Rapat"], ["bast", "Templat BAST"],
   ["documents", "Dokumen & OCR"], ["finance", "Keuangan & Termin"],
   ["changes", "Change Request"], ["closure", "Penutupan Proyek dan Lesson Learned"],
   ["actions", "Tindak Lanjut"], ["approvals", "Persetujuan"],

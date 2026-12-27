@@ -4,7 +4,8 @@ import {Button,ErrorBox,Pill} from './ui';
 import {FieldLabel,TextInput,Textarea} from './form-controls';
 import {DateInput} from './date-input';
 import {SearchableSelect} from './search-select';
-import {DocumentPreview,DocumentWorkspace} from './document-workspace';
+import {DocumentPreview,DocumentReadiness,DocumentWorkspace} from './document-workspace';
+import {DocumentPrint} from './document-export';
 import {DownloadMenu,type DownloadFormat} from './download-menu';
 import {downloadFile} from './download';
 import {baDelivery,baFieldErrors,baFirstParty,baIdentity,baReferences,baRows,baSecondParty,baSpecific,baTemplates,blankBaRow,
@@ -126,16 +127,16 @@ export function BastBaEditor({kind,draft,change,projects,userId,canCreate}:{
 
   const readyNow=ready?.draft===draft;
   const editor=canCreate?<section className="no-print bast-editor document-editor-cards" aria-label="Isi dokumen">
-    <h2>Isi dokumen</h2>
-    <BaGroup title="Identitas dokumen">
+    <BaGroup title="Informasi Dokumen">{inputs(baIdentity.slice(1,3))}</BaGroup>
+    <BaGroup title="Informasi Proyek">
       {!!projects.length&&<div className="span-full field"><label htmlFor={uid+'-project'}>Proyek</label>
         <SearchableSelect id={uid+'-project'} label="Proyek" value={draft.projectId} emptyLabel="Pilih proyek atau isi pekerjaan manual"
           options={projects.map(project=>({id:project.id,label:project.id+' · '+project.detail.name}))} onChange={chooseProject}/>
       </div>}
-      {inputs(baIdentity)}
+      {inputs([baIdentity[0],...baIdentity.slice(3)])}
     </BaGroup>
-    <BaGroup title="Pihak Pertama">{inputs(baFirstParty)}</BaGroup>
-    <BaGroup title="Pihak Kedua">{inputs(baSecondParty)}</BaGroup>
+    <BaGroup title="Pihak Pertama">{inputs(baFirstParty.slice(0,2))}</BaGroup>
+    <BaGroup title="Pihak Kedua">{inputs(baSecondParty.slice(0,1))}</BaGroup>
     {kind!=='unit-test-checklist'&&<BaGroup title="Dasar pekerjaan">{inputs(simpleReferences.has(kind)?baReferences.slice(0,4):baReferences)}</BaGroup>}
     {!!definition.fields.length&&<BaGroup title="Isi berita acara">{inputs(definition.fields.map(key=>baSpecific[key]))}</BaGroup>}
     {rowKind&&<BaGroup title={baRows[rowKind].heading}>{rows(rowKind)}</BaGroup>}
@@ -143,16 +144,17 @@ export function BastBaEditor({kind,draft,change,projects,userId,canCreate}:{
       <BaGroup title="Pengirim dan penerima">{inputs(baDelivery)}</BaGroup>
       <BaGroup title="Daftar pengiriman">{rows('shipments')}</BaGroup>
     </>}
-    {!!missing.length&&<p id={uid+'-missing'} className="muted">Lengkapi untuk mengunduh: {missing.join(', ')}.</p>}
+    <BaGroup title="Penandatanganan">{inputs([...baFirstParty.slice(2),...baSecondParty.slice(1)])}</BaGroup>
+    <div id={uid+'-missing'}><DocumentReadiness issues={missing} label="Kesiapan unduh"/></div>
   </section>:<p className="muted">Akses membuat dokumen diperlukan untuk mengisi template ini.</p>;
 
   return <>
     {error&&<ErrorBox message={error}/>}
     {!readyNow&&!error&&<p className="muted" role="status">Menyiapkan pratinjau…</p>}
     <DocumentWorkspace userId={userId} preview={<DocumentPreview paper={paper} pdfBuilder={buildBaPdf}
-      toolbar={<Pill>Draf</Pill>}
-      actions={canCreate&&<DownloadMenu available={formats} busy={downloadBusy} disabled={!readyNow||Boolean(missing.length)}
-        describedBy={missing.length?uid+'-missing':undefined} download={format=>void download(format)}/>}>
+      toolbar={<><Pill>Draf</Pill><span className="muted" role="status">{missing.length?missing.length+' hal belum lengkap':'Isian siap'}</span></>}
+      actions={canCreate&&<><DocumentPrint paper={paper} name={documentName} onError={setError} disabled={!readyNow||Boolean(missing.length)||downloadBusy} pdfBuilder={buildBaPdf}/><DownloadMenu available={formats} busy={downloadBusy} disabled={!readyNow||Boolean(missing.length)}
+        describedBy={missing.length?uid+'-missing':undefined} download={format=>void download(format)}/></>}>
       <div ref={paper} className="ba-document-source"/>
     </DocumentPreview>}>
       {editor}

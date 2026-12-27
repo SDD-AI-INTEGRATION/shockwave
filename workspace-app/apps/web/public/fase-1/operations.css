@@ -485,3 +485,12 @@ body { overflow-x:hidden; } #aksel-view { min-width:0; padding:0; }
 .rp-select-example:focus-within .rp-select-hint{display:none}
 .rp-select-example:not(:focus-within) .rp-select-hint+select{color:transparent}
 .rp-select-example option{color:var(--text-primary)}
+
+/* Searchable selectors in the report editor, not report-week navigation. */
+.ops-select-search{position:fixed;inset:auto;margin:0;z-index:1000;max-width:calc(100% - 16px);padding:6px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text-primary);box-shadow:var(--shadow);overflow:auto}
+.ops-select-search .rp-input{height:36px;min-width:0;font-size:13px}
+.ops-select-search ul{list-style:none;padding:0;margin:4px 0 0;max-height:12rem;overflow:auto}
+.ops-select-search li{padding:7px 8px;border-radius:5px;cursor:pointer;overflow-wrap:anywhere}
+.ops-select-search li:is(.highlighted,:hover,[aria-selected=true]){background:var(--surface-muted);color:var(--text-primary)}
+.ops-select-search li[aria-disabled=true]{cursor:not-allowed;opacity:.55;background:transparent}
+.ops-select-search p{padding:6px 8px}

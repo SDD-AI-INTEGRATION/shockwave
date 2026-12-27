@@ -1,3 +1,4 @@
+import {SafeDocumentLogo} from './safe-document-logo';
 import { useEffect, useState, type FormEvent } from 'react';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { SettingsSectionHeading } from './settings-section';
@@ -70,7 +71,7 @@ export function DocumentSettings(){
     <div className="fields" style={{marginTop:'1.5rem'}}>
       <figure className="document-logo-control" style={{margin:0}}>
         <figcaption>Pratinjau logo dokumen</figcaption>
-        <img className="document-logo-preview" src={logo} alt="Pratinjau logo dokumen aktif"/>
+        <SafeDocumentLogo className="document-logo-preview" logo={logo} alt="Pratinjau logo dokumen aktif"/>
       </figure>
       <SessionDocumentLogo scope="global"/>
     </div>
