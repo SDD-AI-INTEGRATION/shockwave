@@ -2,13 +2,14 @@ import {ChevronDown,Layers,TriangleAlert} from 'lucide-react';
 import {useState,type ReactNode} from 'react';
 import {pillars,type Pillar} from '../../../packages/shared/domain';
 import {dashboardRupiah,dashboardWholeNumber as amount} from '../../../packages/shared/money-display';
-import {snapshotFilters,snapshotPillarValue,snapshotProjectRisk,snapshotTotal,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotFilters,snapshotPillarValue,snapshotTotal,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {matchesSnapshotPillar,sameSnapshotPillar,snapshotPillarLabel,type SnapshotPillarDrill} from './snapshot-pillar-chart';
 
 const money=(value:bigint|null)=>dashboardRupiah(value,true);
 const pillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)','var(--muted)'];
-type ProjectRisk=ReturnType<typeof snapshotProjectRisk>;
+import {snapshotAgeRisk} from '../../../packages/shared/snapshot-table';
+type ProjectRisk=ReturnType<typeof snapshotAgeRisk>;
 type PillarMetric='projects'|'contract'|'potential-projects'|'potential-revenue';
 export type AdminDashboardDrill={kind:'project-risk';value:ProjectRisk}|{kind:'potential-projects'}|{kind:'pillar-metric';metric:PillarMetric;value:SnapshotPillarDrill};
 
@@ -19,7 +20,7 @@ function potentialCount(rows:SnapshotRow[]){
   return rows.some(row=>row.contract_amount!==null&&row.actual_amount!==null)?rows.filter(hasPotentialRevenue).length:null;
 }
 export function matchesAdminDashboardDrill(row:SnapshotRow,drill:AdminDashboardDrill){
-  if(drill.kind==='project-risk')return !isNativeDashboardRow(row)&&snapshotProjectRisk(row)===drill.value;
+  if(drill.kind==='project-risk')return snapshotAgeRisk(row)===drill.value;
   if(drill.kind==='potential-projects')return hasPotentialRevenue(row);
   if(!matchesSnapshotPillar(row,drill.value))return false;
   switch(drill.metric){
@@ -52,7 +53,7 @@ export function AdminDashboardHero(){
 }
 
 const displayCount=(value:number|null)=>value===null?'—':amount.format(value);
-export function AdminDashboardSummary({scope,financial,year,annual,active,choose}:{scope:SnapshotRow[];financial:SnapshotRow[];year:number;annual:bigint|null;active?:AdminDashboardDrill;choose:(drill:AdminDashboardDrill)=>void}){
+export function AdminDashboardSummary({scope,financial,year,annual,scoped=false,active,choose}:{scope:SnapshotRow[];financial:SnapshotRow[];year:number;annual:bigint|null;scoped?:boolean;active?:AdminDashboardDrill;choose:(drill:AdminDashboardDrill)=>void}){
   const contract=snapshotTotal(financial,'contract_amount'),actual=snapshotTotal(financial,'actual_amount');
   const net=contract!==null&&actual!==null?contract-actual:null;
   const share=net!==null&&contract&&contract>0n?amount.format(Number(net)*100/Number(contract))+'% dari total kontrak':'Total kontrak dikurangi total realisasi';
@@ -62,8 +63,8 @@ export function AdminDashboardSummary({scope,financial,year,annual,active,choose
     <section className="panel padded admin-dashboard-metrics" aria-label={'Ringkasan '+year}>
       <h3>Ringkasan {year}</h3>
       <dl>{[
-        ['Target '+year,money(annual)],['Kontrak porsi '+year,money(contract)],
-        ['Realisasi '+year,money(actual)],['Total proyek',displayCount(scope.length)],
+        ['Target '+year+(scoped?' (korporat)':''),money(annual)],['Kontrak porsi '+year+(scoped?' (cakupan akses)':''),money(contract)],
+        ['Realisasi '+year+(scoped?' (cakupan akses)':''),money(actual)],['Total proyek',displayCount(scope.length)],
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
     <section className="panel padded admin-dashboard-metrics admin-dashboard-potential" aria-label="Potensi revenue">
@@ -103,13 +104,23 @@ function DashboardDistribution({title,slices,currency=false,active,choose}:{titl
   </section>;
 }
 
-export function AdminProjectRisk({scope,active,choose}:{scope:SnapshotRow[];active?:AdminDashboardDrill;choose:(drill:AdminDashboardDrill)=>void}){
-  const risks=[{value:'Critical',color:'#b74149'},{value:'BAU',color:'#697c94'}] as const;
-  return <DashboardDistribution title="Risk" active={active} choose={choose} slices={risks.map(({value,color})=>{
-    const drill={kind:'project-risk',value} as const;
-    const count=scope.filter(row=>matchesAdminDashboardDrill(row,drill)).length;
-    return {label:value,value:BigInt(count),color,drill,clickable:count>0};
-  })}/>;
+export function AdminProjectRisk({scope,year,financeAccess=true,active,choose}:{scope:SnapshotRow[];year:number;financeAccess?:boolean;active?:AdminDashboardDrill;choose:(drill:AdminDashboardDrill)=>void}){
+  const risks=[{value:'Perlu Atensi',color:'#ff91bd'},{value:'BAU',color:'#ffffff'}] as const;
+  const categories=risks.map(({value,color})=>{const drill={kind:'project-risk',value} as const;const rows=scope.filter(row=>matchesAdminDashboardDrill(row,drill));return {value,color,drill,count:rows.length,contract:financeAccess?snapshotTotal(rows,'contract_amount'):null};});
+  let offset=0;
+  return <section className="panel padded admin-dashboard-pillar-detail" aria-label="Risk">
+    <h3><TriangleAlert size={17} aria-hidden="true"/> Risk</h3>
+    <svg className="dashboard-risk-pie" viewBox="0 0 160 160" role="group" aria-label="Risk berdasarkan jumlah proyek">
+      <circle cx="80" cy="80" r="40" fill="none" stroke="var(--line)" strokeWidth="80"/>
+      {categories.filter(({count})=>count>0).map(({value,color,drill,count})=>{const length=count*100/scope.length;const start=offset;offset+=length;return <circle key={value} role="button" tabIndex={0} aria-label={'Diagram Risk '+value+' · '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} className="dashboard-risk-sector" cx="80" cy="80" r="40" pathLength="100" fill="none" stroke={color} strokeWidth="80" transform="rotate(-90 80 80)" strokeDasharray={length+' '+Math.max(0,100-length)} strokeDashoffset={-start} onClick={()=>choose(drill)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(drill)}}}/>})}
+    </svg>
+    <div className="admin-dashboard-detail-scroll"><table><thead><tr><th>Risk</th><th>Jumlah proyek</th><th>Kontrak porsi {year}</th></tr></thead>
+      <tbody>{categories.map(({value,color,drill,count,contract})=>{
+        return <tr key={value}><th scope="row"><i className="risk-swatch" style={{background:color}}/>{value}</th><td><button type="button" className="admin-dashboard-value" aria-label={'Risk '+value+' · '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} disabled={!count&&!sameAdminDashboardDrill(active,drill)} onClick={()=>choose(drill)}>{displayCount(count)}</button></td><td>{money(contract)}</td></tr>;
+      })}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td>{displayCount(scope.length)}</td><td>{money(financeAccess?snapshotTotal(scope,'contract_amount'):null)}</td></tr></tfoot>
+    </table></div>
+  </section>;
 }
 
 export function AdminPillarCharts({scope,year,active,choose,children}:{scope:SnapshotRow[];year:number;active?:AdminDashboardDrill;choose:(drill:AdminDashboardDrill)=>void;children:ReactNode}){

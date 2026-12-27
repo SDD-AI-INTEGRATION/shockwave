@@ -5,7 +5,7 @@ import {z} from 'zod';
 import {currentUser,checkOrigin} from './access.js';
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
-import {mayAct} from './menu-access.js';
+import {mayAct,canReadStaffDashboardFinance} from './menu-access.js';
 
 const year=z.number().int().min(2000).max(2099);
 const weight=z.number().min(0).max(100).refine(v=>Math.abs(v*100-Math.round(v*100))<1e-8);
@@ -22,7 +22,7 @@ function dto(row:TargetRow){
 async function list(db:Pool|PoolClient){
   return (await db.query<TargetRow>('SELECT year,amount,weights,monthly,version FROM corporate_targets ORDER BY year DESC')).rows.map(dto);
 }
-function canRead(user:User){return user.role==='admin'||!!user.access_group&&mayAct(user.access_group,'finance','read');}
+function canRead(user:User){return user.role==='admin' || (user.access_group?.dataScope==='all' && mayAct(user.access_group,'finance','read'));}
 
 @Controller('api/v1')
 export class CorporateTargetController{
@@ -51,7 +51,7 @@ export class CorporateTargetController{
   }
   @Get('projects/portfolio-target') async portfolio(@Req() req:Request,@Query() query:unknown){
     const u=await currentUser(this.db,req);
-    if(!canRead(u))throw new ForbiddenException();
+    if(!canRead(u) && !canReadStaffDashboardFinance(u.access_group))throw new ForbiddenException();
     const p=parse(period,query);
     const {rows:[row]}=await this.db.query<TargetRow>('SELECT year,amount,weights,monthly,version FROM corporate_targets WHERE year=$1',[p.year]);
     return {period:p,target:row?dto(row):null};

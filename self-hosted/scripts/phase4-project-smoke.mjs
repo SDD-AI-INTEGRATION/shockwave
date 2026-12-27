@@ -215,7 +215,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     await restricted.locator('#login-password').fill(restrictedUser.password);
     await restricted.getByRole('button',{name:'Masuk',exact:true}).click();
     await restricted.getByRole('button',{name:'Dashboard',exact:true}).click();
-    await restricted.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
+    await restricted.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
     const scopedResponse=await restricted.request.get(origin+'/api/project-workflow-scope');
     assert.equal(scopedResponse.status(),200);
     assert.deepEqual(await scopedResponse.json(),{...scope,projectIds:[]});
@@ -229,7 +229,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     const savedMomResponse=await restricted.request.get(origin+'/api/v1/documents/mom/'+oldMom.id);
     assert.equal(savedMomResponse.status(),200);
     assert.deepEqual((await savedMomResponse.json()).data,oldMom.data,'The existing read-only member can still access saved project content');
-    assert.equal(await restricted.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0,'A user without finance access keeps the operational fallback');
+    assert.equal(await restricted.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),1,'Common dashboard shell keeps the operational fallback');
     assert.equal(await restricted.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
     assert.equal(await restricted.locator('main table.data-table:visible').count(),1);
     await restricted.getByRole('button',{name:'Cari proyek atau halaman',exact:true}).click();

@@ -28,6 +28,11 @@ export const canReadAssignedWorkbook=(group:GroupPermissions|null|undefined)=>
   group?.pmoAuthority==='staff'&&group.pmoDepartment===true&&
   (group.dataScope==='assigned'||group.dataScope==='assigned_pm_sales'||group.dataScope==='pm_sales')&&
   mayAct(group,'operations','read');
+// Staff PMO may read the financial values of individually scoped Dashboard projects only.
+export const canReadStaffDashboardFinance=(group:GroupPermissions|null|undefined)=>
+  group?.pmoAuthority==='staff' && group.pmoDepartment===true &&
+  (group.dataScope==='assigned'||group.dataScope==='assigned_pm_sales'||group.dataScope==='pm_sales') &&
+  mayAct(group,'dashboard','read');
 export const mayManagePmoMembers=(user:{role:string;access_group?:GroupPermissions|null})=>isManagerPmo(user)&&user.access_group?.edit===true&&mayAct(user.access_group,'projects','update');
 export const workspaceDocumentMenus:Record<string,Menu>={assignment:'assignments',risk:'risks',mom:'mom',operations:'operations',logbook:'operations',bast:'bast'};
 
@@ -76,8 +81,9 @@ export function groupAllows(group: GroupPermissions, route: string, method: stri
     return method==='PUT'?mayAct(group,menu,'create')||mayAct(group,menu,'update'):allow(menu);
   }
   if (path === "/api/v1/document-directory") return reading && (mayAct(group,'assignments','read') || mayAct(group,'risks','read'));
-  if (path === "/api/v1/workspace/corporate-targets" || path === "/api/v1/projects/portfolio-target") return reading && mayAct(group,'finance','read');
-  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && mayAct(group,'finance','read');
+  if (path === "/api/v1/workspace/corporate-targets") return reading && group.dataScope==='all' && mayAct(group,'finance','read');
+  if (path === "/api/v1/projects/portfolio-target") return reading && ((group.dataScope==='all' && mayAct(group,'finance','read')) || canReadStaffDashboardFinance(group));
+  if (path === "/api/v1/projects/portfolio-periods" || path === "/api/v1/projects/portfolio-snapshot") return reading && (mayAct(group,'finance','read') || mayAct(group,'dashboard','read'));
   if (/^\/api\/v1\/projects\/[^/]+\/portfolio-detail$/.test(path))
     return reading && (canReadAssignedWorkbook(group) || (mayAct(group,'finance','read') && (allow('projects') || allow('dashboard'))));
   if (path.startsWith("/api/v1/projects")) return allow('projects');

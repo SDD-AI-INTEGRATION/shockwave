@@ -55,6 +55,10 @@ test('Corporate target persistence, finance RBAC, optimistic locking and audit',
     assert.deepEqual(await saved.json(),[{...changed,version:2}]);
     assert.equal((await write({target,editing:true,version:1})).status,409);
     assert.equal((await write({target,editing:true})).status,400);
+    await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
+    assert.equal((await call(endpoint,'GET',undefined,fc)).status,403);
+    assert.equal((await call('/v1/projects/portfolio-target?year=2027&month=6','GET',undefined,fc)).status,403);
+    await pool.query("UPDATE access_groups SET data_scope='all' WHERE name='Manajer PMO'");
     const read=await call(endpoint,'GET',undefined,fc);
     assert.equal(read.status,200,await read.clone().text());
     assert.deepEqual(await read.json(),[{...changed,version:2}]);
@@ -62,7 +66,11 @@ test('Corporate target persistence, finance RBAC, optimistic locking and audit',
     const report=await call(period,'GET',undefined,fc);
     assert.equal(report.status,200,await report.clone().text());
     assert.deepEqual(await report.json(),{period:{year:2027,month:6},target:{...changed,version:2}});
-    assert.equal((await call(period,'GET',undefined,sc)).status,403);
+    const staffReport=await call(period,'GET',undefined,sc);
+    assert.equal(staffReport.status,200,await staffReport.clone().text());
+    assert.deepEqual(await staffReport.json(),{period:{year:2027,month:6},target:{...changed,version:2}});
+    assert.equal((await call(endpoint,'GET',undefined,sc)).status,403);
+    assert.equal((await call(period,'GET',undefined,nc)).status,403);
     const empty=await call('/v1/projects/portfolio-target?year=2028&month=1','GET',undefined,ac);
     assert.equal(empty.status,200);assert.deepEqual(await empty.json(),{period:{year:2028,month:1},target:null});
     assert.equal((await call('/v1/projects/portfolio-target','GET',undefined,ac)).status,400);

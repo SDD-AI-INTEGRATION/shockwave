@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {groupAllows,mayAct,type GroupPermissions} from '../src/menu-access.js';
+import {groupAllows,mayAct,canReadStaffDashboardFinance,type GroupPermissions} from '../src/menu-access.js';
 
 test('per-menu CRUD cannot grant writes in a separate read-only menu',()=>{
   const group:GroupPermissions={id:'qa',name:'QA',menus:['projects','meetings','bast','finance'],edit:true,approve:true,
@@ -29,7 +29,12 @@ test('Staff PMO can edit project details without project administration rights',
   assert.equal(groupAllows(staff,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
   assert.equal(groupAllows(manager,'/api/v1/documents/:kind/:id','DELETE','bast'),false);
   assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-target','GET'),false);
-  assert.equal(groupAllows(manager,'/api/v1/projects/portfolio-target','GET'),true);
+  assert.equal(groupAllows(manager,'/api/v1/projects/portfolio-target','GET'),false);
+  assert.equal(groupAllows({...manager,dataScope:'all'},'/api/v1/projects/portfolio-target','GET'),true);
+  for(const path of ['portfolio-snapshot','portfolio-periods']){
+    assert.equal(groupAllows(staff,'/api/v1/projects/'+path,'GET'),true);
+    assert.equal(groupAllows(staff,'/api/v1/projects/'+path,'POST'),false);
+  }
   assert.equal(groupAllows(manager,'/api/v1/workspace/groups','POST'),false);
 });
 
@@ -74,4 +79,15 @@ test('Staff PMO can read an individual workbook through Operations without globa
     assert.equal(groupAllows(staff,'/api/v1/projects/'+path,'GET'),false);
   assert.equal(groupAllows(staff,'/api/v1/workspace/corporate-targets','GET'),false);
   assert.equal(groupAllows(staff,'/api/projects/:id/finance','GET'),false);
+});
+
+test('Staff PMO dashboard finance and target only apply to individual authenticated PMO scopes',()=>{
+  const staff:GroupPermissions={id:'staff',name:'Staff PMO',menus:['dashboard'],edit:false,approve:false,pmoAuthority:'staff',pmoDepartment:true,dataScope:'assigned_pm_sales',permissions:{dashboard:['read']}};
+  for(const dataScope of ['assigned','pm_sales','assigned_pm_sales'] as const)assert.equal(canReadStaffDashboardFinance({...staff,dataScope}),true);
+  for(const group of [{...staff,dataScope:'all' as const},{...staff,dataScope:'department' as const},{...staff,pmoAuthority:'none' as const},{...staff,pmoDepartment:false},{...staff,permissions:{}},{...staff,menus:[]}])assert.equal(canReadStaffDashboardFinance(group),false);
+  assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-target','GET'),true);
+  assert.equal(groupAllows(staff,'/api/v1/workspace/corporate-targets','GET'),false);
+  assert.equal(groupAllows(staff,'/api/projects/:id/finance','GET'),false);
+  assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-snapshot','POST'),false);
+  assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-target','PUT'),false);
 });

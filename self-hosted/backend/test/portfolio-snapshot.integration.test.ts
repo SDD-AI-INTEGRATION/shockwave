@@ -19,10 +19,12 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     await pool.query("UPDATE access_groups SET data_scope='assigned' WHERE name='Manajer PMO'");
     await pool.query("INSERT INTO access_groups(name,menus,can_edit,can_approve,master_unit_id) VALUES('Denied fixture',ARRAY[]::text[],false,false,(SELECT id FROM master_units WHERE code='PMO'))");
     const password=randomUUID();
+    await pool.query("INSERT INTO access_groups(name,menus,permissions,can_edit,can_approve,data_scope,master_unit_id) VALUES('Audit dashboard fixture',ARRAY['dashboard']::text[],'{\"dashboard\":[\"read\"]}'::jsonb,false,false,'pm_sales',(SELECT id FROM master_units WHERE code='PMO'))");
     const {rows:[admin,staff,finance,ungrouped]}=await pool.query(`INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) VALUES('admin@snapshot.test','Admin','admin',$1,NULL,(SELECT master_unit_id FROM access_groups WHERE id=NULL)),
 ('staff@snapshot.test','Staff','pm',$1,(SELECT id FROM access_groups WHERE name='Staff PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Staff PMO'))),
 ('finance@snapshot.test','Finance','pm',$1,(SELECT id FROM access_groups WHERE name='Manajer PMO'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Manajer PMO'))),
 ('none@snapshot.test','No group','pm',$1,(SELECT id FROM access_groups WHERE name='Denied fixture'),(SELECT master_unit_id FROM access_groups WHERE id=(SELECT id FROM access_groups WHERE name='Denied fixture'))) RETURNING id,email`,[await argon2.hash(password)]);
+    const {rows:[audit]}=await pool.query("INSERT INTO users(email,name,role,password_hash,access_group_id,master_unit_id) SELECT 'audit@snapshot.test','Audit','pm',$1,g.id,g.master_unit_id FROM access_groups g WHERE g.name='Audit dashboard fixture' RETURNING id,email",[await argon2.hash(password)]);
     const {rows:[linked,hidden]}=await pool.query(`INSERT INTO projects(code,name,customer,manager_id,start_date,end_date,revenue_actual,revenue_forecast,contract_value)
       VALUES('S001','Visible project','A',$1,'2027-01-01','2027-12-31',700,800,100000000),
       ('S002','Hidden project','B',$2,'2027-01-01','2027-12-31',900,1000,100000000) RETURNING id,code`,[finance.id,admin.id]);
@@ -32,8 +34,8 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const endpoint='/v1/projects/portfolio-snapshot',period='/v1/projects/portfolio-periods',master='/v1/projects/master-project-history',q='?year=2027&month=6';
     const call=(path:string,method='GET',body?:unknown,cookie='',requestOrigin=origin)=>fetch(url+'/api'+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',Cookie:cookie},body:body===undefined?undefined:JSON.stringify(body)});
     async function login(email:string){const r=await call('/auth/login','POST',{email,password});assert.equal(r.status,200,await r.clone().text());const c=r.headers.getSetCookie().find(v=>v.startsWith('sw_session='))?.split(';')[0];assert.ok(c);return c;}
-    const ac=await login(admin.email),sc=await login(staff.email),fc=await login(finance.email),nc=await login(ungrouped.email);
-    const make=(code:string,name:string,actual:number,row:number)=>{const values:(string|number|null)[]=Array(32).fill(null);values[1]=code;values[2]=name;values[10]=100;values[11]=actual;values[18]=12.123456;return {row,values}};
+    const ac=await login(admin.email),sc=await login(staff.email),fc=await login(finance.email),nc=await login(ungrouped.email),auc=await login(audit.email);
+    const make=(code:string,name:string,actual:number,row:number)=>{const values:(string|number|null)[]=Array(32).fill(null);values[1]=code;values[2]=name;values[10]=100;values[11]=actual;values[18]=12.123456;values[25]='BILLING-SECRET';values[30]='CONCLUSION-SECRET';values[31]='FINANCE-NOTE-SECRET';return {row,values}};
     const rows=[make(linked.code,'Visible project',20.125,2),make(hidden.code,'Hidden project',30,3),make('EXT','Workbook only',10,4)];
     const input={year:2027,month:6,expectedSnapshotId:null,rows};
     const write=(data:unknown,cookie=ac)=>call(endpoint,'POST',data,cookie);
@@ -44,7 +46,8 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const emptyMaster=await call(master,'GET',undefined,ac);
     assert.equal(emptyMaster.status,200);
     assert.deepEqual(await emptyMaster.json(),{entries:[]});
-    for(const c of [sc,nc])assert.equal((await read(c)).status,403);
+    assert.equal((await read(nc)).status,403);
+    assert.deepEqual((await (await read(sc)).json()),{snapshot:null,rows:[],scope:'visible'});
     for(const c of [fc,sc,nc])assert.equal((await write(input,c)).status,403);
     assert.equal((await call(endpoint,'POST',input,ac,'https://invalid.example.test')).status,403);
     assert.equal((await write({...input,rows:[rows[0],{...rows[0],row:3}]})).status,400);
@@ -60,6 +63,29 @@ test('Portfolio snapshots preserve history, ACL, exact Rupiah and operational re
     const current=await read();assert.equal(current.status,200,await current.clone().text());
     const all=await current.json();assert.equal(all.rows.length,3);assert.equal(all.rows[0].actual_amount,'20125000');assert.equal(all.rows[0].monthly_amounts[6],'12123456');assert.equal(all.rows[0].monthly_amounts[0],null);assert.equal(Number(all.rows[0].paid_through_cutoff),3000000);assert.equal(all.rows[2].project_id,null);assert.deepEqual(all.rows.map((row:{link_state:string})=>row.link_state),['linked','linked','unlinked']);
     const f=await read(fc);assert.equal(f.status,200,await f.clone().text());const visible=await f.json();assert.equal(visible.scope,'visible');assert.deepEqual(visible.rows.map((r:{project_id:string})=>r.project_id),[linked.id]);
+    await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[linked.id,staff.id]);
+    const staffRead=await read(sc);assert.equal(staffRead.status,200,await staffRead.clone().text());
+    const scopedStaff=await staffRead.json();assert.equal(scopedStaff.scope,'visible');
+    assert.deepEqual(scopedStaff.rows.map((r:{project_id:string})=>r.project_id),[linked.id]);
+    const redacted=scopedStaff.rows[0];assert.equal(redacted.source_values[2],'Visible project');
+    assert.deepEqual(redacted.source_values.slice(10,24),rows[0].values.slice(10,24));
+    assert.equal(redacted.source_values[25],'BILLING-SECRET');assert.equal(redacted.source_values[30],null);assert.equal(redacted.source_values[31],null);
+    assert.equal(redacted.contract_amount,'100000000');assert.equal(redacted.actual_amount,'20125000');assert.equal(redacted.paid_through_cutoff,all.rows[0].paid_through_cutoff);assert.equal(redacted.monthly_amounts[6],'12123456');
+    assert.doesNotMatch(JSON.stringify(scopedStaff),/Hidden project|Workbook only|CONCLUSION-SECRET|FINANCE-NOTE-SECRET/);
+    assert.equal((await call('/projects/'+linked.id+'/finance','GET',undefined,sc)).status,403);
+    assert.equal((await call(master,'GET',undefined,sc)).status,403);
+    assert.deepEqual((await (await call(period,'GET',undefined,sc)).json()).map((r:{id:string})=>r.id),[saved.snapshot.id]);
+    assert.equal((await call('/v1/projects/'+hidden.id+'/portfolio-detail','GET',undefined,sc)).status,403);
+    // Audit PM-only scope sees its explicitly mapped project, with no finance or import access.
+    const {rows:[auditPm]}=await pool.query("INSERT INTO master_entries(kind,name,user_id) VALUES('pm','Audit QA',$1) RETURNING id",[audit.id]);
+    await pool.query('UPDATE projects SET master_pm_id=$2 WHERE id=$1',[hidden.id,auditPm.id]);
+    const auditReport=await (await read(auc)).json();assert.deepEqual(auditReport.rows.map((row:{project_id:string})=>row.project_id),[hidden.id]);
+    assert.equal(auditReport.rows[0].source_row,2);assert.equal(auditReport.rows[0].source_values[0],1);
+    assert.equal(auditReport.rows[0].actual_amount,null);assert.doesNotMatch(JSON.stringify(auditReport),/Visible project|Workbook only|BILLING-SECRET|CONCLUSION-SECRET|FINANCE-NOTE-SECRET/);
+    assert.equal((await call('/v1/projects/'+hidden.id+'/portfolio-detail','GET',undefined,auc)).status,403);
+    assert.equal((await write(input,auc)).status,403);assert.equal((await call(master,'GET',undefined,auc)).status,403);
+    await pool.query('UPDATE projects SET master_pm_id=NULL WHERE id=$1',[hidden.id]);
+    await pool.query('DELETE FROM project_members WHERE project_id=$1 AND user_id=$2',[linked.id,staff.id]);
     assert.equal((await write(input)).status,409);
     const rev=await write({...input,expectedSnapshotId:saved.snapshot.id,rows:[make(linked.code,'Visible project',25,2)]});assert.ok(rev.ok,await rev.clone().text());assert.equal((await rev.json()).snapshot.revision,2);
     const history=await read(ac,'&revision=1');assert.equal((await history.json()).rows.length,3);

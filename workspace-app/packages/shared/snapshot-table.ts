@@ -1,7 +1,6 @@
 import {pillars} from './domain';
 import {months} from './corporate-target';
-import {snapshotConclusion,snapshotOperationalCategory,snapshotPillarValue,snapshotProjectRisk,type SnapshotRow} from './portfolio-snapshot';
-import {isNativeDashboardRow} from './snapshot-dashboard';
+import {snapshotOperationalCategory,snapshotPillarValue,type SnapshotRow} from './portfolio-snapshot';
 
 export type SnapshotAmount=string|number|bigint|null|undefined;
 type ExactAmount={negative:boolean;whole:string;fraction:string};
@@ -72,6 +71,17 @@ export function snapshotDateKey(value:unknown,localized=false):number|null {
   const date=new Date(Date.UTC(year,month-1,day));
   return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day?date.getTime():null;
 }
+export function snapshotProjectAge(row:SnapshotRow,date=new Date()):'Merah'|'Kuning'|'Hijau'|'Kosong' {
+  if(snapshotOperationalCategory('status',row.source_values[24])==='Selesai')return 'Hijau';
+  const key=snapshotDateKey(row.source_values[8],true);
+  if(key===null)return 'Kosong';
+  const start=new Date(key);
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(date);
+  const get=(type:string)=>Number(parts.find(part=>part.type===type)?.value);
+  const age=(get('year')-start.getUTCFullYear())*12+get('month')-1-start.getUTCMonth()-(get('day')<start.getUTCDate()?1:0);
+  return age>6?'Merah':age>=4?'Kuning':'Hijau';
+}
+export const snapshotAgeRisk=(row:SnapshotRow)=>snapshotProjectAge(row)==='Merah'?'Perlu Atensi' as const:'BAU' as const;
 export function snapshotDateLabel(value:unknown,numeric=false):string {
   const date=snapshotDateKey(value,numeric);
   return date===null?'—':(numeric?numericDateFormatter:dateFormatter).format(date);
@@ -98,8 +108,8 @@ function sortValue(row:SnapshotRow,id:string,localizedDates:boolean):SortValue {
     case 'status':return textValue(row.source_values[24])===null?null:snapshotOperationalCategory('status',row.source_values[24]);
     case 'billing':return textValue(row.source_values[25])===null?null:snapshotOperationalCategory('billing',row.source_values[25]);
     case 'docs':return textValue(row.source_values[26])===null?null:snapshotOperationalCategory('docs',row.source_values[26]);
-    case 'conclusion':return snapshotConclusion(row.source_values[30]);
-    case 'project-risk':return isNativeDashboardRow(row)?null:snapshotProjectRisk(row);
+    case 'conclusion':return snapshotProjectAge(row);
+    case 'project-risk':return snapshotAgeRisk(row);
     case 'pm-unit':return row.pm_unit?textValue(row.pm_unit.name+' ('+row.pm_unit.code+')'):null;
     case 'last-week':return row.source_values.length>32?textValue(row.source_values[31]):null;
     case 'current-week':

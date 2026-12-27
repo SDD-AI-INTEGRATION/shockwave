@@ -17,12 +17,12 @@ function MetricBar({label,count,total,color}:{label:string;count:number;total:nu
 }
 
 /** Layout parallels the finance dashboard; contents never require finance.read. */
-export function OperationalDashboardSummary({rows,totalInScope}:{rows:ProjectRow[];totalInScope:number}){
+export function OperationalDashboardSummary({rows,totalInScope,showHero=true}:{rows:ProjectRow[];totalInScope:number;showHero?:boolean}){
   const stats=operationalDashboardSummary(rows);
   const [showPillars,setShowPillars]=useState(false);
   const pct=(count:number)=>stats.total?Math.round(count*100/stats.total)+'%':'0%';
   return <>
-    <header className="admin-dashboard-hero"><div className="admin-dashboard-hero-copy"><h1>Project Management</h1><p>Pantau perkembangan proyek dalam cakupan akses Anda.</p></div><div className="admin-dashboard-hero-art" aria-hidden="true"><div><i/><i/><i/><i/><i/></div></div></header>
+    {showHero&&<header className="admin-dashboard-hero"><div className="admin-dashboard-hero-copy"><h1>Project Management</h1><p>Pantau perkembangan proyek dalam cakupan akses Anda.</p></div><div className="admin-dashboard-hero-art" aria-hidden="true"><div><i/><i/><i/><i/><i/></div></div></header>}
     <header className="snapshot-report-heading">
       <div className="snapshot-report-title">
         <h2>Ringkasan portofolio</h2>

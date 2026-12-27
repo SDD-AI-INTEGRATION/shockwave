@@ -4,7 +4,7 @@ import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId} from './access.js';
-import {canImportProjects,canReadAssignedWorkbook,mayAct} from './menu-access.js';
+import {canImportProjects,canReadAssignedWorkbook,canReadStaffDashboardFinance,mayAct} from './menu-access.js';
 import {uploadName,readBoundedUpload,scanUpload} from './upload-screening.js';
 import {workbookMime,workbookMax,workbookMetadataMax,workbookRowMax,splitWorkbookUpload,checkWorkbookContainer} from './portfolio-workbook.js';
 import {checkUploadQuota} from './upload-quota.js';
@@ -38,6 +38,20 @@ function amount(value:unknown){
   return String(rounded);
 }
 function allowed(u:User){if(u.role!=='admin'&&(!u.access_group||!mayAct(u.access_group,'finance','read')))throw new ForbiddenException();}
+function dashboardAllowed(u:User){if(u.role!=='admin'&&(!u.access_group||!(mayAct(u.access_group,'finance','read')||mayAct(u.access_group,'dashboard','read'))))throw new ForbiddenException();}
+function dashboardRow<T extends {source_row:number;source_values:(string|number|boolean|null)[];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null}>(row:T,financeRead:boolean,staffFinanceRead:boolean,index:number){
+  if(financeRead)return row;
+  // Scoped staff finance does not grant the original workbook or freeform notes.
+  const source_values=row.source_values.map((value,column)=>{
+    if(column===0)return index+1;
+    if(column>=30)return null;
+    if(!staffFinanceRead && ((column>=10 && column<=23) || column===25))return null;
+    return value;
+  });
+  const scopedRow={...row,source_row:index+2,source_values};
+  if(staffFinanceRead)return scopedRow;
+  return {...scopedRow,contract_amount:null,actual_amount:null,monthly_amounts:Array(12).fill(null),paid_through_cutoff:null};
+}
 const scope="($1='admin' OR ("+visibleProjects+"))";
 function validatedRows(input:SourceInput){
     // Bound both preview and historical JSON callers, not just binary metadata.
@@ -121,7 +135,7 @@ export class PortfolioSnapshotController{
     res.send(bytes);
   }
   @Get('portfolio-periods') async periods(@Req() req:Request){
-    const u=await currentUser(this.db,req);allowed(u);
+    const u=await currentUser(this.db,req);dashboardAllowed(u);
     const result=await this.db.query(`SELECT s.id,s.year,s.month,s.revision,s.created_at,(a.snapshot_id IS NOT NULL) AS is_active FROM portfolio_snapshots s
       LEFT JOIN portfolio_active_publication a ON a.snapshot_id=s.id
       WHERE ($1='admin' OR EXISTS(SELECT 1 FROM portfolio_snapshot_rows r JOIN projects p ON p.id=r.project_id WHERE r.snapshot_id=s.id AND ${visibleProjects}))
@@ -154,7 +168,9 @@ export class PortfolioSnapshotController{
     return {period:{id:periodId,year,month,revision,created_at,is_active:true},row:detailRow,version};
   }
   @Get('portfolio-snapshot') async read(@Req() req:Request,@Query() query:unknown){
-    const u=await currentUser(this.db,req);allowed(u);const p=parse(querySchema,query);
+    const u=await currentUser(this.db,req);dashboardAllowed(u);const p=parse(querySchema,query);
+    const financeRead=u.role==='admin'||mayAct(u.access_group,'finance','read');
+    const staffFinanceRead=canReadStaffDashboardFinance(u.access_group);
     const result=await this.db.query(`WITH selected AS (SELECT * FROM portfolio_snapshots WHERE year=$3 AND month=$4 AND ($5::integer IS NULL OR revision=$5) ORDER BY revision DESC LIMIT 1)
       SELECT s.id,s.year,s.month,s.revision,s.created_at,r.source_row,r.project_code,
         CASE WHEN p.id IS NOT NULL AND p.archived_at IS NULL THEN r.project_id ELSE NULL END AS project_id,
@@ -173,8 +189,8 @@ export class PortfolioSnapshotController{
     if(!first)return {snapshot:null,rows:[],scope:u.role==='admin'?'all':'visible'};
     const {id,year,month,revision,created_at}=first;
     const candidates=u.role==='admin'&&result.rows.some(row=>row.link_state==='unlinked')?await masterPmCandidates(this.db):new Map();
-    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,pm_label,pm_unit,edit_fields,...row})=>
-      applyPortfolioEdit({...row,pm_unit:snapshotPmUnit({...row,pm_label,pm_unit},candidates)},edit_fields))};
+    return {snapshot:{id,year,month,revision,created_at},scope:u.role==='admin'?'all':'visible',rows:result.rows.map(({id,year,month,revision,created_at,pm_label,pm_unit,edit_fields,...row},index)=>
+      dashboardRow(applyPortfolioEdit({...row,pm_unit:snapshotPmUnit({...row,pm_label,pm_unit},candidates)},edit_fields),financeRead,staffFinanceRead,index))};
   }
   @Post('portfolio-snapshot') async save(@Req() req:Request,@Body() body:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);

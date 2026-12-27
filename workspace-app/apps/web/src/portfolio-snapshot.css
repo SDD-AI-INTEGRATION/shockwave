@@ -193,7 +193,7 @@
 .admin-dashboard-value:not(:disabled):hover,.admin-dashboard-value[aria-pressed="true"] { text-decoration:underline; }
 .admin-dashboard-chart-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .admin-dashboard-chart-pair>section { min-width:0; }
-.admin-dashboard-risk-charts { grid-template-columns:minmax(0,3fr) minmax(0,1fr); }
+.admin-dashboard-risk-charts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .admin-dashboard-distribution-body { display:grid; gap:12px; padding-top:10px; }
 .admin-dashboard-ring {
   display:grid;
@@ -277,6 +277,9 @@
 .project-table-column-order { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:4px; border:1px solid var(--line); border-radius:6px; padding:2px; }
 .project-table-column-order .icon-button { min-width:2rem; min-height:2rem; }
 
+@container (max-width:760px) {
+  .admin-dashboard-risk-charts { grid-template-columns:minmax(0,1fr); }
+}
 @container workspace (max-width:760px) {
   .admin-dashboard-chart-pair { grid-template-columns:minmax(0,1fr); }
 }
@@ -302,3 +305,10 @@
   .admin-dashboard-full-table .admin-dashboard-summary-content { display:contents; }
   .admin-dashboard-full-table .admin-dashboard-hero { display:block; }
 }
+
+.risk-swatch{display:inline-block;width:12px;height:12px;border:1px solid #8993a5;border-radius:3px;margin-right:8px;vertical-align:middle}.dashboard-risk-badge{display:inline-block;border:1px solid #8993a5;border-radius:999px;padding:2px 8px;color:#272d3b;white-space:nowrap}.dashboard-risk-badge.attention{background:#ff91bd}.dashboard-risk-badge.bau{background:#fff}
+
+.dashboard-risk-pie{display:block;width:min(160px,100%);margin:12px auto;overflow:visible;border:1px solid #8993a5;border-radius:50%}.dashboard-risk-sector{cursor:pointer}.dashboard-risk-sector:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+@media(min-width:761px){.admin-dashboard .portfolio-controls .portfolio-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container workspace (max-width:650px){.admin-dashboard .portfolio-controls .portfolio-filter-grid{grid-template-columns:minmax(0,1fr)}}

@@ -9,7 +9,7 @@ function documentSettings(paper:HTMLElement){
   const landscape=paper.dataset.pageOrientation==='landscape';
   const styled=paper.dataset.pageMargin!==undefined;
   const margin=styled?Number(paper.dataset.pageMargin):10;
-  return {width:landscape?297:210,height:landscape?210:297,margin,landscape,styled,
+  return {width:landscape?297:210,height:landscape?210:297,margin,landscape,styled,modernMom:!!paper.querySelector('.mom-modern-signing'),
     font:paper.style.fontFamily||'Figtree',size:parseFloat(paper.style.fontSize)||10};
 }
 
@@ -20,6 +20,7 @@ type Block =
   | { kind:'text'; text:string; heading?:number; tone?:string }
   | { kind:'table'; rows:Cell[][]; header:boolean; headerRows?:number; rowHeights?:number[] }
   | { kind:'pagebreak' }
+  | { kind:'mom-signatures'; signers:{role:string;name:string;title:string;image?:HTMLImageElement}[] }
   | { kind:'image'; element:HTMLImageElement|SVGSVGElement };
 
 const palette:Record<string,{fill:string;ink:string}> = {
@@ -48,6 +49,12 @@ function blocks(root:Element):Block[] {
   return Array.from(root.children).flatMap((el):Block[]=>{
     if(el.matches('[data-no-export]'))return [];
     if(el.hasAttribute('data-document-page-break'))return [{kind:'pagebreak'},...blocks(el)];
+    if(el.matches('.mom-modern-signatures'))return [{kind:'mom-signatures',signers:Array.from(el.children,signer=>({
+      role:signer.querySelector('p')?.textContent?.trim()??'',
+      name:signer.querySelector('.mom-signature-name')?.textContent?.trim()??'',
+      title:signer.querySelector('.mom-signature-name + p')?.textContent?.trim()??'',
+      image:signer.querySelector<HTMLImageElement>('.paper-signature-space img')??undefined,
+    }))}];
     if(el instanceof HTMLImageElement||el instanceof SVGSVGElement)return [{kind:'image',element:el}];
     if(el instanceof HTMLTableElement){
       const rows=Array.from(el.rows);
@@ -94,14 +101,14 @@ async function picture(element:HTMLImageElement|SVGSVGElement) {
 }
 
 async function wordDocument(source:Block[], name:string, pageSettings:ReturnType<typeof documentSettings>){
-  const { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, ImageRun, HeadingLevel, HeightRule, WidthType, convertMillimetersToTwip }=await import('docx');
+  const { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, ImageRun, HeadingLevel, HeightRule, WidthType, BorderStyle, AlignmentType, convertMillimetersToTwip }=await import('docx');
   const para=(text:string, options:{heading?:number;tone?:string;header?:boolean;table?:boolean}={})=>{
     const {heading,tone,header}=options;
     const color=tone?palette[tone].ink:'14224B';
     return new Paragraph({
       heading:heading===2?HeadingLevel.TITLE:heading===3?HeadingLevel.HEADING_1:heading===4?HeadingLevel.HEADING_2:heading?HeadingLevel.HEADING_3:undefined,
       spacing:{after:heading?100:options.table?40:75,line:heading||options.table?280:360}, keepNext:!!heading,
-      children:text.split('\n').map((line,index)=>new TextRun({text:line,break:index?1:undefined,bold:!!heading||header||!!tone,color,font:pageSettings.styled?pageSettings.font:heading?'Bricolage Grotesque':'Figtree',size:heading===2?pageSettings.size*2+14:heading?pageSettings.size*2+3:pageSettings.size*2})),
+      children:text.split('\n').map((line,index)=>new TextRun({text:line,break:index?1:undefined,bold:!!heading||header||!!tone,color,font:pageSettings.modernMom?(pageSettings.styled?pageSettings.font:'Arial'):pageSettings.styled?pageSettings.font:heading?'Bricolage Grotesque':'Figtree',size:pageSettings.modernMom?(heading===2?28:heading?24:pageSettings.styled?pageSettings.size*2:22):heading===2?pageSettings.size*2+14:heading?pageSettings.size*2+3:pageSettings.size*2})),
     });
   };
   const children:Array<InstanceType<typeof Paragraph>|InstanceType<typeof Table>>=[];
@@ -122,6 +129,31 @@ async function wordDocument(source:Block[], name:string, pageSettings:ReturnType
         })),
       })),
     }));
+    if(block.kind==='mom-signatures'){
+      // One borderless, non-splitting row keeps each approval's paired signatures
+      // together. The reserved signing area is 24 mm, matching the preview.
+      const none={style:BorderStyle.NONE,size:0,color:'FFFFFF'};
+      const font=pageSettings.styled?pageSettings.font:'Arial',size=pageSettings.styled?pageSettings.size*2:22;
+      const paragraph=(text:string,bold=false,name=false)=>new Paragraph({
+        alignment:AlignmentType.CENTER,spacing:{after:20},keepNext:!name,
+        border:name?{top:{style:BorderStyle.SINGLE,size:4,color:'B4BDCC',space:5}}:undefined,
+        children:[new TextRun({text,font,size,bold,color:'14224B'})],
+      });
+      const signerCells=await Promise.all(block.signers.map(async signer=>{
+        const drawing=signer.image?await picture(signer.image):undefined;
+        const scale=drawing?Math.min(1,76/drawing.height,196/drawing.width):1;
+        return new TableCell({margins:{left:140,right:140,top:0,bottom:80},children:[
+          paragraph(signer.role,true),
+          new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,
+            spacing:{line:convertMillimetersToTwip(24),lineRule:'atLeast' as const,after:20},
+            children:drawing?[new ImageRun({type:'png',data:drawing.image,transformation:{width:Math.round(drawing.width*scale),height:Math.round(drawing.height*scale)}})]:[new TextRun({text:' ',font,size})]}),
+          paragraph(signer.name,true,true),
+          ...(signer.title?[paragraph(signer.title,false,true)]:[]),
+        ]});
+      }));
+      children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:{top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none},
+        rows:[new TableRow({cantSplit:true,children:signerCells})]}));
+    }
     if(block.kind==='image'){
       const {image,width,height}=await picture(block.element);
       children.push(new Paragraph({children:[new ImageRun({type:'png',data:image,transformation:{width,height}})]}));

@@ -18,14 +18,12 @@ export const matchesSnapshotStatus=(row:SnapshotRow,choice:SnapshotStatusDrill)=
 const percent=(count:number,total:number)=>total?count/total*100:0;
 const decimalNumber=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
 
-export function SnapshotOperationalChart({scope,active,choose,isActiveReport=false,showContract=false}:{scope:SnapshotRow[];active?:SnapshotStatusDrill;choose:(choice:SnapshotStatusDrill)=>void;isActiveReport?:boolean;showContract?:boolean}){
+export function SnapshotOperationalChart({scope,active,choose,financeAccess=true,showContract=false}:{scope:SnapshotRow[];active?:SnapshotStatusDrill;choose:(choice:SnapshotStatusDrill)=>void;isActiveReport?:boolean;financeAccess?:boolean;showContract?:boolean}){
   const total=scope.length;
   return <section className="panel padded portfolio-breakdown" aria-label="Status operasional">
     <h3>Status operasional</h3>
-    {showContract&&<p>Jumlah proyek · Kontrak porsi. Panjang batang mengikuti proporsi jumlah proyek.</p>}
-    <p>{isActiveReport?'Status proyek terhubung mengikuti data proyek saat ini. Penagihan dan dokumen mengikuti laporan terpilih.':'Status proyek, penagihan, dan dokumen mengikuti laporan pada periode yang dipilih.'}</p>
     <div className="portfolio-card-grid">
-      {groups.map(({field,title,feature,colors})=>{
+      {groups.filter(group=>financeAccess||group.field!=='billing').map(({field,title,feature,colors})=>{
         const grouped=new Map<string,SnapshotRow[]>(Object.keys(colors).map(label=>[label,[]]));
         for(const row of scope){
           const label=categoryFor(row,field),entries=grouped.get(label)??[];

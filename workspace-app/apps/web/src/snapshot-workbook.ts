@@ -1,7 +1,7 @@
 import type {Workbook} from 'exceljs';
 import {cumulativeTarget,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
-import {projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotProjectRisk,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
-import {snapshotDateKey} from '../../../packages/shared/snapshot-table';
+import {projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotProjectAge,snapshotAgeRisk,snapshotDateKey} from '../../../packages/shared/snapshot-table';
 import {snapshotViewRows} from '../../../packages/shared/snapshot-view';
 import {assertReportRows,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {addGuide,workbookTable} from './workspace-workbooks';
@@ -80,8 +80,8 @@ function tableCell(row:SnapshotRow,id:string,index:number){
     case 'status':return snapshotOperationalCategory(id,row.source_values[24]);
     case 'billing':return snapshotOperationalCategory(id,row.source_values[25]);
     case 'docs':return snapshotOperationalCategory(id,row.source_values[26]);
-    case 'conclusion':return isNativeDashboardRow(row)?null:snapshotConclusion(row.source_values[30]);
-    case 'project-risk':return isNativeDashboardRow(row)?null:snapshotProjectRisk(row);
+    case 'conclusion':return snapshotProjectAge(row)==='Kosong'?null:snapshotProjectAge(row);
+    case 'project-risk':return snapshotAgeRisk(row);
     case 'last-week':return row.source_values.length>32?row.source_values[31]:null;
     case 'note':return row.source_values[row.source_values.length>32?32:31]??null;
     default:return null;
@@ -105,7 +105,7 @@ export async function buildSnapshotTableWorkbook(rows:SnapshotRow[],columns:{id:
   }
   rows.forEach((row,index)=>sheet.addRow(fields.map(({id})=>tableCell(row,id,index))));
   addGuide(book,[
-    'Tampilan Data proyek mengikuti filter, urutan baris, serta pilihan dan urutan kolom pada saat ekspor. Semua halaman dalam hasil tercakup.',
+    'Data proyek mengikuti filter dan urutan baris pada saat ekspor. Semua halaman dalam hasil serta kolom yang disediakan untuk ekspor tercakup.',
     'Nominal pada lembar Data proyek berskala jutaan. Format sel menampilkan bilangan bulat dan menyimpan nilai sumber.',
   ]);
   return book;

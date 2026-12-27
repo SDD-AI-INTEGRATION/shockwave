@@ -147,7 +147,9 @@ test('Phase 4 workflow scope follows explicit integration while preserving ACL, 
       assert.deepEqual(await scope(),{constrained:true,projectIds:[a.id,b.id],version:activeVersion});assert.ok(activeVersion>0);
       assert.deepEqual((await scope(sc)).projectIds,[a.id]);
       assert.deepEqual(await scope(oc),{constrained:true,projectIds:[],version:activeVersion});
-      assert.equal((await call('/v1/projects/portfolio-snapshot?year=2027&month=6','GET',undefined,sc)).status,403);
+      const staffSnapshot=await json(await call('/v1/projects/portfolio-snapshot?year=2027&month=6','GET',undefined,sc));
+      assert.deepEqual(staffSnapshot.rows.map((row:{project_id:string})=>row.project_id),[a.id]);
+      assert.ok(staffSnapshot.rows.every((row:{contract_amount:unknown;source_values:unknown[]})=>row.contract_amount!==null&&row.source_values[30]===null));
       assert.deepEqual(ids((await index(sc)).projects),[a.id]);assert.deepEqual((await index(oc)).projects,[]);
       assert.deepEqual((await json(await ask())).sources.sort(),[a.code,b.code].sort());
       const staffAnswer=await json(await ask(sc,undefined,'Ringkas keuangan'));assert.deepEqual(staffAnswer.sources,[a.code]);

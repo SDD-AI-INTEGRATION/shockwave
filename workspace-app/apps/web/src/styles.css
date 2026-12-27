@@ -1179,6 +1179,18 @@ label.design-checkbox{display:flex;flex-direction:row;align-items:center;gap:var
 .mom-sections{display:grid;gap:var(--space-4);margin-block-start:0}
 .mom-editor-section{border-top:1px solid var(--line);padding-block-start:var(--space-4);min-width:0}
 .mom-editor-section>h3{margin:0;font-size:var(--type-body)}
+/* A document's final sections use quieter supporting controls and grouped signers. */
+.mom-section-help{color:var(--muted);font-size:var(--type-ui);line-height:1.5;margin:0}
+.mom-revision-card{background:color-mix(in srgb,var(--panel) 91%,var(--soft))}
+.mom-revision-card>.field-grid,.mom-closing-card>.field-grid{gap:var(--space-2) var(--space-3)}
+.mom-revision-card textarea,.mom-closing-card textarea{min-height:4.25rem}
+.mom-signing-groups{display:grid;gap:var(--space-4);min-width:0}
+.mom-signer-group,.mom-approval-group{display:grid;gap:var(--space-3);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);min-width:0}
+.mom-signer-group>h4,.mom-approval-group h4{font-size:var(--type-ui);font-weight:700;margin:0}
+.mom-approval-group>.signature-grid{gap:var(--space-4)}
+.mom-approval-group>.signature-grid>.fields+.fields{border-top:1px solid var(--line);padding-top:var(--space-3)}
+.mom-signing-groups>button{justify-self:start;max-width:100%;white-space:normal}
+@container (max-width:460px){.mom-signer-group>.field-grid{grid-template-columns:minmax(0,1fr)}}
 .document-editor:has(.mom-sections,.assignment-fields){container-type:inline-size}
 @container (max-width:460px){
   .document-editor :is(.mom-editor-section>.field-grid,.assignment-fields){grid-template-columns:minmax(0,1fr)}
@@ -1600,14 +1612,14 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 /* G2: v133 collection risk chart */
 .collection-risk h3 { display:flex; align-items:center; gap:8px; }
 .collection-risk h3 svg { color:var(--blue); }
-.collection-risk-layout { display:grid; grid-template-columns:minmax(150px,1fr) minmax(0,3fr); align-items:center; gap:16px; margin-top:16px; }
-.collection-risk-ring { display:grid; grid-template:1fr / 1fr; place-items:center; width:min(100%,210px); aspect-ratio:1; justify-self:center; }
+.collection-risk-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); align-items:center; gap:16px; margin-top:16px; }
+.collection-risk-ring { display:grid; grid-template:1fr / 1fr; place-items:center; width:min(100%,260px); aspect-ratio:1; justify-self:center; }
 .collection-risk-ring>* { grid-area:1 / 1; }
 .collection-risk-ring svg { display:block; width:100%; height:auto; }
 .collection-risk-ring-label { display:grid; text-align:center; gap:3px; max-width:65%; }
 .collection-risk-ring-label strong { font-size:clamp(1.45rem,3vw,1.9rem); line-height:1; font-variant-numeric:tabular-nums; }
 .collection-risk-ring-label span { color:var(--muted); font-size:var(--type-ui); }
-.collection-risk-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.collection-risk-cards { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .collection-risk-card { display:grid; align-content:start; gap:6px; padding:12px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:var(--control-radius); text-align:start; font:inherit; font-size:var(--type-ui); }
 .collection-risk-card>strong { display:flex; align-items:center; gap:7px; }
 .collection-risk-card strong i { width:9px; height:9px; flex:none; border-radius:2px; }
@@ -1618,7 +1630,7 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .collection-risk .collection-risk-footnote { margin:14px 0 0; font-size:var(--type-meta); }
 @media (max-width:680px) {
   .collection-risk-layout { grid-template-columns:1fr; }
-  .collection-risk-ring { width:min(100%,175px); }
+  .collection-risk-ring { width:min(100%,230px); }
 }
 @media (max-width:430px) {
   .collection-risk-cards { grid-template-columns:1fr; }
@@ -1969,3 +1981,18 @@ textarea[data-grow]{font-size:.875rem;font-weight:450;line-height:1.5;resize:non
 .paper.lesson-paper .document-letterhead .paper-logo{max-height:2rem;width:auto;object-fit:contain}
 .paper.lesson-paper .document-letterhead h2,.paper.lesson-paper .document-letterhead .document-number{text-align:left}
 .paper.lesson-paper .lesson-paper-checklist thead tr:first-child th:first-child{white-space:nowrap;overflow-wrap:normal;word-break:normal;padding-inline:2px;text-align:center}
+
+/* Modern notulen tail: keep the formal document typography while letting the
+   prose and centered signing blocks breathe. Legacy issued papers use no classes. */
+.paper.mom-paper .mom-modern-revision{margin-block:.75rem .5rem;padding:.45rem .65rem;border-inline-start:2px solid #c4cbd8;background:#f7f8fa}
+.paper.mom-paper .mom-modern-revision h3{background:none;color:inherit;padding:0;margin:0 0 .25rem;border-radius:0}
+.paper.mom-paper .mom-modern-revision p{margin:.15rem 0;line-height:1.4}
+.paper.mom-paper .mom-modern-closing{margin:.75rem 0 1rem}
+.paper.mom-paper .mom-modern-closing p{margin:0;line-height:1.45}
+.paper.mom-paper .mom-modern-signing{margin-block:.85rem .6rem}
+.paper.mom-paper .mom-modern-signing h3{background:none;color:inherit;padding:0 0 .25rem;margin:0 0 .4rem;border-bottom:1px solid #c4cbd8;border-radius:0}
+.paper.mom-paper .mom-modern-signatures{gap:1rem;margin:.35rem 0 .65rem;text-align:center;align-items:start}
+.paper.mom-paper .mom-modern-signatures>div{min-width:0;overflow-wrap:anywhere}
+.paper.mom-paper .mom-modern-signatures p{margin:0 0 .15rem;line-height:1.35}
+.paper.mom-paper .mom-modern-signatures .paper-signature-space{justify-content:center}
+.paper.mom-paper .mom-modern-signatures .mom-signature-name{font-weight:700;border-top:1px solid #b4bdcc;padding-top:.2rem;margin-inline:8%}
