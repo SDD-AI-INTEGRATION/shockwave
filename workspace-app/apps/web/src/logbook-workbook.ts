@@ -120,7 +120,10 @@ export async function importLogbook(file:File,current:Logbook){
     const values=optional.map((column,index)=>{
       if(column<1)return undefined;
       const cell=row.getCell(column);
-      return index===6&&cell.value instanceof Date?cell.value.toISOString().slice(0,10):workbookText(cell);
+      if (index === 6 && cell.value instanceof Date) {
+        return cell.value.toISOString().slice(0,10);
+      }
+      return workbookText(cell);
     });
     const [type,wbsUid,wbsCode,wbsName,category,impact,targetDate,status,followup]=values;
     const parsed=logbookEntrySchema.safeParse({...existing,id,date,activity,owner,result,files,
