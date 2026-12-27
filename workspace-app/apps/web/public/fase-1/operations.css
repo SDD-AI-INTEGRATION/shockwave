@@ -494,3 +494,12 @@ body { overflow-x:hidden; } #aksel-view { min-width:0; padding:0; }
 .ops-select-search li:is(.highlighted,:hover,[aria-selected=true]){background:var(--surface-muted);color:var(--text-primary)}
 .ops-select-search li[aria-disabled=true]{cursor:not-allowed;opacity:.55;background:transparent}
 .ops-select-search p{padding:6px 8px}
+
+/* Parent workspace owns the prominent report-week control. Direct standalone editor retains its switcher. */
+.ops-parent-week-control .rp-week{display:none!important}
+
+/* One unified WBS progress table for report and actual editing. */
+.rp-unified-progress{margin-top:20px;background:transparent;border:0;padding:16px 0 0;box-shadow:none}.rp-progress-table{min-width:780px}.rp-progress-table th:last-child{width:32%}.rp-progress-table .rp-work-note{width:100%;min-width:170px;resize:vertical;white-space:pre-wrap}.rp-progress-table td{vertical-align:top}
+
+/* Report table standard toolbar and matching cell alignment. */
+.rp-table-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px}.rp-table-toolbar>input{width:min(320px,100%);height:36px}.rp-page-size{display:flex;align-items:center;gap:8px;margin-left:auto}.rp-page-size select{width:auto;height:36px}.rp-tbl th{font-size:14px;font-weight:750;color:var(--text-primary)}.rp-tbl th.r,.rp-tbl td.r{text-align:right}.rp-tbl th.r .rp-sort{justify-content:flex-end}.rp-tbl th:last-child,.rp-tbl td:last-child{padding-right:20px}.ops-direct-actions{display:flex;justify-content:flex-end;gap:6px;white-space:nowrap}.ops-direct-actions .ops-report-action{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--border-default);border-radius:6px;background:var(--surface);color:var(--text-primary);cursor:pointer;padding:0}.ops-direct-actions .ops-report-delete{color:#D92D20}.ops-direct-actions .ops-report-action:hover,.ops-direct-actions .ops-report-action:focus-visible{border-color:var(--brand-700);background:var(--surface-muted)}.rp-progress-table th{white-space:normal;overflow-wrap:normal}.rp-progress-table th.r{min-width:95px}.rp-tbl .rp-ket{overflow-wrap:anywhere}@media(max-width:600px){.rp-table-toolbar{padding:10px 12px}.rp-table-toolbar>input{flex:1;min-width:120px}.rp-page-size{margin-left:0}}

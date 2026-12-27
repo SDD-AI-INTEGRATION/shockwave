@@ -1,0 +1,10 @@
+.operations-week-picker { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; margin:12px 0; }
+.operations-week-copy { flex:1 1 240px; min-width:0; }
+.operations-week-copy h3 { margin:0 0 4px; }
+.operations-week-copy p { margin:0; font-size:var(--type-ui); }
+.operations-week-controls { display:flex; flex:1 1 480px; gap:10px; align-items:flex-end; max-width:700px; }
+.operations-week-controls .button { min-height:44px; white-space:nowrap; flex:none;}
+.operations-week-select { flex:1; min-width:0; display:grid; gap:4px; }
+.operations-week-select label {font-size:var(--type-meta);font-weight:650;color:var(--muted); }
+.operations-week-select select { width:100%; min-height:44px; font-size:var(--type-ui); font-weight:700; }
+@media(max-width:640px){ .operations-week-controls { display:grid; grid-template-columns:1fr 1fr; width:100%; } .operations-week-select {grid-column:1/-1;grid-row:1;} .operations-week-controls .button {justify-content:center; width:100%;} }

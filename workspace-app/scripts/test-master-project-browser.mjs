@@ -165,8 +165,7 @@ try{
   await editRoles.getByRole('option',{name:'Staff Operations',exact:true}).click();
   assert.deepEqual(await edit.locator('form').evaluate(form=>{const data=new FormData(form);return [data.get('unitId'),data.get('groupId')]}),['unit-ops','role-ops']);
   await edit.getByRole('button',{name:'Tutup',exact:true}).click();await edit.waitFor({state:'hidden'});
-  // The iframe's real report editor is separate from React. Open synthetic data
-  // locally, search issue-entry choices and preserve week-navigation semantics.
+  // The legacy standalone editor retains its native week switcher and searchable WBS entry selects.
   const legacy=await browser.newPage({viewport:{width:1200,height:900}});
   legacy.on('pageerror',error=>errors.push(error.message));
   await legacy.goto(origin+'/fase-1/operations.html?project=P001&tab=report');
@@ -174,33 +173,32 @@ try{
   await legacy.evaluate(()=>window.PMO_AKSEL.navigate('report'));
   const week=legacy.getByRole('combobox',{name:'Report week',exact:true});
   await week.waitFor();
-  assert.equal(await week.getAttribute('aria-expanded'),null,'Week navigator remains native');
-  await legacy.locator('[data-report-add=issues]').click();
-  const category=legacy.locator('label.rp-field').filter({has:legacy.getByText('Category',{exact:true})}).locator('select');
-  await category.waitFor();
-  const categoryOptions=await category.locator('option').evaluateAll(options=>options.filter(option=>!option.disabled&&option.value).map(option=>({value:option.value,label:option.label})));
-  assert.ok(categoryOptions.length>1);
-  const categoryChoice=categoryOptions.find(option=>option.value!==categoryOptions[0].value);
-  await category.click();
-  const legacyCategorySearch=legacy.getByRole('combobox',{name:'Cari Category',exact:true});
-  await legacyCategorySearch.fill(categoryChoice.label);
-  await legacy.getByRole('listbox',{name:'Category',exact:true}).getByRole('option',{name:categoryChoice.label,exact:true}).click();
-  await legacy.waitForFunction(value=>[...document.querySelectorAll('label.rp-field')].find(label=>label.querySelector('span')?.textContent.trim()==='Category')?.querySelector('select')?.value===value,categoryChoice.value);
-  const statusField=legacy.locator('label.rp-field').filter({has:legacy.getByText('Status',{exact:true})}).locator('select');
-  const statusOptions=await statusField.locator('option').evaluateAll(options=>options.filter(option=>!option.disabled&&option.value).map(option=>({value:option.value,label:option.label})));
-  assert.ok(statusOptions.length>1);
-  const statusChoice=statusOptions.find(option=>option.value!==statusOptions[0].value);
-  await statusField.focus();await statusField.press('ArrowDown');
-  const legacyStatusSearch=legacy.getByRole('combobox',{name:'Cari Status',exact:true});
-  await legacyStatusSearch.fill(statusChoice.label);await legacyStatusSearch.press('Enter');
-  await legacy.waitForFunction(value=>[...document.querySelectorAll('label.rp-field')].find(label=>label.querySelector('span')?.textContent.trim()==='Status')?.querySelector('select')?.value===value,statusChoice.value);
-  await statusField.click();await legacyStatusSearch.press('Escape');
-  assert.equal(await statusField.inputValue(),statusChoice.value,'Escape does not modify selected issue status');
+  assert.equal(await week.getAttribute('aria-expanded'),null,'Standalone week navigator remains native');
+  await week.selectOption('5');
+  await legacy.getByRole('region',{name:'Completed',exact:true}).waitFor();
+  assert.equal(await legacy.getByRole('region',{name:'Issue list',exact:true}).count(),0);
+  assert.equal(await legacy.getByRole('region',{name:'Notes',exact:true}).count(),0);
+  const completed=legacy.getByRole('region',{name:'Completed',exact:true});
+  assert.equal(await completed.getByRole('columnheader',{name:/Gain|Deviation/}).count(),0);
+  assert.equal(await completed.locator('.rp-bar').count(),0);
+  assert.equal(await legacy.getByRole('region',{name:'Planned next',exact:true}).getByRole('columnheader',{name:/Needs to rise|Project points/}).count(),0);
+  await legacy.locator('[data-report-add=done]').click();
+  const activity=legacy.locator('label.rp-field').filter({hasText:'Sub activity'}).locator('select');
+  await activity.waitFor();
+  const activityOptions=await activity.locator('option').evaluateAll(options=>options.filter(option=>!option.disabled&&!option.hidden&&option.value).map(option=>({value:option.value,label:option.label})));
+  assert.ok(activityOptions.length>1);
+  await activity.click();
+  const activitySearch=legacy.getByRole('combobox',{name:'Cari Sub activity',exact:true});
+  await activitySearch.fill(activityOptions[0].label);
+  await legacy.getByRole('listbox',{name:'Sub activity',exact:true}).getByRole('option',{name:activityOptions[0].label,exact:true}).click();
+  await legacy.waitForFunction(value=>[...document.querySelectorAll('label.rp-field')].find(label=>label.querySelector('span')?.textContent.includes('Sub activity'))?.querySelector('select')?.value===value,activityOptions[0].value);
+  await activity.click();await activitySearch.press('Escape');
+  assert.equal(await activity.inputValue(),activityOptions[0].value,'Escape preserves WBS choice');
   await legacy.evaluate(()=>window.postMessage({type:'shockwave-operations-access',readonly:true},location.origin));
   await legacy.waitForFunction(()=>document.body.classList.contains('read-only'));
-  assert.equal(await statusField.isDisabled(),true,'Read-only report dropdown stays disabled');
+  assert.equal(await activity.isDisabled(),true,'Read-only report dropdown stays disabled');
   assert.equal(await legacy.locator('.ops-select-search').count(),0);
   await legacy.close();
   assert.deepEqual(errors,[]);
-  console.log('Master Projects role/columns/persistence; searchable Add/Edit User, Add Project, Dashboard Full View retained; legacy report Category/Status search and read-only behavior passed.');
+  console.log('Master Projects role/columns/persistence; searchable Add/Edit User, Add Project, Dashboard Full View retained; standalone report WBS search and read-only behavior passed.');
 }finally{await browser?.close();await server.close();}

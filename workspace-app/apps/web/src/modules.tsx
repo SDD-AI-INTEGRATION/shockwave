@@ -5,7 +5,7 @@ import { NavIcon } from './nav-icon';
 import { ActionMenu } from './action-menu';
 import { FormatIcon } from './download-menu';
 import { FieldLabel, FormField, TextInput, Textarea, Select } from './form-controls';
-import { Camera, FileUp, FilePlus2, FileText, FolderOpen, Plus, RotateCcw, Save } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, FileUp, FilePlus2, FileText, FolderOpen, Plus, RotateCcw, Save } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { pillarOptions, resolvePillar, type ProjectRow } from '../../../packages/shared/domain';
 import { momCustomerApprovals, momApprovalSignatureKey, type MomCustomerApproval, type MomFollowup as Follow } from '../../../packages/shared/mom-sample';
@@ -15,7 +15,7 @@ import { AttendeeFields, OutcomeField } from './mom-editors';
 import { MomDocumentContents, momNumber, momSteps as steps } from './mom-document';
 import { paperLayout } from './document-layout';
 import { PaperFacts } from './paper-facts';
-import type { DocumentLayout } from '../../../packages/shared/document-layout';
+import { defaultLayout, type DocumentLayout } from '../../../packages/shared/document-layout';
 import { matchesSettingsSearch, SettingsSearch } from './settings-search';
 import { LoadingArea, useLoadingList } from './loading-list';
 import { DateInput } from './date-input';
@@ -27,11 +27,11 @@ import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
 import { SearchableSelect } from './search-select';
 import { useProjectEditGuard } from './project-edit-guard';
 import { isRiskVisible, normalizeRiskImpacts, riskRowsChanged, RiskMap, RiskMapDocument, RiskRegister, riskTone, type Risk } from './risk-register';
-import { WeeklyGantt, WeeklyReportDocument, WeeklyReportPreview, type Metrics } from './weekly-report';
+import { WeeklyGantt, WeeklyReportPreview, type Metrics } from './weekly-report';
 import { useWeeklyLogbook, WeeklyLogbook } from './weekly-logbook';
 import { OperationsArchive, type OperationsArchiveLocation } from './operations-archive';
-import { OperationsRisks } from './operations-risks';
 import './operations-detail.css';
+import './operations-report-ui.css';
 import { OperationsProjectDetail } from './operations-project-detail';
 
 type Kind = 'assignment'|'risk'|'mom';
@@ -788,7 +788,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const activeIds=new Set(projects.map(project=>project.id));
   const [archiveOpen,setArchiveOpen]=useState(false);
   const [requestedWeek,setRequestedWeek]=useState<number>();
-  const [reportLayout,setReportLayout]=useState<DocumentLayout>();
+  const [reportWeekSettled,setReportWeekSettled]=useState(false);
+  const [reportLayout,setReportLayout]=useState<DocumentLayout>({...defaultLayout,showLogo:false});
   const [tab,setTab]=useState(()=>{if(reportProjectId)return 'report';const saved=sessionStorage.getItem('ops-tab');return operationTabs.some(({id})=>id===saved)?saved!:'detail'});
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
@@ -818,19 +819,26 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const [error,setError]=useState('');
   const [state,setState]=useState('');
   const frame=useRef<HTMLIFrameElement>(null);
-  const reportPaper=useRef<HTMLElement>(null);
   const saving=useRef(false);
   const guard=useProjectEditGuard(Boolean(pending),()=>saving.current,()=>{
     pendingRef.current=null;
     setPending(null);
   });
   const reportName='Laporan-Mingguan-'+(selected?.code||project)+'-W'+(metrics?.week??0);
-  const timeline=tab==='detail'&&selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data,project):undefined;
-  const logbookWeek=tab==='report'?requestedWeek??metrics?.week:timeline?requestedWeek??timeline.week:undefined;
-  const logbook=useWeeklyLogbook(project,logbookWeek);
+  const timeline=selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data,project):undefined;
+  const baseLogbookWeek=tab==='detail'?requestedWeek??timeline?.week:tab==='report'?requestedWeek??metrics?.week??timeline?.week:undefined;
+  const defaultLogbookWeek=tab==='detail'?requestedWeek===undefined:tab==='report'&&!reportWeekSettled&&requestedWeek===undefined;
+  const logbook=useWeeklyLogbook(project,baseLogbookWeek,{latest:defaultLogbookWeek,maxWeek:timeline?timeline.dates.length-1:undefined,statusWeek:timeline?.week});
+  const logbookWeek=logbook.week;
+  const latestLogbookWeek=logbook.latestWeek??timeline?.week;
   const logbookEditable=(user.operationsPermissions?.[logbook.record?.version?'update':'create']??legacyWritable)&&own(project);
-  const reportReady=Boolean(tab==='report'&&metrics&&logbook.record&&logbookWeek===metrics.week);
-  const entries=logbook.record?.data.entries??[];
+  const reportReady=Boolean(tab==='report'&&reportWeekSettled&&metrics&&logbook.record&&!logbook.historyLoading&&!logbook.historyError&&logbookWeek===metrics.week);
+  const entries=metrics?logbook.mergedReportEntries(plan?.data,metrics.week):[];
+  useEffect(()=>{
+    if(tab!=='report'||reportWeekSettled||!editorReady||!metrics||logbook.historyLoading||logbook.historyError||logbookWeek===undefined)return;
+    setReportWeekSettled(true);
+    if(logbookWeek!==metrics.week&&logbookWeek<metrics.dates.length)setRequestedWeek(logbookWeek);
+  },[tab,reportWeekSettled,editorReady,metrics,logbook.historyLoading,logbook.historyError,logbookWeek]);
   const selectedTemplate=confirmTemplate==='reset'?templateFor(selected):template;
   const templateLabel=pillarOptions.find(option=>option.operationsTemplate===selectedTemplate)?.label;
   useEffect(()=>{
@@ -928,7 +936,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     if(saving.current||pendingRef.current&&!await save())return false;
     if(next!==project)setTemplate(templateFor(allProjects.find(p=>p.id===next)));
     setFrameAttempt(value=>value+1);setProject(next);setTab(nextTab);sessionStorage.setItem('ops-tab',nextTab);
-    const keepWeek=next===project&&((tab==='report'&&nextTab==='detail')||(tab==='detail'&&nextTab==='report'));
+    const keepWeek=next===project&&((tab==='detail'&&nextTab==='report')||(tab==='report'&&nextTab==='detail'));
+    setReportWeekSettled(nextTab==='report'&&keepWeek&&logbookWeek!==undefined);
     setMetrics(null);setRequestedWeek(keepWeek?logbookWeek:undefined);setReportPreview(false);setState('');setError('');
     return true;
   }
@@ -938,14 +947,14 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       setError('Selesaikan penyimpanan rencana sebelum membuka arsip.');
       return;
     }
-    setRequestedWeek(item.week);setReportPreview(false);setArchiveOpen(false);
+    setReportWeekSettled(item.week!==undefined);setRequestedWeek(item.week);setReportPreview(false);setArchiveOpen(false);
   }
-  const planMenu=writable&&own(project)&&<ActionMenu label="Kelola rencana" disabled={!editorReady} items={[
-        {id:'template',label:'Templat Excel',icon:<FormatIcon format="Excel"/>,run:()=>sendOperation('template')},
-        {id:'import',label:'Impor Excel',icon:<FileUp size={16} aria-hidden="true"/>,run:()=>setConfirmImport(true)},
-        ...(tab==='main'&&templateFor(selected)!=='application'?[{id:'reset',label:'Kembali ke templat proyek',
-          icon:<RotateCcw size={16} aria-hidden="true"/>,run:()=>setConfirmTemplate('reset')}]:[]),
-      ]}/>;
+  const selectReportWeek=(week:number)=>{
+    if(!editorReady||tab!=='report'||!metrics||!Number.isInteger(week)||week<0||week>=metrics.dates.length)return;
+    setReportWeekSettled(true);setRequestedWeek(week);
+  };
+  const activeReportWeek=requestedWeek!==undefined&&metrics&&requestedWeek<metrics.dates.length?requestedWeek:metrics?.week;
+  const planMenu=writable&&own(project)&&<Button className="button" disabled={!editorReady} onClick={()=>setConfirmImport(true)}><FileUp size={16}/> Impor Data</Button>;
   const saveAction=canEditPlan&&<Button className="button"
     disabled={!pending||weightLocked||!operationWeights(pending.data).balanced||state==='Menyimpan…'}
     onClick={async()=>{if(await save())notify('Rencana operasional disimpan.')}}><Save size={16}/> {state==='Gagal menyimpan'?'Coba simpan lagi':'Simpan'}</Button>;
@@ -956,7 +965,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     <div className="ops-project-picker">
       <SearchableSelect id="ops-project" label="Pilih proyek" value={project} emptyLabel="Pilih proyek" required disabled={!projects.length||state==='Menyimpan…'||weightLocked&&Boolean(pending)}
         legacyLabel={selected?.detail.name} options={projects.map(p=>({id:p.id,label:p.detail.name,group:p.code,keywords:p.code||p.id}))}
-        onChange={next=>void switchTo(next,tab)}/>
+        onChange={next=>void switchTo(next,next===project?tab:'detail')}/>
       {!projects.length&&<p className="muted">Belum ada proyek dalam daftar aktif.</p>}
       {selected&&!activeIds.has(selected.id)&&<p className="muted" role="status">Proyek ini berada di luar daftar aktif. Rencana yang dibuka tetap tersedia.</p>}
     </div>
@@ -979,29 +988,33 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       </>}
       {saveAction}
       {planMenu}
+      {tab==='main'&&writable&&own(project)&&templateFor(selected)!=='application'&&<Button className="button" disabled={!editorReady} onClick={()=>setConfirmTemplate('reset')}><RotateCcw size={16}/> Kembali ke templat proyek</Button>}
       <Button className="button" disabled={!editorReady||weightLocked} onClick={()=>sendOperation('export')}><FormatIcon format="Excel"/> Ekspor rencana Excel</Button>
     </div>}
-    {tab==='report'&&<div className="weekly-report-toolbar">
-      <div className="muted">{selected.code||selected.id} {logbookWeek!==undefined&&<>· Minggu {logbookWeek}</>}</div>
+    {tab==='report'&&<><section className="panel padded operations-week-picker" aria-label="Minggu laporan">
+      <div className="operations-week-copy"><h3>Minggu Laporan</h3><p className="muted">{selected.code||selected.id} · Pilih periode laporan untuk menyesuaikan Kurva S, Gantt, dan isi laporan.</p></div>
+      <div className="operations-week-controls">
+        <Button className="button" disabled={!editorReady||activeReportWeek===undefined||activeReportWeek<=0} onClick={()=>selectReportWeek((activeReportWeek??0)-1)} aria-label="Minggu sebelumnya"><ChevronLeft size={18}/> Sebelumnya</Button>
+        <div className="operations-week-select"><label htmlFor="operations-report-week">Minggu laporan</label><Select id="operations-report-week" disabled={!editorReady||!metrics?.dates.length} value={activeReportWeek??''} onChange={e=>selectReportWeek(Number(e.target.value))}>
+          {!metrics?.dates.length&&<option value="">Memuat minggu...</option>}{metrics?.dates.map((date,week)=><option key={week} value={week}>Minggu {week} · {date}</option>)}
+        </Select></div>
+        <Button className="button" disabled={!editorReady||activeReportWeek===undefined||!metrics||activeReportWeek>=metrics.dates.length-1} onClick={()=>selectReportWeek((activeReportWeek??0)+1)} aria-label="Minggu berikutnya">Berikutnya <ChevronRight size={18}/></Button>
+      </div>
+    </section><div className="weekly-report-toolbar">
+      <div className="muted">{selected.code||selected.id} {activeReportWeek!==undefined&&<>· Minggu {activeReportWeek}</>}</div>
       <div className="heading-actions">
       <Button className="button" disabled={!reportReady} onClick={()=>setReportPreview(true)}><FileText size={15}/> Pratinjau laporan</Button>
-      {metrics&&reportReady&&<>
-        <DocumentExport label="Ekspor laporan mingguan" paper={reportPaper} name={reportName} onError={setError}/>
-        <div hidden><WeeklyReportDocument layout={reportLayout} paper={reportPaper} project={selected.detail.name} metrics={metrics} entries={entries}/></div>
-      </>}
       {saveAction}
       {planMenu}</div>
-    </div>}
+    </div></>}
     {reportPreview&&metrics&&reportReady&&<WeeklyReportPreview layout={reportLayout} changeLayout={setReportLayout}
       project={selected.detail.name} metrics={metrics} name={reportName} entries={entries} close={()=>setReportPreview(false)}/>}
+    {tab==='report'&&(logbook.error||logbook.historyError)&&<div className="panel padded"><ErrorBox message={logbook.error||logbook.historyError||''}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>}
     {tab==='report'&&metrics&&<>
       {requestedWeek!==undefined&&requestedWeek>=metrics.dates.length&&<p className="source-note">
-        Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan tersedia di Log Book pada tab Detail.
+        Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan untuk minggu tersebut tersedia di Log Book pada tab Detail.
       </p>}
-      <Curve metrics={metrics} select={week=>{
-        setRequestedWeek(undefined);
-        frame.current?.contentWindow?.postMessage({type:'shockwave-operations-week',week},location.origin);
-      }}/>
+      <Curve metrics={metrics} select={selectReportWeek}/>
       <WeeklyGantt key={project} metrics={metrics}/>
     </>}
     {(recordsLoading||recordsError)&&<LoadingArea message="Memuat data Operasional…" error={recordsError} retry={retryRecords}/>}
@@ -1014,21 +1027,16 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
         style={{height:editorReady?height:0,visibility:editorReady?'visible':'hidden'}}
         tabIndex={editorReady?undefined:-1} aria-hidden={!editorReady} onLoad={event=>initialize(event.currentTarget)}/>}
     </>}
-    {tab==='detail'&&timeline&&logbookWeek!==undefined&&<>
-      <div className="heading-actions ops-tools">
-        <label className="field">Minggu Log Book
-          <Select value={logbookWeek} onChange={event=>setRequestedWeek(Number(event.target.value))}>
-            {timeline.dates.map((date,index)=><option key={index} value={index}>Minggu {index} · {dateLabel(date)}</option>)}
-            {!timeline.dates[logbookWeek]&&<option value={logbookWeek}>Minggu {logbookWeek} (arsip)</option>}
-          </Select>
-        </label>
-      </div>
-      <WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
-        weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} logbook={logbook} notify={notify}/>
-    </>}
-    {tab==='detail'&&import.meta.env.MODE==='self-hosted'&&(user.workspaceAdmin||user.menus?.includes('risk'))&&
-      <OperationsRisks key={'risks/'+selected.id} projectId={selected.id} projectName={selected.detail.name}/>}
-    {tab==='report'&&(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
+    {tab==='detail'&&timeline&&logbookWeek!==undefined&&logbookWeek!==latestLogbookWeek&&<div className="panel padded heading-actions"><span>Log Book minggu {logbookWeek} (riwayat)</span><Button className="button" onClick={()=>setRequestedWeek(undefined)}>Kembali ke minggu terbaru</Button></div>}
+    {tab==='detail'&&timeline&&logbookWeek!==undefined&&<WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
+      title="Log Book" showOlderHistory projectStart={timeline.dates[0]} projectEnd={timeline.dates[timeline.dates.length-1]} maxWeek={timeline.dates.length-1}
+      weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} canCreate={(user.operationsPermissions?.create??legacyWritable)&&own(project)}
+      historyEditable={(user.operationsPermissions?.update??legacyWritable)&&own(project)} deleteEditable={(user.operationsPermissions?.delete??legacyWritable)&&own(project)}
+      logbook={logbook} operations={plan?.data} notify={notify} onWeekAdvanced={()=>setRequestedWeek(undefined)}/>}
+    {tab==='report'&&<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3>
+      <label className="check"><input type="checkbox" checked={reportLayout.showLogo} onChange={e=>setReportLayout(previous=>({...previous,showLogo:e.target.checked}))}/> Tampilkan Logo</label>
+      {(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
+    </section>}
     </TabWorkspace>:<Empty>Pilih proyek untuk membuka rencana.</Empty>}
     {archiveOpen&&<OperationsArchive plans={records} projects={allProjects}
       close={()=>setArchiveOpen(false)} open={item=>void openArchiveItem(item)}/>}
@@ -1037,10 +1045,12 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       danger onCancel={guard.continueEditing} onConfirm={guard.discardChanges}/>}
     {frameConfirm&&<ConfirmDialog title={frameConfirm.title} object={frameConfirm.object} consequence={frameConfirm.consequence}
       confirmLabel={frameConfirm.label} danger deleteAction={frameConfirm.label.startsWith('Hapus')} onCancel={()=>respondToFrame(false)} onConfirm={()=>respondToFrame(true)}/>}
-    {confirmImport&&<ConfirmDialog title="Impor rencana kerja" object={selected?.detail.name||project}
-      consequence="Data WBS, linimasa, aktual, atau kendala yang disertakan di Excel dapat mengganti data proyek saat ini."
-      confirmLabel="Pilih file Excel" onCancel={()=>setConfirmImport(false)}
-      onConfirm={()=>{setConfirmImport(false);sendOperation('import')}}/>}
+    {confirmImport&&<Dialog title="Impor Data" close={()=>setConfirmImport(false)} restoreFocus>
+      <div className="dialog-content"><p><strong>{selected?.detail.name||project}</strong></p><p>Unduh template Excel, isi data rencana, lalu unggah file .xlsx. Data WBS, linimasa, aktual, atau kendala dalam Excel dapat mengganti data proyek saat ini.</p>
+        <Button className="button" disabled={!editorReady} onClick={()=>sendOperation('template')}><FormatIcon format="Excel"/> Unduh Template Excel</Button>
+      </div>
+      <div className="dialog-actions"><Button className="button" onClick={()=>setConfirmImport(false)}>Batal</Button><Button className="button primary" disabled={!editorReady} onClick={()=>{setConfirmImport(false);sendOperation('import')}}><FileUp size={16}/> Pilih File Excel</Button></div>
+    </Dialog>}
     {confirmTemplate&&<ConfirmDialog
       title="Ganti rencana proyek" object={selected?.detail.name||project}
       consequence={'WBS, linimasa, progres aktual, catatan, dan kendala saat ini akan diganti dengan '+
@@ -1057,7 +1067,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
 }
 
 function Curve({metrics,select}:{metrics:Metrics;select:(week:number)=>void}){
-  const [visible,setVisible]=useState({plan:true,actual:true,spi:false});
+  const [visible,setVisible]=useState({plan:true,actual:true,spi:true});
   const chart=useRef<HTMLDivElement>(null);
   const [availableWidth,setAvailableWidth]=useState(0);
   const {dates,plan,actual,week}=metrics;

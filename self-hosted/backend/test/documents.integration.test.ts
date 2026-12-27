@@ -208,6 +208,55 @@ test(
         const {rows:[stored]}=await pool.query("SELECT attachment_bytes FROM workspace_documents WHERE id=$1",["logbook-"+p.id+"-W1"]);
         assert.equal(Number(stored.attachment_bytes),pdf.length);
       } finally { delete process.env.UPLOAD_FILES_PER_HOUR; }
+      const planData={version:2,project:{id:p.id,start:'2026-11-17'},phases:[{uid:'phase',name:'QA phase',items:[{uid:'qa-wbs',name:'WBS test',w:100}]}],report:{kendala:[{id:'K-001',wk:0,uid:'qa-wbs',uraian:'Legacy untouched'},{id:'K-001',wk:2,uid:'qa-wbs',uraian:'Legacy untouched'},{id:'K-002',wk:0,uid:'qa-wbs',uraian:'Legacy untouched'}],weeks:{0:{ket:'<p>Old note</p>',note:{'qa-wbs':{done:'Old WBS note',next:'Next'}}}}}};
+      assert.equal((await call('/v1/documents/operations/'+p.id,'PUT',{version:0,data:planData},admin)).status,200);
+      const issue={...quotaEntry,type:'Issue',wbsUid:'qa-wbs',wbsCode:'forged',wbsName:'forged',category:'Technical',impact:'High',targetDate:'2026-12-10',status:'Open',followup:'Resolve'};
+      const savedIssue=await call(bookPath,'PUT',{version:2,data:{...book,entries:[issue]}},admin);
+      assert.equal(savedIssue.status,200);
+      const savedIssueBody=await savedIssue.json();
+      assert.equal(savedIssueBody.data.entries[0].wbsCode,'1.1');
+      assert.equal(savedIssueBody.data.entries[0].wbsName,'WBS test');
+      assert.equal(savedIssueBody.data.entries[0].files[0].data,quotaEntry.files[0].data);
+      assert.equal((await call(bookPath,'PUT',{version:3,data:{...book,entries:[{...issue,wbsUid:'foreign-wbs'}]}},admin)).status,400);
+      assert.equal((await call(bookPath,'PUT',{version:2,data:{...book,entries:[issue]}},admin)).status,409);
+      const historyPath='/v1/documents/logbook/by-project/'+p.id;
+      const historyResponse=await call(historyPath,'GET',undefined,admin);
+      assert.equal(historyResponse.status,200);
+      const history=await historyResponse.json();
+      assert.equal(history.length,1);
+      assert.equal(history[0].week,1);
+      assert.equal(history[0].entry.status,'Open');
+      assert.equal(history[0].entry.files,undefined);
+      assert.equal((await call(historyPath,'GET',undefined,newCookie)).status,403);
+      const updatedIssue=await call(bookPath,'PUT',{version:3,data:{...book,entries:[{...issue,status:'Done'}]}},admin);
+      assert.equal(updatedIssue.status,200);
+      assert.equal((await (await call(historyPath,'GET',undefined,admin)).json())[0].entry.status,'Done');
+      assert.deepEqual((await (await call('/v1/documents/operations/'+p.id,'GET',undefined,admin)).json()).data.report.kendala,planData.report.kendala);
+      const originPath='/v1/documents/logbook/logbook-'+p.id+'-W0';
+      const override={id:randomUUID(),legacyKey:'issue:K-001',date:'2026-11-17',activity:'Edited legacy',owner:'',result:'New detail',wbsUid:'qa-wbs',type:'Issue',status:'Open'};
+      const originBook={projectId:p.id,week:0,entries:[override]};
+      assert.equal((await call(originPath,'PUT',{version:0,data:{...originBook,entries:[{...override,legacyKey:'issue:FORGED'}]}},admin)).status,400);
+      const createdOverride=await call(originPath,'PUT',{version:0,data:originBook},admin);
+      assert.equal(createdOverride.status,200);
+      const storedOverride=await createdOverride.json();
+      assert.equal(storedOverride.data.entries[0].legacyKey,'issue:K-001');
+      assert.equal((await call(bookPath,'PUT',{version:4,data:{...book,entries:[{...override,id:randomUUID()}]}},admin)).status,409);
+      assert.equal((await call(originPath,'PUT',{version:1,data:{...originBook,entries:[]}},admin)).status,409);
+      const noteOverride={id:randomUUID(),legacyKey:'note:0:wbs:qa-wbs',date:'2026-11-17',activity:'Changed WBS note',owner:'',result:'Updated',wbsUid:'qa-wbs'};
+      assert.equal((await call(originPath,'PUT',{version:1,data:{...originBook,entries:[override,noteOverride]}},admin)).status,200);
+      assert.equal((await call(originPath,'PUT',{version:2,data:{...originBook,entries:[noteOverride],legacyDeleted:['issue:K-001']}},admin)).status,200);
+      // Omitting an old tombstone on later saves does not resurrect the source.
+      assert.equal((await call(originPath,'PUT',{version:3,data:{...originBook,entries:[noteOverride]}},admin)).status,200);
+      const projectIndex=await call('/v1/documents/logbook/project-index/'+p.id,'GET',undefined,admin);
+      assert.equal(projectIndex.status,200);
+      const indexData=await projectIndex.json();
+      const originIndex=indexData.find((row:{week:number})=>row.week===0);
+      assert.deepEqual(originIndex.legacyDeleted,['issue:K-001']);
+      assert.equal((await call(originPath,'DELETE',undefined,admin)).status,409);
+      assert.equal(originIndex.entries[0].legacyKey,noteOverride.legacyKey);
+      assert.equal(originIndex.entries[0].files,undefined);
+      assert.equal((await call('/v1/documents/logbook/project-index/'+p.id,'GET',undefined,newCookie)).status,403);
+      assert.deepEqual((await (await call('/v1/documents/operations/'+p.id,'GET',undefined,admin)).json()).data.report,planData.report);
       process.env.UPLOAD_GLOBAL_BYTES = "1";
       try { assert.equal((await upload(pdf)).status,429); }
       finally { delete process.env.UPLOAD_GLOBAL_BYTES; }

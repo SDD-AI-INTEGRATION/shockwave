@@ -1,8 +1,9 @@
-import { logFileBytes, logFileLimit, logFileSchema, logbookEntrySchema, logbookLimit, logbookSchema, logWeekFileBytes, type Logbook, type LogFile } from '../../../packages/shared/logbook';
+import { logFileBytes, logFileLimit, logFileSchema, logbookEntrySchema, logbookLimit, logbookSchema, logWeekFileBytes, type Logbook, type LogbookDisplayEntry, type LogFile } from '../../../packages/shared/logbook';
 import { downloadFile } from './download';
 import { addGuide, workbookTable, readColumns, workbookText, spreadsheetType } from './workspace-workbooks';
 
 const recordHeaders=['ID catatan','Tanggal','Aktivitas','PIC','Hasil / catatan','Nama file'];
+const extraHeaders=['Jenis','WBS UID','WBS Kode','WBS Nama','Kategori','Dampak','Target','Status','Tindak lanjut'];
 const fileHeaders=['ID catatan','ID file','Nama file','Bagian','Data'];
 const chunkSize=24000;
 const maxChunks=Math.ceil(Math.ceil(logFileBytes/3)*4/chunkSize);
@@ -28,7 +29,7 @@ export function downloadLogFile(file:LogFile){
   downloadFile(new Blob([data],{type:'application/octet-stream'}),file.name);
 }
 
-export async function exportLogbook(bookData:Logbook){
+export async function exportLogbook(bookData:Logbook,displayRows?:LogbookDisplayEntry[]){
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
   addGuide(book,[
@@ -38,13 +39,17 @@ export async function exportLogbook(bookData:Logbook){
     'Lembar Lampiran menyimpan data file. Pertahankan lembar tersebut saat mengimpor ulang untuk membawa lampiran.',
     'Pilih proyek dan minggu yang sama dengan lembar Konteks sebelum mengimpor.',
   ]);
+  if(displayRows){
+    const display=workbookTable(book,'Pratinjau Log Book',['Periode','Tanggal','Aktivitas','WBS Terkait','Catatan','Lampiran File'],[20,16,45,40,60,30]);
+    for(const row of displayRows)display.addRow([row.originWeek===bookData.week?'Minggu Ini':'Minggu Sebelumnya',row.date,row.activity,[row.wbsCode,row.wbsName].filter(Boolean).join(' '),row.result,(row.files??[]).map(file=>file.name).join(', ')]);
+  }
   const context=book.addWorksheet('Konteks');
   context.addRows([['Proyek',bookData.projectId],['Minggu',bookData.week]]);
-  const log=workbookTable(book,'Log Book',recordHeaders,[39,16,42,24,56,35]);
+  const log=workbookTable(book,'Log Book',[...recordHeaders,...extraHeaders],[39,16,42,24,56,35,15,30,15,40,20,15,16,15,45]);
   const attachments=workbookTable(book,'Lampiran',fileHeaders,[39,39,34,10,60]);
   attachments.state='hidden';
   for(const row of bookData.entries){
-    log.addRow([row.id,row.date,row.activity,row.owner,row.result,(row.files??[]).map(file=>file.name).join(', ')]);
+    log.addRow([row.id,row.date,row.activity,row.owner,row.result,(row.files??[]).map(file=>file.name).join(', '),row.type??'Aktivitas',row.wbsUid??'',row.wbsCode??'',row.wbsName??'',row.category??'',row.impact??'',row.targetDate??'',row.status??'',row.followup??'']);
     for(const file of row.files??[]){
       for(let i=0;i<file.data.length;i+=chunkSize){
         attachments.addRow([row.id,file.id,file.name,i/chunkSize+1,file.data.slice(i,i+chunkSize)]);
@@ -66,6 +71,8 @@ export async function importLogbook(file:File,current:Logbook){
   const log=book.getWorksheet('Log Book');
   if(!log)throw new Error('Lembar Log Book tidak ditemukan. Gunakan Ekspor Excel sebagai templat.');
   const cols=readColumns(log,recordHeaders);
+  const headers=log.getRow(1).values as unknown[];
+  const optional=extraHeaders.map(label=>headers.findIndex(cell=>String(cell??'').trim().toLowerCase()===label.toLowerCase()));
   const attachments=book.getWorksheet('Lampiran');
   const filesByEntry=new Map<string,Map<string,{name:string;chunks:Map<number,string>}>>();
   let encodedLength=0;
@@ -109,7 +116,23 @@ export async function importLogbook(file:File,current:Logbook){
       return {id:fileId,name:record.name,data};
     }):byId.get(id)?.files;
     filesByEntry.delete(id);
-    const parsed=logbookEntrySchema.safeParse({id,date,activity,owner,result,files});
+    const existing=byId.get(id);
+    const values=optional.map((column,index)=>{
+      if(column<1)return undefined;
+      const cell=row.getCell(column);
+      if (index === 6 && cell.value instanceof Date) {
+        return cell.value.toISOString().slice(0,10);
+      }
+      return workbookText(cell);
+    });
+    const [type,wbsUid,wbsCode,wbsName,category,impact,targetDate,status,followup]=values;
+    const parsed=logbookEntrySchema.safeParse({...existing,id,date,activity,owner,result,files,
+      ...(type!==undefined?{type:type||undefined}:{}),
+      ...(wbsUid!==undefined?{wbsUid:wbsUid||undefined}:{}),
+      ...(wbsCode!==undefined?{wbsCode}:{}),...(wbsName!==undefined?{wbsName}:{}),
+      ...(category!==undefined?{category}:{}),...(impact!==undefined?{impact}:{}),
+      ...(targetDate!==undefined?{targetDate}:{}),...(status!==undefined?{status:status||undefined}:{}),
+      ...(followup!==undefined?{followup}:{})});
     if(!parsed.success)throw new Error('Periksa ID, tanggal, aktivitas, atau lampiran pada baris '+number+'.');
     byId.set(id,parsed.data);
     if(byId.size>logbookLimit)throw new Error('Maksimal '+logbookLimit+' catatan per minggu.');

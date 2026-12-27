@@ -8,7 +8,7 @@ import { NavIcon } from './nav-icon';
 import { UserSelect } from './user-select';
 import { SettingsSectionHeading } from './settings-section';
 import { Checkbox, FormField, PasswordField, TextInput, Select } from './form-controls';
-import { Building2, KeyRound, Pencil, Plus, ShieldCheck, UserPlus, UserCheck } from 'lucide-react';
+import { Building2, KeyRound, Pencil, Plus, UserPlus, UserCheck } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { administratorId, superAdminId, groupPermissions, workspaceGroupWritePayload, hostedWorkspaceGroupWritePayload, workspaceMenus, workspaceMenuActions, type WorkspaceAction, type WorkspaceDataScope, type WorkspacePmoAuthority, type WorkspacePermissions, type WorkspaceGroup, type WorkspacePerson } from '../../../packages/shared/workspace-admin';
 import { api, Button, ConfirmDialog, DataTable, FieldLabel, Dialog, Empty, ErrorBox, Pill, TableAction } from './ui';
@@ -197,21 +197,22 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   const matchedGroups=displayedGroups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...workspaceMenus
     .filter(([id])=>group.menus.includes(id)).map(([,label])=>label)));
   const allMenus=workspaceMenus.every(([id])=>group.permissions[id]?.includes('read'));
+  const groupAccessLabel=(item:DirectoryGroup)=>item.id===superAdminId?'Akses penuh • Administrasi dan finalisasi':item.menus.length?'Izin diatur per menu':'Tanpa akses menu';
+  const groupMenuLabel=(item:DirectoryGroup)=>item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' • ');
+  const groupActions=(item:DirectoryGroup)=><div className="row-actions">
+    {(!item.builtin||(selfHosted&&item.id===administratorId))&&<TableAction label={'Ubah role akses '+item.name} tooltip={'Ubah role akses '+item.name} disabled={busy} onClick={()=>startGroup(item)}><Pencil size={16} aria-hidden="true"/></TableAction>}
+    {!item.builtin&&<TableAction label={'Hapus role akses '+item.name} tooltip={'Hapus role akses '+item.name} danger disabled={busy} onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></TableAction>}
+  </div>;
   const groupList=<div className="workspace-groups">
-        <SettingsSearch label={selfHosted?'Cari role akses':'Cari grup'} placeholder={selfHosted?'Cari role atau menu…':'Cari nama grup atau menu…'} value={groupQuery} change={setGroupQuery} count={matchedGroups.length} total={displayedGroups.length}/>
-        {!matchedGroups.length&&<Empty>{selfHosted?'Tidak ada role yang cocok.':'Tidak ada grup yang cocok.'}</Empty>}
-        {matchedGroups.map(item=><div className="history-row" key={item.id}>
-          <div className="workspace-group-info"><strong>{item.name}</strong>
-            <span>{item.id===superAdminId?'Akses penuh · Administrasi dan finalisasi':item.menus.length?'Izin diatur per menu':'Tanpa akses menu'}</span>
-            <small className="muted">{item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' · ')}</small>
-          </div>
-          {(!item.builtin||selfHosted&&item.id===administratorId)&&<div className="row-actions">
-            <TableAction label="Atur hak akses" tooltip={'Atur hak akses '+item.name} disabled={busy} onClick={()=>startGroup(item)}><ShieldCheck size={17} aria-hidden="true"/></TableAction>
-            {!item.builtin&&<Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus grup '+item.name}
-              title="Hapus grup" onClick={()=>confirmDelete('groups',item)}><NavIcon name="trash"/></Button>}
-          </div>}
-        </div>)}
-      </div>;
+    <SettingsSearch label={selfHosted?'Cari role akses':'Cari grup'} placeholder={selfHosted?'Cari role atau menu.':'Cari nama grup atau menu.'} value={groupQuery} change={setGroupQuery} count={matchedGroups.length} total={displayedGroups.length}/>
+    <DataTable rows={matchedGroups} rowKey={item=>item.id} searchKey={groupQuery+'|'+selectedUnitId} tableClassName="workspace-role-table"
+      empty={selfHosted?'Tidak ada role yang cocok.':'Tidak ada grup yang cocok.'} columns={[
+        {id:'name',label:selfHosted?'Role akses':'Grup',sort:item=>item.name,render:item=><strong>{item.name}</strong>},
+        {id:'access',label:'Hak akses',sort:groupAccessLabel,render:groupAccessLabel},
+        {id:'menus',label:'Menu',sort:groupMenuLabel,render:item=><small className="muted">{groupMenuLabel(item)||'–'}</small>},
+        {id:'action',label:'Tindakan',render:groupActions},
+      ]}/>
+  </div>;
   const unitDetails=selectedUnit&&<div className="department-role-details" aria-label={'Role akses Department '+selectedUnit.name}>
     <div className="split settings-admin-heading">
       <div><h3>Role akses {selectedUnit.name}</h3><p className="muted">{displayedGroups.length} role akses</p></div>

@@ -28,9 +28,9 @@ export function balancedWeights(data:unknown){
 }
 function textRevision(kind:string,data:Record<string,unknown>){
   if(kind==='logbook'){
-    const entries=Array.isArray(data.entries)?data.entries.map((e:Record<string,unknown>)=>({id:e.id,date:e.date,activity:e.activity,owner:e.owner,result:e.result,
+    const entries=Array.isArray(data.entries)?data.entries.map((e:Record<string,unknown>)=>({id:e.id,date:e.date,activity:e.activity,owner:e.owner,result:e.result,type:e.type,legacyKey:e.legacyKey,wbsUid:e.wbsUid,wbsCode:e.wbsCode,wbsName:e.wbsName,category:e.category,impact:e.impact,targetDate:e.targetDate,status:e.status,followup:e.followup,
       files:Array.isArray(e.files)?e.files.map((f:Record<string,unknown>)=>({id:f.id,name:f.name})):[]})):[];
-    return {projectId:data.projectId,week:data.week,entries};
+    return {projectId:data.projectId,week:data.week,entries,legacyDeleted:data.legacyDeleted};
   }
   if(kind==='lesson-learned')return {data:data.data,status:data.status,templateVersion:data.templateVersion,formCode:data.formCode};
   if(kind==='operations')return {phases:data.phases};

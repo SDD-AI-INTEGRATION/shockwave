@@ -8,7 +8,7 @@ import {prepareAssignment} from './assignment.js';
 import {riskRegisterSchema} from './risk-register.js';
 import {checkUploadQuota} from './upload-quota.js';
 import {positiveSetting} from './limits.js';
-import {base64Bytes,type Logbook,logbookSchema,logbookScope} from './sites-logbook.js';
+import {base64Bytes,type Logbook,logbookSchema,logbookScope,logbookWbsOptions,projectedLegacyEntries} from './sites-logbook.js';
 import {defaultDocumentBranding,effectiveDocumentLogo} from './sites-branding.js';
 import {sessionCookie} from './sessions.js';
 import {tokenHash} from './security.js';
@@ -33,6 +33,15 @@ export class SitesDocumentsController {
   }
   @Get(':kind/by-project/:projectId') async projectRisks(@Req() req:Request,@Param('kind') kind:string,@Param('projectId') projectId:string){
     const user=await currentUser(this.db,req);
+    if(kind==='logbook'){
+      if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'operations','read')))throw new ForbiddenException();
+      const project=await projectAccess(this.db,user,validId(projectId));
+      // Summary only, never duplicate potentially large attachment payloads.
+      return (await this.db.query(`SELECT d.id,d.data->'week' AS week,e.value-'files' AS entry
+      FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) e WHERE ${accessible}
+      AND d.kind='logbook' AND d.project_id=$3 AND e.value->>'type'='Issue'
+      ORDER BY (d.data->>'week')::int DESC,d.updated DESC`,[user.role,user.id,project.id])).rows;
+    }
     if(kind!=='risk')throw new NotFoundException();
     if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'operations','read')||!mayAct(user.access_group,'risks','read')))
       throw new ForbiddenException();
@@ -45,6 +54,17 @@ export class SitesDocumentsController {
       ${from} AND d.kind='risk' AND d.project_id=$3 AND jsonb_typeof(d.data->'risks')='array'
       ORDER BY issued DESC,d.updated DESC,d.id`,[user.role,user.id,project.id]);
     return result.rows;
+  }
+  @Get(':kind/project-index/:projectId') async logbookProjectIndex(@Req() req:Request,@Param('kind') kind:string,@Param('projectId') projectId:string){
+    const user=await currentUser(this.db,req);
+    if(kind!=='logbook')throw new NotFoundException();
+    if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'operations','read')))throw new ForbiddenException();
+    const project=await projectAccess(this.db,user,validId(projectId));
+    return (await this.db.query(`SELECT d.data->'week' AS week,d.version,
+      coalesce((SELECT jsonb_agg(e.value-'files') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) e WHERE e.value ? 'legacyKey' OR e.value->>'type'='Issue'),'[]'::jsonb) AS entries,
+      coalesce(d.data->'legacyDeleted','[]'::jsonb) AS "legacyDeleted"
+      ${from} AND d.kind='logbook' AND d.project_id=$3
+      ORDER BY (d.data->>'week')::int DESC`,[user.role,user.id,project.id])).rows;
   }
   @Get(':kind/archive-index') async archiveIndex(@Req() req:Request,@Param('kind') kind:string){
     const u=await currentUser(this.db,req);
@@ -129,6 +149,50 @@ export class SitesDocumentsController {
       if((old?.version??0)!==input.version)throw new ConflictException('Dokumen telah diubah. Muat ulang versi terbaru.');
       let attachmentBytes=0;
       if(book){
+        const oldEntries=new Map<string,Logbook['entries'][number]>(((old?.data as Logbook|undefined)?.entries??[]).map(entry=>[entry.id,entry]));
+        const {rows:[operations]}=await c.query("SELECT data FROM workspace_documents WHERE kind='operations' AND id=$1 AND project_id::text=$1",[book.projectId]);
+        const options=logbookWbsOptions(operations?.data);
+        const original=new Map(projectedLegacyEntries(operations?.data).filter(entry=>entry.legacyKey).map(entry=>[entry.legacyKey!,entry]));
+        const oldDeleted=new Set<string>((old?.data as Logbook|undefined)?.legacyDeleted??[]);
+        const deleted=new Set([...oldDeleted,...(book.legacyDeleted??[])]);
+        const oldByKey=new Map([...oldEntries.values()].filter(entry=>entry.legacyKey).map(entry=>[entry.legacyKey!,entry]));
+        const activeKeys=new Set<string>();
+        const keys=[...deleted,...book.entries.flatMap(entry=>entry.legacyKey?[entry.legacyKey]:[])];
+        if(keys.length&&new Set(keys).size!==keys.length)throw new BadRequestException('Catatan arsip terduplikasi atau telah dihapus.');
+        const {rows:foreign}=keys.length?await c.query(`SELECT d.id FROM workspace_documents d WHERE d.kind='logbook' AND d.project_id=$1 AND d.id<>$2
+          AND (coalesce(d.data->'legacyDeleted','[]'::jsonb) ?| $3::text[] OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(d.data->'entries','[]'::jsonb)) e WHERE e->>'legacyKey'=ANY($3::text[])))`,[book.projectId,id,keys]):{rows:[]};
+        if(foreign.length)throw new ConflictException('Catatan arsip sudah tercatat pada minggu lain.');
+        for(const key of deleted){
+          if(oldDeleted.has(key))continue;
+          if(!mayAct(u.access_group,workspaceDocumentMenus[kind],'delete'))throw new ForbiddenException('Tidak memiliki izin menghapus catatan.');
+          if(!oldByKey.has(key)&&original.get(key)?.originWeek!==book.week)throw new BadRequestException('Catatan arsip tidak tersedia pada minggu ini.');
+        }
+        // Document version guards remain; deleting any entry also requires the
+        // explicit Operations delete grant, not merely updating the book.
+        if([...oldEntries.keys()].some(key=>!book!.entries.some(entry=>entry.id===key))&&!mayAct(u.access_group,workspaceDocumentMenus[kind],'delete'))
+          throw new ForbiddenException('Tidak memiliki izin menghapus catatan.');
+        if(book.entries.some(entry=>entry.legacyKey)&&!mayAct(u.access_group,workspaceDocumentMenus[kind],'update'))
+          throw new ForbiddenException('Tidak memiliki izin mengubah catatan arsip.');
+        for(const entry of book.entries){
+          if(!entry.legacyKey)continue;
+          activeKeys.add(entry.legacyKey);
+          const oldOverride=oldByKey.get(entry.legacyKey);
+          if(oldOverride&&oldOverride.id!==entry.id)throw new ConflictException('Identitas catatan arsip tidak dapat berubah.');
+          if(!oldOverride&&original.get(entry.legacyKey)?.originWeek!==book.week)throw new BadRequestException('Catatan arsip tidak tersedia pada minggu ini.');
+        }
+        for(const key of oldByKey.keys())if(!activeKeys.has(key)&&!deleted.has(key))throw new ConflictException('Catatan arsip harus dihapus secara eksplisit.');
+        for(const entry of book.entries)if(oldEntries.get(entry.id)?.legacyKey!==undefined&&oldEntries.get(entry.id)?.legacyKey!==entry.legacyKey)throw new ConflictException('Identitas catatan arsip tidak dapat berubah.');
+        if(deleted.size||book.legacyDeleted!==undefined)data.legacyDeleted=[...deleted];
+        for(const entry of book.entries){
+          if(!entry.wbsUid){delete entry.wbsCode;delete entry.wbsName;continue;}
+          const existing=oldEntries.get(entry.id);
+          const option=options.find(row=>row.uid===entry.wbsUid);
+          if(option){entry.wbsCode=option.code;entry.wbsName=option.name;}
+          else if(existing?.wbsUid===entry.wbsUid){entry.wbsCode=existing.wbsCode;entry.wbsName=existing.wbsName;}
+          else if(entry.legacyKey&&original.get(entry.legacyKey)?.wbsUid===entry.wbsUid){entry.wbsCode=original.get(entry.legacyKey)?.wbsCode;entry.wbsName=original.get(entry.legacyKey)?.wbsName;}
+          else throw new BadRequestException('WBS terkait tidak tersedia pada proyek ini.');
+        }
+        data.entries=book.entries;
         const oldFiles=new Map<string,string>();
         for(const entry of (old?.data as Logbook|undefined)?.entries??[])
           for(const file of entry.files??[]) oldFiles.set(entry.id+':'+file.id,file.data);
@@ -273,6 +337,11 @@ export class SitesDocumentsController {
     const version=['assignment','bast','mom','risk'].includes(kind)?parse(z.object({version:z.number().int().positive().optional()}),body??{}).version:undefined;
     return transaction(this.db,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
+      if(kind==='logbook'){
+        const {rows:[book]}=await c.query('SELECT d.data'+from+' AND d.kind=$3 AND d.id=$4 FOR UPDATE OF d',[u.role,u.id,kind,id]);
+        if(book&&((book.data.legacyDeleted??[]).length||(book.data.entries??[]).some((entry:{legacyKey?:string})=>entry.legacyKey)))
+          throw new ConflictException('Log Book dengan riwayat arsip tidak dapat dihapus. Hapus catatan satu per satu.');
+      }
       const result=await c.query('DELETE FROM workspace_documents WHERE (kind,id) IN (SELECT d.kind,d.id'+from+" AND d.kind=$3 AND d.id=$4) AND ($5::int IS NULL OR version=$5) AND (kind IN ('mom','risk') OR (kind='assignment' AND $5::int IS NOT NULL) OR coalesce(data#>>'{fields,issued}','false')<>'true') RETURNING owner_id,project_id,data,version",[u.role,u.id,kind,id,version??null]);
       if(!result.rowCount&&version!==undefined)throw new ConflictException('Dokumen tidak tersedia atau versinya berubah. Muat ulang arsip.');
       if(!result.rowCount)throw new ConflictException('Dokumen tidak tersedia atau sudah terbit.');

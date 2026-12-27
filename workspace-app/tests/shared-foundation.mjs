@@ -61,7 +61,13 @@ test('phase 7 shared design tokens match Sites and retain the deployed project l
   const active = new URL('../apps/web/src/', import.meta.url);
   const reference = new URL('../sites-v122/apps/web/src/', import.meta.url);
   for (const name of ['design.css','operations-theme.css','choice-bar.tsx']) {
-    assert.deepEqual(await readFile(new URL(name, active)),await readFile(new URL(name, reference)));
+    const deployed=await readFile(new URL(name,active)), pinned=await readFile(new URL(name,reference));
+    if(name==='operations-theme.css'){
+      assert.deepEqual(deployed.subarray(0,pinned.length),pinned,'pinned native theme base remains unchanged');
+      const override=deployed.subarray(pinned.length).toString();
+      assert.match(override,/--interactive-table-header:color-mix\(in srgb,var\(--panel\) 78%,var\(--focus\) 22%\)/);
+      assert.match(override,/\.timeline-week-header\[data-current="true"\]/);
+    }else assert.deepEqual(deployed,pinned);
   }
   const css=await readFile(new URL('styles.css',active),'utf8');
   for(const name of ['--touch-target','--compact-action-height','--tab-height','--filter-height','--badge-height']) {
@@ -435,4 +441,28 @@ test('v142 special BA templates are packaged in the shared self-hosted workspace
     const bytes=await readFile(new URL('public/ba-templates/'+file+'.docx',root));
     assert.equal(bytes.subarray(0,2).toString(),'PK',file+' must be a real DOCX package');
   }
+});
+
+test('legacy Log Book text tokenizes malformed markup without emitting HTML elements',async ()=>{
+  const {legacyLogbookText,legacyNoteEntries}=await bundledCanonical('logbook');
+  const original='<p><b>Catatan &amp; pengujian</b><img src="data:image/png;base64,AAAA" alt="a > b"/></p><script>doNotShow()</script><style>doNotShowCSS</style>';
+  const text=legacyLogbookText(original);
+  assert.ok(text.includes('Catatan & pengujian'));
+  assert.ok(text.includes('[Gambar tersimpan di arsip sumber]'));
+  assert.ok(!text.includes('doNotShow')&&!text.includes('base64'));
+  for(const input of [
+    '<scr<script>ipt>alert(1)</scr</script>ipt>',
+    '<script>alert(1)','<img src="broken','<sCrIpT x=">">payload</SCRIPT>',
+    '&lt;script&gt;alert(1)&lt;/script&gt;','&#60;img src=x onerror=alert(1)&#62;',
+    '&#x3c;svg onload=alert(1)&#x3e;','ordinary < comparison > literal',
+    '<!-- <script>hidden</script> -->visible',
+  ]){
+    const output=legacyLogbookText(input);
+    assert.ok(!/[<>]/.test(output),'No raw markup brackets: '+input);
+  }
+  assert.equal(legacyLogbookText('ordinary < comparison > literal'),'ordinary ‹ comparison › literal');
+  assert.equal(legacyLogbookText('<p>First</p><p>Second</p>'),'First\n\nSecond');
+  const operations={project:{start:'2027-01-01'},report:{weeks:{0:{ket:original}}}};
+  assert.equal(legacyNoteEntries(operations,0)[0].result,text);
+  assert.equal(operations.report.weeks[0].ket,original,'Original source is not modified');
 });
