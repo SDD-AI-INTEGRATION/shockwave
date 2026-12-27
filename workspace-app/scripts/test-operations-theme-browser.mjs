@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
-import {readFile} from 'node:fs/promises';
 import {createServer} from 'vite';
-import {unzipSync,strFromU8} from 'fflate';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fixture='/@fs/'+resolve('scripts/fixtures/operations-wrapper.tsx').replaceAll('\\','/');

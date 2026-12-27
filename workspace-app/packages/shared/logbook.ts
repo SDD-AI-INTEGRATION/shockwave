@@ -165,7 +165,6 @@ export function legacyNoteEntries(operations:Record<string,unknown>|undefined,we
   const d=operations as {project?:{start?:string};report?:{weeks?:Record<string,{ket?:unknown;note?:Record<string,{done?:unknown;next?:unknown}>}>}}|undefined;
   const wbs=logbookWbsOptions(operations),start=Date.parse(d?.project?.start??'');
   const result:LogbookDisplayEntry[]=[];
-  const text=(v:unknown)=>typeof v==='string'?v.trim():'';
   for(const [key,data] of Object.entries(d?.report?.weeks??{})){
     const originWeek=Number(key);
     if(!Number.isInteger(originWeek)||originWeek<0||originWeek>week||!data)continue;

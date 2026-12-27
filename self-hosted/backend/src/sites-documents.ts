@@ -180,16 +180,16 @@ export class SitesDocumentsController {
           if(oldOverride&&oldOverride.id!==entry.id)throw new ConflictException('Identitas catatan arsip tidak dapat berubah.');
           if(!oldOverride&&original.get(entry.legacyKey)?.originWeek!==book.week)throw new BadRequestException('Catatan arsip tidak tersedia pada minggu ini.');
         }
-        for(const [key,entry] of oldByKey)if(!activeKeys.has(key)&&!deleted.has(key))throw new ConflictException('Catatan arsip harus dihapus secara eksplisit.');
+        for(const key of oldByKey.keys())if(!activeKeys.has(key)&&!deleted.has(key))throw new ConflictException('Catatan arsip harus dihapus secara eksplisit.');
         for(const entry of book.entries)if(oldEntries.get(entry.id)?.legacyKey!==undefined&&oldEntries.get(entry.id)?.legacyKey!==entry.legacyKey)throw new ConflictException('Identitas catatan arsip tidak dapat berubah.');
         if(deleted.size||book.legacyDeleted!==undefined)data.legacyDeleted=[...deleted];
         for(const entry of book.entries){
-          if(!entry.wbsUid){delete entry.wbsCode;delete entry.wbsName;continue}
+          if(!entry.wbsUid){delete entry.wbsCode;delete entry.wbsName;continue;}
           const existing=oldEntries.get(entry.id);
           const option=options.find(row=>row.uid===entry.wbsUid);
-          if(option){entry.wbsCode=option.code;entry.wbsName=option.name}
-          else if(existing?.wbsUid===entry.wbsUid){entry.wbsCode=existing.wbsCode;entry.wbsName=existing.wbsName}
-          else if(entry.legacyKey&&original.get(entry.legacyKey)?.wbsUid===entry.wbsUid){entry.wbsCode=original.get(entry.legacyKey)?.wbsCode;entry.wbsName=original.get(entry.legacyKey)?.wbsName}
+          if(option){entry.wbsCode=option.code;entry.wbsName=option.name;}
+          else if(existing?.wbsUid===entry.wbsUid){entry.wbsCode=existing.wbsCode;entry.wbsName=existing.wbsName;}
+          else if(entry.legacyKey&&original.get(entry.legacyKey)?.wbsUid===entry.wbsUid){entry.wbsCode=original.get(entry.legacyKey)?.wbsCode;entry.wbsName=original.get(entry.legacyKey)?.wbsName;}
           else throw new BadRequestException('WBS terkait tidak tersedia pada proyek ini.');
         }
         data.entries=book.entries;

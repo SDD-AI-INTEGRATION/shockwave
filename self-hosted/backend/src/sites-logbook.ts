@@ -85,7 +85,7 @@ export function legacyIssueEntries(operations:Record<string,unknown>|undefined,w
     const originWeek=Number(issue.wk??0);
     if(!Number.isInteger(originWeek)||originWeek<0||originWeek>600)continue;
     const sourceId=text(issue.id);
-    if(!sourceId){missing.push({issue,originWeek});continue}
+    if(!sourceId){missing.push({issue,originWeek});continue;}
     const previous=unique.get(sourceId);
     if(!previous||originWeek<previous.originWeek)unique.set(sourceId,{issue,originWeek});
   }
