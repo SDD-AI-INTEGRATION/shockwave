@@ -91,3 +91,16 @@ test('Staff PMO dashboard finance and target only apply to individual authentica
   assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-snapshot','POST'),false);
   assert.equal(groupAllows(staff,'/api/v1/projects/portfolio-target','PUT'),false);
 });
+
+test('Operations grants scoped detail editing and independent Log Book deletion, not project creation',()=>{
+  const ops:GroupPermissions={id:'custom',name:'Custom role',menus:['operations'],edit:true,approve:false,dataScope:'assigned',permissions:{operations:['read','update','delete']}};
+  assert.equal(groupAllows(ops,'/api/v1/projects/catalog','GET'),true);
+  assert.equal(groupAllows(ops,'/api/v1/projects/:id','PATCH'),true);
+  assert.equal(groupAllows(ops,'/api/v1/projects','POST'),false);
+  assert.equal(groupAllows(ops,'/api/v1/projects/:id','DELETE'),false);
+  const deleteOnly:GroupPermissions={...ops,permissions:{operations:['read','delete']}};
+  assert.equal(groupAllows(deleteOnly,'/api/v1/projects/:id','PATCH'),false);
+  assert.equal(groupAllows(deleteOnly,'/api/v1/documents/logbook/book','PUT','logbook'),true);
+  assert.equal(groupAllows(deleteOnly,'/api/v1/documents/operations/project','PUT','operations'),false);
+  assert.equal(groupAllows(deleteOnly,'/api/v1/documents/operations/project','DELETE','operations'),false);
+});

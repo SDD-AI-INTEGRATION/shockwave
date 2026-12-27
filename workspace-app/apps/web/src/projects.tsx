@@ -231,8 +231,8 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
       <small>{p.planAvailable?'Prognosa '+formatAmount(p.plan):'Prognosa belum tersedia'}</small></div>}]:[]),
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="icon-button" aria-label={'Arsipkan '+p.detail.name} title="Arsipkan proyek" onClick={()=>{setRemoveError('');setRemove(p)}}><Archive size={16} aria-hidden="true"/></Button>}]:[]),
-    ...(weeklyReports?[{id:'weekly-action',label:'Aksi',render:(p:ProjectRow)=><WeeklyReportLink id={p.id} name={p.detail.name}/>}]:[]),
-    {id:'open',label:'',className:'col-open',render:p=><button className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name} title="Lihat proyek"><ChevronRight size={17}/></button>},
+    {id:'open',label:dashboard?'Aksi':'',className:'col-open',render:p=>dashboard&&weeklyReports&&workflowProjects.some(project=>project.id===p.id)?<WeeklyReportLink id={p.id} name={p.detail.name}/>:
+      <button className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name} title="Lihat proyek">{dashboard?<Eye size={17}/>:<ChevronRight size={17}/>}</button>},
   ];
   const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
   const fallbackColumns:Column<ProjectRow>[]=[
@@ -249,8 +249,8 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     {id:'code',label:'Nomor proyek',sortable:true,render:row=>row.code??row.id},
     {id:'owner',label:dashboardProjectLabels.owner,sortable:true,render:row=>row.ownerDepartment?.code??'—'},
     {id:'open',label:'Aksi',className:'col-table-actions',render:row=><div className="row-actions">
-      {weeklyReports&&<WeeklyReportLink id={row.id} name={row.detail.name}/>}
-      <Button type="button" className="icon-button" onClick={()=>openOperationalDetail(row)} aria-label={'Lihat '+row.detail.name} title="Lihat proyek"><ChevronRight size={17}/></Button>
+      {weeklyReports&&workflowProjects.some(project=>project.id===row.id)?<WeeklyReportLink id={row.id} name={row.detail.name}/>:
+      <Button type="button" className="icon-button" onClick={()=>openOperationalDetail(row)} aria-label={'Lihat '+row.detail.name} title="Lihat proyek"><Eye size={17}/></Button>}
     </div>},
   ];
   const fallbackDefaults=defaultDashboardColumns.map(id=>id==='detail'?'open':id==='note'?'current-week':id);
@@ -479,7 +479,7 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeeklyNotes=canManage, close, navigate, saved, snapshot, dashboard=false, whole=false, financeDetail=false}: {
+export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, canEditWeeklyNotes=canManage, close, navigate, saved, snapshot, dashboard=false, whole=false, financeDetail=false,scopedFinanceEdit=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
@@ -491,7 +491,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
   snapshot?:{row:SnapshotRow;period:SnapshotHeader}|null;
   dashboard?:boolean;
   whole?:boolean;
-  financeDetail?:boolean;
+  financeDetail?:boolean;scopedFinanceEdit?:boolean;
 }) {
   const formatAmount=(value:number|bigint|string|null)=>dashboard?dashboardRupiah(value,whole):rupiahJuta(value);
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
@@ -499,6 +499,16 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
   const [subpillar,setSubpillar]=useState('');
   const [portfolioChanged,setPortfolioChanged]=useState(false);
   const [portfolioAttempt,setPortfolioAttempt]=useState(0);
+  const [scopedEdit,setScopedEdit]=useState<{id:string;detail?:{value:string;billing:string;notes:string;weeklyNotes:WeeklyNotes};error?:string}>();
+  const scopedRecord=scopedEdit?.id===rawProject.id?scopedEdit:undefined;
+  const scopeFields=scopedFinanceEdit?scopedRecord?.detail:undefined;
+  const project=scopeFields?{...rawProject,detail:{...rawProject.detail,value:scopeFields.value,billing:scopeFields.billing,notes:scopeFields.notes},weeklyNotes:scopeFields.weeklyNotes}:rawProject;
+  useEffect(()=>{
+    if(!scopedFinanceEdit)return;
+    let live=true;
+    api<{value:string;billing:string;notes:string;weeklyNotes:WeeklyNotes}>('/projects/'+rawProject.id+'/operations-edit-detail').then(detail=>{if(live)setScopedEdit({id:rawProject.id,detail})}).catch(error=>{if(live)setScopedEdit({id:rawProject.id,error:error.message})});
+    return ()=>{live=false};
+  },[scopedFinanceEdit,rawProject.id,portfolioAttempt]);
   const [portfolioResponse,setPortfolioResponse]=useState<{id:string;record:ProjectPortfolioDetail|null;error?:string}>();
   const [weeklyDraft,setWeeklyDraft]=useState<WeeklyNotes|null>(null);
   const weeklyBaseline=useRef<WeeklyNotes|null>(null);
@@ -578,7 +588,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
         projectCode:projectCode!==project.code?projectCode.trim():undefined,subpillar:subpillar!==project.sub?subpillar:undefined,
         portfolio,weeklyBaseline:baseline.current&&{lastWeek:baseline.current.lastWeek,currentWeek:baseline.current.currentWeek}});
       saved(updated);
-      if(portfolio){setPortfolioResponse(undefined);setPortfolioAttempt(value=>value+1);}
+      if(portfolio||scopedFinanceEdit){setPortfolioResponse(undefined);setScopedEdit(undefined);setPortfolioAttempt(value=>value+1);}
       setSavedId(updated.id);
       toView();
     } catch(e){
@@ -604,7 +614,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
   const weeklyNotesSection=project.weeklyNotes&&<section className="project-facts" aria-label="Keterangan mingguan"><h3>Keterangan mingguan</h3>
     <dl className="detail-grid"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{project.weeklyNotes.lastWeek||'—'}</dd></div>
     <div><dt>Keterangan Saat Ini</dt><dd className="preserve-lines">{project.weeklyNotes.currentWeek||'—'}</dd></div></dl>
-    {canEditWeeklyNotes&&<Button type="button" className="button" onClick={()=>{
+    {canEditWeeklyNotes&&!scopedFinanceEdit&&<Button type="button" className="button" onClick={()=>{
       if(!project.weeklyNotes)return;
       setSavedId(null);weeklyBaseline.current={...project.weeklyNotes};setWeeklyDraft({...weeklyBaseline.current});
     }}>Ubah keterangan mingguan</Button>}
@@ -653,6 +663,8 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
           ...(import.meta.env.MODE==='self-hosted'?[['Unit PM (master saat ini)',project.pmUnit?project.pmUnit.name+' ('+project.pmUnit.code+')':'—']]:[]),
           ['Periode kontrak',contractPeriod],['Nilai kontrak keseluruhan',contractAmount(detail.value)===null?formatContractValue(detail.value):<span className={compact?'project-value-numeric':undefined}>{formatAmount(contractAmount(detail.value))}</span>],
         ]}/>
+        {scopedFinanceEdit&&!scopedRecord&&<p className="muted" role="status">Memuat detail keuangan proyek.</p>}
+        {scopedRecord?.error&&<ErrorBox message={scopedRecord.error}/>}
         {financeDetail&&!portfolioResult&&!financial&&<p className="muted" role="status">Memuat invoice proyek…</p>}
         {portfolioResult?.error&&!financial&&<div><ErrorBox message={portfolioResult.error}/><Button type="button" className="button" onClick={()=>setPortfolioAttempt(value=>value+1)}>Muat ulang invoice</Button></div>}
         {financial?<SnapshotProjectDetail row={financial.row} period={financial.period} linked embedded dashboard={dashboard} whole={whole}/>:<section className={'project-facts'+(compact?' project-detail-numeric':'')}>
@@ -676,7 +688,7 @@ export function ProjectDrawer({project, ordered, catalog, canManage, canEditWeek
           <button type="button" className="icon-button" aria-label="Proyek berikutnya" title="Berikutnya" disabled={index===ordered.length-1} onClick={()=>{setSavedId(null);navigate(ordered[index+1])}}><ChevronRight size={18}/></button>
         </nav>}
         <Button className="button" onClick={close}>Tutup</Button>
-        {canManage&&<Button className="button primary" disabled={!catalog||(financeDetail&&!portfolioResult)} onClick={()=>{
+        {canManage&&<Button className="button primary" disabled={!catalog||(financeDetail&&!portfolioResult)||(scopedFinanceEdit&&!scopeFields)} onClick={()=>{
           setSavedId(null);setProjectCode(project.code??'');setSubpillar(project.sub);baseline.current=projectDraft(project);setDraft(baseline.current);
         }}>Ubah detail</Button>}
       </div>

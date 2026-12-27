@@ -6,4 +6,4 @@ const make=(id:string,name:string)=>({id,code:'QA-'+id,number:1,detail:{name,cus
 const writable=new URL(location.href).searchParams.has('writable');
 const user={id:'qa-user',name:'QA PM',email:'qa@example.test',nik:'QA',role:'VIEWER',workspaceAdmin:false,financeAccess:false,assignedWorkbookAccess:false,operationsPermissions:{create:writable,update:writable,delete:false,read:true}} as any;
 const projects=[make('P1','Synthetic project Alpha'),make('P2','Synthetic project Beta')];
-createRoot(document.getElementById('root')!).render(<Operations projects={projects} allProjects={projects} user={user} notify={()=>{}} openProject={()=>{}} canEditProject={false}/>);
+createRoot(document.getElementById('root')!).render(<Operations projects={projects} allProjects={projects} user={user} notify={()=>{}} openProject={()=>{}} canEditProject={false} reportProjectId={new URL(location.href).searchParams.has('deepLink')?'P1':undefined} initialTab="detail"/>);

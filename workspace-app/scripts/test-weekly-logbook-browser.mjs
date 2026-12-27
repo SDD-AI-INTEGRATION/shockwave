@@ -13,11 +13,12 @@ try{
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:950},acceptDownloads:true});
  const records=new Map([[1,{id:'logbook-P1-W1',version:3,updated:'',data:{projectId:'P1',week:1,entries:[{id:'00000000-0000-4000-8000-000000000001',date:'2027-01-08',activity:'Existing issue',owner:'Previous owner',result:'Historical',type:'Issue',status:'Open',category:'Technical',impact:'High',targetDate:'2027-01-30',followup:'Old followup',files:[{id:'00000000-0000-4000-8000-000000000002',name:'qa.txt',data:'dGVzdA=='}]}]}}],[2,{id:'logbook-P1-W2',version:0,updated:'',data:{projectId:'P1',week:2,entries:[{id:'00000000-0000-4000-8000-000000000003',date:'2027-01-15',activity:'Current saved issue',owner:'Hidden PIC',result:'Saved note',type:'Issue',status:'Ongoing',category:'Vendor',impact:'Medium',targetDate:'2027-02-01',followup:'Hidden followup',wbsUid:'qa-wbs',wbsName:'Synthetic WBS',wbsCode:'1.1'}]}}]]);
+ records.set(0,{id:'logbook-P1-W0',version:1,updated:'',data:{projectId:'P1',week:0,entries:[{id:'00000000-0000-4000-8000-000000000009',date:'2027-01-01',activity:'Older regular activity',owner:'',result:'Ordinary history',type:'Aktivitas',files:[{id:'00000000-0000-4000-8000-000000000010',name:'history.txt',data:'aGlzdG9yeQ=='}]}]}});
  const writes=[];
  const empty=week=>({id:'logbook-P1-W'+week,version:0,updated:'',data:{projectId:'P1',week,entries:[]}});
  await page.route('**/api/v1/documents/logbook/**',async route=>{
   const req=route.request(),path=new URL(req.url()).pathname;
-  if(path.endsWith('/project-index/P1'))return route.fulfill({json:[...records.values()].filter(r=>r.version>0).map(r=>({week:r.data.week,version:r.version,legacyDeleted:r.data.legacyDeleted,entries:r.data.entries.filter(entry=>entry.type==='Issue'||entry.legacyKey).map(({files,...entry})=>entry)}))});
+  if(path.endsWith('/project-index/P1'))return route.fulfill({json:[...records.values()].filter(r=>r.version>0).map(r=>({week:r.data.week,version:r.version,legacyDeleted:r.data.legacyDeleted,entries:r.data.entries.map(({files,...entry})=>({...entry,fileRefs:files?.map(({id,name})=>({id,name}))??[]}))}))});
   const week=Number(path.split('-W').at(-1)),record=records.get(week)??empty(week);
   if(req.method()==='GET')return route.fulfill({json:record});
   const payload=req.postDataJSON();writes.push({week,payload});
@@ -32,6 +33,8 @@ try{
  await book.getByText('Current saved issue',{exact:true}).waitFor();
  await page.waitForFunction(()=>!document.querySelector('.weekly-logbook')?.textContent.includes('Memuat riwayat'));
  assert.equal(await book.locator('table').count(),1);
+ await book.getByText('Older regular activity',{exact:true}).waitFor();
+ const historyDownload=page.waitForEvent('download');await book.getByRole('button',{name:'history.txt',exact:true}).click();assert.equal((await readFile(await (await historyDownload).path())).toString(),'history');
  assert.equal(await book.getByText('Repeated issue',{exact:true}).count(),2,'Carried issue duplicated by ID only; distinct text-identical ID preserved');
  assert.deepEqual(await book.locator('thead th').allTextContents(),['No.','Tanggal','Aktivitas','WBS Terkait','Catatan','Lampiran File','Aksi']);
  assert.equal(await book.getByRole('button',{name:/Filter kolom tabel/}).count(),0);
@@ -65,14 +68,14 @@ try{
  await book.getByRole('button',{name:'Ubah Catatan WBS lama'}).click();
  await book.getByPlaceholder('12 skenario lulus, satu temuan ditindaklanjuti.').fill('Updated WBS note');
  await book.getByRole('button',{name:'Simpan catatan'}).click();
- await book.getByText('Updated WBS note',{exact:true}).waitFor();
+ await book.locator('table').getByText('Updated WBS note',{exact:true}).waitFor();
  assert.equal(writes[3].payload.data.entries.find(row=>row.legacyKey?.startsWith('note:')).legacyKey,'note:1:wbs:qa-wbs');
- await book.getByRole('button',{name:/Tampilkan riwayat lebih lama/}).click();
- await book.getByText('Older issue',{exact:true}).waitFor();
+ assert.equal(await book.getByRole('button',{name:/Tampilkan riwayat lebih lama/}).count(),0);
+ await book.locator('table').getByText('Older issue',{exact:true}).waitFor();
  assert.equal(await book.locator('table').count(),1);
- await book.getByRole('button',{name:/Sembunyikan riwayat lebih lama/}).click();
+ assert.equal(await book.getByRole('button',{name:/Sembunyikan riwayat lebih lama/}).count(),0);
  async function add(name,date){
-   await book.getByRole('button',{name:'Tambah catatan'}).click();
+   await book.getByRole('button',{name:'Tambah Log'}).click();
    await book.locator('form').getByRole('textbox',{name:'Tanggal'}).fill(date);
    await book.locator('form').getByRole('textbox',{name:'Tanggal'}).blur();
    await book.getByPlaceholder('Uji integrasi portal').fill(name);
@@ -90,13 +93,13 @@ try{
  assert.equal(writes[4].week,3);
  assert.ok((await book.getByText('New week log',{exact:true}).locator('..').textContent()).includes('Minggu Ini'));
  assert.ok((await book.getByText('Current saved issue',{exact:true}).locator('..').textContent()).includes('Minggu Sebelumnya'));
- assert.equal(await book.getByText('Existing issue',{exact:true}).count(),0);
+ assert.equal(await book.getByText('Existing issue',{exact:true}).count(),1);
  preview=await add('Second same week','23/01/2027');
  await preview.getByRole('button',{name:'Simpan catatan'}).click();
  await book.locator('table').getByText('Second same week',{exact:true}).waitFor();
  assert.equal(writes[5].week,3);
  assert.equal(records.get(3).data.entries.length,2);
- await book.getByRole('button',{name:'Tambah catatan'}).click();
+ await book.getByRole('button',{name:'Tambah Log'}).click();
  await book.locator('form').getByRole('textbox',{name:'Tanggal'}).fill('06/02/2027');
  await book.locator('form').getByRole('textbox',{name:'Tanggal'}).blur();
  await book.getByPlaceholder('Uji integrasi portal').fill('Outside schedule');

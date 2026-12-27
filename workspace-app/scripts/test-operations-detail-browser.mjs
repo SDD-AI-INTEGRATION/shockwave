@@ -12,10 +12,22 @@ let browser;
 try{
  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
  browser=await chromium.launch({headless:true});
- for(const role of ['finance','assigned','denied','drawer']){
-   const page=await browser.newPage({viewport:{width:1440,height:900}});let calls=0;
-   await page.route('**/api/**',r=>{assert.equal(r.request().method(),'GET');assert.ok(r.request().url().endsWith('/projects/qa-project/portfolio-detail'));calls++;return r.fulfill({json:record});});
+ for(const role of ['finance','assigned','denied','drawer','assigned-edit']){
+   const page=await browser.newPage({viewport:{width:1440,height:900}});let calls=0,scopedCalls=0;
+   await page.route('**/api/**',r=>{assert.equal(r.request().method(),'GET');if(r.request().url().endsWith('/projects/qa-project/operations-edit-detail')){scopedCalls++;return r.fulfill({json:{value:'12345678',billing:'Scoped billing',notes:'Scoped contract notes',weeklyNotes:{lastWeek:'Scoped last week',currentWeek:'Scoped current week'}}});}assert.ok(r.request().url().endsWith('/projects/qa-project/portfolio-detail'));calls++;return r.fulfill({json:record});});
    await page.goto(origin+'/__operations-detail-test?role='+role);
+   if(role==='assigned-edit'){
+     const edit=page.getByRole('button',{name:'Ubah detail',exact:true});await edit.waitFor();
+     await page.getByText('Scoped billing',{exact:true}).waitFor();
+     await edit.click();
+     assert.equal(await page.locator('input[name="periodContract"]').inputValue(),'12345678');
+     assert.equal(await page.locator('input[name="invoice-0"]').inputValue(),'1234567');
+     assert.equal(await page.locator('textarea[name="currentWeek"]').inputValue(),'Scoped current week');
+     await page.locator('input[name="invoice-0"]').fill('2500000');
+     assert.equal(await page.locator('input[name="invoice-0"]').inputValue(),'2500000');
+     assert.equal(scopedCalls,1);assert.equal(calls,1);
+     await page.close();continue;
+   }
    if(role==='drawer'){
      await page.getByText('Unit PM (master saat ini)',{exact:true}).waitFor();
      const invoice=page.locator('details.monthly-invoice');await invoice.waitFor();
@@ -53,13 +65,12 @@ try{
      assert.ok(expected===2?inv.x>outer.x+outer.width/3:Math.abs(inv.x-outer.x)<2,'Invoice uses right column on desktop and full column on mobile');
      assert.equal(await invoice.locator('tbody tr').last().isVisible(),true);
    }
-   await page.getByRole('button',{name:'Identitas proyek',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Identitas Proyek',exact:true});await dialog.waitFor();
+   assert.equal(await page.getByRole('button',{name:'Identitas proyek',exact:true}).count(),0);const dialog=page.locator('.ops-identity-inline');await dialog.waitFor();
    await dialog.getByText('Department Project Manager',{exact:true}).waitFor();
    await dialog.getByText('12.345.678',{exact:true}).waitFor();
-   await dialog.getByText('Last native note',{exact:true}).waitFor();
+   await dialog.getByText(role==='assigned'?'Scoped last week':'Last native note',{exact:true}).waitFor();
    assert.ok(!/\bRp\b|\bjuta\b/i.test(await dialog.innerText()));
-   await dialog.getByRole('button',{name:'Tutup',exact:true}).click();
-   await page.getByRole('button',{name:role==='finance'?'Ubah detail dan invoice':'Ubah detail proyek',exact:true}).click();
+   await page.getByRole('button',{name:'Ubah detail dan invoice',exact:true}).click();
    assert.equal(await page.evaluate(()=>window.qaEdited),1);
    console.log(role+' Operations detail responsive 2/2/1 columns, all 12 visible months, notes/identity, number scale and edit behavior passed.');
    await page.close();

@@ -41,7 +41,7 @@ export async function exportLogbook(bookData:Logbook,displayRows?:LogbookDisplay
   ]);
   if(displayRows){
     const display=workbookTable(book,'Pratinjau Log Book',['Periode','Tanggal','Aktivitas','WBS Terkait','Catatan','Lampiran File'],[20,16,45,40,60,30]);
-    for(const row of displayRows)display.addRow([row.originWeek===bookData.week?'Minggu Ini':'Minggu Sebelumnya',row.date,row.activity,[row.wbsCode,row.wbsName].filter(Boolean).join(' '),row.result,(row.files??[]).map(file=>file.name).join(', ')]);
+    for(const row of displayRows)display.addRow([row.originWeek===bookData.week?'Minggu Ini':row.originWeek===bookData.week-1?'Minggu Sebelumnya':'Minggu '+row.originWeek,row.date,row.activity,[row.wbsCode,row.wbsName].filter(Boolean).join(' '),row.result,(row.files??row.fileRefs??[]).map(file=>file.name).join(', ')]);
   }
   const context=book.addWorksheet('Konteks');
   context.addRows([['Proyek',bookData.projectId],['Minggu',bookData.week]]);

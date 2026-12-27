@@ -1,6 +1,7 @@
 import {BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Put, Req} from '@nestjs/common';
 import {z} from 'zod';
-import type {Pool} from 'pg';
+import {isDeepStrictEqual} from 'node:util';
+import type {Pool,PoolClient} from 'pg';
 import type {Request} from 'express';
 import {currentUser,checkOrigin,validId,writeAccess,projectAccess} from './access.js';
 import {audit,parse,transaction,visibleProjects} from './db.js';
@@ -20,6 +21,26 @@ import {validateSitesBast} from './sites-bast.js';
 import {documentSignatures,prepareSitesMom} from './sites-mom.js';
 import { mayAct, workspaceDocumentMenus } from './menu-access.js';
 import { documentSignersQuery, riskProjectAuthor } from './document-directory.js';
+type AuthorshipBook={id:string;version:number;ownerId?:string;entries:Array<{id:string;createdBy?:string}>};
+async function logbookAuthors(db:Pool|PoolClient,books:AuthorshipBook[]){
+  const unknown=books.filter(book=>book.entries.some(entry=>!entry.createdBy));
+  const identified=new Map<string,string>();
+  if(!unknown.length)return identified;
+  const {rows}=await db.query<{document_id:string;version:number;actor_id:string|null;entries:string[]}>(`SELECT document_id,version,actor_id,
+    ARRAY(SELECT e->>'id' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(content->'entries')='array' THEN content->'entries' ELSE '[]'::jsonb END) e) AS entries
+    FROM workspace_document_revisions WHERE kind='logbook' AND document_id=ANY($1::text[]) AND content IS NOT NULL ORDER BY version`,[unknown.map(book=>book.id)]);
+  for(const book of unknown){
+    const revisions=rows.filter(row=>row.document_id===book.id);
+    for(const entry of book.entries){
+      if(entry.createdBy)continue;
+      const first=revisions.find(row=>row.entries.includes(entry.id));
+      const preceding=first&&revisions.find(row=>row.version===first.version-1);
+      const author=first&&(first.version===1||preceding&&!preceding.entries.includes(entry.id))?first.actor_id:book.version===1?book.ownerId:undefined;
+      if(author)identified.set(book.id+':'+entry.id,author);
+    }
+  }
+  return identified;
+}
 const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
@@ -60,11 +81,13 @@ export class SitesDocumentsController {
     if(kind!=='logbook')throw new NotFoundException();
     if(user.role!=='admin'&&(!user.access_group||!mayAct(user.access_group,'operations','read')))throw new ForbiddenException();
     const project=await projectAccess(this.db,user,validId(projectId));
-    return (await this.db.query(`SELECT d.data->'week' AS week,d.version,
-      coalesce((SELECT jsonb_agg(e.value-'files') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) e WHERE e.value ? 'legacyKey' OR e.value->>'type'='Issue'),'[]'::jsonb) AS entries,
+    const {rows}=await this.db.query(`SELECT d.id,d.data->'week' AS week,d.version,d.owner_id AS "ownerId",
+      coalesce((SELECT jsonb_agg((e.value-'files') || jsonb_build_object('fileRefs',coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.value->'id','name',f.value->'name')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.value->'files')='array' THEN e.value->'files' ELSE '[]'::jsonb END) f),'[]'::jsonb))) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) e),'[]'::jsonb) AS entries,
       coalesce(d.data->'legacyDeleted','[]'::jsonb) AS "legacyDeleted"
       ${from} AND d.kind='logbook' AND d.project_id=$3
-      ORDER BY (d.data->>'week')::int DESC`,[user.role,user.id,project.id])).rows;
+      ORDER BY (d.data->>'week')::int DESC`,[user.role,user.id,project.id]);
+    const authors=await logbookAuthors(this.db,rows);
+    return rows.map(({id,...row})=>({...row,entries:row.entries.map((entry:{id:string;createdBy?:string})=>({...entry,authorId:entry.createdBy??authors.get(id+':'+entry.id)}))}));
   }
   @Get(':kind/archive-index') async archiveIndex(@Req() req:Request,@Param('kind') kind:string){
     const u=await currentUser(this.db,req);
@@ -75,8 +98,14 @@ export class SitesDocumentsController {
   }
   @Get(':kind/:id') async get(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string){
     const u=await currentUser(this.db,req);
-    const {rows:[row]}=await this.db.query('SELECT '+fields+from+' AND d.kind=$3 AND d.id=$4',[u.role,u.id,parse(kinds,kind),id]);
-    if(row)return row;
+    const {rows:[row]}=await this.db.query('SELECT '+fields+(kind==='logbook'?',d.owner_id AS "ownerId"':'')+from+' AND d.kind=$3 AND d.id=$4',[u.role,u.id,parse(kinds,kind),id]);
+    if(row){
+      if(kind==='logbook'){
+        const authors=await logbookAuthors(this.db,[{id,version:row.version,ownerId:row.ownerId,entries:row.data.entries??[]}]);
+        return {...row,data:{...row.data,entries:(row.data.entries??[]).map((entry:{id:string;createdBy?:string})=>({...entry,authorId:entry.createdBy??authors.get(id+':'+entry.id)}))}};
+      }
+      return row;
+    }
     if(kind==='operations'){await projectAccess(this.db,u,id);return null}
     const scope=kind==='logbook'&&logbookScope(id);
     if(scope){await projectAccess(this.db,u,scope.projectId);return {id,version:0,updated:'',data:{...scope,entries:[]}}}
@@ -123,7 +152,11 @@ export class SitesDocumentsController {
       await lockWorkflowScope(c);
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
       const {rows:[old]}=await c.query('SELECT data,version,project_id,owner_id,attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
-      if(!mayAct(u.access_group,workspaceDocumentMenus[kind],old?'update':'create'))
+      const priorBook=book&&old?parse(logbookSchema,old.data):undefined;
+      const removalOnly=Boolean(book&&priorBook&&mayAct(u.access_group,'operations','delete')&&
+        book.entries.every(entry=>priorBook.entries.some(prior=>isDeepStrictEqual(prior,entry)))&&
+        (priorBook.entries.length>book.entries.length||(book.legacyDeleted??[]).some(key=>!(priorBook.legacyDeleted??[]).includes(key))));
+      if(!removalOnly&&!mayAct(u.access_group,workspaceDocumentMenus[kind],old?'update':'create'))
         throw new ForbiddenException('Grup Anda tidak memiliki izin menyimpan dokumen ini.');
       if(old){
         if(old.project_id)await projectAccess(c,u,old.project_id);
@@ -157,6 +190,19 @@ export class SitesDocumentsController {
         const deleted=new Set([...oldDeleted,...(book.legacyDeleted??[])]);
         const oldByKey=new Map([...oldEntries.values()].filter(entry=>entry.legacyKey).map(entry=>[entry.legacyKey!,entry]));
         const activeKeys=new Set<string>();
+        const authors=await logbookAuthors(c,old?[{id,version:old.version,ownerId:old.owner_id,entries:[...oldEntries.values()]}]:[]);
+        const authorOf=(entry:Logbook['entries'][number])=>entry.createdBy??authors.get(id+':'+entry.id);
+        if(u.role!=='admin'){
+          const removed=[...oldEntries.values()].filter(entry=>!book!.entries.some(next=>next.id===entry.id));
+          if(removed.some(entry=>authorOf(entry)!==u.id))
+            throw new ForbiddenException('Catatan milik pengguna lain tidak dapat dihapus.');
+          if([...deleted].some(key=>!oldDeleted.has(key)&&(!oldByKey.has(key)||authorOf(oldByKey.get(key)!)!==u.id)))
+            throw new ForbiddenException('Catatan arsip tanpa pemilik terverifikasi hanya dapat dihapus administrator.');
+        }
+        for(const entry of book.entries){
+          const prior=oldEntries.get(entry.id);
+          entry.createdBy=prior?authorOf(prior):u.id;
+        }
         const keys=[...deleted,...book.entries.flatMap(entry=>entry.legacyKey?[entry.legacyKey]:[])];
         if(keys.length&&new Set(keys).size!==keys.length)throw new BadRequestException('Catatan arsip terduplikasi atau telah dihapus.');
         const {rows:foreign}=keys.length?await c.query(`SELECT d.id FROM workspace_documents d WHERE d.kind='logbook' AND d.project_id=$1 AND d.id<>$2
@@ -171,7 +217,7 @@ export class SitesDocumentsController {
         // explicit Operations delete grant, not merely updating the book.
         if([...oldEntries.keys()].some(key=>!book!.entries.some(entry=>entry.id===key))&&!mayAct(u.access_group,workspaceDocumentMenus[kind],'delete'))
           throw new ForbiddenException('Tidak memiliki izin menghapus catatan.');
-        if(book.entries.some(entry=>entry.legacyKey)&&!mayAct(u.access_group,workspaceDocumentMenus[kind],'update'))
+        if(!removalOnly&&book.entries.some(entry=>entry.legacyKey)&&!mayAct(u.access_group,workspaceDocumentMenus[kind],'update'))
           throw new ForbiddenException('Tidak memiliki izin mengubah catatan arsip.');
         for(const entry of book.entries){
           if(!entry.legacyKey)continue;
@@ -332,13 +378,19 @@ export class SitesDocumentsController {
   @Delete(':kind/:id') async remove(@Req() req:Request,@Param('kind') kind:string,@Param('id') id:string,@Body() body?:unknown){
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     parse(kinds,kind);
+    if(kind==='operations'&&u.role!=='admin')throw new ForbiddenException('Izin Hapus Operasional hanya berlaku untuk Log Book.');
     if(!mayAct(u.access_group,workspaceDocumentMenus[kind],'delete'))
       throw new ForbiddenException('Grup Anda tidak memiliki izin menghapus dokumen ini.');
     const version=['assignment','bast','mom','risk'].includes(kind)?parse(z.object({version:z.number().int().positive().optional()}),body??{}).version:undefined;
     return transaction(this.db,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
       if(kind==='logbook'){
-        const {rows:[book]}=await c.query('SELECT d.data'+from+' AND d.kind=$3 AND d.id=$4 FOR UPDATE OF d',[u.role,u.id,kind,id]);
+        const {rows:[book]}=await c.query('SELECT d.data,d.owner_id,d.version'+from+' AND d.kind=$3 AND d.id=$4 FOR UPDATE OF d',[u.role,u.id,kind,id]);
+        if(book&&u.role!=='admin'){
+          const authors=await logbookAuthors(c,[{id,version:book.version,ownerId:book.owner_id,entries:book.data.entries??[]}]);
+          if((book.data.entries??[]).some((entry:{id:string;createdBy?:string})=>(entry.createdBy??authors.get(id+':'+entry.id))!==u.id))
+            throw new ForbiddenException('Catatan milik pengguna lain tidak dapat dihapus.');
+        }
         if(book&&((book.data.legacyDeleted??[]).length||(book.data.entries??[]).some((entry:{legacyKey?:string})=>entry.legacyKey)))
           throw new ConflictException('Log Book dengan riwayat arsip tidak dapat dihapus. Hapus catatan satu per satu.');
       }

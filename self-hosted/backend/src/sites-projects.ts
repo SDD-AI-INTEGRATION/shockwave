@@ -3,13 +3,13 @@ import type {Pool,PoolClient} from 'pg';
 import type {Request} from 'express';
 import {z} from 'zod';
 import {checkOrigin,currentUser,projectAccess,validId,writeAccess} from './access.js';
-import {canImportProjects,isPmoAdministrator,isManagerPmo,isStaffPmo} from './menu-access.js';
+import {canImportProjects,canEditAssignedWorkbook,isPmoAdministrator,isManagerPmo,isStaffPmo} from './menu-access.js';
 import {audit,parse,transaction} from './db.js';
 import type {User} from './security.js';
 import {appendWorkflowProjects,lockWorkflowScope,touchWorkflowScope} from './project-workflow.js';
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {mayUse,mayAct} from './menu-access.js';
-import {mayReadWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
+import {mayReadWeeklyNotes,readWeeklyNotes,weeklyNotesInput,updateWeeklyNotes,rolloverInput,previewWeeklyRollover,applyWeeklyRollover} from './project-weekly-notes.js';
 import {portfolioEdit,savePortfolioEdit} from './project-portfolio-edits.js';
 
 const text=z.string().trim().max(16000);
@@ -32,7 +32,7 @@ export class SitesProjectsController {
   constructor(@Inject('DB') private readonly db:Pool){}
   @Get('catalog') async catalog(@Req() req:Request){
     const u=await currentUser(this.db,req);
-    if(!mayUse(u.access_group,'projects'))throw new ForbiddenException();
+    if(!mayUse(u.access_group,'projects')&&!mayAct(u.access_group,'operations','update'))throw new ForbiddenException();
     const [{rows},{rows:departments}]=await Promise.all([
       this.db.query(`SELECT id,name AS label,'customer' AS kind,'master:' || id AS choice,NULL::uuid AS department_id
         FROM master_entries WHERE kind='customer' AND active
@@ -46,13 +46,22 @@ export class SitesProjectsController {
     const options=(kind:string)=>rows.filter(row=>row.kind===kind).map(row=>({id:row.choice,label:row.label,departmentId:row.department_id}));
     return {pmId:options('pm'),customerId:options('customer'),salesId:options('sales'),departments};
   }
+  @Get(':id/operations-edit-detail') async operationsEditDetail(@Req() req:Request,@Param('id') id:string){
+    const user=await currentUser(this.db,req);
+    if(!canEditAssignedWorkbook(user.access_group))throw new ForbiddenException('Izin Ubah Operasional dan akses workbook proyek diperlukan.');
+    return transaction(this.db,async c=>{
+      await projectAccess(c,user,validId(id));
+      const {rows:[values]}=await c.query('SELECT contract_value::text AS value,billing_terms AS billing,contract_notes AS notes FROM projects WHERE id=$1',[id]);
+      return {...values,weeklyNotes:await readWeeklyNotes(c,id)};
+    });
+  }
   private async write(c:PoolClient,user:User,project:Input,id:string|null,source:string){
     const p={...project};
     // Match the master CRUD lock so deactivation and deletion cannot race new references.
     await c.query('SELECT pg_advisory_xact_lock(736492031)');
     await lockWorkflowScope(c);
     if(p.weeklyNotes){
-      if(!mayReadWeeklyNotes(user))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
+      if(!mayReadWeeklyNotes(user)&&!(id&&canEditAssignedWorkbook(user.access_group)))throw new ForbiddenException('Akses proyek dan keuangan diperlukan untuk keterangan mingguan.');
       if(id)await updateWeeklyNotes(c,user,id,p.weeklyNotes);
     }
     if(id){
@@ -60,6 +69,13 @@ export class SitesProjectsController {
       await c.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[id]);
     }
     const existing=id?await projectAccess(c,user,validId(id)):null;
+    if(existing&&!mayAct(user.access_group,'projects','update')){
+      if((p.pm!==null&&p.pm!==existing.manager_id)||(p.departmentId!==undefined&&p.departmentId!==existing.owner_department_id)||
+        (p.masterPmId!==undefined&&p.masterPmId!==existing.master_pm_id)||
+        (p.masterSalesId!==undefined&&p.masterSalesId!==existing.master_sales_id)||
+        (p.pmUserId!==undefined&&p.pmUserId!==existing.manager_id)||p.salesUserId!==undefined)
+        throw new ForbiddenException('Perubahan penanggung jawab atau cakupan proyek memerlukan izin Ubah Proyek.');
+    }
     if(!existing&&isStaffPmo(user))throw new ForbiddenException('Staff PMO hanya dapat mengakses proyek yang ditugaskan.');
     const resolve=async(kind:'pm'|'customer'|'sales',requested:string|null|undefined,prior:string|null|undefined,snapshot:string)=>{
       if(requested===undefined)return {id:prior??null,label:snapshot};
@@ -106,7 +122,7 @@ export class SitesProjectsController {
     if(sales.id)p.sales=sales.label;
     // Master identity is business metadata only. Keep the current ACL owner (or the creator).
     if(pm.id)p.pm=null;
-    const financeWrite=source==='excel'&&canImportProjects(user)||mayAct(user.access_group,'finance',existing?'update':'create');
+    const financeWrite=source==='excel'&&canImportProjects(user)||mayAct(user.access_group,'finance',existing?'update':'create')||Boolean(existing&&canEditAssignedWorkbook(user.access_group));
     if(!financeWrite){
       // Read-only callers may submit unchanged form values, but never modify financial fields.
       const prior=existing?(await c.query('SELECT contract_value,billing_terms,contract_notes FROM projects WHERE id=$1',[id])).rows[0]:null;
@@ -188,6 +204,7 @@ export class SitesProjectsController {
     checkOrigin(req);const u=await currentUser(this.db,req);writeAccess(u);
     if(typeof id!=='string')throw new BadRequestException('ID tidak valid.');
     const projectId=validId(id);
+    if(!mayAct(u.access_group,'projects','update')&&!mayAct(u.access_group,'operations','update'))throw new ForbiddenException();
     return transaction(this.db,async c=>{const saved=await this.write(c,u,parse(input,body),projectId,'manual');await syncWorkflowMeetings(c,u);return saved});
   }
   @Post('import/check') async checkImport(@Req() req:Request,@Body() body:unknown){

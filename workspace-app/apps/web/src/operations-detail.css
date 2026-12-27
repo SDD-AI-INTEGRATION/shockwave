@@ -45,3 +45,8 @@ button.ops-risk-row{cursor:pointer}
 
 @media(max-width:760px){.ops-identity-dialog .ops-identity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.ops-workbook-grid .project-facts .detail-grid,.ops-identity-dialog .ops-identity-fields{grid-template-columns:minmax(0,1fr)}}
+
+.ops-identity-inline{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.ops-identity-inline h3{margin:0}
+.ops-identity-inline .ops-identity-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}
+@media(max-width:600px){.ops-identity-inline .ops-identity-fields{grid-template-columns:1fr}}

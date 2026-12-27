@@ -1,4 +1,4 @@
-import {ChevronDown,Layers,TriangleAlert} from 'lucide-react';
+import {ChevronDown,Layers,TriangleAlert,Target,BriefcaseBusiness,ChartNoAxesCombined,Wallet} from 'lucide-react';
 import {useState,type ReactNode} from 'react';
 import {pillars,type Pillar} from '../../../packages/shared/domain';
 import {dashboardRupiah,dashboardWholeNumber as amount} from '../../../packages/shared/money-display';
@@ -65,7 +65,7 @@ export function AdminDashboardSummary({scope,financial,year,annual,scoped=false,
       <dl>{[
         ['Target '+year+(scoped?' (korporat)':''),money(annual)],['Kontrak porsi '+year+(scoped?' (cakupan akses)':''),money(contract)],
         ['Realisasi '+year+(scoped?' (cakupan akses)':''),money(actual)],['Total proyek',displayCount(scope.length)],
-      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      ].map(([label,value],index)=>{const Icon=[Target,Wallet,ChartNoAxesCombined,BriefcaseBusiness][index];return <div key={label}><dt><Icon size={15} aria-hidden="true"/> {label}</dt><dd>{value}</dd></div>})}</dl>
     </section>
     <section className="panel padded admin-dashboard-metrics admin-dashboard-potential" aria-label="Potensi revenue">
       <div><h3>Potensi revenue yang belum terealisasi</h3><strong>{money(net)}</strong><small>{share}</small></div>
@@ -110,14 +110,16 @@ export function AdminProjectRisk({scope,year,financeAccess=true,active,choose}:{
   let offset=0;
   return <section className="panel padded admin-dashboard-pillar-detail" aria-label="Risk">
     <h3><TriangleAlert size={17} aria-hidden="true"/> Risk</h3>
-    <svg className="dashboard-risk-pie" viewBox="0 0 160 160" role="group" aria-label="Risk berdasarkan jumlah proyek">
-      <circle cx="80" cy="80" r="40" fill="none" stroke="var(--line)" strokeWidth="80"/>
-      {categories.filter(({count})=>count>0).map(({value,color,drill,count})=>{const length=count*100/scope.length;const start=offset;offset+=length;return <circle key={value} role="button" tabIndex={0} aria-label={'Diagram Risk '+value+' · '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} className="dashboard-risk-sector" cx="80" cy="80" r="40" pathLength="100" fill="none" stroke={color} strokeWidth="80" transform="rotate(-90 80 80)" strokeDasharray={length+' '+Math.max(0,100-length)} strokeDashoffset={-start} onClick={()=>choose(drill)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(drill)}}}/>})}
-    </svg>
+    <div className="dashboard-risk-layout"><div className="dashboard-risk-donut"><svg className="dashboard-risk-pie" viewBox="0 0 160 160" role="group" aria-label="Risk berdasarkan jumlah proyek">
+      <circle cx="80" cy="80" r="62" fill="none" stroke="var(--line)" strokeWidth="25"/>
+      {categories.filter(({count})=>count>0).map(({value,color,drill,count})=>{const length=count*100/scope.length;const start=offset;offset+=length;return <circle key={value} role="button" tabIndex={0} aria-label={'Diagram Risk '+value+' · '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} className="dashboard-risk-sector" cx="80" cy="80" r="62" pathLength="100" fill="none" stroke={color} strokeWidth="23" transform="rotate(-90 80 80)" strokeDasharray={length+' '+Math.max(0,100-length)} strokeDashoffset={-start} onClick={()=>choose(drill)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(drill)}}}/>})}
+    </svg><div className="dashboard-risk-center"><strong>{displayCount(scope.length)}</strong><small>Total proyek</small></div></div>
+    <div className="collection-risk-cards dashboard-risk-legend-cards">{categories.map(({value,color,drill,count,contract})=>
+      <button key={value} type="button" className="collection-risk-card" aria-label={'Risk '+value+' — '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} disabled={!count&&!sameAdminDashboardDrill(active,drill)} onClick={()=>choose(drill)}>
+        <strong><i className="risk-swatch" style={{background:color}}/>{value}</strong><span>{displayCount(count)} proyek</span>{financeAccess&&<b>{money(contract)}</b>}
+      </button>)}</div></div>
     <div className="admin-dashboard-detail-scroll"><table><thead><tr><th>Risk</th><th>Jumlah proyek</th><th>Kontrak porsi {year}</th></tr></thead>
-      <tbody>{categories.map(({value,color,drill,count,contract})=>{
-        return <tr key={value}><th scope="row"><i className="risk-swatch" style={{background:color}}/>{value}</th><td><button type="button" className="admin-dashboard-value" aria-label={'Risk '+value+' · '+count+' proyek'} aria-pressed={sameAdminDashboardDrill(active,drill)} disabled={!count&&!sameAdminDashboardDrill(active,drill)} onClick={()=>choose(drill)}>{displayCount(count)}</button></td><td>{money(contract)}</td></tr>;
-      })}</tbody>
+      <tbody>{categories.map(({value,color,count,contract})=><tr key={value}><th scope="row"><i className="risk-swatch" style={{background:color}}/>{value}</th><td>{displayCount(count)}</td><td>{money(contract)}</td></tr>)}</tbody>
       <tfoot><tr><th scope="row">Total</th><td>{displayCount(scope.length)}</td><td>{money(financeAccess?snapshotTotal(scope,'contract_amount'):null)}</td></tr></tfoot>
     </table></div>
   </section>;

@@ -38,7 +38,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   const reset=snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true});
   if(await reset.isEnabled())await reset.click();
   const table=snapshot.locator('table.data-table');
-  const rowFor=code=>table.getByRole('row').filter({has:page.getByRole('button',{name:'Detail proyek '+code,exact:true})});
+  const rowFor=code=>table.getByRole('row').filter({has:page.getByRole('cell',{name:code,exact:true})});
   await rowFor('QA-V133-B').waitFor();
   const codes=async()=>table.locator('tbody tr td[data-label="Nomor proyek"]').allTextContents();
   async function expectOrder(expected){

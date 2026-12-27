@@ -23,12 +23,7 @@ export function OperationalDashboardSummary({rows,totalInScope,showHero=true}:{r
   const pct=(count:number)=>stats.total?Math.round(count*100/stats.total)+'%':'0%';
   return <>
     {showHero&&<header className="admin-dashboard-hero"><div className="admin-dashboard-hero-copy"><h1>Project Management</h1><p>Pantau perkembangan proyek dalam cakupan akses Anda.</p></div><div className="admin-dashboard-hero-art" aria-hidden="true"><div><i/><i/><i/><i/><i/></div></div></header>}
-    <header className="snapshot-report-heading">
-      <div className="snapshot-report-title">
-        <h2>Ringkasan portofolio</h2>
-        <p role="status">{stats.total} dari {totalInScope} proyek dalam cakupan akses</p>
-      </div>
-    </header>
+    <p className="visually-hidden" role="status">{stats.total} dari {totalInScope} proyek dalam cakupan akses</p>
     <section className="panel padded admin-dashboard-metrics scoped-operational-summary"
       aria-label="Ringkasan operasional dalam cakupan">
       <h3>Ringkasan operasional</h3>

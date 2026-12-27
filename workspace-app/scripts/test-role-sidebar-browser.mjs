@@ -40,13 +40,21 @@ try{
   await toggle.waitFor({state:'visible'});
   async function adjacent(){
     assert.equal(await toggle.count(),1);assert.equal(await rail.locator('.rail-toggle').count(),0);
-    assert.equal(await toggle.locator('xpath=..').getAttribute('class'),'topbar-actions');
+    assert.equal(await toggle.locator('xpath=..').getAttribute('class'),'topbar-leading');
     const query=await search.boundingBox(),button=await toggle.boundingBox(),assistant=await page.getByRole('button',{name:'Tanya AI',exact:true}).boundingBox();
-    assert.ok(query&&button&&assistant&&button.x+button.width<=query.x+1&&assistant.x>=query.x+query.width-1,'toggle directly precedes search and Tanya AI');
+    assert.ok(query&&button&&assistant&&button.x+button.width<=query.x+1&&assistant.x>=query.x+query.width-1,'toggle stays in left navigation area before search and Tanya AI');
     assert.ok(Math.abs((query.y+query.height/2)-(button.y+button.height/2))<2,'toggle shares global topbar baseline');
     assert.equal(await brand.isVisible(),true);
   }
   await adjacent();assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
+  const assistant=page.getByRole('complementary',{name:'Tanya AI',exact:true});await assistant.waitFor();
+  assert.ok((await assistant.boundingBox()).width>=480);
+  assert.equal(await assistant.locator('details.assistant-prompt-menu').count(),0);
+  const prompt=assistant.getByRole('button',{name:/Hitung proyek/});await prompt.waitFor();await prompt.click();
+  assert.equal(await assistant.getByRole('textbox',{name:'Pesan',exact:true}).inputValue(),'Berapa jumlah proyek?');
+  assert.equal(writes.length,0,'Choosing a prompt must not send it automatically');
+  await assistant.getByRole('button',{name:'Tutup asisten',exact:true}).click();await assistant.waitFor({state:'hidden'});
   await toggle.focus();await toggle.press('Enter');await page.waitForFunction(()=>document.querySelector('.app-shell').classList.contains('rail-collapsed'));
   await page.waitForTimeout(400);await adjacent();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
   await toggle.press('Space');await page.waitForFunction(()=>!document.querySelector('.app-shell').classList.contains('rail-collapsed'));await page.waitForTimeout(400);await adjacent();
@@ -86,7 +94,16 @@ try{
   await edit.focus();await edit.press('Enter');
   const dialog=page.getByRole('dialog',{name:'Atur hak akses grup'});await dialog.waitFor({state:'visible'});
   const projects=dialog.getByRole('row').filter({hasText:'Proyek'});
+  const operations=dialog.getByRole('row').filter({hasText:'Operasional'});assert.equal(await operations.getByRole('checkbox').count(),4,'Role Access exposes Log Book delete under Operations');
   assert.equal(await projects.getByRole('checkbox').nth(0).isChecked(),true);assert.equal(await projects.getByRole('checkbox').nth(1).isChecked(),false);assert.equal(await projects.getByRole('checkbox').nth(2).isChecked(),true);assert.equal(await projects.getByRole('checkbox').nth(3).isChecked(),false);
+  const allRead=dialog.getByRole('checkbox',{name:'Centang semua Lihat',exact:true}),allCreate=dialog.getByRole('checkbox',{name:'Centang semua Tambah',exact:true}),allUpdate=dialog.getByRole('checkbox',{name:'Centang semua Ubah',exact:true}),allDelete=dialog.getByRole('checkbox',{name:'Centang semua Hapus',exact:true});
+  assert.equal(await allRead.count(),1);assert.equal(await allCreate.count(),1);assert.equal(await allUpdate.count(),1);assert.equal(await allDelete.count(),1);
+  await allDelete.check();assert.equal(await projects.getByRole('checkbox').nth(3).isChecked(),true);assert.equal(await operations.getByRole('checkbox').nth(3).isChecked(),false,'Bulk delete does not enable a hidden menu');
+  await allDelete.uncheck();assert.equal(await projects.getByRole('checkbox').nth(3).isChecked(),false);
+  await allRead.check();await allCreate.check();await allUpdate.check();await allDelete.check();assert.equal(await operations.getByRole('checkbox').nth(3).isChecked(),true);
+  const alignment=await dialog.locator('.workspace-permission-matrix').evaluate(table=>{const head=[...table.querySelectorAll('thead th input')];const row=[...table.querySelectorAll('tbody tr')].find(r=>r.innerText.includes('Operasional'));const cells=[...row.querySelectorAll('td input')];return head.map((el,i)=>Math.abs((el.getBoundingClientRect().left+el.getBoundingClientRect().width/2)-(cells[i].getBoundingClientRect().left+cells[i].getBoundingClientRect().width/2)))});
+  assert.ok(alignment.every(delta=>delta<2),'Header and body checkboxes are centered: '+alignment);
+  await allRead.uncheck();assert.equal(await projects.getByRole('checkbox').nth(0).isChecked(),false);assert.equal(await projects.getByRole('checkbox').nth(3).isChecked(),false);assert.equal(await allDelete.isEnabled(),false);
   await dialog.getByRole('button',{name:'Tutup',exact:true}).click();await dialog.waitFor({state:'hidden'});
   const mutations=()=>writes.filter(w=>w.path.includes('/groups/'));
   await remove.click();const confirm=page.getByRole('dialog',{name:'Hapus grup'});await confirm.waitFor({state:'visible'});assert.ok((await confirm.textContent()).includes('QA Role'));assert.equal(mutations().length,0);

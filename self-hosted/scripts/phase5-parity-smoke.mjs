@@ -134,6 +134,7 @@ async function sortByName(surface){
 const reportPage=surface=>surface.kind==='published'?'Proyek':surface.standard?'Dashboard':'Project Management';
 async function navigate(surface,name){
   if(name==='Proyek')name=reportPage(surface);
+  if(name==='Daftar risiko'&&surface.kind!=='published')name='Daftar Risiko';
   await surface.page.setViewportSize(report.viewports[0]);
   await surface.page.getByRole('button',{name,exact:true}).first().click();
   await surface.page.locator('main').getByRole('heading',{level:1,name,exact:true}).waitFor();
@@ -232,7 +233,11 @@ function verifyWorkbook(sheet,fixture,expectedCodes,notes){
 async function openDrawer(surface,code){
   const row=rowFor(surface,code);await row.waitFor();
   if(surface.kind==='published')await row.getByRole('button',{name:phase5Fixture.rows.find(row=>row.values[1]===code).values[2],exact:true}).click();
-  else await row.getByRole('button',{name:'Detail proyek '+code,exact:true}).click();
+  else {
+    const detail=row.getByRole('button',{name:'Detail proyek '+code,exact:true});
+    if(await detail.count())await detail.click();
+    else await row.locator('button.table-link').first().click();
+  }
   const dialog=surface.page.getByRole('dialog',{name:'Detail proyek',exact:true});await dialog.waitFor();return dialog;
 }
 async function closeDrawer(dialog){await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();await dialog.waitFor({state:'hidden'});}
@@ -379,7 +384,7 @@ async function matchedRole(surface,role){
   }
   await surface.page.setViewportSize(report.viewports[0]);
   if(!role.menus.includes('risk')){
-    assert.equal(await surface.page.getByRole('button',{name:'Daftar risiko',exact:true}).count(),0);
+    assert.equal(await surface.page.getByRole('button',{name:/^Daftar Risiko$/i}).count(),0);
     assert.equal((await api(surface.page,'/api/v1/documents/risk')).status,403,'Denied menu remains denied at API');
   }
   if(!role.edit)assert.equal((await api(surface.page,'/api/v1/documents/mom/'+randomUUID(),'PUT',{

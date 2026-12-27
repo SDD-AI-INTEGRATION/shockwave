@@ -196,7 +196,18 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
   const displayedGroups=selfHosted?groups.filter(group=>group.unitId===selectedUnitId):groups;
   const matchedGroups=displayedGroups.filter(group=>matchesSettingsSearch(groupQuery,group.name,...workspaceMenus
     .filter(([id])=>group.menus.includes(id)).map(([,label])=>label)));
-  const allMenus=workspaceMenus.every(([id])=>group.permissions[id]?.includes('read'));
+  const permissionColumns=[['read','Lihat'],['create','Tambah'],['update','Ubah'],['delete','Hapus']] as const;
+  const eligibleMenus=(permissions:WorkspacePermissions,action:WorkspaceAction)=>workspaceMenus.map(([id])=>id).filter(id=>workspaceMenuActions(id).some(([supported])=>supported===action)&&(action==='read'||permissions[id]?.includes('read')));
+  function setPermissionColumn(action:WorkspaceAction,checked:boolean){
+    setGroup(current=>{
+      const permissions={...current.permissions};
+      for(const id of eligibleMenus(current.permissions,action)){
+        const actions=permissions[id]??[];
+        permissions[id]=checked?[...new Set([...actions,action])]:action==='read'?[]:actions.filter(value=>value!==action);
+      }
+      return {...current,permissions};
+    });
+  }
   const groupAccessLabel=(item:DirectoryGroup)=>item.id===superAdminId?'Akses penuh • Administrasi dan finalisasi':item.menus.length?'Izin diatur per menu':'Tanpa akses menu';
   const groupMenuLabel=(item:DirectoryGroup)=>item.menus.map(id=>workspaceMenus.find(([key])=>key===id)?.[1]).join(' • ');
   const groupActions=(item:DirectoryGroup)=><div className="row-actions">
@@ -373,15 +384,23 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             </Select></FormField>
             <Checkbox checked={group.approve} onChange={event=>setGroup({...group,approve:event.target.checked})}>Izin persetujuan dan finalisasi sesuai menu</Checkbox>
           </>}
-          <Checkbox checked={allMenus} onChange={event=>setGroup(current=>({...current,permissions:event.target.checked
-            ?Object.fromEntries(workspaceMenus.map(([id])=>[id,[...new Set<WorkspaceAction>(['read',...(current.permissions[id]??[])])]]))
-            :{}}))}>Pilih semua menu</Checkbox>
-          <div className="table-scroll"><table className="data-table">
-            <thead><tr><th scope="col">Menu</th>{['Lihat','Tambah','Ubah','Hapus'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <p className="muted">Centang header kolom untuk memilih semua menu yang mendukung izin tersebut. Tambah, Ubah, dan Hapus hanya berlaku pada menu yang sudah dicentang Lihat.</p>
+          <p className="muted">Izin Hapus pada Operasional hanya berlaku untuk Log Book milik sendiri, bukan WBS atau Linimasa.</p>
+          <div className="table-scroll"><table className="data-table workspace-permission-matrix">
+            <colgroup><col style={{width:'36%'}}/>{permissionColumns.map(([action])=><col key={action} style={{width:'16%'}}/>)}</colgroup>
+            <thead><tr><th scope="col">Menu</th>{permissionColumns.map(([action,label])=>{
+              const eligible=eligibleMenus(group.permissions,action);
+              const count=eligible.filter(id=>group.permissions[id]?.includes(action)).length;
+              return <th scope="col" key={action}><label className="design-checkbox permission-column-toggle" title={'Centang semua '+label}>
+                <span>{label}</span><input type="checkbox" aria-label={'Centang semua '+label} checked={eligible.length>0&&count===eligible.length}
+                  ref={node=>{if(node)node.indeterminate=count>0&&count<eligible.length;}}
+                  disabled={!eligible.length} onChange={event=>setPermissionColumn(action,event.target.checked)}/>
+              </label></th>;
+            })}</tr></thead>
             <tbody>{workspaceMenus.map(([id,label])=>{
               const actions=group.permissions[id]??[];
               const supported=workspaceMenuActions(id).map(([action])=>action);
-              return <tr key={id}><th scope="row">{label}</th>{(['read','create','update','delete'] as WorkspaceAction[]).map(action=><td key={action}>
+              return <tr key={id}><th scope="row">{label}</th>{permissionColumns.map(([action])=><td key={action}>
                 {supported.includes(action)?<Checkbox checked={actions.includes(action)} disabled={action!=='read'&&!actions.includes('read')} onChange={event=>{
                   const next=event.target.checked?[...actions,action]:action==='read'?[]:actions.filter(key=>key!==action);
                   setGroup({...group,permissions:{...group.permissions,[id]:next}});

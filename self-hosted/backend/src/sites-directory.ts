@@ -14,7 +14,7 @@ const menu=z.enum(keys),action=z.enum(['read','create','update','delete']);
 const group=z.object({name:z.string().trim().min(1).max(80),unitId:z.union([z.uuid(),z.literal('')]),edit:z.boolean(),approve:z.boolean().optional(),pmoAuthority:z.enum(['none','staff','manager']).optional(),dataScope:z.enum(dataScopes).optional(),menus:z.array(menu).max(keys.length).refine(ids=>new Set(ids).size===ids.length),permissions:z.partialRecord(menu,z.array(action)).optional()}).refine(({menus,permissions,edit})=>!permissions||(
   Object.keys(permissions).length===menus.length&&edit===Object.values(permissions).some(actions=>actions?.some(a=>a!=='read'))&&menus.every(id=>{
     const actions=permissions[id];
-    return actions?.includes('read')&&new Set(actions).size===actions.length&&actions.every(a=>a==='read'||(id!=='dashboard'&&id!=='assistant'&&id!=='portfolio'&&(id!=='operations'||a!=='delete')));
+    return actions?.includes('read')&&new Set(actions).size===actions.length&&actions.every(a=>a==='read'||(id!=='dashboard'&&id!=='assistant'&&id!=='portfolio'));
   })
 ));
 const storedPermissions=(permissions:z.infer<typeof group>['permissions'])=>permissions?JSON.stringify(Object.fromEntries(keys.filter(key=>permissions[key]).map(key=>[menus[key],permissions[key]]))):null;

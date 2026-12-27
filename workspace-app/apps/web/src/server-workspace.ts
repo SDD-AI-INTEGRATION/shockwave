@@ -60,7 +60,7 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
   if(path==='/projects/master-project-history'&&method==='GET')return fetch('/api/v1'+path,{headers:{'X-Shockwave-Request':'1'}});
   if(path==='/projects/portfolio-publication-preview'&&method==='POST')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/portfolio-periods'||path==='/projects/portfolio-snapshot'||path.startsWith('/projects/portfolio-snapshot?'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});
-  if(/^\/projects\/[^/]+\/portfolio-detail$/.test(path)&&method==='GET')return fetch('/api/v1'+path,{cache:'no-store'});
+  if(/^\/projects\/[^/]+\/(portfolio-detail|operations-edit-detail)$/.test(path)&&method==='GET')return fetch('/api/v1'+path,{cache:'no-store'});
   if(/^\/projects\/[^/]+\/weekly-notes$/.test(path)&&method==='PATCH')return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},body:JSON.stringify(body)});
   if(path==='/projects/weekly-notes/rollover'&&(method==='GET'||method==='POST'))return fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','X-Shockwave-Request':'1'},cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
   if(path==='/projects/workflow-scope'&&method==='GET')return fetch('/api/project-workflow-scope',{cache:'no-store'});
@@ -110,8 +110,8 @@ export async function serverWorkspace(path:string,method:string,body:unknown) {
       const weekly=!importing&&(lastWeek!==weeklyBaseline.lastWeek||currentWeek!==weeklyBaseline.currentWeek)
         ?{weeklyNotes:{lastWeek,currentWeek,weeklyBaseline}}:{};
       payload.push({...weekly,name:d.name,customer:d.customer,pm:masterId(r?.pmId)||userId(r?.pmId)?null:r?.pmId||null,sales:d.sales,pillar:r?.pillar,status,
-        pmUserId:userId(r?.pmId),salesUserId:userId(r?.salesId),
-        masterPmId:masterId(r?.pmId),masterCustomerId:masterId(r?.customerId),masterSalesId:masterId(r?.salesId),
+        pmUserId:!previous||r?.pmId!==previous.references?.pmId?userId(r?.pmId):undefined,salesUserId:!previous||r?.salesId!==previous.references?.salesId?userId(r?.salesId):undefined,
+        masterPmId:previous&&r?.pmId===previous.references?.pmId?undefined:masterId(r?.pmId),masterCustomerId:masterId(r?.customerId),masterSalesId:previous&&r?.salesId===previous.references?.salesId?undefined:masterId(r?.salesId),
         start:dates?.[0]??null,end:dates?.[1]??null,value:d.value===''?null:Number(d.value),resource:d.resourceCount===''?null:Number(d.resourceCount),
         billing:d.billing,notes:d.notes,plan:record.plan,actual:record.actual,
         departmentId:record.draft.departmentId===undefined?undefined:record.draft.departmentId||null,

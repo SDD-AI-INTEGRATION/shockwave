@@ -39,7 +39,7 @@ const navigation = [
   ]},
   {group:'PMO', items:[
     {id:'assignment',label:'Penunjukan PM'},
-    {id:'risk',label:'Daftar risiko'},
+    {id:'risk',label:'Daftar Risiko'},
     {id:'operations',label:'Operasional'},
     {id:'mom',label:'Notulen Rapat'},
     {id:'bast',label:'BAST'},
@@ -153,7 +153,7 @@ function App() {
   },[mobile]);
   const [search,setSearch]=useState(false);
   const [assistant,setAssistant]=useState(false);
-  const [assistantWidth,setAssistantWidth]=useState(384);
+  const [assistantWidth,setAssistantWidth]=useState(540);
   const assistantTrigger=useRef<HTMLButtonElement>(null);
   const [detail,setDetail]=useState<ProjectRow|null>(null);
   const [toast,setToast]=useState('');
@@ -247,7 +247,7 @@ function App() {
   },[user,reload,updateCount,workspaceAttempt]);
   useEffect(()=>{
     setProjectCatalog(undefined);setCatalogError('');
-    if(!user||user.role==='VIEWER'||(user.menus&&!user.menus.includes('projects')))return;
+    if(!user||user.role==='VIEWER'||(user.menus&&!user.menus.includes('projects')&&!(user.menus.includes('operations')&&user.operationsPermissions?.update)))return;
     let live=true;
     api<ProjectCatalog>('/projects/catalog').then(value=>{if(live)setProjectCatalog(value)})
       .catch(error=>{if(live)setCatalogError(error.message)});
@@ -339,6 +339,7 @@ function App() {
   const initials=user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
   const canManage=user.menus?user.role!=='VIEWER'&&user.menus.includes('projects'):['SUPER_ADMIN','ADMIN_PMO'].includes(user.role);
   const canUpdateProject=canManage&&(user.projectPermissions?.update??true);
+  const canUpdateOperationsProject=!user.demo&&user.role!=='VIEWER'&&(user.workspaceAdmin||user.operationsPermissions?.update===true);
   const canOpenAdmin=user.role==='SUPER_ADMIN'&&(
     import.meta.env.MODE==='self-hosted'?user.workspaceAdmin===true:!user.menus
   );
@@ -348,18 +349,19 @@ function App() {
   const page=readPage(hash);
   const currentPage=available(page)&&!(page==='assignment'&&user.role==='NOTULIS')?page:visibleNavigation[0]?.items[0].id??'account';
   const [,reportProjectId,reportTab]=hash.split('/');
-  const weeklyProjectId=reportTab==='report'&&activeProjects.some(project=>project.id===reportProjectId)?reportProjectId:undefined;
+  const weeklyProjectId=(reportTab==='report'||reportTab==='detail')&&activeProjects.some(project=>project.id===reportProjectId)?reportProjectId:undefined;
   // This preference changes presentation only. Keep permission checks on the session user.
   const adminLayout=Boolean(user.workspaceAdmin)&&!standardDashboard;
   function renderProjectDrawer(ordered:ProjectRow[]=[],context?:SnapshotDetailContext|null) {
-    if(!detail||(!available('projects')&&!(currentPage==='dashboard'&&available('dashboard'))))return null;
+    if(!detail||(!available('projects')&&!((currentPage==='dashboard'&&available('dashboard'))||(currentPage==='operations'&&available('operations')&&canUpdateOperationsProject))))return null;
     const current=projects.find(project=>project.id===detail.id);
     const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
     return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'} whole={currentPage==='dashboard'&&import.meta.env.MODE==='self-hosted'&&!standardDashboard}
       canEditWeeklyNotes={currentPage==='dashboard'?Boolean(user.workspaceAdmin&&canUpdateProject&&current&&context?.period.is_active!==false):undefined}
-      financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess)}
+      scopedFinanceEdit={['operations','dashboard'].includes(currentPage)&&Boolean(user.assignedWorkbookAccess&&user.operationsPermissions?.update&&!user.financeAccess)}
+      financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess||['operations','dashboard'].includes(currentPage)&&user.assignedWorkbookAccess)}
       snapshot={selectedSnapshot&&context?{row:selectedSnapshot,period:context.period}:undefined}
-      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={['projects','operations'].includes(currentPage)&&canUpdateProject}
+      ordered={ordered} catalog={projectCatalog} close={()=>setDetail(null)} navigate={setDetail} canManage={currentPage==='operations'?canUpdateOperationsProject:currentPage==='projects'&&canUpdateProject}
       saved={updated=>{setProjectWorkspace(previous=>({...previous,projects:previous.projects.map(project=>project.id===updated.id?updated:project)}));setDetail(updated)}}/>;
   }
   const projectView=(dashboard:boolean)=><Projects dashboard={dashboard} workspaceAdmin={adminLayout} userId={user.id} projects={projects} workflowProjects={activeProjects} catalog={projectCatalog} catalogError={catalogError} canImport={!dashboard&&Boolean(user.workspaceAdmin)} canManage={!dashboard&&canManage} financeAccess={Boolean(user.workspaceAdmin||user.financeAccess)} globalTargetAccess={Boolean(user.workspaceAdmin||user.globalTargetAccess)} dashboardFinanceAccess={Boolean(user.dashboardFinanceAccess)} dashboardTargetAccess={Boolean(user.workspaceAdmin||user.dashboardTargetAccess)} weeklyReports={dashboard&&available('operations')} reload={reload} notify={notify} openProject={setDetail} renderDrawer={renderProjectDrawer} list={dashboard?dashboardList:projectList} updateList={dashboard?setDashboardList:setProjectList} scroll={dashboard?dashboardScroll:projectScroll}/>;
@@ -399,9 +401,6 @@ function App() {
         <div className="topbar-leading">
           <button className="icon-button mobile-toggle" ref={menuTrigger} onClick={()=>{setRailHint(undefined);setMobile(true)}}
             aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded={mobile}><NavIcon name="menu"/></button>
-          <div className="topbar-context" ref={setBackTarget}/>
-        </div>
-        <div className="topbar-actions">
         <button className="icon-button rail-toggle" onClick={toggleRail} title={railToggleLabel} aria-label={railToggleLabel}
           aria-expanded={!collapsed} aria-controls="primary-navigation">
           <svg className="rail-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -410,6 +409,9 @@ function App() {
             <path strokeLinejoin="round" d={collapsed?'m14.21 9 2.57 3-2.57 3':'m16.78 9-2.57 3 2.57 3'}/>
           </svg>
         </button>
+          <div className="topbar-context" ref={setBackTarget}/>
+        </div>
+        <div className="topbar-actions">
           <button className="global-search" aria-label="Cari proyek atau halaman" onClick={()=>setSearch(true)}><NavIcon name="search"/><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd></button>{available('assistant')&&<Button className="button assistant-button" data-sweep-paused={!ready||showAssistant?'true':undefined} aria-label="Tanya AI" aria-expanded={showAssistant} aria-controls={showAssistant?'assistant-workspace':undefined} ref={assistantTrigger} onClick={()=>setAssistant(value=>!value)}><AssistantSpark/><span>Tanya AI</span></Button>}</div>
       </header>
       <ShellBackTarget.Provider value={backTarget}><main key={currentPage==='projects'?'account':currentPage} className={'content content-'+currentPage+(ready?' motion-page':'')}>
@@ -419,7 +421,7 @@ function App() {
         {ready&&currentPage==='dashboard'&&projectView(true)}
         {ready&&currentPage==='meetings'&&<Meetings user={user} projects={activeProjects} notify={notify} onChange={updateCount}/>}
         {ready&&['assignment','risk','mom'].includes(currentPage)&&<Documents key={currentPage} kind={currentPage as 'assignment'|'risk'|'mom'} projects={activeProjects} allProjects={projects} user={user} notify={notify}/>}
-        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId??'operations'} reportProjectId={weeklyProjectId} projects={activeProjects} allProjects={projects} user={user} notify={notify} openProject={setDetail} canEditProject={canUpdateProject&&available('projects')}/>}
+        {ready&&currentPage==='operations'&&<Operations key={weeklyProjectId?weeklyProjectId+'/'+reportTab:'operations'} reportProjectId={weeklyProjectId} initialTab={reportTab==='detail'?'detail':'report'} projects={activeProjects} allProjects={projects} user={user} notify={notify} openProject={setDetail} canEditProject={canUpdateOperationsProject}/>}
         {ready&&currentPage==='bast'&&<Bast projects={activeProjects} allProjects={projects} userId={user.id} notify={notify}
           allowLogoChange={!user.demo&&(user.bastPermissions?.update??user.role!=='VIEWER')}
           canCreate={!user.demo&&(user.bastPermissions?.create??user.role!=='VIEWER')}
@@ -545,12 +547,10 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       setUseAttachments(true);
       setQuery(option.prompt);
       uploadInput.current?.click();
-    }else if(option.edit){
+    }else{
       setUseAttachments(!!option.attachment);
       setQuery(option.prompt);
       promptInput.current?.focus();
-    }else{
-      void send(option.prompt,option.attachment?files:[]);
     }
   }
   async function apply(index:number,proposal:Proposal) {
@@ -566,15 +566,15 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   useEffect(()=>{
     if(conversation.current)conversation.current.scrollTop=conversation.current.scrollHeight;
   },[messages,busy]);
-  const clampWidth=(value:number)=>Math.min(Math.max(360,value),600);
+  const clampWidth=(value:number)=>Math.min(Math.max(420,value),760);
   return <aside id="assistant-workspace" ref={panel} className="assistant-workspace" aria-label="Tanya AI"
     onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close()}}}>
     <div className="assistant-resizer" role="separator" aria-orientation="vertical" aria-label="Lebar panel asisten"
-      aria-valuemin={360} aria-valuemax={600} aria-valuenow={width} tabIndex={0} title="Seret atau gunakan tombol panah"
+      aria-valuemin={420} aria-valuemax={760} aria-valuenow={width} tabIndex={0} title="Seret atau gunakan tombol panah"
       onPointerDown={event=>{resizeStart.current={x:event.clientX,width:panel.current?.offsetWidth??width};event.currentTarget.setPointerCapture(event.pointerId)}}
       onPointerMove={event=>{if(event.currentTarget.hasPointerCapture(event.pointerId)&&resizeStart.current)resize(clampWidth(resizeStart.current.width+resizeStart.current.x-event.clientX))}}
       onKeyDown={event=>{
-        if(event.key==='Home'){event.preventDefault();resize(384)}
+        if(event.key==='Home'){event.preventDefault();resize(540)}
         if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();resize(clampWidth(width+(event.key==='ArrowLeft'?20:-20)))}
       }}/>
     <header className="assistant-header">
@@ -587,7 +587,8 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       </div>
     </header>
     <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
-    <AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} open={promptsOpen} setOpen={setPromptsOpen} disabled={busy||fileBusy} select={selectPrompt}/>
+    {promptsOpen&&<AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} disabled={busy||fileBusy} select={selectPrompt}/>}
+    {!promptsOpen&&<button type="button" className="assistant-prompt-reopen" disabled={busy||fileBusy} onClick={()=>setPromptsOpen(true)}>Pilih contoh prompt lainnya</button>}
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
     {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
