@@ -864,7 +864,11 @@ try {
   }
   assert.equal(await advancedToggle.getAttribute('aria-expanded'),'false');
   await advancedToggle.click();
-  for(const name of ['Informasi proyek','Penagihan dan dokumen','Department dan penanggung jawab'])await snapshot.getByRole('group',{name,exact:true}).waitFor();
+  const expectedFilterGroups=['Informasi proyek','Status dan risiko','Department dan penanggung jawab'];
+  for(const name of expectedFilterGroups)await snapshot.getByRole('group',{name,exact:true}).waitFor({state:'visible'});
+  const advancedGroups=snapshot.locator('.portfolio-filter-grid fieldset.portfolio-filter-section');
+  assert.equal(await advancedGroups.count(),expectedFilterGroups.length);
+  assert.deepEqual(await advancedGroups.locator('legend').allTextContents(),expectedFilterGroups,'Advanced dashboard filters retain all three ordered groups');
   await chooseFilter('Project Manager',['QA PM B']);
   await chooseFilter('Divisi',['QA Division']);
   assert.equal(await filterTrigger('Project Manager').innerText(),'Semua');
@@ -1149,7 +1153,11 @@ try {
   assert.equal(await metric('Capaian target periode').innerText(),'—');
   await portfolioSummary.getByText('Total sisa positif per proyek · sebagian data belum tersedia',{exact:true}).waitFor();
   await riskChart.getByText('Belum ada BA positif',{exact:true}).waitFor();
-  await riskChart.getByText(/1 proyek belum memiliki pasangan nilai lengkap/).waitFor();
+  assert.equal(await riskChart.locator('.collection-risk-ring-label strong').innerText(),'—','Unknown finance must not display a zero-percent positive balance');
+  const missingRiskButtons=riskChart.locator('button.collection-risk-card');
+  assert.ok(await missingRiskButtons.count()>0);
+  for(const card of await missingRiskButtons.all())assert.equal(await card.isDisabled(),true,'Unknown amounts must not be drillable as positive BA');
+  assert.equal(await riskChart.locator('svg circle[pathLength]').count(),0,'Unknown amounts must not plot a positive-balance segment');
   for(const name of ['Status proyek · Belum tersedia','Status penagihan · QA Unknown','Kelengkapan dokumen · Kode 0'])assert.equal(await statusChoice(name).locator('strong').innerText(),'1 · 100%');
   await statusChoice('Kelengkapan dokumen · Kode 0').click();
   await expectPortfolioCount(1,1);
