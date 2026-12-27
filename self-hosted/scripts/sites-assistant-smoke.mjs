@@ -1331,7 +1331,9 @@ try {
   await assertUnifiedProjects();
   await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
   await pool.query('INSERT INTO project_members(project_id,user_id) VALUES($1,$2)',[project.id,members.rows[0].id]);
-  const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data});
+  // Playwright may see ECONNRESET when an idle loopback connection is reused.
+  // Retry only safe reads; mutations and all HTTP status/content assertions stay single-shot.
+  const send=(path,method='GET',data)=>page.request.fetch(origin+path,{method,headers:{Origin:origin},data,maxRetries:method==='GET'?2:0});
   const ok=async response=>{assert.ok(response.ok(),await response.text());return response.json()};
   const mom=randomUUID();
   const riskId=randomUUID();

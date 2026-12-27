@@ -86,14 +86,14 @@ try{
  await book.locator('form').getByRole('button',{name:'Simpan catatan'}).click();
  preview=page.getByRole('dialog',{name:'Konfirmasi catatan baru'});
  await preview.getByRole('button',{name:'Simpan catatan'}).click();
- await book.getByText('New week log',{exact:true}).waitFor();
+ await book.locator('table').getByText('New week log',{exact:true}).waitFor();
  assert.equal(writes[4].week,3);
  assert.ok((await book.getByText('New week log',{exact:true}).locator('..').textContent()).includes('Minggu Ini'));
  assert.ok((await book.getByText('Current saved issue',{exact:true}).locator('..').textContent()).includes('Minggu Sebelumnya'));
  assert.equal(await book.getByText('Existing issue',{exact:true}).count(),0);
  preview=await add('Second same week','23/01/2027');
  await preview.getByRole('button',{name:'Simpan catatan'}).click();
- await book.getByText('Second same week',{exact:true}).waitFor();
+ await book.locator('table').getByText('Second same week',{exact:true}).waitFor();
  assert.equal(writes[5].week,3);
  assert.equal(records.get(3).data.entries.length,2);
  await book.getByRole('button',{name:'Tambah catatan'}).click();
@@ -112,7 +112,7 @@ try{
  assert.ok(workbook.getWorksheet('Pratinjau Log Book').getColumn(3).values.includes('Current saved issue'));
  const sheet=workbook.getWorksheet('Log Book');assert.ok(sheet.getRow(1).values.includes('WBS UID'));
  await page.goto(url+'?readonly=true');
- await book.getByText('New week log',{exact:true}).waitFor();
+ await book.locator('table').getByText('New week log',{exact:true}).waitFor();
  assert.equal(await book.getByRole('button',{name:'Ubah New week log'}).count(),0);
  await page.goto(url+'?week=0');
  await book.getByText('Old note',{exact:true}).waitFor();

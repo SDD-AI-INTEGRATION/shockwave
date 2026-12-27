@@ -70,17 +70,65 @@ export function logbookWbsOptions(operations:Record<string,unknown>|undefined):L
   // Ambiguous malformed WBS identifiers cannot be offered as a new relation.
   return all.filter(option=>all.filter(row=>row.uid===option.uid).length===1);
 }
-/** Read-only text projection; original report HTML and image data remain untouched. */
+/**
+ * Read-only text projection, not sanitized HTML. Tokenize legacy markup without
+ * a DOM or any executable sink; literal and decoded angle brackets cannot
+ * become markup. Original report HTML and image data remain untouched.
+ */
 export function legacyLogbookText(value:unknown):string{
   if(typeof value!=='string')return '';
   const named:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
-  return value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,'').replace(/<img\b[^>]*>/gi,'[Gambar tersimpan di arsip sumber]')
-    .replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6]|tr)\b[^>]*>/gi,'\n').replace(/<[^>]+>/g,'')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(match,key:string)=>{
+  const output:string[]=[];
+  const blockNames=new Set(['p','div','br','li','ul','ol','h1','h2','h3','h4','h5','h6','tr']);
+  let blockedTag='';
+  const appendText=(text:string)=>{
+    if(blockedTag)return;
+    const decoded=text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(match,key:string)=>{
       if(key[0]!=='#')return named[key.toLowerCase()]??match;
       const n=key[1]?.toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));
       return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):match;
-    }).replace(/\n{3,}/g,'\n\n').trim();
+    });
+    // Text comparisons remain legible, while malformed tags and entity-decoded
+    // brackets are inert even if a future caller accidentally treats this as HTML.
+    output.push(Array.from(decoded,char=>char==='<'?'‹':char==='>'?'›':char).join(''));
+  };
+  let cursor=0;
+  while(cursor<value.length){
+    if(value[cursor]!=='<'){
+      const next=value.indexOf('<',cursor);
+      const end=next<0?value.length:next;
+      appendText(value.slice(cursor,end));cursor=end;continue;
+    }
+    if(value.startsWith('<!--',cursor)){
+      const end=value.indexOf('-->',cursor+4);
+      cursor=end<0?value.length:end+3;continue;
+    }
+    // Scan one lexical tag, respecting quoted attributes. Reject a nested
+    // opening bracket outside quotes rather than joining partial tag names.
+    let end=cursor+1,quote='';
+    for(;end<value.length;end++){
+      const ch=value[end];
+      if(quote){if(ch===quote)quote='';continue}
+      if(ch==='"'||ch==="'"){quote=ch;continue}
+      if(ch==='>'||ch==='<')break;
+    }
+    if(end>=value.length||quote){
+      appendText(value.slice(cursor));break;
+    }
+    if(value[end]!=='>' ){
+      appendText(value.slice(cursor,end));cursor=end;continue;
+    }
+    const token=value.slice(cursor+1,end);
+    const tag=/^(\/?)([a-z][a-z0-9:-]*)(?=[\s/]|$)/i.exec(token);
+    if(!tag){appendText(value[cursor]);cursor++;continue}
+    cursor=end+1;
+    const name=tag[2].toLowerCase(),closing=tag[1]==='/';
+    if(blockedTag){if(closing&&name===blockedTag)blockedTag='';continue}
+    if(name==='script'||name==='style'){if(!closing)blockedTag=name;continue}
+    if(name==='img'&&!closing)output.push('[Gambar tersimpan di arsip sumber]');
+    else if(blockNames.has(name))output.push('\n');
+  }
+  return output.join('').replace(/\n{3,}/g,'\n\n').trim();
 }
 export function legacyIssueEntries(operations:Record<string,unknown>|undefined,week=600):LogbookDisplayEntry[]{
   const d=operations as {project?:{start?:string};report?:{kendala?:Record<string,unknown>[]}}|undefined;

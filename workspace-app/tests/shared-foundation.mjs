@@ -442,3 +442,27 @@ test('v142 special BA templates are packaged in the shared self-hosted workspace
     assert.equal(bytes.subarray(0,2).toString(),'PK',file+' must be a real DOCX package');
   }
 });
+
+test('legacy Log Book text tokenizes malformed markup without emitting HTML elements',async ()=>{
+  const {legacyLogbookText,legacyNoteEntries}=await bundledCanonical('logbook');
+  const original='<p><b>Catatan &amp; pengujian</b><img src="data:image/png;base64,AAAA" alt="a > b"/></p><script>doNotShow()</script><style>doNotShowCSS</style>';
+  const text=legacyLogbookText(original);
+  assert.ok(text.includes('Catatan & pengujian'));
+  assert.ok(text.includes('[Gambar tersimpan di arsip sumber]'));
+  assert.ok(!text.includes('doNotShow')&&!text.includes('base64'));
+  for(const input of [
+    '<scr<script>ipt>alert(1)</scr</script>ipt>',
+    '<script>alert(1)','<img src="broken','<sCrIpT x=">">payload</SCRIPT>',
+    '&lt;script&gt;alert(1)&lt;/script&gt;','&#60;img src=x onerror=alert(1)&#62;',
+    '&#x3c;svg onload=alert(1)&#x3e;','ordinary < comparison > literal',
+    '<!-- <script>hidden</script> -->visible',
+  ]){
+    const output=legacyLogbookText(input);
+    assert.ok(!/[<>]/.test(output),'No raw markup brackets: '+input);
+  }
+  assert.equal(legacyLogbookText('ordinary < comparison > literal'),'ordinary ‹ comparison › literal');
+  assert.equal(legacyLogbookText('<p>First</p><p>Second</p>'),'First\n\nSecond');
+  const operations={project:{start:'2027-01-01'},report:{weeks:{0:{ket:original}}}};
+  assert.equal(legacyNoteEntries(operations,0)[0].result,text);
+  assert.equal(operations.report.weeks[0].ket,original,'Original source is not modified');
+});
