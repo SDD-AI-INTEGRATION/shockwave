@@ -12,6 +12,7 @@ import { Button, api, FieldLabel, ConfirmDialog, Dialog, DataTable, dateLabel, E
 
 export function useWeeklyLogbook(projectId:string,baseWeek:number|undefined,{latest=false,maxWeek=600,statusWeek=baseWeek}:{latest?:boolean;maxWeek?:number;statusWeek?:number}={}){
   const [attempt,setAttempt]=useState(0);
+  const enabled=Boolean(projectId&&baseWeek!==undefined);
   const [index,setIndex]=useState<{projectId:string;rows:LogbookProjectRecord[];error?:string;attempt:number}>();
   const projectIndex=index?.projectId===projectId?index.rows:[];
   const latestWeek=Math.max(statusWeek??0,...projectIndex.filter(row=>row.version>0&&row.week<=maxWeek).map(row=>row.week));
@@ -20,13 +21,13 @@ export function useWeeklyLogbook(projectId:string,baseWeek:number|undefined,{lat
   const previousId=projectId&&week!==undefined&&week>0?logbookId(projectId,week-1):'';
   const [state,setState]=useState<{id:string;record?:SavedLogbook;previous?:SavedLogbook;error?:string}>();
   useEffect(()=>{
-    if(!projectId||baseWeek===undefined)return;
+    if(!enabled)return;
     let canceled=false;
     api<LogbookProjectRecord[]>('/documents/logbook/project-index/'+projectId).then(rows=>{
       if(!canceled)setIndex({projectId,rows,attempt});
     }).catch(error=>{if(!canceled)setIndex({projectId,rows:[],error:error.message,attempt})});
     return ()=>{canceled=true};
-  },[projectId,baseWeek,attempt]);
+  },[projectId,enabled,attempt]);
   useEffect(()=>{
     if(!id)return;
     let canceled=false;
@@ -41,14 +42,13 @@ export function useWeeklyLogbook(projectId:string,baseWeek:number|undefined,{lat
   const historyLoading=!!id&&(index?.projectId!==projectId||index.attempt!==attempt);
   const historyError=index?.projectId===projectId?index.error:undefined;
   const records=[...projectIndex.filter(row=>row.week!==record?.data.week&&row.week!==previous?.data.week),
-    ...[record,previous].flatMap(row=>row?[{week:row.data.week,version:row.version,entries:row.data.entries,legacyDeleted:row.data.legacyDeleted}]:[])];
+    ...[record,previous].flatMap(row=>row?[{week:row.data.week,version:row.version,ownerId:row.ownerId,entries:row.data.entries,legacyDeleted:row.data.legacyDeleted}]:[])];
   const trackedIssues=records.flatMap(row=>row.entries.filter(entry=>entry.type==='Issue').map(entry=>({...entry,originWeek:row.week})));
   const reportEntries:LogbookDisplayEntry[]=[...(record?.data.entries??[]).map(entry=>({...entry,originWeek:week})),
     ...trackedIssues.filter(entry=>(entry.originWeek??0)<(week??0)&&entry.status!=='Done')];
-  function mergedReportEntries(operations:Record<string,unknown>|undefined,targetWeek=week??0){
-    const own=records.find(row=>row.week===targetWeek);
-    return [...(own?.entries??[]).map(entry=>({...entry,originWeek:targetWeek})),
-      ...mergeLegacyProjections(operations,records,targetWeek).filter(row=>row.originWeek===targetWeek)];
+  function mergedReportEntries(operations:Record<string,unknown>|undefined){
+    const own=records.flatMap(row=>row.entries.map(entry=>({...entry,originWeek:row.week})));
+    return [...own,...mergeLegacyProjections(operations,records)].sort((a,b)=>b.date.localeCompare(a.date));
   }
   function reload(){setState(undefined);setAttempt(value=>value+1)}
   async function loadOrigin(originWeek:number){return api<SavedLogbook>('/documents/logbook/'+logbookId(projectId,originWeek))}
@@ -59,11 +59,10 @@ export function useWeeklyLogbook(projectId:string,baseWeek:number|undefined,{lat
   async function save(entries:LogbookEntry[]){if(!record)throw new Error('Muat ulang Log Book sebelum menyimpan.');await saveOrigin(record,entries)}
   return {week,latestWeek,record,previous,error,reload,save,projectIndex,records,trackedIssues,reportEntries,mergedReportEntries,historyLoading,historyError,loadOrigin,saveOrigin};
 }
-export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,canCreate=editable,historyEditable=editable,deleteEditable=editable,title="Log Book",showOlderHistory=false,operations,logbook,notify,onSaved,onWeekAdvanced,projectEnd}:{
-  week:number;weekDate?:string;projectStart?:string;maxWeek?:number;canCreate?:boolean;editable:boolean;historyEditable?:boolean;deleteEditable?:boolean;title?:string;showOlderHistory?:boolean;operations?:Record<string,unknown>;logbook:ReturnType<typeof useWeeklyLogbook>;notify:(message:string)=>void;onSaved?:()=>void;onWeekAdvanced?:(week:number)=>void;projectEnd?:string;
+export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,canCreate=editable,historyEditable=editable,deleteEditable=editable,userId,isAdmin=true,title="Log Book",operations,logbook,notify,onSaved,onWeekAdvanced,projectEnd}:{
+  week:number;weekDate?:string;projectStart?:string;maxWeek?:number;canCreate?:boolean;editable:boolean;historyEditable?:boolean;deleteEditable?:boolean;userId?:string;isAdmin?:boolean;title?:string;operations?:Record<string,unknown>;logbook:ReturnType<typeof useWeeklyLogbook>;notify:(message:string)=>void;onSaved?:()=>void;onWeekAdvanced?:(week:number)=>void;projectEnd?:string;
 }){
   const headingId=useId();
-  const [showOlder,setShowOlder]=useState(false);
   const importInput=useRef<HTMLInputElement>(null);
   const [source,setSource]=useState<SavedLogbook|null>(null);
   const [form,setForm]=useState<LogbookEntry|null>(null);
@@ -72,19 +71,22 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [fileBusy,setFileBusy]=useState(false);
-  const rows=logbook.record?.data.entries??[];
-  const previousRows=logbook.previous?.data.entries??[];
   const wbs=logbookWbsOptions(operations);
-  const legacy=mergeLegacyProjections(operations,logbook.records,week);
-  const sorted:LogbookDisplayEntry[]=[
-    ...rows.map(row=>({...row,originWeek:week})),...previousRows.map(row=>({...row,originWeek:week-1})),
-    ...legacy.filter(row=>row.originWeek===week||week>0&&row.originWeek===week-1)
-  ].sort((a,b)=>(b.originWeek??0)-(a.originWeek??0)||b.date.localeCompare(a.date));
-  const older=[...logbook.projectIndex.filter(record=>record.week<week-1).flatMap(record=>record.entries.map(entry=>({...entry,originWeek:record.week}))),...legacy.filter(row=>(row.originWeek??0)<week-1)].sort((a,b)=>b.date.localeCompare(a.date));
-  function allowed(row:LogbookDisplayEntry){
+  const legacy=mergeLegacyProjections(operations,logbook.records);
+  const sorted:LogbookDisplayEntry[]=[...logbook.records.flatMap(record=>record.entries.map(entry=>({...entry,originWeek:record.week}))),...legacy].sort((a,b)=>b.date.localeCompare(a.date)||(b.originWeek??0)-(a.originWeek??0));
+  const fileNames=(row:LogbookDisplayEntry)=>row.files??row.fileRefs??[];
+  async function openAttachment(row:LogbookDisplayEntry,fileId:string){
+    setError('');
+    try{
+      const file=row.files?.find(item=>item.id===fileId)??(await logbook.loadOrigin(row.originWeek??week)).data.entries.find(item=>item.id===row.id)?.files?.find(item=>item.id===fileId);
+      if(!file)throw new Error('Lampiran tidak lagi tersedia.');
+      downloadLogFile(file);
+    }catch(error){setError((error as Error).message);}
+  }
+  function allowed(row:LogbookDisplayEntry,action:'update'|'delete'='update'){
     if(row.legacy&&!row.legacyKey)return false;
     const version=logbook.records.find(record=>record.week===row.originWeek)?.version??0;
-    return version?historyEditable:canCreate&&historyEditable;
+    return action==='delete'?deleteEditable&&(version>0||canCreate)&&(isAdmin||!row.legacy&&(row.createdBy??row.authorId)===userId):version?historyEditable:canCreate&&historyEditable;
   }
   async function edit(row:LogbookDisplayEntry){
     if(!allowed(row)||busy||form||logbook.historyLoading||logbook.historyError)return;
@@ -100,12 +102,12 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
     {id:'activity',label:'Aktivitas',sort:row=>row.activity,render:row=><><strong>{row.activity}</strong><small className="muted block">{row.originWeek===week?"Minggu Ini":row.originWeek===week-1?"Minggu Sebelumnya":"Minggu "+row.originWeek}</small></>},
     {id:'wbs',label:'WBS Terkait',sort:row=>row.wbsCode??'',render:row=>[row.wbsCode,row.wbsName].filter(Boolean).join(' ')||row.wbsUid||'-'},
     {id:'result',label:'Catatan',sort:row=>[row.result,''].filter(Boolean).join(' '),render:row=><span className="pre-wrap">{[row.result,''].filter(Boolean).join('\n')||'—'}</span>},
-    {id:'files',label:'Lampiran File',sort:row=>(row.files??[]).map(file=>file.name).join(' '),render:row=>row.files?.length?<div className="logbook-files">{row.files.map(file=><button type="button" className="table-link" key={file.id} onClick={()=>downloadLogFile(file)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
+    {id:'files',label:'Lampiran File',sort:row=>fileNames(row).map(file=>file.name).join(' '),render:row=>fileNames(row).length?<div className="logbook-files">{fileNames(row).map(file=><button type="button" className="table-link" key={file.id} onClick={()=>void openAttachment(row,file.id)}><Paperclip size={13}/> {file.name}</button>)}</div>:'—'},
   ];
-  if(canCreate||historyEditable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
-    !allowed(row)?<span className="muted">Baca saja</span>:<div className="heading-actions logbook-row-actions">
-      <button type="button" className="icon-button" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Ubah '+row.activity} title="Ubah" onClick={()=>void edit(row)}><NavIcon name="edit"/></button>
-      {deleteEditable&&<button type="button" className="icon-button danger-text" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Hapus '+row.activity} title="Hapus" onClick={()=>{setError('');setRemove(row)}}><NavIcon name="trash"/></button>}
+  if(canCreate||historyEditable||deleteEditable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
+    !allowed(row)&&!allowed(row,'delete')?<span className="muted">Baca saja</span>:<div className="heading-actions logbook-row-actions">
+      {allowed(row)&&<button type="button" className="icon-button" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Ubah '+row.activity} title="Ubah" onClick={()=>void edit(row)}><NavIcon name="edit"/></button>}
+      {allowed(row,'delete')&&<button type="button" className="icon-button danger-text" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Hapus '+row.activity} title="Hapus" onClick={()=>{setError('');setRemove(row)}}><NavIcon name="trash"/></button>}
     </div>});
   function add(){
     setError('');
@@ -148,7 +150,7 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
     }catch(error){setError((error as Error).message);setBusy(false)}
   }
   async function deleteRow(){
-    if(!remove||busy||!deleteEditable||!allowed(remove)||logbook.historyLoading||logbook.historyError)return;
+    if(!remove||busy||!deleteEditable||!allowed(remove,'delete')||logbook.historyLoading||logbook.historyError)return;
     setBusy(true);setError('');
     try{
       const origin=await logbook.loadOrigin(remove.originWeek??week);
@@ -176,9 +178,9 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
     }catch(e){setError((e as Error).message)}
     finally{setFileBusy(false)}
   }
-  const formTitle=form&&source?'Ubah catatan Log Book':'Tambah catatan Log Book';
+  const formTitle=form&&source?'Ubah Log':'Tambah Log';
   return <section className="panel weekly-logbook" aria-labelledby={headingId}>
-    <div className="table-heading spaced"><div><h2 id={headingId}>{title}</h2><p>Minggu {week}{weekDate?' · '+dateLabel(weekDate):''}</p></div>
+    <div className="table-heading spaced"><div><h2 id={headingId}>{title}</h2></div>
       {logbook.record&&<div className="heading-actions">
         <ActionMenu label="Excel" icon={<FormatIcon format="Excel"/>} disabled={busy||!!form} items={[
           {id:'export',label:'Ekspor Excel',icon:<FormatIcon format="Excel"/>,run:()=>void processWorkbook()},
@@ -187,7 +189,7 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
         {canCreate||editable?<><input ref={importInput} hidden type="file" accept=".xlsx" disabled={busy||!!form} aria-label="Impor Log Book Excel" onChange={event=>{
           const file=event.target.files?.[0];event.target.value='';if(file)void processWorkbook(file);
         }}/>
-        <Button className="button primary" disabled={busy||!!form} onClick={add}><Plus size={16}/> Tambah catatan</Button></>:null}
+        <Button className="button primary" disabled={busy||!!form} onClick={add}><Plus size={16}/> Tambah Log</Button></>:null}
       </div>}
     </div>
     {form&&<form className="padded logbook-edit" onSubmit={submit}>
@@ -198,7 +200,8 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
         <label className="span-full">WBS Terkait<SearchableSelect label="WBS Terkait" value={form.wbsUid??''} emptyLabel="Tidak terkait WBS" legacyLabel={[form.wbsCode,form.wbsName,form.wbsUid].filter(Boolean).join(' ')} options={[{id:'',label:'Tidak terkait WBS'},...wbs.map(item=>({id:item.uid,label:item.code+' '+item.name}))]} onChange={uid=>{const option=wbs.find(item=>item.uid===uid);setForm({...form,wbsUid:option?.uid,wbsCode:option?.code,wbsName:option?.name})}}/></label>
         <label className="span-full">Catatan<Textarea rows={3} placeholder="12 skenario lulus, satu temuan ditindaklanjuti." value={form.result} maxLength={2000} onChange={e=>setForm({...form,result:e.target.value})}/></label>
         <div className="span-full">
-          <label className="field">Lampiran File <small className="muted">hasil-pengujian.pdf</small><input type="file" multiple disabled={fileBusy||busy||(form.files?.length??0)>=3} onChange={event=>{
+          <label className="logbook-upload-zone" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();if(!busy&&!fileBusy&&(form.files?.length??0)<3)void attach(Array.from(event.dataTransfer.files));}}>
+            <FileUp size={23} aria-hidden="true"/><strong>Lampiran File</strong><span>Seret file ke sini atau klik untuk memilih</span><input type="file" aria-label="Lampiran File" multiple disabled={fileBusy||busy||(form.files?.length??0)>=3} onChange={event=>{
             void attach(Array.from(event.target.files??[]));event.target.value='';
           }}/></label>
           <small className="muted">Maksimal 3 file per catatan, 2 MB per file.</small>
@@ -212,7 +215,7 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
       <div className="heading-actions space-top"><Button className="button" type="button" disabled={busy||fileBusy} onClick={()=>{setForm(null);setSource(null);setError('')}}>Batal</Button><Button className="button primary" disabled={busy||fileBusy}>{busy?'Menyimpan…':'Simpan catatan'}</Button></div>
     </form>}
     {logbook.error?<div className="padded"><ErrorBox message={logbook.error}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>
-    :logbook.record?<> {logbook.historyLoading&&<p className="padded muted" role="status">Memuat riwayat issue...</p>}{logbook.historyError&&<ErrorBox message={'Riwayat issue belum dimuat: '+logbook.historyError}/>}<DataTable hideSearchScope rows={showOlder?[...sorted,...older]:sorted} columns={table} rowKey={row=>(row.originWeek??week)+':'+row.id} empty="Belum ada aktivitas yang sesuai."/>{older.length>0&&<div className="padded"><Button className="button" aria-expanded={showOlder} onClick={()=>setShowOlder(value=>!value)}>{showOlder?"Sembunyikan riwayat lebih lama":"Tampilkan riwayat lebih lama"} ({older.length})</Button></div>} </> :<p className="padded muted" role="status">Memuat Log Book…</p>}
+    :logbook.record?<> {logbook.historyLoading&&<p className="padded muted" role="status">Memuat riwayat issue...</p>}{logbook.historyError&&<ErrorBox message={'Riwayat issue belum dimuat: '+logbook.historyError}/>}<DataTable hideSearchScope rows={sorted} columns={table} rowKey={row=>(row.originWeek??week)+':'+row.id} empty="Belum ada aktivitas yang sesuai."/> </> :<p className="padded muted" role="status">Memuat Log Book…</p>}
     {error&&!form&&<div className="padded"><ErrorBox message={error}/><Button className="button" onClick={()=>{setError('');logbook.reload()}}>Muat ulang Log Book</Button></div>}
     {pendingAdd&&<Dialog title="Konfirmasi catatan baru" close={()=>{if(!busy)setPendingAdd(null)}}><div className="fields">
       <p>Minggu tujuan: <strong>{pendingAdd.week}</strong></p>

@@ -266,7 +266,7 @@ try {
   await page.getByRole("status").filter({ hasText: "Perubahan tersimpan" }).waitFor();
   await page.getByRole("link", { name: "logbook-fixture.pdf", exact: true }).waitFor();
   await page
-    .getByRole("button", { name: "Daftar risiko", exact: true })
+    .getByRole("button", { name: /^Daftar Risiko$/i })
     .click();
   await page.getByLabel("Prepared by", { exact: true }).fill("QA Manager");
   await page.getByLabel("Tanggal register", { exact: true }).fill("2026-11-17");

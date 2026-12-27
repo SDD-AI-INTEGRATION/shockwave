@@ -1,4 +1,4 @@
-import {Eye, FileText, Archive} from 'lucide-react';
+import {Eye, Archive} from 'lucide-react';
 
 import {snapshotConclusionClass,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotDateLabel,snapshotProjectAge,snapshotAgeRisk} from '../../../packages/shared/snapshot-table';
@@ -27,8 +27,8 @@ const note=(row:SnapshotRow,previous:boolean)=>previous
 // Sorting is controlled by the caller so exports and drawer navigation use the
 // same complete ordered rows, independently of pagination or hidden columns.
 export function WeeklyReportLink({id,name}:{id:string;name:string}){
-  return <a className="icon-button" target="_blank" rel="noopener" href={'#operations/'+encodeURIComponent(id)+'/report'}
-    title="Buka laporan mingguan di Operasional" aria-label={'Buka laporan mingguan di Operasional · '+name} onClick={event=>event.stopPropagation()}><Eye size={17} aria-hidden="true"/></a>;
+  return <a className="icon-button" target="_blank" rel="noopener" href={'#operations/'+encodeURIComponent(id)+'/detail'}
+    title="Buka Detail Operasional" aria-label={'Buka Detail Operasional · '+name} onClick={event=>event.stopPropagation()}><Eye size={17} aria-hidden="true"/></a>;
 }
 
 export function snapshotTableColumns({openDetail,linkedAvailable,archiveProject,weeklyReportAvailable,year,admin}:SnapshotTableOptions):Column<SnapshotRow>[] {
@@ -61,8 +61,8 @@ export function snapshotTableColumns({openDetail,linkedAvailable,archiveProject,
     {id:'last-week',label:'Keterangan Minggu Lalu',className:'col-portfolio-note',sortable:true,render:row=>note(row,true)},
     {id:'note',label:'Keterangan Saat Ini',className:'col-portfolio-note',sortable:true,render:row=>note(row,false)},
     {id:'detail',label:'Aksi',className:admin?'col-table-actions':undefined,render:row=><div className="row-actions">
-      {row.project_id&&weeklyReportAvailable?.(row.project_id)&&<WeeklyReportLink id={row.project_id} name={source(row,2)}/>}
-      <Button type="button" className="icon-button" onClick={event=>{event.stopPropagation();openDetail(row)}} aria-label={'Detail proyek '+row.project_code} title="Detail proyek"><FileText size={16} aria-hidden="true"/></Button>
+      {row.project_id&&weeklyReportAvailable?.(row.project_id)?<WeeklyReportLink id={row.project_id} name={source(row,2)}/>:
+      <Button type="button" className="icon-button" onClick={event=>{event.stopPropagation();openDetail(row)}} aria-label={'Detail proyek '+row.project_code} title="Detail proyek"><Eye size={17} aria-hidden="true"/></Button>}
       {archiveProject&&row.project_id&&linkedAvailable(row)&&<Button type="button" className="icon-button" onClick={event=>{event.stopPropagation();archiveProject(row.project_id!)}} aria-label={'Arsipkan '+source(row,2)} title="Arsipkan proyek"><Archive size={16} aria-hidden="true"/></Button>}
     </div>},
   ];

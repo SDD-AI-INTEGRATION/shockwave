@@ -436,7 +436,7 @@ try {
   assert.equal(await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
   await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).waitFor();
-  for(const title of ['Pembagian target','Usia Proyek','BA per periode','Proyek per pilar dan subpilar','Status operasional'])
+  for(const title of ['Pembagian target','Usia Proyek','BA per periode','Proyek per pilar dan subpilar','Status proyek','Status penagihan','Kelengkapan dokumen'])
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
   await page.goto(origin+'/#projects');

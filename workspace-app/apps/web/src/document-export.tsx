@@ -235,7 +235,7 @@ function captureStyles(){
   return {nodes,styles};
 }
 
-export async function buildDocumentPdf(element:HTMLElement,name:string){
+export async function buildDocumentPdf(element:HTMLElement,name:string,previewClass?:string){
   await awaitDocumentLogos(element);
   const [{default:html2canvas},{jsPDF}]=await Promise.all([import('html2canvas'),import('jspdf')]);
   const documentPage=documentSettings(element);
@@ -247,6 +247,7 @@ export async function buildDocumentPdf(element:HTMLElement,name:string){
   host.style.width=contentWidth+'mm';
   host.setAttribute('aria-hidden','true');
   const copy=element.cloneNode(true) as HTMLElement;
+  if(previewClass)copy.classList.add(previewClass);
   copy.style.removeProperty('zoom');
   copy.style.removeProperty('padding');
   copy.querySelectorAll('[data-no-export]').forEach(node=>node.remove());

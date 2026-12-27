@@ -1,11 +1,12 @@
 import {snapshotOperationalCategory,snapshotTotal,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
-import {Pill} from './ui';
+
+import {BriefcaseBusiness,ReceiptText,Files} from 'lucide-react';
 
 const groups=[
-  {field:'status',title:'Status proyek',feature:'Aktif',colors:{Selesai:'var(--muted)',Aktif:'var(--green)'}},
-  {field:'billing',title:'Status penagihan',feature:'Tidak',colors:{Ya:'var(--green)',Tidak:'var(--amber)'}},
-  {field:'docs',title:'Kelengkapan dokumen',feature:'Lengkap',colors:{Lengkap:'var(--green)',PKS:'var(--accent)',SPK:'var(--blue)','Kode 0':'var(--muted)'}},
+  {field:'status',title:'Status proyek',feature:'Aktif',colors:{Selesai:'color-mix(in srgb,var(--focus) 35%,var(--panel))',Aktif:'var(--focus)'}},
+  {field:'billing',title:'Status penagihan',feature:'Tidak',colors:{Ya:'var(--focus)',Tidak:'color-mix(in srgb,var(--focus) 35%,var(--panel))'}},
+  {field:'docs',title:'Kelengkapan dokumen',feature:'Lengkap',colors:{Lengkap:'var(--focus)',PKS:'color-mix(in srgb,var(--focus) 72%,var(--panel))',SPK:'color-mix(in srgb,var(--focus) 45%,var(--panel))','Kode 0':'color-mix(in srgb,var(--focus) 20%,var(--panel))'}},
 ] as const;
 type Field=typeof groups[number]['field'];
 export type SnapshotStatusDrill={field:Field;category:string};
@@ -20,8 +21,7 @@ const decimalNumber=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
 
 export function SnapshotOperationalChart({scope,active,choose,financeAccess=true,showContract=false}:{scope:SnapshotRow[];active?:SnapshotStatusDrill;choose:(choice:SnapshotStatusDrill)=>void;isActiveReport?:boolean;financeAccess?:boolean;showContract?:boolean}){
   const total=scope.length;
-  return <section className="panel padded portfolio-breakdown" aria-label="Status operasional">
-    <h3>Status operasional</h3>
+  return <section className="portfolio-breakdown portfolio-operational-group" aria-label="Status operasional">
     <div className="portfolio-card-grid">
       {groups.filter(group=>financeAccess||group.field!=='billing').map(({field,title,feature,colors})=>{
         const grouped=new Map<string,SnapshotRow[]>(Object.keys(colors).map(label=>[label,[]]));
@@ -36,13 +36,13 @@ export function SnapshotOperationalChart({scope,active,choose,financeAccess=true
         const featuredCount=featured?.count??0;
         const color=(label:string)=>Object.hasOwn(colors,label)?(colors as Record<string,string>)[label]:'var(--muted)';
         return <article key={field} className="panel portfolio-panel portfolio-operational">
-          <h4>{title}</h4>
+          <h4>{field==='status'?<BriefcaseBusiness size={17}/>:field==='billing'?<ReceiptText size={17}/>:<Files size={17}/>} {title}</h4>
           <div className="portfolio-operational-kpi"><strong>{featured?.contract??decimalNumber.format(percent(featuredCount,total))+'%'}</strong><span>{showContract?'Kontrak porsi · ':''}{feature} · {featuredCount} dari {total} proyek</span></div>
           {total>0&&<div className="portfolio-operational-bar" aria-hidden="true">{categories.filter(({count})=>count>0).map(({label,count})=><i key={label} style={{width:percent(count,total)+'%',background:color(label)}}/>)}</div>}
           {categories.map(({label,count,contract})=>{
             const choice={field,category:label},selected=sameSnapshotStatus(active,choice);
             return <button key={label} type="button" className="portfolio-choice" aria-label={snapshotStatusLabel(choice)} aria-description={contract===null?undefined:dashboardWholeNumber.format(count)+' proyek. Kontrak porsi '+contract} aria-pressed={selected} disabled={!count&&!selected} onClick={()=>choose(choice)}>
-              {field==='status'&&(label==='Aktif'||label==='Selesai')?<Pill dot tone={label==='Aktif'?'green':'neutral'}>{label}</Pill>:<><i className="portfolio-status-dot" style={{background:color(label)}} aria-hidden="true"/><span>{label}</span></>}
+              <i className="portfolio-status-dot" style={{background:color(label)}} aria-hidden="true"/><span>{label}</span>
               <strong>{dashboardWholeNumber.format(count)} · {contract??decimalNumber.format(percent(count,total))+'%'}</strong>
             </button>;
           })}

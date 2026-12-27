@@ -2,6 +2,8 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {OperationsProjectDetail} from '../../apps/web/src/operations-project-detail';
 import {SnapshotProjectDetail} from '../../apps/web/src/snapshot-project-detail';
+import {ProjectDrawer} from '../../apps/web/src/projects';
+import {projectCatalog} from '../../packages/shared/project-entry';
 import '../../apps/web/src/styles.css';
 import '../../apps/web/src/operations-detail.css';
 const role=new URLSearchParams(location.search).get('role');
@@ -11,4 +13,4 @@ const row={source_row:2,project_code:'QA-OPS-01',project_id:project.id,pm_unit:p
 const period={id:'qa-report',year:2027,month:3,revision:1,created_at:'2027-03-01T00:00:00Z'};
 (window as any).qaRecord={row,period,version:1};
 (window as any).qaEdited=0;
-createRoot(document.getElementById('root')!).render(role==='drawer'?<div className="portfolio-drawer"><SnapshotProjectDetail row={row} period={period} linked dashboard whole/></div>:<OperationsProjectDetail project={project} financeAccess={role==='finance'} assignedWorkbookAccess={role==='assigned'} canEdit={role==='finance'||role==='assigned'} openProject={()=>{(window as any).qaEdited++}}/>);
+createRoot(document.getElementById('root')!).render(role==='assigned-edit'?<ProjectDrawer project={{...project,detail:{...project.detail,value:'',billing:'',notes:''},weeklyNotes:undefined}} ordered={[]} catalog={projectCatalog([project])} canManage financeDetail scopedFinanceEdit close={()=>{}} navigate={()=>{}} saved={()=>{}}/>:role==='drawer'?<div className="portfolio-drawer"><SnapshotProjectDetail row={row} period={period} linked dashboard whole/></div>:<OperationsProjectDetail project={project} financeAccess={role==='finance'} assignedWorkbookAccess={role==='assigned'} canEdit={role==='finance'||role==='assigned'} openProject={()=>{(window as any).qaEdited++}}/>);

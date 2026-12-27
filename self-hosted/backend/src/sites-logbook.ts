@@ -20,7 +20,7 @@ export const logbookEntrySchema=z.object({
   id:z.string().uuid(),
   date:z.string().date(),
   activity:z.string().trim().min(1).max(2000),
-  legacyKey:z.string().min(1).max(1000).optional(),
+  legacyKey:z.string().min(1).max(1000).optional(),createdBy:z.string().uuid().optional(),
   owner:z.string().trim().max(120),
   result:z.string().trim().max(2000),
   type:z.enum(['Aktivitas','Issue']).optional(),

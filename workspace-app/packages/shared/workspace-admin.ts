@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const workspaceMenus=[
   ['dashboard','Dashboard'],['projects','Proyek'],['meetings','Rapat korporat'],['assignment','Penunjukan PM'],
-  ['risk','Daftar risiko'],['operations','Operasional'],['mom','Notulen Rapat'],
+  ['risk','Daftar Risiko'],['operations','Operasional'],['mom','Notulen Rapat'],
   ['bast','BAST'],['lesson-learned','Lesson Learned'],['assistant','Tanya AI'],
 ] as const;
 export type WorkspaceMenu=typeof workspaceMenus[number][0];
@@ -15,7 +15,7 @@ const action=z.enum(['create','read','update','delete']);
 export type WorkspacePermissions=Partial<Record<WorkspaceMenu,WorkspaceAction[]>>;
 export const workspaceMenuActions=(menu:WorkspaceMenu)=>workspaceActions.filter(([action])=>
   action==='read'||(menu==='assistant'||menu==='dashboard'?false:
-    menu==='operations'?action!=='delete':true));
+    true));
 export const groupSchema=z.object({
   name:z.string().trim().min(1).max(80),
   menus:z.array(menu).max(workspaceMenus.length).refine(values=>new Set(values).size===values.length),

@@ -8,7 +8,8 @@ import { Fragment, useRef, useState, type RefObject } from 'react';
 import { type LogbookDisplayEntry } from '../../../packages/shared/logbook';
 import { Button, dateLabel, Dialog, ErrorBox } from './ui';
 import { DocumentPreview } from './document-workspace';
-import { DocumentExport } from './document-export';
+import { DocumentExport, buildDocumentPdf } from './document-export';
+const buildWeeklyScreenPreview=(element:HTMLElement,name:string)=>buildDocumentPdf(element,name,'weekly-lesson-preview');
 
 type GanttRow={id:string;code:string;name:string;weight:number;plan:(number|null)[];actual:(number|null)[]};
 type GanttPhase={id:string;code:string;name:string;rows:GanttRow[]};
@@ -231,8 +232,8 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
     <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Log Book')}
       {entries.length>0?<>
       <table className="weekly-logbook-table" style={{tableLayout:"fixed",width:"100%",overflowWrap:"anywhere"}}><colgroup>{[13,24,18,30,15].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>WBS Terkait</th><th>Catatan</th><th>Lampiran File</th></tr></thead>
-        <tbody>{entries.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(entry=><tr key={(entry.originWeek??week)+":"+entry.id}><td>{entry.date?dateLabel(entry.date):"-"}{entry.originWeek!==undefined&&entry.originWeek!==week&&<><br/>W{entry.originWeek}</>}</td><td>{entry.activity}{entry.legacy&&<><br/>Arsip lama</>}</td><td>{[entry.wbsCode,entry.wbsName].filter(Boolean).join(' - ')||entry.wbsUid||'-'}</td><td className="pre-wrap">{[...new Set([entry.result,entry.followup].filter(Boolean))].join('\n')||'-'}</td><td>{entry.files?.length?entry.files.map(file=>{
-          const src=logbookImage(file.data);
+        <tbody>{entries.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(entry=><tr key={(entry.originWeek??week)+":"+entry.id}><td>{entry.date?dateLabel(entry.date):"-"}{entry.originWeek!==undefined&&entry.originWeek!==week&&<><br/>W{entry.originWeek}</>}</td><td>{entry.activity}{entry.legacy&&<><br/>Arsip lama</>}</td><td>{[entry.wbsCode,entry.wbsName].filter(Boolean).join(' - ')||entry.wbsUid||'-'}</td><td className="pre-wrap">{[...new Set([entry.result,entry.followup].filter(Boolean))].join('\n')||'-'}</td><td>{(entry.files??entry.fileRefs??[]).length?(entry.files??entry.fileRefs??[]).map(file=>{
+          const src='data' in file&&typeof file.data==='string'?logbookImage(file.data):undefined;
           return <div className="weekly-log-attachment" key={file.id}>
             {src&&<img className="weekly-report-photo" src={src} alt={file.name}/>}
             <span>{file.name}</span>
@@ -248,7 +249,7 @@ export function WeeklyReportPreview({project,metrics,name,entries,close,layout,c
   return <Dialog title="Pratinjau laporan mingguan" className="landscape-preview-dialog" close={close}>
     <div className="dialog-content">
       {error&&<ErrorBox message={error}/>}
-      <DocumentPreview landscape paper={paper} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
+      <DocumentPreview landscape paper={paper} pdfBuilder={buildWeeklyScreenPreview} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
     </div>
     <div className="dialog-actions"><Button className="button" onClick={close}>Tutup</Button></div>
   </Dialog>;

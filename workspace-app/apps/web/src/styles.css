@@ -45,8 +45,8 @@ small{font-size:12px}
 .nav-item{width:100%;height:39px;display:flex;align-items:center;gap:10px;border:0;border-radius:7px;color:var(--text);background:none;text-align:left;padding:0 10px;margin:2px 0;font-size:var(--type-ui);font-weight:600;position:relative;white-space:nowrap}
 .nav-icon{display:inline-block;flex:none;width:19px;height:19px;background:currentColor;mask:var(--nav-icon) center / contain no-repeat}.nav-item .nav-icon{color:var(--muted)}
 .rail-toggle-icon{width:19px;height:19px;flex:none;color:var(--muted)}
-.topbar-actions>.rail-toggle{flex:none;display:inline-grid;place-items:center;width:var(--button-height);height:var(--button-height);padding:0}
-@media(max-width:1100px){.topbar-actions>.rail-toggle{display:none}}
+.topbar-leading>.rail-toggle{flex:none;display:inline-grid;place-items:center;width:var(--button-height);height:var(--button-height);padding:0}
+@media(max-width:1100px){.topbar-leading>.rail-toggle{display:none}}
 .command-pagination{justify-content:space-between;flex-wrap:wrap;font-size:var(--type-meta);padding-top:8px;border-top:1px solid var(--line)}
 .nav-item:hover{background:var(--soft)}
 .nav-item[aria-current=page]{background:var(--active);color:var(--ink);font-weight:650}
@@ -113,7 +113,7 @@ kbd{margin-left:auto;font:10.5px 'Figtree Variable',sans-serif;border:1px solid 
   min-height:36px;
   transition:box-shadow var(--motion-hover) var(--motion-ui);
 }
-:root[data-theme=dark]:is([data-accent=shockwave],:not([data-accent])) .assistant-button{--assistant-accent:var(--brand-medium)}
+:root[data-theme=dark]:is([data-accent=shockwave],:not([data-accent])) .assistant-button{--assistant-accent:var(--focus)}
 .button.assistant-button:is(:hover,:focus-visible):not(:disabled):not([aria-disabled=true]){
   background:var(--assistant-deep);
   border-color:var(--assistant-bright);
@@ -177,8 +177,8 @@ kbd{margin-left:auto;font:10.5px 'Figtree Variable',sans-serif;border:1px solid 
 .assistant-workspace .assistant-compose{flex-shrink:0;background:var(--panel)}
 .assistant-resizer{display:none}
 .assistant-attachments small{color:var(--muted);margin-left:6px}
-@media(min-width:1200px){
-  .app-shell.with-assistant{grid-template-columns:var(--rail) minmax(0,1fr) clamp(360px,var(--assistant-width),min(600px,100vw - var(--rail) - 550px))}
+@media(min-width:1350px){
+  .app-shell.with-assistant{grid-template-columns:var(--rail) minmax(0,1fr) clamp(420px,var(--assistant-width),min(760px,100vw - var(--rail) - 470px))}
   .assistant-workspace{position:sticky;align-self:start;width:auto;top:0;box-shadow:none}
   .assistant-resizer{display:block;position:absolute;inset:0 auto 0 -5px;width:10px;z-index:2;cursor:col-resize;touch-action:none}
   .assistant-resizer:is(:hover,:focus-visible){background:var(--active)}
@@ -1068,6 +1068,15 @@ summary{cursor:pointer}
 .workspace-groups small{margin:3px 0 4px}
 .workspace-permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:7px;padding:8px 10px 10px}
 .workspace-permissions legend{padding:0 4px;font-weight:700}
+.workspace-permission-matrix{table-layout:fixed;width:100%;min-width:480px}
+.workspace-permission-matrix th:not(:first-child),.workspace-permission-matrix td{text-align:center;vertical-align:middle}
+.workspace-permission-matrix th:first-child{text-align:left;white-space:normal}
+.workspace-permission-matrix td label.design-checkbox,.workspace-permission-matrix th label.design-checkbox{display:flex;justify-content:center;align-items:center;gap:0;margin:0;padding:4px;min-height:36px}
+.workspace-permission-matrix th label.permission-column-toggle{flex-direction:column;gap:7px;line-height:1.2}
+.workspace-permission-matrix .design-checkbox input[type=checkbox]{margin:0;flex:none}
+.workspace-permission-matrix .design-checkbox input[type=checkbox]:indeterminate{background:var(--focus);border-color:var(--focus)}
+.workspace-permission-matrix .design-checkbox input[type=checkbox]:indeterminate::after{content:'';display:block;width:9px;height:2px;background:white;border:0;transform:none}
+
 .dialog.workspace-group-dialog{width:min(66rem,calc(100vw - 2rem))}
 .workspace-group-dialog th:not(:first-child),.workspace-group-dialog td{text-align:center}
 .workspace-group-dialog fieldset>.check{margin-block:.6rem}
@@ -2013,3 +2022,23 @@ table:not(:is(.paper table,.document-paper table,.document-page-source table,.do
   color:var(--ink);
   box-shadow:inset 0 0 0 1px var(--focus);
 }
+
+/* Compact, theme-aware navigation and direct prompt choices. */
+.button.assistant-button {--assistant-deep:color-mix(in srgb,var(--focus) 82%,#101935);--assistant-bright:var(--focus);--assistant-shade:color-mix(in srgb,var(--focus) 68%,#101935)}
+.assistant-mode{color:var(--focus)}
+.assistant-prompt-menu{margin:0 0 12px;padding:14px;border:0;background:var(--soft);border-radius:12px}
+.assistant-prompt-title{display:flex;align-items:center;gap:7px;color:var(--focus);font-size:var(--type-ui);margin:0 0 8px}
+.assistant-prompt-group{padding:8px 0 0}
+.assistant-prompt-group:last-child{padding-bottom:0}
+.assistant-prompt-grid{gap:8px}
+.assistant-prompt{min-height:58px;background:var(--panel);border-radius:9px;padding:10px;align-items:start}
+.assistant-prompt strong{font-size:var(--type-ui);line-height:1.3}
+.assistant-prompt small{white-space:normal;overflow-wrap:anywhere;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.assistant-prompt-reopen{display:inline-flex;margin-bottom:12px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--focus)}
+@media(max-width:420px){.assistant-prompt-grid{grid-template-columns:1fr}}
+.logbook-upload-zone{display:grid;justify-items:center;gap:6px;padding:18px;border:1.5px dashed var(--control-hover);background:var(--soft);border-radius:12px;position:relative;cursor:pointer;text-align:center;min-height:108px;color:var(--muted)}
+.logbook-upload-zone svg,.logbook-upload-zone strong{color:var(--focus)}
+.logbook-upload-zone input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.logbook-upload-zone:focus-within,.logbook-upload-zone:hover{border-color:var(--focus);background:var(--active)}
+.logbook-upload-zone:has(input:disabled){opacity:.6;cursor:default}
+.logbook-files .split{padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-top:6px}

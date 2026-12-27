@@ -44,7 +44,7 @@ type Input = [key:string,label:string,type?:string];
 
 const settings: Record<Kind,{title:string; description:string; docTitle:string; add:string}> = {
   assignment:{title:'Penunjukan PM',description:'Siapkan dan terbitkan surat penunjukan manajer proyek.',docTitle:'Surat Penunjukan Project Manager',add:'Penunjukan PM Baru'},
-  risk:{title:'Daftar risiko',description:'Identifikasi risiko proyek dan tetapkan tindak lanjut.',docTitle:'Manajemen Risiko – Penilaian Risiko',add:'Daftar Risiko Baru'},
+  risk:{title:'Daftar Risiko',description:'Identifikasi risiko proyek dan tetapkan tindak lanjut.',docTitle:'Manajemen Risiko – Penilaian Risiko',add:'Daftar Risiko Baru'},
   mom:{title:'Notulen Rapat',description:'Susun notulen rapat dengan lampiran, tindak lanjut, dan persetujuan.',docTitle:'Notulen Rapat',add:'Notulen Rapat Baru'},
 };
 const today=()=>new Date().toISOString().slice(0,10);
@@ -756,33 +756,32 @@ function templateFor(project?:ProjectRow){
   return resolvePillar(project?.pillar??'')?.operationsTemplate??'application';
 }
 // Match WBS.weeksFor and nowIndex in operations.js without mounting the editor on Detail.
-function logbookTimeline(data:Record<string,unknown>|undefined, projectId:string){
+function logbookTimeline(data:Record<string,unknown>|undefined){
   const plan=data?.version===2&&Array.isArray(data.phases)
     ?data.project as {start?:string;end?:string;status?:string}|undefined:undefined;
-  const now=new Date();
-  const localToday=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part=>[part.type,part.value]));
+  const localToday=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day));
   const step=7*86400000;
   let start=Date.parse(plan?.start??''),end=Date.parse(plan?.end??'');
   if(!(end>start)){
     start=localToday;
     end=start+13*step;
   }
-  const status=plan?Date.parse(plan.status??''):projectId==='P001'?end:start;
+  const currentWeek=Math.max(0,Math.min(Math.ceil((end-start)/step),Math.floor((localToday-start)/step)));
+  const currentDate=new Date(Math.max(start,Math.min(end,localToday))).toISOString().slice(0,10);
   const dates:string[]=[];
-  let week=0;
   // The logbook API accepts W0 through W600. Include the actual end date for a partial week.
   for(let i=0;i<=600;i++){
     const date=Math.min(start+i*step,end);
     dates.push(new Date(date).toISOString().slice(0,10));
-    if(date<=status)week=i;
     if(date===end)break;
   }
-  return {dates,week};
+  return {dates,currentWeek:localToday>=end?dates.length-1:Math.min(currentWeek,dates.length-1),currentDate};
 }
 
-export function Operations({projects,allProjects=projects,user,notify,reportProjectId,openProject,canEditProject}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void;reportProjectId?:string;openProject:(project:ProjectRow)=>void;canEditProject:boolean}) {
+export function Operations({projects,allProjects=projects,user,notify,reportProjectId,initialTab='report',openProject,canEditProject}: {projects:ProjectRow[];allProjects?:ProjectRow[];user:User;notify:(message:string)=>void;reportProjectId?:string;initialTab?:'detail'|'report';openProject:(project:ProjectRow)=>void;canEditProject:boolean}) {
   const legacyWritable=['SUPER_ADMIN','ADMIN_PMO','MANAGER_PMO','PM'].includes(user.role);
-  const own=(pid:string)=>allProjects.some(p=>pid===p.id&&(user.role!=='PM'||p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()));
+  const own=(pid:string)=>projects.some(p=>pid===p.id);
   const [project,setProject]=useState(reportProjectId??'');
   const selected=allProjects.find(p=>p.id===project);
   const activeIds=new Set(projects.map(project=>project.id));
@@ -790,7 +789,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const [requestedWeek,setRequestedWeek]=useState<number>();
   const [reportWeekSettled,setReportWeekSettled]=useState(false);
   const [reportLayout,setReportLayout]=useState<DocumentLayout>({...defaultLayout,showLogo:false});
-  const [tab,setTab]=useState(()=>{if(reportProjectId)return 'report';const saved=sessionStorage.getItem('ops-tab');return operationTabs.some(({id})=>id===saved)?saved!:'detail'});
+  const [tab,setTab]=useState(()=>{if(reportProjectId)return initialTab;const saved=sessionStorage.getItem('ops-tab');return operationTabs.some(({id})=>id===saved)?saved!:'detail'});
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
     =useLoadingList<Saved<Record<string,unknown>>>('/documents/operations');
@@ -825,15 +824,13 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     setPending(null);
   });
   const reportName='Laporan-Mingguan-'+(selected?.code||project)+'-W'+(metrics?.week??0);
-  const timeline=selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data,project):undefined;
-  const baseLogbookWeek=tab==='detail'?requestedWeek??timeline?.week:tab==='report'?requestedWeek??metrics?.week??timeline?.week:undefined;
-  const defaultLogbookWeek=tab==='detail'?requestedWeek===undefined:tab==='report'&&!reportWeekSettled&&requestedWeek===undefined;
-  const logbook=useWeeklyLogbook(project,baseLogbookWeek,{latest:defaultLogbookWeek,maxWeek:timeline?timeline.dates.length-1:undefined,statusWeek:timeline?.week});
+  const timeline=selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data):undefined;
+  const baseLogbookWeek=tab==='detail'?timeline?.currentWeek:tab==='report'?requestedWeek??(reportWeekSettled?metrics?.week:timeline?.currentWeek)??timeline?.currentWeek:undefined;
+  const logbook=useWeeklyLogbook(project,baseLogbookWeek,{latest:false,maxWeek:timeline?timeline.dates.length-1:undefined,statusWeek:timeline?.currentWeek});
   const logbookWeek=logbook.week;
-  const latestLogbookWeek=logbook.latestWeek??timeline?.week;
   const logbookEditable=(user.operationsPermissions?.[logbook.record?.version?'update':'create']??legacyWritable)&&own(project);
   const reportReady=Boolean(tab==='report'&&reportWeekSettled&&metrics&&logbook.record&&!logbook.historyLoading&&!logbook.historyError&&logbookWeek===metrics.week);
-  const entries=metrics?logbook.mergedReportEntries(plan?.data,metrics.week):[];
+  const entries=metrics?logbook.mergedReportEntries(plan?.data):[];
   useEffect(()=>{
     if(tab!=='report'||reportWeekSettled||!editorReady||!metrics||logbook.historyLoading||logbook.historyError||logbookWeek===undefined)return;
     setReportWeekSettled(true);
@@ -936,9 +933,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     if(saving.current||pendingRef.current&&!await save())return false;
     if(next!==project)setTemplate(templateFor(allProjects.find(p=>p.id===next)));
     setFrameAttempt(value=>value+1);setProject(next);setTab(nextTab);sessionStorage.setItem('ops-tab',nextTab);
-    const keepWeek=next===project&&((tab==='detail'&&nextTab==='report')||(tab==='report'&&nextTab==='detail'));
-    setReportWeekSettled(nextTab==='report'&&keepWeek&&logbookWeek!==undefined);
-    setMetrics(null);setRequestedWeek(keepWeek?logbookWeek:undefined);setReportPreview(false);setState('');setError('');
+    setReportWeekSettled(false);
+    setMetrics(null);setRequestedWeek(undefined);setReportPreview(false);setState('');setError('');
     return true;
   }
   async function openArchiveItem(item:OperationsArchiveLocation){
@@ -1027,12 +1023,11 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
         style={{height:editorReady?height:0,visibility:editorReady?'visible':'hidden'}}
         tabIndex={editorReady?undefined:-1} aria-hidden={!editorReady} onLoad={event=>initialize(event.currentTarget)}/>}
     </>}
-    {tab==='detail'&&timeline&&logbookWeek!==undefined&&logbookWeek!==latestLogbookWeek&&<div className="panel padded heading-actions"><span>Log Book minggu {logbookWeek} (riwayat)</span><Button className="button" onClick={()=>setRequestedWeek(undefined)}>Kembali ke minggu terbaru</Button></div>}
     {tab==='detail'&&timeline&&logbookWeek!==undefined&&<WeeklyLogbook key={project+'/'+logbookWeek} week={logbookWeek}
-      title="Log Book" showOlderHistory projectStart={timeline.dates[0]} projectEnd={timeline.dates[timeline.dates.length-1]} maxWeek={timeline.dates.length-1}
-      weekDate={timeline.dates[logbookWeek]} editable={logbookEditable} canCreate={(user.operationsPermissions?.create??legacyWritable)&&own(project)}
+      title="Log Book" projectStart={timeline.dates[0]} projectEnd={timeline.dates[timeline.dates.length-1]} maxWeek={timeline.dates.length-1}
+      weekDate={timeline.currentDate} editable={logbookEditable} canCreate={(user.operationsPermissions?.create??legacyWritable)&&own(project)}
       historyEditable={(user.operationsPermissions?.update??legacyWritable)&&own(project)} deleteEditable={(user.operationsPermissions?.delete??legacyWritable)&&own(project)}
-      logbook={logbook} operations={plan?.data} notify={notify} onWeekAdvanced={()=>setRequestedWeek(undefined)}/>}
+      logbook={logbook} userId={user.id} isAdmin={Boolean(user.workspaceAdmin||user.role==='SUPER_ADMIN')} operations={plan?.data} notify={notify} onWeekAdvanced={()=>setRequestedWeek(undefined)}/>}
     {tab==='report'&&<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3>
       <label className="check"><input type="checkbox" checked={reportLayout.showLogo} onChange={e=>setReportLayout(previous=>({...previous,showLogo:e.target.checked}))}/> Tampilkan Logo</label>
       {(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}

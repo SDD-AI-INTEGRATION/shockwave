@@ -8,15 +8,19 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fixture='/@fs/'+resolve('scripts/fixtures/operations-wrapper.tsx').replaceAll('\\','/');
 const server=await createServer({mode:'self-hosted',cacheDir:'node_modules/.vite-operations-wrapper',server:{host:'127.0.0.1',port:0,strictPort:true},plugins:[{name:'operations-wrapper-fixture',configureServer(server){server.middlewares.use('/__operations-wrapper-test',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__operations-wrapper-test','<!doctype html><html><body><div id="root"></div><script type="module" src="'+fixture+'"></script></body></html>'));});}}]});
-function plan(id){return {id,version:1,updated:'2027-01-10T00:00:00Z',data:{version:2,project:{name:'Synthetic '+id,start:'2027-01-01',end:'2027-01-29',status:id==='P1'?'2027-01-22':'2027-01-15'},phases:[{uid:'qa-phase',name:'QA phase',color:'#266FF1',items:[{uid:'qa-done',name:'QA completed work',w:50,s:0,d:2,v:[50,100],m:'rata',actual:{0:50,1:100}},{uid:'qa-next',name:'QA next planned work',w:50,s:1,d:3,v:[20,60,100],m:'rata',actual:{1:10,2:25}}]}],report:{kendala:[],weeks:{}}}};}
+function plan(id){return {id,version:1,updated:'2027-01-10T00:00:00Z',data:{version:2,project:{name:'Synthetic '+id,start:'2027-01-01',end:'2027-04-02',status:id==='P1'?'2027-01-22':'2027-01-15'},phases:[{uid:'qa-phase',name:'QA phase',color:'#266FF1',items:[{uid:'qa-done',name:'QA completed work',w:50,s:0,d:2,v:[50,100],m:'rata',actual:{0:50,1:100}},{uid:'qa-next',name:'QA next planned work',w:50,s:1,d:3,v:[20,60,100],m:'rata',actual:{1:10,2:25}}]}],report:{kendala:[],weeks:{}}}};}
 const note={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',date:'2027-01-15',activity:'Synthetic weekly log entry',owner:'QA Owner',result:'QA known result',type:'Aktivitas'};
 let browser;
 try{
  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});const calls=[];const errors=[];
+ await page.clock.setFixedTime(new Date('2027-01-19T12:00:00+07:00'));
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/api/**',r=>{const url=new URL(r.request().url());calls.push([r.request().method(),url.pathname]);assert.equal(r.request().method(),'GET','Read-only fixture cannot write');if(url.pathname.endsWith('/documents/operations'))return r.fulfill({json:[plan('P1'),plan('P2')]});if(url.pathname.includes('/documents/logbook/project-index/')){const pid=url.pathname.split('/').at(-1);return r.fulfill({json:Array.from({length:pid==='P1'?3:2},(_,i)=>({week:i+1,version:1,entries:[]}))});}if(url.pathname.includes('/documents/logbook/by-project/'))return r.fulfill({json:[]});const match=/\/documents\/logbook\/logbook-(P[12])-W(\d+)$/.exec(url.pathname);if(match){const week=Number(match[2]);return r.fulfill({json:{id:'logbook-'+match[1]+'-W'+week,version:1,updated:'2027-01-15T00:00:00Z',data:{projectId:match[1],week,entries:week===2?[note]:week===1?[{...note,activity:'Synthetic historical week one'}]:week===3?[{...note,activity:'Synthetic latest week three'}]:[]}}});}return r.fulfill({json:[]});});
+ await page.route('**/api/**',r=>{const url=new URL(r.request().url());calls.push([r.request().method(),url.pathname]);assert.equal(r.request().method(),'GET','Read-only fixture cannot write');if(url.pathname.endsWith('/documents/operations'))return r.fulfill({json:[plan('P1'),plan('P2')]});if(url.pathname.includes('/documents/logbook/project-index/')){const pid=url.pathname.split('/').at(-1);return r.fulfill({json:Array.from({length:pid==='P1'?3:2},(_,i)=>({week:i+1,version:1,entries:[{...note,activity:i===0?'Synthetic historical week one':i===1?'Synthetic weekly log entry':'Synthetic latest week three'}]}))});}if(url.pathname.includes('/documents/logbook/by-project/'))return r.fulfill({json:[]});const match=/\/documents\/logbook\/logbook-(P[12])-W(\d+)$/.exec(url.pathname);if(match){const week=Number(match[2]);return r.fulfill({json:{id:'logbook-'+match[1]+'-W'+week,version:1,updated:'2027-01-15T00:00:00Z',data:{projectId:match[1],week,entries:week===2?[note]:week===1?[{...note,activity:'Synthetic historical week one'}]:week===3?[{...note,activity:'Synthetic latest week three'}]:[]}}});}return r.fulfill({json:[]});});
+ await page.goto(origin+'/__operations-wrapper-test?deepLink');
+ await page.getByRole('heading',{name:'Synthetic project Alpha',exact:true}).waitFor();
+ assert.equal(await page.getByRole('tab',{name:'Detail',exact:true}).getAttribute('aria-selected'),'true','Dashboard deep link opens project Detail');
  await page.goto(origin+'/__operations-wrapper-test');
  async function project(name){await page.locator('#ops-project').click();await page.getByRole('option',{name:new RegExp(name)}).click();}
  await project('Synthetic project Alpha');
@@ -31,8 +35,8 @@ try{
  await bookRegion.getByText('Synthetic latest week three',{exact:true}).waitFor();
  await bookRegion.getByText('Synthetic weekly log entry',{exact:true}).waitFor();
  assert.equal(await bookRegion.locator('table').count(),1);
- assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic latest week three'}).textContent(),/Minggu Ini/);
- assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic weekly log entry'}).textContent(),/Minggu Sebelumnya/);
+ assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic latest week three'}).textContent(),/Minggu 3/);
+ assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic weekly log entry'}).textContent(),/Minggu Ini/);
  await report.click();
  const weeks=page.getByRole('region',{name:'Minggu laporan',exact:true});
  const selector=weeks.locator('#operations-report-week');
@@ -53,6 +57,7 @@ try{
    await page.getByRole('button',{name:new RegExp('^Minggu Kurva S: W'+week+' ')}).waitFor();
    assert.equal(await nativeWeek.inputValue(),String(week));
  }
+ await checkWeek(2); // Jakarta calendar W2 differs from saved status/latest W3.
  await selector.selectOption('2');await checkWeek(2);
  await weeks.getByRole('button',{name:'Minggu sebelumnya'}).click();await checkWeek(1);
  await weeks.getByRole('button',{name:'Minggu berikutnya'}).click();await checkWeek(2);
@@ -82,7 +87,11 @@ try{
  assert.equal(await paper.getAttribute('data-page-margin'),'10');assert.equal(await paper.getAttribute('data-page-orientation'),'landscape');assert.match(await paper.getAttribute('style'),/10pt/);
  assert.equal(await dialog.getByText('Format Pratinjau',{exact:true}).count(),0);
  const headerColor=await paper.locator('.weekly-logbook-table thead th').first().evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(headerColor,'rgb(238, 238, 238)');
+ const previewStyle=await paper.evaluate(el=>{const host=document.createElement('div');host.className='document-export-surface';host.style.width='277mm';const clone=el.cloneNode(true);clone.classList.add('weekly-lesson-preview');host.append(clone);document.body.append(host);try{const headers=[...clone.querySelectorAll('.weekly-chart-page .gantt-week-date')];const colored=clone.querySelector('.weekly-logbook-table thead th');return {weeks:headers.length,color:getComputedStyle(colored).backgroundColor,fit:headers.every(h=>h.scrollWidth<=h.clientWidth+1),dateWidth:Math.min(...headers.map(h=>h.clientWidth))};}finally{host.remove();}});
+ assert.equal(previewStyle.weeks,14);assert.equal(previewStyle.color,'rgb(242, 245, 252)');assert.ok(previewStyle.fit,'14 preview week date labels fit: '+JSON.stringify(previewStyle));
  assert.match(await paper.textContent(),/Synthetic weekly log entry/);
+ assert.match(await paper.textContent(),/Synthetic historical week one/);
+ assert.match(await paper.textContent(),/Synthetic latest week three/);
  assert.match(await paper.textContent(),/QA known result/);
  assert.deepEqual(await paper.locator('.weekly-logbook-table thead th').allTextContents(),['Tanggal','Aktivitas','WBS Terkait','Catatan','Lampiran File']);
  const progressPage=paper.locator('section.weekly-report-page').filter({has:page.getByRole('heading',{name:'Progres Aktivitas',exact:true})});
@@ -98,6 +107,7 @@ try{
  const word=page.waitForEvent('download');await page.getByRole('menuitem',{name:'Word (.docx)',exact:true}).click();
  const docx=unzipSync(new Uint8Array(await readFile(await(await word).path())));
  assert.match(strFromU8(docx['word/document.xml']),/Synthetic weekly log entry/);
+ assert.match(strFromU8(docx['word/document.xml']),/Synthetic historical week one/);
  assert.match(strFromU8(docx['word/document.xml']),/Catatan Pekerjaan/);
  const xml=strFromU8(docx['word/document.xml']);assert.match(xml,/w:orient="landscape"/);assert.match(xml,/w:top="56[67]"/);assert.match(xml,/w:left="56[67]"/);assert.match(xml,/w:fill="EEEEEE"/);
  assert.match(strFromU8(docx['word/document.xml']),/Progres Aktivitas/);
@@ -107,15 +117,15 @@ try{
  await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
  await selector.selectOption('1');await checkWeek(1);
  await detail.click();
- await page.getByText('Log Book minggu 1 (riwayat)',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await page.getByText('Log Book minggu 1 (riwayat)',{exact:true}).count(),0);
  await bookRegion.getByText('Synthetic historical week one',{exact:true}).waitFor({state:'visible'});
  assert.equal(await weeks.count(),0);assert.equal(await page.locator('iframe[title="Editor operasional"]').count(),0);
  assert.ok(calls.some(([method,path])=>method==='GET'&&path.endsWith('/logbook-P1-W1')));
- const latest=page.getByRole('button',{name:'Kembali ke minggu terbaru',exact:true});await latest.click();
+ const latest=page.getByRole('button',{name:'Kembali ke minggu terbaru',exact:true});
  await bookRegion.getByText('Synthetic latest week three',{exact:true}).waitFor({state:'visible'});
  assert.equal(await latest.count(),0);
- assert.ok(calls.some(([method,path])=>method==='GET'&&path.endsWith('/logbook-P1-W3')));
- await report.click();await page.waitForFunction(()=>!document.querySelector('#operations-report-week')?.disabled);await checkWeek(3);
+ assert.ok(calls.some(([method,path])=>method==='GET'&&path.endsWith('/project-index/P1')));
+ await report.click();await page.waitForFunction(()=>!document.querySelector('#operations-report-week')?.disabled);await checkWeek(2);
  await selector.selectOption('1');await checkWeek(1);
  await project('Synthetic project Beta');
  await page.getByRole('heading',{name:'Synthetic project Beta',exact:true}).waitFor();
@@ -125,9 +135,10 @@ try{
  assert.equal(await detail.getAttribute('aria-selected'),'true');assert.equal(await weeks.count(),0);assert.equal(await page.locator('iframe[title="Editor operasional"]').count(),0);
  assert.equal(await page.locator('.ops-risks').count(),0);
  assert.ok(calls.every(([method])=>method==='GET'));assert.deepEqual(errors,[]);
- console.log('Operations wrapper passed historical Report→Detail W1, contextual return to latest W3, new project defaults latest Detail W2, no hidden week picker, native report/logo/Log Book Word/PDF. No writes.');
+ console.log('Operations wrapper passed calendar W2 instead of latest W3, all Log Book history, native report/logo/Log Book Word/PDF. No writes.');
 
  const writer=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});
+ await writer.clock.setFixedTime(new Date('2027-01-29T12:00:00+07:00'));
  const writerErrors=[];writer.on('pageerror',e=>writerErrors.push(e.message));
  let saved=plan('P1');saved.data.report.weeks[2]={note:{},target:{},manual:Array.from({length:12},(_,i)=>({id:'M-'+i,sec:'done',name:'Synthetic manual '+String(i+1).padStart(2,'0'),pct:100,ket:'QA row '+i})),ket:''};const writes=[];const logWrites=[];const logStore=new Map([2,3].map(week=>['logbook-P1-W'+week,{id:'logbook-P1-W'+week,version:1,updated:'2027-01-15T00:00:00Z',data:{projectId:'P1',week,entries:[{...note,date:week===2?'2027-01-15':'2027-01-22',activity:week===2?'Synthetic W2 note':'Synthetic W3 note'}]}}]));
  await writer.route('**/api/**',async r=>{
@@ -140,7 +151,7 @@ try{
    if(method==='PUT'&&url.pathname.includes('/documents/logbook/logbook-')){const id=url.pathname.split('/').at(-1),body=r.request().postDataJSON(),old=logStore.get(id);assert.equal(body.version,old?.version??0);const record={id,version:body.version+1,updated:'2027-01-29T00:00:00Z',data:body.data};logStore.set(id,record);logWrites.push(body);return r.fulfill({json:record});}
    assert.equal(method,'GET','Unexpected synthetic write: '+url.pathname);
    if(url.pathname.endsWith('/documents/operations'))return r.fulfill({json:[saved,plan('P2')]});
-   if(url.pathname.includes('/documents/logbook/project-index/'))return r.fulfill({json:[...logStore.values()].map(record=>({week:record.data.week,version:record.version,entries:[],legacyDeleted:[]}))});
+   if(url.pathname.includes('/documents/logbook/project-index/'))return r.fulfill({json:[...logStore.values()].map(record=>({week:record.data.week,version:record.version,entries:record.data.entries,legacyDeleted:[]}))});
    if(url.pathname.includes('/documents/logbook/by-project/'))return r.fulfill({json:[]});
    if(url.pathname.includes('/documents/logbook/logbook-')){const id=url.pathname.split('/').at(-1),week=Number(id.split('-W').at(-1));return r.fulfill({json:logStore.get(id)??{id,version:0,updated:'',data:{projectId:'P1',week,entries:[]}}});}
    return r.fulfill({json:[]});
@@ -167,7 +178,7 @@ try{
  for(const width of [1440,400]){await writer.setViewportSize({width,height:900});const alignment=await measure();assert.equal(alignment.length,8);for(const c of alignment){assert.ok(Math.abs(c.hx-c.cx)<1&&Math.abs(c.hw-c.cw)<1);assert.equal(c.ha.replace("start","left"),c.ca.replace("start","left"));} }
  await writer.setViewportSize({width:1440,height:900});
  assert.equal(await list.locator('tbody tr').count(),10);
- await list.getByRole('button',{name:'Next page'}).click();assert.equal(await list.locator('tbody tr').count(),4);
+ await list.getByRole('button',{name:'Next page'}).click();await list.locator('tbody tr').first().getByText('11',{exact:true}).waitFor();assert.equal(await list.locator('tbody tr').count(),4);
  assert.equal(await list.locator('tbody tr').first().locator('td').first().textContent(),'11');
  await list.getByRole('combobox',{name:'Baris per halaman'}).selectOption('25');await list.locator('tbody tr').nth(13).waitFor();assert.equal(await list.locator('tbody tr').count(),14);
  const search=list.getByRole('searchbox',{name:'Cari aktivitas'});
@@ -204,10 +215,10 @@ try{
  console.log('Writable synthetic report passed import dialog, unified progress and Work Note, rejected cumulative regression before save, valid PUT persisted and re-rendered.');
  const planWriteCount=writes.length;
  await writer.getByRole('tab',{name:'Detail',exact:true}).click();
- await writer.getByRole('button',{name:'Kembali ke minggu terbaru',exact:true}).click();
+ assert.equal(await writer.getByRole('button',{name:'Kembali ke minggu terbaru',exact:true}).count(),0);
  const logRegion=writer.getByRole('region',{name:'Log Book',exact:true});
  await logRegion.getByText('Synthetic W3 note',{exact:true}).waitFor();
- await logRegion.getByRole('button',{name:'Tambah catatan',exact:true}).click();
+ await logRegion.getByRole('button',{name:'Tambah Log',exact:true}).click();
  await logRegion.locator('form').getByRole('textbox',{name:'Tanggal'}).fill('29/01/2027');
  await logRegion.locator('form').getByRole('textbox',{name:'Tanggal'}).blur();
  await logRegion.getByPlaceholder('Uji integrasi portal').fill('New W4 confirmed note');
@@ -224,6 +235,6 @@ try{
  await writer.getByRole('button',{name:'Pratinjau laporan',exact:true}).click();
  const rolloverPaper=writer.getByRole('dialog',{name:'Pratinjau laporan mingguan',exact:true}).locator('.weekly-paper');
  await rolloverPaper.waitFor();assert.match(await rolloverPaper.locator('.weekly-logbook-table').textContent(),/New W4 confirmed note/);
- assert.doesNotMatch(await rolloverPaper.locator('.weekly-logbook-table').textContent(),/Synthetic W3 note/);
+ assert.match(await rolloverPaper.locator('.weekly-logbook-table').textContent(),/Synthetic W3 note/);
  console.log('Confirmed W4 rollover became current, W3 previous; WBS status unchanged and report default W4 shows exact log entries.');
 }finally{await browser?.close();await server.close();}

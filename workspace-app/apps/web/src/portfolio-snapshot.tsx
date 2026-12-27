@@ -295,7 +295,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
   })));
   if(query)activeChoices.unshift({key:'query',label:'Pencarian: '+query,remove:()=>changeSearch('')});
   if(activeDrillLabel)activeChoices.push({key:'chart',label:activeDrillLabel,remove:clearDrill});
-  const advancedCount=filterGroups.flatMap(group=>group.fields).filter(field=>filters[field]?.length).length;
+  const flatFields:Filter[]=['status','pillar',...filterGroups.flatMap(group=>group.fields)];
+  const advancedCount=(adminDashboard?flatFields:filterGroups.flatMap(group=>group.fields)).filter(field=>filters[field]?.length).length;
   function renderFilter(field:Filter){
     if(field==='billing'&&!financeAccess||field==='pm'&&hidePM)return null;
     const candidates=field==='pm'?eligiblePMRows(all,filters):all;
@@ -387,23 +388,23 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
               <small className="muted" role="status">{rows.length} dari {all.length} hasil</small>
             </div>
             <div className="portfolio-filter-actions standard-table-filters">
-              <div className="project-filter-group dashboard-status-filter"><span>Status proyek</span><FilterChips label="Status portofolio" choices={statusChoices}
-                value={filters.status?.length===1?filters.status[0]:''} onChange={value=>updateFilter('status',value?[value]:[])}/></div>
+              {!adminDashboard&&<div className="project-filter-group dashboard-status-filter"><span>Status proyek</span><FilterChips label="Status portofolio" choices={statusChoices}
+                value={filters.status?.length===1?filters.status[0]:''} onChange={value=>updateFilter('status',value?[value]:[])}/></div>}
               <Button className="button portfolio-filter-toggle" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={()=>setAdvancedOpen(open=>!open)}>
                 {adminDashboard?'Filter proyek':'Filter lanjutan'} {advancedCount>0&&<span className="portfolio-filter-count" aria-label={advancedCount+' filter lanjutan aktif'}>{advancedCount}</span>}<ChevronDown size={15} aria-hidden="true"/>
               </Button>
               <Button type="button" className="button" aria-label="Reset filter portofolio" disabled={!activeChoices.length} onClick={resetFilters}>Reset filter</Button>
             </div>
           </div>
-          <div className="project-filter-groups portfolio-quick-chips">
+          {!adminDashboard&&<div className="project-filter-groups portfolio-quick-chips">
             <div className="project-filter-group" role="group" aria-label="Pilar portofolio"><span>Pilar</span><div className="chips">{pillars.map((value,index)=>{
               const selected=filters.pillar?.includes(value)??false;
               return <button key={value} type="button" className={'chip pillar-chip '+(selected?'filter-selected':'')} aria-pressed={selected}
                 onClick={()=>updateFilter('pillar',selected?(filters.pillar??[]).filter(item=>item!==value):[...(filters.pillar??[]),value])}><i style={{background:summaryPillarColors[index]}}/>{value}</button>
             })}</div></div>
-          </div>
-          <div id={advancedId} className="portfolio-filter-grid" hidden={!advancedOpen}>
-            {filterGroups.map(group=><fieldset className="portfolio-filter-section" key={group.label}>
+          </div>}
+          <div id={advancedId} className={"portfolio-filter-grid"+(adminDashboard?" portfolio-flat-filters":"")} hidden={!advancedOpen}>
+            {adminDashboard?flatFields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter):filterGroups.map(group=><fieldset className="portfolio-filter-section" key={group.label}>
               <legend>{group.label}</legend>
               {group.fields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter)}
             </fieldset>)}
@@ -411,9 +412,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
         </div>
         {adminDashboard&&filterDock}
         <div className="admin-dashboard-summary-content">
-        <header className="snapshot-report-heading" id={adminDashboard?'admin-dashboard-summary':undefined}>
-          <div className="snapshot-report-title"><h2 tabIndex={adminDashboard?-1:undefined}>Ringkasan portofolio</h2><p role="status">{(adminDashboard?scope:rows).length} dari {all.length} proyek dalam cakupan{adminDashboard?' · Skala nominal 10⁶':''}</p></div>
-        </header>
+        <div id={adminDashboard?'admin-dashboard-summary':undefined} tabIndex={adminDashboard?-1:undefined} className="dashboard-summary-anchor"><p className="visually-hidden" role="status">{(adminDashboard?scope:rows).length} dari {all.length} proyek dalam cakupan</p></div>
         {!adminDashboard&&filterDock}
         {adminDashboard?<AdminDashboardSummary scope={scope} financial={financialScope} year={report.snapshot.year} annual={annual} scoped={!corporateScope} active={chosenAdmin} choose={chooseAdmin}/>:
         <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
@@ -449,7 +448,6 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
         {adminDashboard?<>
           <SnapshotInvoiceChart scope={financialScope} year={report.snapshot.year} active={drill?.kind==='invoice'?drill.value:undefined} choose={value=>chooseDrill({kind:'invoice',value})} contract={scopeContract}/>
           <AdminPillarCharts scope={scope} year={report.snapshot.year} active={chosenAdmin} choose={chooseAdmin}>{pillarChart}</AdminPillarCharts>
-          <div className="snapshot-report-heading"><div className="snapshot-report-title"><h2>Status operasional</h2></div></div>
         </>:pillarChart}
         <SnapshotOperationalChart financeAccess={financeAccess} scope={scope} isActiveReport={active} showContract={adminDashboard&&financeAccess} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
@@ -503,9 +501,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
 function EmptyPortfolio({canImport,admin,workspaceAdmin,globalTargetAccess}:{canImport:boolean;admin:boolean;workspaceAdmin:boolean;globalTargetAccess:boolean}){
   const metrics=admin?['Target korporat','Kontrak porsi','Realisasi pendapatan','Total proyek']:
     ['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
-  const panels=[...(!admin||workspaceAdmin?['Pembagian target']:[]),'Usia Proyek',...(admin?['Risk','Potensi revenue bulan ini hingga akhir tahun','Potensi revenue per bulan']:['BA per periode']),'Proyek per pilar dan subpilar','Status operasional'];
+  const panels=[...(!admin||workspaceAdmin?['Pembagian target']:[]),'Usia Proyek',...(admin?['Risk','Potensi revenue bulan ini hingga akhir tahun','Potensi revenue per bulan']:['BA per periode']),'Proyek per pilar dan subpilar','Status proyek','Status penagihan','Kelengkapan dokumen'];
   return <section id={admin?'admin-dashboard-summary':undefined} className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
-    {admin&&<header className="snapshot-report-heading"><div className="snapshot-report-title"><h2 tabIndex={-1}>Ringkasan portofolio</h2></div></header>}
     <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project melalui menu Pengaturan → Master → Proyek untuk menampilkan laporan portofolio.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
     {admin&&workspaceAdmin&&globalTargetAccess&&<CorporateTargetSummary whole/>}
     <div className="panel padded portfolio-empty-metrics">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</div>

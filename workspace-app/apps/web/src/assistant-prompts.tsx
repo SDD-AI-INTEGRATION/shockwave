@@ -5,8 +5,8 @@ import { momSamplePrompt } from '../../../packages/shared/mom-sample';
 
 export type PromptOption=ProposalPrompt & {attachment?:boolean;edit?:boolean;menu?:WorkspaceMenu};
 
-export function AssistantPrompts({menus,projectId,proposals,open,setOpen,disabled,select}:{
-  menus?:WorkspaceMenu[];projectId?:string;proposals:ProposalPrompt[];open:boolean;setOpen:(open:boolean)=>void;
+export function AssistantPrompts({menus,projectId,proposals,disabled,select}:{
+  menus?:WorkspaceMenu[];projectId?:string;proposals:ProposalPrompt[];
   disabled:boolean;select:(option:PromptOption)=>void;
 }){
   const groups:{label:string;options:PromptOption[]}[]=[
@@ -27,8 +27,8 @@ export function AssistantPrompts({menus,projectId,proposals,open,setOpen,disable
   ];
   if(proposals.length)groups.push({label:'Usulan perubahan',options:proposals.map(option=>({...option,edit:true}))});
   const available=groups.map(group=>({...group,options:group.options.filter(option=>!menus||!option.menu||menus.includes(option.menu))})).filter(group=>group.options.length);
-  return <details className="assistant-prompt-menu" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary><List size={16}/> Contoh prompt</summary>
+  return <section className="assistant-prompt-menu" aria-label="Contoh prompt">
+    <h3 className="assistant-prompt-title"><List size={16}/> Contoh prompt</h3>
     {available.map(group=><section key={group.label} className="assistant-prompt-group">
       <h3>{group.label}</h3>
       <div className="assistant-prompt-grid">
@@ -39,5 +39,5 @@ export function AssistantPrompts({menus,projectId,proposals,open,setOpen,disable
         </button>)}
       </div>
     </section>)}
-  </details>;
+  </section>;
 }

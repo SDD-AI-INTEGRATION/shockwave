@@ -20,7 +20,7 @@ export const logbookEntrySchema=z.object({
   id:z.string().uuid(),
   date:z.string().date(),
   activity:z.string().trim().min(1).max(2000),
-  legacyKey:z.string().min(1).max(1000).optional(),
+  legacyKey:z.string().min(1).max(1000).optional(),createdBy:z.string().uuid().optional(),
   owner:z.string().trim().max(120),
   result:z.string().trim().max(2000),
   type:z.enum(['Aktivitas','Issue']).optional(),
@@ -51,10 +51,10 @@ export function logbookScope(id:string) {
 
 export type LogbookEntry=z.infer<typeof logbookEntrySchema>;
 export type Logbook=z.infer<typeof logbookSchema>;
-export type SavedLogbook={id:string;version:number;updated:string;data:Logbook};
+export type SavedLogbook={id:string;version:number;ownerId?:string;updated:string;data:Logbook};
 export const sortedLogbook=(rows:LogbookEntry[])=>rows.slice().sort((a,b)=>b.date.localeCompare(a.date));
 
-export type LogbookDisplayEntry=LogbookEntry & {originWeek?:number;legacy?:boolean};
+export type LogbookDisplayEntry=LogbookEntry & {originWeek?:number;legacy?:boolean;authorId?:string;fileRefs?:Pick<LogFile,'id'|'name'>[]};
 export type LogbookWbsOption={uid:string;code:string;name:string};
 export function logbookWbsOptions(operations:Record<string,unknown>|undefined):LogbookWbsOption[]{
   const phases=operations?.phases;
@@ -183,7 +183,7 @@ export function legacyNoteEntries(operations:Record<string,unknown>|undefined,we
 export function projectedLegacyEntries(operations:Record<string,unknown>|undefined,week=600){
   return [...legacyIssueEntries(operations,week),...legacyNoteEntries(operations,week)];
 }
-export type LogbookProjectRecord={week:number;version:number;entries:LogbookEntry[];legacyDeleted?:string[]};
+export type LogbookProjectRecord={week:number;version:number;ownerId?:string;entries:LogbookDisplayEntry[];legacyDeleted?:string[]};
 export function mergeLegacyProjections(operations:Record<string,unknown>|undefined,records:LogbookProjectRecord[],week=600){
   const suppressed=new Set(records.flatMap(record=>[...(record.legacyDeleted??[]),...record.entries.map(entry=>entry.legacyKey).filter((key):key is string=>!!key)]));
   return projectedLegacyEntries(operations,week).filter(entry=>!entry.legacyKey||!suppressed.has(entry.legacyKey));

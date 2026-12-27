@@ -79,7 +79,7 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   const historical=await get('/api/v1/projects/portfolio-snapshot?year=2027&month=9&revision=2');
   assert.equal(historical.snapshot.revision,2);
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
-  await navigate('Daftar risiko');await picker('document-project','Proyek terkait');
+  await navigate('Daftar Risiko');await picker('document-project','Proyek terkait');
   await navigate('Notulen Rapat');
   const momPicker=page.locator('#document-project');
   assert.equal(await momPicker.getAttribute('aria-label'),'Proyek terkait: Rapat Umum / Tidak terkait proyek');
