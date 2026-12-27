@@ -233,7 +233,7 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
       {entries.length>0?<>
       <table className="weekly-logbook-table" style={{tableLayout:"fixed",width:"100%",overflowWrap:"anywhere"}}><colgroup>{[13,24,18,30,15].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>WBS Terkait</th><th>Catatan</th><th>Lampiran File</th></tr></thead>
         <tbody>{entries.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(entry=><tr key={(entry.originWeek??week)+":"+entry.id}><td>{entry.date?dateLabel(entry.date):"-"}{entry.originWeek!==undefined&&entry.originWeek!==week&&<><br/>W{entry.originWeek}</>}</td><td>{entry.activity}{entry.legacy&&<><br/>Arsip lama</>}</td><td>{[entry.wbsCode,entry.wbsName].filter(Boolean).join(' - ')||entry.wbsUid||'-'}</td><td className="pre-wrap">{[...new Set([entry.result,entry.followup].filter(Boolean))].join('\n')||'-'}</td><td>{(entry.files??entry.fileRefs??[]).length?(entry.files??entry.fileRefs??[]).map(file=>{
-          const src='data' in file&&typeof file.data==='string'?logbookImage(file.data):undefined;
+          const src = (('data' in file) && typeof file.data === 'string') ? logbookImage(file.data) : undefined;
           return <div className="weekly-log-attachment" key={file.id}>
             {src&&<img className="weekly-report-photo" src={src} alt={file.name}/>}
             <span>{file.name}</span>
