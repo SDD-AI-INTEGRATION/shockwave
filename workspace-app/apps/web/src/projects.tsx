@@ -43,10 +43,10 @@ import { CorporateTargetSummary } from './corporate-target-settings';
 import { OperationalDashboardSummary } from './operational-dashboard';
 import { snapshotConclusionClass, type SnapshotHeader, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
 
-export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
+export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,workflowProjects,catalog,catalogError,canImport,canManage,financeAccess,dashboardFinanceAccess=false,dashboardTargetAccess=false,globalTargetAccess=false,weeklyReports, reload, notify, openProject, renderDrawer, list, updateList, scroll}: {
   dashboard?:boolean;
   workspaceAdmin?:boolean;
-  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
+  userId:string; projects:ProjectRow[]; workflowProjects:ProjectRow[]; catalog?:ProjectCatalog;catalogError:string;canImport:boolean; canManage:boolean;financeAccess?:boolean; dashboardFinanceAccess?:boolean; dashboardTargetAccess?:boolean; globalTargetAccess?:boolean; weeklyReports?:boolean; reload:()=>Promise<void>; notify:(text:string)=>void; openProject:(project:ProjectRow)=>void; renderDrawer:(ordered:ProjectRow[],context?:SnapshotDetailContext|null)=>ReactNode;
   list:ProjectListState;updateList:(state:ProjectListState)=>void;scroll:MutableRefObject<number>;
 }) {
   const {status,pillars:selected,query:q,sort,projectIds}=list;
@@ -62,9 +62,10 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
   const pickedProjects=projectOptions.filter(option=>selectedIds.has(option.value));
   const query=selectedIds.size?'':q.trim();
   const [portfolioImport,setPortfolioImport]=useState<File|null>(null);
-  const hasPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(financeAccess);
+  const hasPortfolio=import.meta.env.MODE==='self-hosted'&&Boolean(dashboard||financeAccess);
   const showPortfolio=dashboard&&hasPortfolio;
-  const adminDashboard=showPortfolio&&workspaceAdmin;
+  const dashboardFinancialRead=Boolean(financeAccess||dashboard&&dashboardFinanceAccess);
+  const adminDashboard=showPortfolio&&sessionStorage.getItem('shockwave:dashboard-layout')!=='standard';
   const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess;
   const formatAmount=(value:number|null)=>dashboard?dashboardRupiah(value,adminDashboard):rupiahJuta(value);
   const [portfolioDownloadTarget,setPortfolioDownloadTarget]=useState<HTMLDivElement|null>(null);
@@ -337,12 +338,12 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     </>}/>}
     {catalogError&&<ErrorBox message={'Referensi proyek gagal dimuat. '+catalogError}/>}
     {rolloverError&&!rollover&&<ErrorBox message={rolloverError}/>}
-    {showPortfolio&&!adminDashboard&&!portfolioScope.ready&&<CorporateTargetSummary/>}
-    {hasPortfolio&&<PortfolioSnapshot showDashboard={dashboard} adminDashboard={adminDashboard} weeklyReports={weeklyReports} projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>}
+    {showPortfolio&&globalTargetAccess&&!adminDashboard&&!portfolioScope.ready&&<CorporateTargetSummary/>}
+    {hasPortfolio&&<PortfolioSnapshot showDashboard={dashboard} workspaceAdmin={workspaceAdmin} financeAccess={dashboardFinancialRead} fullFinanceAccess={Boolean(financeAccess)} dashboardTargetAccess={dashboard&&dashboardTargetAccess||globalTargetAccess} globalTargetAccess={globalTargetAccess} adminDashboard={adminDashboard} weeklyReports={weeklyReports} projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>}
     {showOperational&&<div className={scopedDashboard?'snapshot-portfolio-page scoped-operational-dashboard':'operational-project-content'}>
     {scopedDashboard&&<>
       <section className="panel portfolio-controls" aria-label="Filter dashboard operasional">{dashboardFilters}</section>
-      <OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length}/>
+      <OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length} showHero={!adminDashboard}/>
     </>}
     {dashboard&&!scopedDashboard&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
       <div className="revenue-main">

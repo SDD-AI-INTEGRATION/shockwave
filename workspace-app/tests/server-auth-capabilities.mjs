@@ -144,3 +144,51 @@ test('passkey availability remains false when not advertised by the backend',asy
     assert.equal(methods.passkeyAvailable,false);
   }finally{globalThis.fetch=originalFetch}
 });
+
+
+test('Dashboard corporate target requires admin or finance read with all project scope',async t=>{
+  const identity={id:'target-fixture',name:'Target fixture',email:'target@example.test',role:'pm',must_change_password:false};
+  const group={menus:['dashboard','finance'],permissions:{dashboard:['read'],finance:['read']},dataScope:'all',edit:false};
+  const cases=[
+    {name:'administrator',role:'admin',group:null,access:true},
+    {name:'all scope finance',role:'pm',group,access:true},
+    {name:'assigned finance',role:'pm',group:{...group,dataScope:'pm_sales'},access:false},
+    {name:'unknown scope finance',role:'pm',group:{...group,dataScope:undefined},access:false},
+    {name:'dashboard without finance',role:'pm',group:{...group,menus:['dashboard']},access:false},
+    {name:'finance menu without read',role:'pm',group:{...group,permissions:{dashboard:['read'],finance:['update']}},access:false},
+  ];
+  for(const item of cases)await t.test(item.name,async()=>{
+    const originalFetch=globalThis.fetch;
+    globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{...identity,role:item.role,access_group:item.group}});
+    try{
+      const {user}=await (await serverAuth('/auth/me','GET')).json();
+      assert.equal(user.globalTargetAccess,item.access);
+    }finally{globalThis.fetch=originalFetch;}
+  });
+});
+
+
+test('Staff PMO dashboard sees scoped money and read-only target without generic finance',async t=>{
+  const identity={id:'staff-fixture',name:'Staff fixture',email:'staff@example.test',role:'pm',must_change_password:false};
+  const group={menus:['dashboard'],permissions:{dashboard:['read']},dataScope:'assigned_pm_sales',edit:false,pmoAuthority:'staff',pmoDepartment:true};
+  const cases=[
+    {name:'staff assigned PM or Sales',group,access:true},
+    {name:'staff PM or Sales',group:{...group,dataScope:'pm_sales'},access:true},
+    {name:'staff assigned',group:{...group,dataScope:'assigned'},access:true},
+    {name:'all scope without finance',group:{...group,dataScope:'all'},access:false},
+    {name:'not PMO department',group:{...group,pmoDepartment:false},access:false},
+    {name:'not staff authority',group:{...group,pmoAuthority:'none'},access:false},
+    {name:'dashboard read denied',group:{...group,permissions:{dashboard:['update']}},access:false},
+  ];
+  for(const item of cases)await t.test(item.name,async()=>{
+    const originalFetch=globalThis.fetch;
+    globalThis.fetch=async path=>path==='/api/auth/methods'?Response.json({google:false,passkey:false}):Response.json({user:{...identity,access_group:item.group}});
+    try{
+      const {user}=await (await serverAuth('/auth/me','GET')).json();
+      assert.equal(user.dashboardFinanceAccess,item.access);
+      assert.equal(user.dashboardTargetAccess,item.access);
+      assert.equal(user.globalTargetAccess,false);
+      assert.equal(user.financeAccess,false);
+    }finally{globalThis.fetch=originalFetch;}
+  });
+});

@@ -24,6 +24,8 @@ function sessionUser(user:ServerUser) {
   const documentPermissions=(menu:string)=>({create:allow(menu,'create'),update:allow(menu,'update'),delete:allow(menu,'delete')});
   const projectPermissions=documentPermissions('projects');
   if(staffPmo)projectPermissions.create=false;
+  const globalTargetAccess=admin||Boolean(group?.dataScope==='all'&&allow('finance','read'));
+  const dashboardFinanceAccess=staffPmo&&group?.pmoDepartment===true&&['assigned','assigned_pm_sales','pm_sales'].includes(group.dataScope??'')&&allow('dashboard','read');
   return {
     id:user.id,name:user.name,email:user.email,nik:'',demo:false,departmentName:user.department_name??undefined,
     locked:false,disabled:false,mustChangePassword:user.must_change_password,
@@ -41,7 +43,7 @@ function sessionUser(user:ServerUser) {
     workspaceAdmin:admin,pmoAdmin,accessUnassigned,canAssignStaff:admin||managerPmo&&projectPermissions.update,
     canManageProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.update,
     canSetProjectDepartment:admin||(pmoAdmin||managerPmo)&&projectPermissions.create,
-    financeAccess:allow('finance','read'),financePermissions:documentPermissions('finance'),
+    financeAccess:allow('finance','read'),globalTargetAccess, dashboardFinanceAccess, dashboardTargetAccess:globalTargetAccess||dashboardFinanceAccess,financePermissions:documentPermissions('finance'),
     menus:workspaceMenus.map(([id])=>id).filter(id=>allow(menuKeys[id],'read')),
   };
 }

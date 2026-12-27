@@ -97,7 +97,7 @@ async function newPage(kind,origin,email,password,state,compareStandard=false){
   await page.locator('#login-id').fill(email);await page.locator('#login-password').fill(password);
   await page.getByRole('button',{name:'Masuk',exact:true}).click();
   await page.getByRole('heading',{name:'Proyek',exact:true}).waitFor();
-  const surface={kind,origin,page};
+  const surface={kind,origin,page,standard:compareStandard};
   if(compareStandard){
     // v133 uses the standard workbook layout. Check the admin default before switching.
     await page.getByRole('button',{name:'Dashboard',exact:true}).first().click();
@@ -105,7 +105,10 @@ async function newPage(kind,origin,email,password,state,compareStandard=false){
     await page.evaluate(()=>sessionStorage.setItem('shockwave:dashboard-layout','standard'));
     await page.reload();
     await page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
-  }else if(kind==='self-hosted')await navigate(surface,'Dashboard');
+  }else if(kind==='self-hosted'){
+    await page.getByRole('button',{name:'Dashboard',exact:true}).first().click();
+    await page.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+  }
   return surface;
 }
 const primaryRegion=surface=>surface.kind==='published'
@@ -128,7 +131,7 @@ async function sortByName(surface){
   for(let i=0;i<2&&await control.locator('..').getAttribute('aria-sort')!=='ascending';i++)await control.click();
   assert.equal(await control.locator('..').getAttribute('aria-sort'),'ascending');
 }
-const reportPage=surface=>surface.kind==='published'?'Proyek':'Dashboard';
+const reportPage=surface=>surface.kind==='published'?'Proyek':surface.standard?'Dashboard':'Project Management';
 async function navigate(surface,name){
   if(name==='Proyek')name=reportPage(surface);
   await surface.page.setViewportSize(report.viewports[0]);
@@ -388,15 +391,22 @@ async function selfHostedProtections(surface,restricted,users,projects){
   const page=restricted.page;
   const visible=(await json(page,'/api/projects')).projects;
   assert.deepEqual(visible.map(project=>project.id),[projects.get('QA-P5-A')]);
-  assert.equal((await api(page,'/api/v1/projects/portfolio-snapshot?year=2027&month=9')).status,403);
+  const reportResponse=await api(page,'/api/v1/projects/portfolio-snapshot?year=2027&month=9');
+  assert.equal(reportResponse.status,200);
+  const scoped=await json(page,'/api/v1/projects/portfolio-snapshot?year=2027&month=9');
+  assert.deepEqual(scoped.rows.map(row=>row.project_id),[projects.get('QA-P5-A')]);
+  assert.ok(scoped.rows.every(row=>row.contract_amount===null&&row.actual_amount===null&&row.monthly_amounts.every(value=>value===null)&&row.source_values.slice(10,24).every(value=>value===null)&&row.source_values[25]===null&&row.source_values.slice(30).every(value=>value===null)));
+  assert.equal((await api(page,'/api/v1/projects/portfolio-target?year=2027&month=9')).status,403);
   assert.equal((await api(page,'/api/projects/'+projects.get('QA-P5-Z')+'/metadata','PATCH',{pillar:'Managed Services',sub_pillar:'Denied'})).status,403);
   assert.equal((await api(page,'/api/v1/projects/'+projects.get('QA-P5-A')+'/weekly-notes','PATCH',{
     currentWeek:'must not save',weeklyBaseline:{lastWeek:'Alpha previous source week',currentWeek:'Alpha current source week'}})).status,403);
-  await page.getByRole('button',{name:'Alpha acceptance',exact:true}).waitFor();
-  assert.equal(await page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0);
+  const scopedPortfolio=page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true});
+  await scopedPortfolio.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
+  await scopedPortfolio.getByRole('button',{name:/^Alpha acceptance/}).waitFor();
+  assert.equal(await scopedPortfolio.locator('table.data-table th').filter({hasText:/Kontrak porsi|Realisasi revenue|Penagihan|Keterangan/}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
   assert.equal(await page.locator('main table.data-table:visible').count(),1,'Finance-less users retain one directly accessible operational list');
-  await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Alpha acceptance',exact:true}).click();
+  await scopedPortfolio.getByRole('button',{name:/^Alpha acceptance/}).click();
   const restrictedDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await restrictedDrawer.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
   assert.equal(await restrictedDrawer.getByRole('region',{name:'Keuangan 2027',exact:true}).count(),0);
@@ -743,12 +753,14 @@ try{
   const savedPreview=await readPreviewState(published.page);savedPreview.loggedIn=false;delete savedPreview.sessionUser;
   for(const role of roles){
     const referenceRole=await newPage('published',publishedOrigin,users[role.key].email,publicReferenceLogin.password,savedPreview);
-    // The modern dashboard is restricted to workspace administrators. Finance-enabled
-    // members already receive the standard layout, so preserve their actual default
-    // and compare its authorized behavior to v133 without forcing a layout override.
+    // Default layout is unified for every role. For literal v133 behavior comparisons,
+    // explicitly select the prior standard report layout after verifying the new default.
     const productionRole=await newPage('self-hosted',productionOrigin,users[role.key].email,password);users[role.key].surface=productionRole;
+    await productionRole.page.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+    await productionRole.page.evaluate(()=>sessionStorage.setItem('shockwave:dashboard-layout','standard'));
+    await productionRole.page.reload();
+    productionRole.standard=true;
     await productionRole.page.getByRole('heading',{name:'Dashboard',level:1,exact:true}).waitFor();
-    assert.equal(await productionRole.page.getByRole('heading',{name:'Project Management',level:1,exact:true}).count(),0,'Non-admin retains the standard Dashboard layout');
     assert.deepEqual(await matchedRole(productionRole,role),await matchedRole(referenceRole,role));
     report.comparisons.push({name:'matched '+role.key+' role on desktop/mobile',status:'passed'});
   }

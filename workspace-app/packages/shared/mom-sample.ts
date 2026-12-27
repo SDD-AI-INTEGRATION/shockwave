@@ -1,5 +1,14 @@
 export type MomFollowup={id:string;side:string;note:string;pic:string;due:string};
-export type MomData={fields:Record<string,string>;followups:MomFollowup[]};
+export type MomCustomerApproval={id:string;label:string;approver1:string;approver2:string};
+export type MomData={fields:Record<string,string>;followups:MomFollowup[];customerApprovals?:MomCustomerApproval[]};
+
+// Legacy documents had one approval block with two signer slots. Keep its
+// existing signature keys and explicitly distinguish an empty replacement list.
+export const momCustomerApprovals=(data:Pick<MomData,'fields'|'customerApprovals'>):MomCustomerApproval[]=>
+  data.customerApprovals??[{id:'legacy',label:data.fields.approvalLabel||'Persetujuan pelanggan',
+    approver1:data.fields.approver1||'',approver2:data.fields.approver2||''}];
+export const momApprovalSignatureKey=(entryId:string,slot:1|2)=>
+  entryId==='legacy'?'approver'+slot:'customerApproval:'+entryId+':'+slot;
 
 export const momSamplePrompt='Buatkan contoh notulen rapat (MOM) proyek dalam file Word. Gunakan data fiktif dan sertakan waktu, peserta, pembahasan, keputusan, serta tindak lanjut lengkap dengan PIC dan tenggat.';
 

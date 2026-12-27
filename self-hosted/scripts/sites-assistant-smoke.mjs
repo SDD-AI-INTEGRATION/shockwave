@@ -436,7 +436,7 @@ try {
   assert.equal(await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'Unduh Excel',exact:true}).count(),0);
   await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).waitFor();
-  for(const title of ['Pembagian target','Risiko penagihan menurut Conclusion','BA per periode','Proyek per pilar dan subpilar','Status operasional'])
+  for(const title of ['Pembagian target','Usia Proyek','BA per periode','Proyek per pilar dan subpilar','Status operasional'])
     await snapshot.getByRole('region',{name:title,exact:true}).waitFor();
   assert.equal(await snapshot.getByRole('region',{name:'Portofolio tanpa snapshot'}).locator('.portfolio-empty-metrics strong').count(),5);
   await page.goto(origin+'/#projects');
@@ -479,17 +479,15 @@ try {
   await adminTable.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   await adminTable.getByRole('button',{name:'Urutkan menurut Project Desc',exact:true}).waitFor();
   await capture('dashboard-super-admin');
-  for(const mode of ['Tampilan tabel','Workbook laporan lengkap']){
-    const trigger=adminTable.getByRole('button',{name:'Ekspor Excel',exact:true});
-    await trigger.click();
-    const [file]=await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('menuitem',{name:mode,exact:true}).click(),
-    ]);
-    const archive=unzipSync(await buffer(await file.createReadStream()));
-    const shared=strFromU8(archive['xl/sharedStrings.xml']);
-    for(const value of ['Workbook QA A','Workbook QA B',mode==='Tampilan tabel'?'Project Desc':'Nama project'])assert.ok(shared.includes(value),mode+' contains '+value);
-  }
+  const trigger=adminTable.getByRole('button',{name:'Ekspor Excel',exact:true});
+  assert.equal(await trigger.count(),1);
+  assert.equal(await adminTable.locator('.project-table-sort').count(),0,'Header sorting remains without duplicate sort panel');
+  assert.equal(await adminTable.locator('th').filter({hasText:'Alias'}).count(),0,'Alias is hidden by default');
+  const [allColumnsFile]=await Promise.all([page.waitForEvent('download'),trigger.click()]);
+  const allColumnsArchive=unzipSync(await buffer(await allColumnsFile.createReadStream()));
+  const shared=strFromU8(allColumnsArchive['xl/sharedStrings.xml']);
+  for(const value of ['Workbook QA A','Workbook QA B','Project Desc','Alias','Jan'])assert.ok(shared.includes(value),'Single export contains '+value);
+  assert.equal(await page.getByRole('menuitem',{name:'Workbook laporan lengkap',exact:true}).count(),0);
   await switchDashboard(true);
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
   // Reports without operational integration are still readable by administrators.
@@ -569,12 +567,12 @@ try {
   assert.equal(await metric('BA yang dikejar').innerText(),'80');
   await portfolioSummary.getByRole('group',{name:'Realisasi per pilar dalam cakupan'}).getByText('30',{exact:true}).waitFor();
   // G2: risk chart includes only positive balances, retaining exact snapshot amounts.
-  const riskChart=snapshot.getByRole('region',{name:'Risiko penagihan menurut Conclusion'});
-  const otherRisk=riskChart.getByRole('button',{name:'Risiko Lainnya',exact:true});
+  const riskChart=snapshot.getByRole('region',{name:'Usia Proyek'});
+  const otherRisk=riskChart.getByRole('button',{name:'Risiko Kosong',exact:true});
   await otherRisk.waitFor();
   assert.equal(await otherRisk.locator('b').innerText(),'80');
   assert.match(await otherRisk.innerText(),/100% · 1 proyek/);
-  assert.equal(await riskChart.getByRole('button',{name:'Risiko BAU',exact:true}).isDisabled(),true);
+  assert.equal(await riskChart.getByRole('button',{name:'Risiko Hijau',exact:true}).isDisabled(),true);
   await otherRisk.click();
   assert.equal(await otherRisk.getAttribute('aria-pressed'),'true');
   await expectPortfolioCount(1,2);
@@ -667,11 +665,11 @@ try {
   } finally { if (statusViewport) await page.setViewportSize(statusViewport); }
   // C362: neutral fallback is readable and Conclusion text remains present.
   const bauRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W2',exact:true})});
-  assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-neutral/);
-  await bauRow.getByRole('cell',{name:'BAU',exact:true}).waitFor();
+  assert.match(await bauRow.getAttribute('class'),/snapshot-conclusion-green/);
+  await bauRow.getByRole('cell',{name:'Hijau',exact:true}).waitFor();
   const unknownRow=snapshot.getByRole('row').filter({has: page.getByRole('button',{name:'Detail proyek QA-W1',exact:true})});
   assert.match(await unknownRow.getAttribute('class'),/snapshot-conclusion-neutral/);
-  await unknownRow.getByRole('cell',{name:'QA Conclusion',exact:true}).waitFor();
+  await unknownRow.getByRole('cell',{name:'—',exact:true}).first().waitFor();
   // C361 v133: searchable columns, per-user persistence, reset, unchanged scope.
   const columnButton=snapshot.getByRole('button',{name:'Atur kolom',exact:true});
   await columnButton.click();
@@ -775,7 +773,7 @@ try {
   await resultScope.getByText('1 dari 1 proyek dalam hasil',{exact:true}).waitFor();
   assert.equal(await resultScope.getByRole('button').count(),0);
   await otherRisk.click();
-  await resultScope.getByText('1 dari 1 proyek dalam hasil · Risiko · Lainnya',{exact:true}).waitFor();
+  await resultScope.getByText('1 dari 1 proyek dalam hasil · Risiko · Kosong',{exact:true}).waitFor();
   await snapshot.getByRole('complementary',{name:'Filter aktif portofolio'}).getByRole('button',{name:'Lepas ID proyek: Workbook QA A',exact:true}).click();
   assert.equal(await otherRisk.getAttribute('aria-pressed'),'false');
   await resultScope.getByText('2 dari 2 proyek dalam hasil',{exact:true}).waitFor();
@@ -930,7 +928,7 @@ try {
   await expectPortfolioCount(2,2);
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'30');
   await portfolioSummary.getByText('Capaian tahunan 25%',{exact:true}).waitFor();
-  await chooseFilter('Conclusion',['BAU']);
+  await chooseFilter('Usia Proyek',['Hijau']);
   await expectPortfolioCount(1,2);
   assert.equal(await metric('Realisasi s.d. Juni 2027').innerText(),'10');
   await chooseFilter('Pelanggan',['Client A']);
@@ -938,7 +936,7 @@ try {
   await snapshot.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
   await expectPortfolioCount(2,2);
   await portfolioSummary.getByText('Capaian tahunan 25%',{exact:true}).waitFor();
-  for(const label of ['Pelanggan','Conclusion']){
+  for(const label of ['Pelanggan','Usia Proyek']){
     await filterTrigger(label).click();
     assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
     await filterSearch(label).press('Escape');
@@ -1002,14 +1000,14 @@ try {
     assert.equal(await filterList.getByRole('checkbox',{name:/^(?!Pilih semua)/,checked:true}).count(),0);
     await filterSearch(label).press('Escape');
   }
-  // C347: the BAU alias selects the original source category without rewriting it.
-  await chooseFilter('Conclusion',['BAU']);
+  // C347: derived age selects the closed project without rewriting the source Conclusion.
+  await chooseFilter('Usia Proyek',['Hijau']);
   await expectPortfolioCount(1,2);
   await snapshot.getByText('Workbook QA B',{exact:true}).waitFor();
   assert.equal(await snapshot.getByText('Workbook QA A',{exact:true}).count(),0);
-  await filterTrigger('Conclusion').click();
+  await filterTrigger('Usia Proyek').click();
   assert.equal(await filterList.getByRole('checkbox',{name:'Tanpa Conclusion',exact:true}).count(),0);
-  await filterSearch('Conclusion').press('Escape');
+  await filterSearch('Usia Proyek').press('Escape');
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).click();
   const bauDialog=page.getByRole('dialog',{name:'Detail proyek',exact:true});
   await bauDialog.getByRole('region',{name:'Keuangan 2027'}).waitFor();
@@ -1018,7 +1016,7 @@ try {
   await bauDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await bauDialog.waitFor({state:'hidden'});
   assert.equal((await pool.query("SELECT source_values->>30 AS conclusion FROM portfolio_snapshot_rows WHERE project_code='QA-W2'")).rows[0].conclusion,'Tanpa Conclusion');
-  await chooseFilter('Conclusion',[]);
+  await chooseFilter('Usia Proyek',[]);
   await expectPortfolioCount(2,2);
   // C341: the selected workbook row shows all months, including explicit zero and missing data.
   await snapshot.getByRole('button',{name:'Detail proyek QA-W1',exact:true}).click();
@@ -1173,7 +1171,7 @@ try {
   assert.equal(await missingDialog.getByRole('region',{name:'Penagihan dan dokumen',exact:true}).count(),1);
   await missingDialog.locator('.dialog-actions').getByRole('button',{name:'Tutup',exact:true}).click();
   await missingDialog.waitFor({state:'hidden'});
-  await chooseFilter('Conclusion',['BAU']);
+  await chooseFilter('Usia Proyek',['Kosong']);
   await expectPortfolioCount(1,1);
   await snapshot.getByText('Workbook QA Missing',{exact:true}).waitFor();
   await pool.query('UPDATE portfolio_active_publication SET snapshot_id=$1 WHERE singleton',[publication.snapshot.id]);
@@ -1525,14 +1523,19 @@ try {
     await memberPage.locator('#login-password').fill(password);
     await memberPage.getByRole('button',{name:'Masuk',exact:true}).click();
     await memberPage.getByRole('button',{name:'Dashboard',exact:true}).click();
-    await memberPage.getByRole('heading',{name:'Daftar proyek',exact:true}).waitFor();
-    await memberPage.getByRole('region',{name:'Daftar proyek',exact:true}).waitFor();
-    assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0,'Users without an accessible portfolio retain direct operational access');
-    if(index===0)assert.equal(await memberPage.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),0,'Finance capability is still required for the portfolio');
-    await memberPage.getByRole('region',{name:'Filter dashboard operasional',exact:true}).waitFor();
-    await memberPage.getByRole('region',{name:'Ringkasan operasional dalam cakupan',exact:true}).waitFor();
-    assert.equal(await memberPage.locator('.snapshot-portfolio-page .snapshot-portfolio-summary [data-portfolio-metric]').count(),0,'Scoped dashboard must not display finance metrics');
-    assert.equal((await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6')).status(),403,'Finance snapshot endpoint remains forbidden to non-finance users');
+    const memberReportResponse=await memberPage.request.get(origin+'/api/v1/projects/portfolio-snapshot?year=2027&month=6');
+    assert.equal(memberReportResponse.status(),200,'Dashboard-only user receives redacted scoped report');
+    const memberReport=await memberReportResponse.json();
+    assert.deepEqual(memberReport.rows.map(r=>r.project_id),index===0?[project.id]:[]);
+    assert.ok(memberReport.rows.every(r=>r.contract_amount===null&&r.actual_amount===null&&r.paid_through_cutoff===null&&r.monthly_amounts.every(v=>v===null)&&r.source_values.slice(10,24).every(v=>v===null)&&r.source_values[25]===null&&r.source_values.slice(30).every(v=>v===null)));
+    assert.equal((await memberPage.request.get(origin+'/api/v1/projects/portfolio-target?year=2027&month=6')).status(),index===0?403:200,'Custom non-finance role denied target; approved Staff PMO can read target only');
+    await memberPage.getByRole('heading',{name:'Project Management',level:1,exact:true}).waitFor();
+    const memberPortfolio=memberPage.getByRole('region',{name:'Snapshot portofolio keuangan'});
+    await memberPortfolio.waitFor();
+    if(index===0)await memberPortfolio.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
+    else await memberPortfolio.getByText('Belum ada snapshot workbook.',{exact:true}).waitFor();
+    assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
+    assert.equal(await memberPortfolio.locator('table.data-table th').filter({hasText:/Kontrak porsi|Realisasi revenue|Penagihan|Keterangan/}).count(),0);
     assert.equal(await memberPage.getByRole('button',{name:'Arsip proyek',exact:true}).count(),0);
     assert.equal((await memberPage.request.patch(origin+'/api/v1/workspace/user-unit',{headers:{Origin:origin,'X-Shockwave-Request':'1'},data:{userId:member.id,unitId:qaUnit}})).status(),403,'Non-admins cannot assign user units');
     const nonFinanceProjects=(await (await memberPage.request.get(origin+'/api/projects')).json()).projects;
@@ -1548,15 +1551,15 @@ try {
     assert.equal((await memberPage.request.delete(origin+'/api/projects/'+project.id,{headers:{Origin:origin}})).status(),403);
     assert.equal((await memberPage.request.post(origin+'/api/admin/archives/'+project.id+'/restore',{headers:{Origin:origin}})).status(),403);
     assert.equal((await pool.query('SELECT archived_at FROM projects WHERE id=$1',[project.id])).rows[0].archived_at,null);
-    const row=memberPage.getByText('Proyek Bersama QA',{exact:true});
+    const row=memberPage.getByRole('button',{name:/^Proyek Bersama QA(?:$| ·)/});
     if(index===0)await row.first().waitFor();
     else assert.equal(await row.count(),0);
     // Picker options come exclusively from the authenticated project list.
-    const memberSearch=memberPage.getByRole('searchbox',{name:'Cari dalam daftar proyek',exact:true});
+    const memberSearch=memberPage.getByRole('searchbox',{name:index===0?'Cari proyek portofolio':'Cari dalam daftar proyek',exact:true});
     await memberSearch.fill('Proyek Bersama QA');
     // Unified staff dashboard moves the scoped picker into the top filter panel.
     // Never locate it through the old .projects-panel container.
-    const memberOptions=memberPage.locator('.scoped-operational-dashboard .portfolio-controls .portfolio-multi-options');
+    const memberOptions=memberPage.locator('.portfolio-multi-options:visible');
     await memberOptions.waitFor();
     assert.equal(await memberOptions.getByRole('checkbox',{name:/^Proyek Bersama QA/}).count(),index===0?1:0);
     await memberSearch.press('Escape');
@@ -1600,7 +1603,7 @@ try {
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
       assert.equal(await memberOperational.count(),0,'Finance-enabled manager has one unified project list');
-      await memberSnapshot.getByRole('button',{name:'Proyek Bersama QA',exact:true}).click();
+      await memberSnapshot.getByRole('button',{name:/^Proyek Bersama QA(?:$| ·)/}).click();
       const managerDetail=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
       await managerDetail.getByRole('heading',{name:'Proyek Bersama QA',exact:true}).waitFor();
       await managerDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
@@ -1621,29 +1624,28 @@ try {
     if(index===0){
       await memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).waitFor();
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);
-      // The finance-authorized non-admin uses the standard finance layout.
-      // Metrics and charts must stay within the backend-authorized project scope.
-      assert.equal(await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).count(),0,
-        'Super Admin dashboard hero must not replace the standard member layout');
+      // All dashboard users now share the modern layout; financial metrics
+      // remain bounded to their authorized project scope.
+      assert.equal(await memberSnapshot.getByRole('heading',{name:'Project Management',exact:true,level:1}).count(),1);
       const memberSummary=memberSnapshot.getByRole('region',{name:'Ringkasan 2027',exact:true});
       await memberSummary.waitFor();
       await memberSnapshot.getByRole('status').filter({hasText:'1 dari 1 proyek dalam cakupan'}).waitFor();
-      assert.equal(await memberSummary.getByText('Capaian target periode',{exact:true}).locator('..').locator('strong').innerText(),'—',
-        'Partial project scope must not expose corporate target achievement');
-      const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target 2027',exact:true});
-      const memberAchievement=targetChart.getByText('Capaian target periode',{exact:true}).locator('..').locator('dd');
-      assert.equal(await memberAchievement.innerText(),'—','Partial ACL cannot expose corporate achievement');
+      assert.equal(await memberSummary.locator('dt').filter({hasText:'Target 2027 (korporat)'}).locator('..').locator('dd').innerText(),'—',
+        'Assigned finance role cannot access corporate target');
+      const targetChart=memberSnapshot.getByRole('region',{name:'Pembagian target',exact:true});
+      assert.equal(await targetChart.count(),0,'Non-admin common layout omits target allocation chart');
+      assert.equal((await memberPage.request.get(origin+'/api/v1/projects/portfolio-target?year=2027&month=6')).status(),403);
       const memberStatus=memberSnapshot.getByRole('region',{name:'Status operasional',exact:true});
       assert.match(await memberStatus.getByRole('button',{name:'Status proyek · Aktif',exact:true}).locator('strong').innerText(),/^1 · /,
         'Status counts must include only the assigned project');
       assert.equal(await memberStatus.getByRole('button',{name:'Status penagihan · Tidak',exact:true}).isDisabled(),true);
       assert.match(await memberStatus.getByRole('button',{name:'Kelengkapan dokumen · PKS',exact:true}).locator('strong').innerText(),/^0 · /);
-      const memberPeriod=memberSnapshot.getByRole('region',{name:'BA per periode',exact:true});
+      const memberPeriod=memberSnapshot.getByRole('region',{name:'Potensi revenue bulan ini hingga akhir tahun',exact:true});
       const memberMonth=memberPeriod.getByRole('button',{name:'BA · Bulan ini (Februari)',exact:true});
-      const memberYear=memberPeriod.getByRole('button',{name:'BA · Sampai dengan Desember 2027',exact:true});
+      const memberYear=memberPeriod.getByRole('button',{name:'BA · Januari–Desember 2027',exact:true});
       assert.equal(await memberMonth.isDisabled(),true);
       assert.equal(await memberYear.isEnabled(),true);
-      assert.equal(await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).count(),0,'Detailed Super Admin invoice chart is not a standard member control');
+      assert.equal(await memberSnapshot.getByRole('region',{name:'Potensi revenue per bulan',exact:true}).count(),1,'Common invoice chart is available to the assigned finance role');
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0,
         'Updated charts and table must not expose another user\'s workbook project');
       const linked=memberSnapshot.getByRole('button',{name:'Detail proyek '+project.code,exact:true}).locator('xpath=ancestor::tr');

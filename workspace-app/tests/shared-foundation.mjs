@@ -399,12 +399,16 @@ test('scoped operational dashboard counts filtered projects without financial da
     assert.ok(!exported.includes(secret),secret+' must never appear in operational export');
 });
 
-test('non-finance dashboard never enables workbook widgets and uses scoped metrics/export',async()=>{
+test('non-finance dashboard uses scoped redacted workbook and operational fallback exports',async()=>{
   const src=new URL('../apps/web/src/',import.meta.url);
-  const [projects,summary,workbook]=await Promise.all(['projects.tsx','operational-dashboard.tsx','project-workbook.ts'].map(f=>readFile(new URL(f,src),'utf8')));
-  assert.ok(projects.includes('const hasPortfolio=import.meta.env.MODE===\'self-hosted\'&&Boolean(financeAccess)'));
+  const [projects,summary,workbook,portfolio]=await Promise.all(['projects.tsx','operational-dashboard.tsx','project-workbook.ts','portfolio-snapshot.tsx'].map(f=>readFile(new URL(f,src),'utf8')));
+  assert.ok(projects.includes('const hasPortfolio=import.meta.env.MODE===\'self-hosted\'&&Boolean(dashboard||financeAccess)'));
+  assert.ok(portfolio.includes('if(dashboardTargetAccess)void api<PortfolioTargetInfo>'));
+  assert.ok(portfolio.includes("financeAccess||!['contract','actual','billing'].includes(column.id)"));
+  assert.ok(portfolio.includes("mode==='view'?!rows.length:!fullFinanceAccess||!financialRows.length"));
+  assert.ok(portfolio.includes('buildSnapshotTableWorkbook(rows,adminDashboard?columns:columnSettings.visible)'));
   assert.ok(projects.includes('const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess'));
-  assert.ok(projects.includes('<OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length}/>'));
+  assert.ok(projects.includes('<OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length} showHero={!adminDashboard}/>'));
   assert.ok(projects.includes('if(financeAccess)await workbook.downloadProjectRows(filtered)'));
   assert.ok(projects.includes('else await workbook.downloadOperationalProjectRows(filtered)'));
   assert.ok(workbook.includes('operationalExportRows(projects)'));

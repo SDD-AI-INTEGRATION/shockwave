@@ -8,7 +8,7 @@ import { FieldLabel, FormField, TextInput, Textarea, Select } from './form-contr
 import { Camera, FileUp, FilePlus2, FileText, FolderOpen, Plus, RotateCcw, Save } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { pillarOptions, resolvePillar, type ProjectRow } from '../../../packages/shared/domain';
-import type { MomFollowup as Follow } from '../../../packages/shared/mom-sample';
+import { momCustomerApprovals, momApprovalSignatureKey, type MomCustomerApproval, type MomFollowup as Follow } from '../../../packages/shared/mom-sample';
 import { ApiError, Button, api, ConfirmDialog, dateLabel, Dialog, Empty, ErrorBox, Heading, Pill, type User } from './ui';
 import { assignedManager, operationWeights, type DocumentDirectory } from '../../../packages/shared/document-workflow';
 import { AttendeeFields, OutcomeField } from './mom-editors';
@@ -37,7 +37,7 @@ import { OperationsProjectDetail } from './operations-project-detail';
 type Kind = 'assignment'|'risk'|'mom';
 type DocData = {
   fields:Record<string,string>; projectId:string; logo:string; photos:string[]; signatures:Record<string,string>;
-  risks:Risk[]; followups:Follow[]; layout?:DocumentLayout;
+  risks:Risk[]; followups:Follow[]; customerApprovals?:MomCustomerApproval[]; layout?:DocumentLayout;
 };
 type Saved<T> = {id:string;updated:string;version:number;data:T};
 type Input = [key:string,label:string,type?:string];
@@ -77,7 +77,7 @@ function initial(kind:Kind, user:User):DocData {
   const defaults:Record<Kind,Record<string,string>>={
     assignment:{signerId:'',numberMode:'Otomatis',place:'Jakarta'},
     risk:{author:'',authorId:'',authorMode:'project-pm',numberMode:'Otomatis'},
-    mom:{division:'PMO',numberMode:'Otomatis',columns:'2',revisionMode:'Tampilkan',revisionDate:plusWorkingDays(today()),writer:user.name,managerTitle:'Manager PMO',place:'Jakarta',signDate:today(),approval:'Sembunyikan',approvalLabel:'Persetujuan pelanggan',letterhead:'PT Swadharma Duta Data',closing:'Demikian notulen ini dibuat sebagai catatan dan tindak lanjut rapat.'},
+    mom:{momLayout:'modern-v2',division:'PMO',numberMode:'Otomatis',columns:'2',revisionMode:'Tampilkan',revisionDate:plusWorkingDays(today()),writer:user.name,managerTitle:'Manager PMO',place:'Jakarta',approval:'Sembunyikan',approvalLabel:'Persetujuan pelanggan',letterhead:'PT Swadharma Duta Data',closing:'Demikian notulen ini dibuat sebagai catatan dan tindak lanjut rapat.'},
   };
   return {fields:{date:today(),...defaults[kind]},projectId:'',logo:'',photos:[],signatures:{},risks:[],followups:[],layout:{font:'Arial',size:11,margin:25.4,showLogo:false}};
 }
@@ -132,7 +132,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const permissions=kind==='mom'?user.momPermissions:kind==='risk'?user.riskPermissions:user.assignmentPermissions;
   const canCreate=permissions?.create??roleCanEdit;
   const canEdit=(version>0?(permissions?.update??roleCanEdit):canCreate)&&draft.fields.issued!=='true';
-  const publishLabel=kind==='risk'?'Terbitkan daftar risiko':kind==='mom'?'Terbitkan notulen':'Terbitkan Dokumen';
+  const publishLabel=kind==='risk'?'Terbitkan daftar risiko':'Terbitkan Dokumen';
   const available=kind==='risk'&&user.role==='PM'?projects.filter(p=>p.detail.pm.trim().toLowerCase()===user.name.trim().toLowerCase()):projects;
   const f=draft.fields;
   const archiveRows=archiveQuery.trim()?list.filter(doc=>{
@@ -179,7 +179,8 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const riskGuard=useProjectEditGuard(kind==='risk'&&(rowDirty||dirty||invalidRiskDate),()=>active.current,discardRiskRows);
 
   const assignmentGuard=useProjectEditGuard(kind==='assignment'&&canEdit&&dirty,()=>active.current,()=>setDirty(false));
-  const momGuard=useProjectEditGuard(kind==='mom'&&canEdit&&(dirty||attendeeDraft||momInvalidDates.length>0),()=>active.current,resetMomTransient);
+  const momUnsaved=dirty||attendeeDraft||momInvalidDates.length>0||photosLoading;
+  const momGuard=useProjectEditGuard(kind==='mom'&&canEdit&&momUnsaved,()=>active.current,resetMomTransient);
 
   function cancelPhotoUpload(){
     photoRequest.current.token++;
@@ -245,11 +246,11 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   async function persist(publish=false,stagedRisks?:Risk[]){
     if(!canEdit||active.current||publish&&kind==='assignment'&&user.approvalAccess===false||kind==='risk'&&(riskConflict||rowDirty&&!stagedRisks))return false;
     if(kind==='risk'&&publish&&!draft.risks.length){setError('Tambahkan sedikitnya satu risiko sebelum menerbitkan.');return false}
-    if(publish&&workspace.current?.querySelector('.signature-field[aria-busy="true"]')){
+    if((publish||kind==='mom')&&workspace.current?.querySelector('.signature-field[aria-busy="true"]')){
       setError('Tunggu hingga tanda tangan selesai diproses.');return false;
     }
     if(kind==='mom'&&photoRequest.current.running)return false;
-    if(kind==='mom'&&publish&&attendeeDraft){setError('Tambahkan nama peserta yang sedang diketik sebelum menerbitkan.');return false}
+    if(kind==='mom'&&attendeeDraft){setError('Tambahkan nama peserta yang sedang diketik sebelum menyimpan dokumen.');return false}
     if(kind==='risk'&&!draft.projectId){
       setError('Pilih proyek sebelum menerapkan perubahan risiko.');
       return false;
@@ -281,19 +282,14 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       setError((e as Error).message);setState('Gagal menyimpan');return false;
     }finally{active.current=false}
   }
-  useEffect(()=>{
-    if(kind!=='mom'||publish||momGuard.confirming||!canEdit||!dirty||state==='Gagal menyimpan'||state==='Menyimpan…')return;
-    const timer=setTimeout(()=>void persist(),1500);
-    return ()=>clearTimeout(timer);
-  },[kind,draft,dirty,state,publish,photosLoading,momGuard.confirming]);
   function requestDocument(saved?:Saved<DocData>){
     if(saved?.id===documentId){setHistory(false);return}
-    if(kind==='assignment'&&dirty){assignmentGuard.exit(()=>void load(saved,true));return;}
+    if(kind==='assignment'&&dirty){assignmentGuard.exit(()=>void load(saved));return;}
     if(kind==='risk'&&(rowDirty||dirty||riskConflict||invalidRiskDate)){
-      riskGuard.exit(()=>void load(saved,true));return;
+      riskGuard.exit(()=>void load(saved));return;
     }
-    if(kind==='mom'&&(attendeeDraft||momInvalidDates.length>0)){
-      momGuard.exit(()=>void load(saved,true));
+    if(kind==='mom'&&momUnsaved){
+      momGuard.exit(()=>void load(saved));
     }else void load(saved);
   }
 
@@ -302,7 +298,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     const defaults=initial(kind,user);
     const savedFields=saved?.data.fields;
     setDraft(saved?{...defaults,...saved.data,fields:(kind==='assignment'||kind==='risk')&&savedFields?.issued==='true'?
-      saved.data.fields:{...defaults.fields,...savedFields,...(kind==='risk'&&!savedFields?.authorMode&&savedFields?.authorId?{authorMode:'manual'}:{})},photos:saved.data.photos??[],signatures:saved.data.signatures??{},risks:saved.data.risks??[],followups:saved.data.followups??[]}:defaults);setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
+      saved.data.fields:{...defaults.fields,...savedFields,...(kind==='mom'?{momLayout:savedFields?.issued==='true'?(savedFields.momLayout||'legacy'):'modern-v2'}:{}),...(kind==='risk'&&!savedFields?.authorMode&&savedFields?.authorId?{authorMode:'manual'}:{})},photos:saved.data.photos??[],signatures:saved.data.signatures??{},risks:saved.data.risks??[],followups:saved.data.followups??[]}:defaults);setDocumentId(saved?.id??id());setVersion(saved?.version??0);setDirty(false);
     setSavedAt(saved?.updated??'');setState(saved?'Tersimpan':'');setRiskWorking(null);setRemoveRisk(null);
     setRiskConflict(false);setInvalidRiskDate(false);setRiskFilter(null);setHighlightedRisk('');setRiskJump(null);setError('');setHistory(false);
     setLogoPreviewOverride(undefined);
@@ -310,9 +306,8 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     if(!saved&&kind==='assignment'){notify('Draf penunjukan baru siap diisi.');requestAnimationFrame(()=>document.getElementById('assignment-project')?.focus())}
   }
 
-  async function load(saved?:Saved<DocData>,discard=false){
+  function load(saved?:Saved<DocData>){
     if(active.current)return;
-    if(!discard&&kind==='mom'&&(dirty||invalidRiskDate||momInvalidDates.length>0)&&!await persist())return;
     if(saved?.id===documentId){setHistory(false);return}
     installDraft(saved);
   }
@@ -506,11 +501,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   </section>;
   function momFields(step:number){
     return <fieldset disabled={!canEdit} className={"field-grid clean-fieldset"+(step===0?" assignment-fields":"")}>
-      {step===9?<>
-        {renderFields(steps[step].fields.filter(([key])=>key!=='address'))}
-        {renderFields(steps[step].fields.filter(([key])=>key==='address'))}
-      </>:renderFields(step===8&&f.approval!=='Tampilkan'?steps[step].fields.slice(0,1):step===0?steps[step].fields.filter(([key])=>key!=='purpose'):steps[step].fields,step===8&&f.approval!=='Tampilkan')}
-
+      {step===6&&<p className="mom-section-help span-full">Atur batas waktu untuk mengajukan koreksi atas notulen serta instruksi tambahan, bila diperlukan.</p>}{step===9&&<p className="mom-section-help span-full">Akhiri isi notulen dengan kalimat penutup singkat sebelum penandatanganan.</p>}{step!==7&&renderFields(step===8?steps[step].fields.slice(0,1):step===0?steps[step].fields.filter(([key])=>key!=='purpose'):steps[step].fields,step===8)}
       {step===2&&<AttendeeFields key={documentId} fields={f} onDraftChange={setAttendeeDraft}
         change={values=>change(current=>({fields:{...current.fields,...values}}))}/>}
       {step===4&&steps[4].fields.map(([key,label])=><OutcomeField key={key} label={label} readOnly={!canEdit} value={f[key]||''} plain={f[key+'Format']==='plain'} change={value=>change(current=>({fields:{...current.fields,[key]:value,[key+'Format']:'plain'}}))}/>)}
@@ -550,15 +541,52 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
           const update=(key:keyof Follow,value:string)=>change({followups:draft.followups.map(r=>r.id===item.id?{...r,[key]:value}:r)});
           return <div className="row-editor fields" key={item.id}><label>Pihak<Select searchable searchLabel="Pihak" value={item.side} onChange={e=>update('side',e.target.value)}><option>Internal</option><option>Pelanggan</option></Select></label><label>Uraian<Textarea placeholder="Kirim hasil pengujian ke pelanggan" value={item.note} onChange={e=>update('note',e.target.value)}/></label><label>PIC<TextInput placeholder="PM Dokumen Contoh 01" value={item.pic} onChange={e=>update('pic',e.target.value)}/></label><label>Tenggat<DateInput label="Tenggat" value={item.due} onInvalidDraft={invalid=>markMomDate(item.id,invalid)} onValue={value=>update('due',value)}/></label><button className="subtle-button danger-text" onClick={()=>{markMomDate(item.id,false);change({followups:draft.followups.filter(v=>v.id!==item.id)})}}><NavIcon name="trash"/> Hapus</button></div>
         })}<Button className="button" onClick={()=>change({followups:[...draft.followups,{id:id(),side:'Internal',note:'',pic:'',due:''}]})}><Plus size={15}/> Tambah tindak lanjut</Button></div>}
-      {(step===7||step===8&&f.approval==='Tampilkan')&&<div className="span-full signature-grid">{(step===7?[['writer','Notulis'],['manager','Penyetuju internal']]:[['approver1','Penyetuju pelanggan 1'],['approver2','Penyetuju pelanggan 2']]).map(([key,label])=><Signature key={key} label={label} disabled={!canEdit} value={draft.signatures[key]||''} change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}</div>}
-    </fieldset>;
+      {step===7&&<div className="span-full mom-signing-groups">
+        <p className="mom-section-help">Isi identitas penandatangan internal. Gambar tanda tangan bersifat opsional.</p>
+        {([['writer','Notulis'],['manager','Penyetuju internal']] as const).map(([key,label])=><section className="mom-signer-group" key={key}>
+          <h4>{label}</h4>
+          <div className="field-grid">{renderFields(steps[7].fields.filter(([field])=>field===key||field===key+'Title'))}</div>
+          <Signature label={label} disabled={!canEdit} value={draft.signatures[key]||''} change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>
+        </section>)}
+      </div>}
+      {step===8&&f.approval==='Tampilkan'&&<div className="span-full mom-signing-groups"><p className="mom-section-help">Tambahkan kelompok penyetuju pelanggan sesuai kebutuhan. Gambar tanda tangan bersifat opsional.</p>
+        {momCustomerApprovals(draft).map((entry,index)=>{
+          const patch=(key:'label'|'approver1'|'approver2',value:string)=>change(current=>({customerApprovals:momCustomerApprovals(current).map(item=>item.id===entry.id?{...item,[key]:value}:item)}));
+          return <section key={entry.id} className="row-editor fields mom-approval-group">
+            <div className="split">
+              <h4>Persetujuan Pelanggan {index+1}</h4>
+              {canEdit&&<button type="button" className="icon-button danger-text" title={'Hapus persetujuan pelanggan '+(index+1)} aria-label={'Hapus persetujuan pelanggan '+(index+1)}
+                onClick={()=>change(current=>{
+                  const signatures={...current.signatures};
+                  delete signatures[momApprovalSignatureKey(entry.id,1)];
+                  delete signatures[momApprovalSignatureKey(entry.id,2)];
+                  return {customerApprovals:momCustomerApprovals(current).filter(item=>item.id!==entry.id),signatures};
+                })}><NavIcon name="trash"/></button>}
+            </div>
+            <FormField label="Label persetujuan"><TextInput placeholder="Persetujuan pelanggan" maxLength={250} value={entry.label} onChange={e=>patch('label',e.target.value)}/></FormField>
+            <div className="signature-grid">
+              {([1,2] as const).map(slot=>{
+                const key=slot===1?'approver1':'approver2';
+                const signatureKey=momApprovalSignatureKey(entry.id,slot);
+                const label='Penyetuju pelanggan '+slot;
+                return <div key={slot} className="fields">
+                  <FormField label={label}><TextInput placeholder="Nama penyetuju pelanggan" maxLength={250} value={entry[key]} onChange={e=>patch(key,e.target.value)}/></FormField>
+                  <Signature label={label} disabled={!canEdit} value={draft.signatures[signatureKey]||''} change={signature=>change(current=>({signatures:{...current.signatures,[signatureKey]:signature}}))}/>
+                </div>;
+              })}
+            </div>
+          </section>;
+        })}
+        {canEdit&&<Button type="button" className="button" disabled={momCustomerApprovals(draft).length>=30}
+          onClick={()=>change(current=>({customerApprovals:[...momCustomerApprovals(current),{id:id(),label:'Persetujuan pelanggan',approver1:'',approver2:''}]}))}><Plus size={15}/> Tambah Persetujuan Pelanggan</Button>}
+      </div>}    </fieldset>;
   }
   const documentActions=canEdit&&<DocumentEditorFooter status={<><span role="status">{kind==='assignment'&&missing.length?'Lengkapi '+missing.join(', '):(state||'Draf belum disimpan')}</span>
     {kind==='assignment'&&user.approvalAccess===false&&<p id="assignment-approval-permission" className="space-small">Penerbitan surat memerlukan hak persetujuan.</p>}</>}>
     <Button className="button"
       disabled={state==='Menyimpan…'||kind==='mom'&&photosLoading||kind==='risk'&&(rowDirty||riskConflict||!draft.projectId||Boolean(missing.length))||(!dirty&&version>0&&!(kind==='mom'&&momInvalidDates.length))}
       onClick={()=>persist()}><Save size={16}/>
-      {kind==='mom'&&state==='Menyimpan…'?state:kind!=='assignment'&&state==='Gagal menyimpan'?'Coba simpan lagi':version?'Simpan perubahan':'Simpan draf'}
+      {kind==='mom'?(state==='Menyimpan…'?state:'Simpan Draf'):kind!=='assignment'&&state==='Gagal menyimpan'?'Coba simpan lagi':version?'Simpan perubahan':'Simpan draf'}
     </Button>
     <Button className="button primary" disabled={state==='Menyimpan…'||Boolean(publishMissing.length)||
       (kind==='mom'?photosLoading:kind==='risk'?rowDirty||riskConflict||invalidRiskDate||!draft.projectId||!draft.risks.length:
@@ -589,7 +617,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   </div>:<div className="document-editor no-print document-editor-cards">
 
     {kind==='mom'?<div className="document-editor-cards mom-sections">
-      {[0,1,2,3,4,5,6,9,7,8].map(index=>{const section=steps[index];return <Fragment key={section.title}><section className="panel padded mom-editor-section document-field-card"
+      {[0,1,2,3,4,5,6,9,7,8].map(index=>{const section=steps[index];return <Fragment key={section.title}><section className={"panel padded mom-editor-section document-field-card"+(index===6?" mom-revision-card":index===9?" mom-closing-card":index===7||index===8?" mom-signing-card":"")}
         aria-labelledby={index===0?'mom-editor-title':'mom-section-'+index}>
         <h3 id={index===0?'mom-editor-title':'mom-section-'+index} tabIndex={index===0?-1:undefined}>{index===0?'Informasi Dokumen':index===7?'Penandatanganan':section.title}</h3>
         {momFields(index)}

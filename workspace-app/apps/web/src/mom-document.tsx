@@ -6,7 +6,7 @@ import { defaultDocumentLogo } from './document-logo';
 import { DownloadMenu } from './download-menu';
 import { FileText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { MomData } from '../../../packages/shared/mom-sample';
+import { momCustomerApprovals, momApprovalSignatureKey, type MomData } from '../../../packages/shared/mom-sample';
 import { downloadMomWord, momWordFileName } from './assistant-mom-word';
 import { Outcome } from './mom-editors';
 import { Button, dateLabel, ErrorBox } from './ui';
@@ -23,9 +23,9 @@ export const momSteps: {title:string;fields:Input[]}[] = [
   {title:'Hasil rapat',fields:[['previous','Hasil Rapat Sebelumnya','textarea'],['result','Hasil Rapat Saat Ini','textarea']]},
   {title:'Tindak lanjut',fields:[]},
   {title:'Catatan revisi',fields:[['revisionDate','Batas pengajuan','date'],['revisionMode','Teks standar','select:Tampilkan,Sembunyikan'],['revisionNote','Catatan khusus','textarea']]},
-  {title:'Penutup & tanda tangan',fields:[['closing','Kalimat penutup','textarea'],['signDate','Tanggal penutup','date'],['writer','Notulis'],['writerTitle','Jabatan notulis'],['manager','Penyetuju internal'],['managerTitle','Jabatan penyetuju']]},
-  {title:'Persetujuan pelanggan',fields:[['approval','Blok persetujuan','select:Tampilkan,Sembunyikan'],['approvalLabel','Label persetujuan'],['approver1','Penyetuju pelanggan 1'],['approver2','Penyetuju pelanggan 2']]},
-  {title:'Footer Dokumen',fields:[['address','Alamat','textarea'],['contact','Kontak']]},
+  {title:'Penandatanganan',fields:[['writer','Notulis'],['writerTitle','Jabatan notulis'],['manager','Penyetuju internal'],['managerTitle','Jabatan penyetuju']]},
+  {title:'Persetujuan pelanggan',fields:[['approval','Blok persetujuan','select:Tampilkan,Sembunyikan']]},
+  {title:'Penutup',fields:[['closing','Kalimat penutup','textarea']]},
 ];
 
 export function momNumber(fields:Record<string,string>){
@@ -34,6 +34,9 @@ export function momNumber(fields:Record<string,string>){
 
 export function MomDocumentContents({data,project}:{data:MomDocumentData;project?:MomProjectFacts}){
   const f=data.fields;
+  const modern=f.issued!=='true'||f.momLayout==='modern-v2';
+  const historical=f.issued==='true'&&f.momLayout!=='modern'&&f.momLayout!=='modern-v2';
+  const approvals=f.approval==='Tampilkan'?momCustomerApprovals(data):[];
   const photos=data.photos??[];
   const customer=f.customer||f.company;
   const number=momNumber(f);
@@ -101,31 +104,39 @@ export function MomDocumentContents({data,project}:{data:MomDocumentData;project
         <tbody>{data.followups.map(row=><tr key={row.id}><td>{row.side||'-'}</td><td><div data-document-text><p className="pre-wrap">{row.note||'-'}</p></div></td><td>{row.pic||'-'}</td><td>{formatted(row.due)}</td></tr>)}</tbody>
       </table>:<p>Belum ada tindak lanjut.</p>}
     </section>
-    <section className="paper-section">
+    {!modern?<section className="paper-section">
       <h3 data-keep-with-next>Catatan revisi</h3>
       <PaperFacts rows={[['Batas pengajuan',formatted(f.revisionDate)]]}/>
       {f.revisionMode==='Tampilkan'&&f.revisionDate&&<p>Mohon sampaikan koreksi atas notulen ini paling lambat {formatted(f.revisionDate)}.</p>}
       {narrative('Catatan khusus',f.revisionNote)}
-    </section>
-    <section className="paper-section">
-      <h3 data-keep-with-next>Penandatanganan</h3>
-      {narrative('Kalimat penutup',f.closing)}
-      <PaperFacts rows={[['Tanggal penutup',formatted(f.signDate)]]}/>
-      <SignaturePreview signers={[{key:'writer',label:'Notulis',title:f.writerTitle},{key:'manager',label:'Penyetuju internal',title:f.managerTitle}]} data={data}>{f.approval!=='Tampilkan'&&footer}</SignaturePreview>
-    </section>
-    {f.approval==='Tampilkan'&&<section className="paper-section">
-      <h3 data-keep-with-next>{f.approvalLabel||'Persetujuan pelanggan'}</h3>
-      <SignaturePreview signers={[{key:'approver1',label:'Penyetuju pelanggan 1'},{key:'approver2',label:'Penyetuju pelanggan 2'}]} data={data}>{footer}</SignaturePreview>
+    </section>:<section className="paper-section mom-modern-revision" data-document-text>
+      <h3 data-keep-with-next>Catatan revisi</h3>
+      {f.revisionDate&&<p><strong>Batas pengajuan: </strong>{formatted(f.revisionDate)}</p>}
+      {f.revisionMode==='Tampilkan'&&f.revisionDate&&<p>Mohon sampaikan koreksi atas notulen ini paling lambat {formatted(f.revisionDate)}.</p>}
+      {f.revisionNote?.trim()&&<p className="pre-wrap"><strong>Catatan khusus: </strong>{f.revisionNote}</p>}
+      {!f.revisionDate&&!f.revisionNote?.trim()&&<p>Belum ada catatan revisi.</p>}
     </section>}
-
+    {!historical&&f.closing?.trim()&&<section className={"paper-section"+(modern?" mom-modern-closing":"")} data-document-text>{!modern&&<h3 data-keep-with-next>Penutup</h3>}<p className="pre-wrap">{f.closing}</p></section>}
+    <section className={'paper-section'+(modern?' mom-modern-signing':'')}>
+      <h3 data-keep-with-next>Penandatanganan</h3>
+      {historical&&<>{narrative('Kalimat penutup',f.closing)}<PaperFacts rows={[['Tanggal penutup',formatted(f.signDate)]]}/></>}
+      <SignaturePreview signers={[{key:'writer',label:'Notulis',title:f.writerTitle},{key:'manager',label:'Penyetuju internal',title:f.managerTitle}]} data={data} modern={modern}>{historical&&!approvals.length&&footer}</SignaturePreview>
+    </section>
+    {approvals.map((entry,index)=><section className={'paper-section'+(modern?' mom-modern-signing mom-modern-approval':'')} key={entry.id}>
+      <h3 data-keep-with-next>{entry.label||'Persetujuan pelanggan'}</h3>
+      <SignaturePreview signers={[
+        {key:momApprovalSignatureKey(entry.id,1),label:'Penyetuju pelanggan 1',name:entry.approver1},
+        {key:momApprovalSignatureKey(entry.id,2),label:'Penyetuju pelanggan 2',name:entry.approver2}
+      ]} data={data} modern={modern}>{historical&&index===approvals.length-1&&footer}</SignaturePreview>
+    </section>)}
   </>;
 }
 
-function SignaturePreview({signers,data,children}:{signers:{key:string;label:string;title?:string}[];data:MomDocumentData;children?:ReactNode}){
-  return <div className="signature-preview">{signers.map(({key,label,title})=><div key={key}>
+function SignaturePreview({signers,data,children,modern=false}:{signers:{key:string;label:string;title?:string;name?:string}[];data:MomDocumentData;children?:ReactNode;modern?:boolean}){
+  return <div className={"signature-preview"+(modern?" mom-modern-signatures":"")}>{signers.map(({key,label,title,name})=><div key={key}>
     <p><strong>{label}</strong></p>
     <div className="paper-signature-space">{data.signatures?.[key]&&<img src={data.signatures[key]} alt={'Tanda tangan '+label}/>}</div>
-    <p>{data.fields[key]||'-'}</p>{title&&<p>{title}</p>}
+    <p className={modern?"mom-signature-name":undefined}>{(name??data.fields[key])||'-'}</p>{title&&<p>{title}</p>}
   </div>)}{children}</div>;
 }
 export function AssistantMomFile({mom}:{mom:MomData}){

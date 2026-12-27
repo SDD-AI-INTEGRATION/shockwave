@@ -10,6 +10,10 @@ const options=z.object({
     margin:z.number().min(10).max(25.4),showLogo:z.boolean()}).optional(),
   photos:z.array(raster).max(10).optional(),
   signatures:documentSignatures.optional(),
+  customerApprovals:z.array(z.strictObject({
+    id:z.union([z.literal('legacy'),z.uuid()]),label:z.string().max(250),
+    approver1:z.string().max(250),approver2:z.string().max(250),
+  })).max(30).refine(entries=>new Set(entries.map(entry=>entry.id)).size===entries.length,'ID persetujuan pelanggan harus unik.').optional(),
   followups:z.array(z.object({id:z.string(),side:z.string(),note:z.string(),pic:z.string(),due:z.iso.date().or(z.literal(''))})).optional(),
 });
 
