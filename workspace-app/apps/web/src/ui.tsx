@@ -162,9 +162,9 @@ function TablePageNumber({page,pages,change}:{page:number;pages:number;change:(p
     onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/> <span>/ {pages}</span></label>;
 }
 
-export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true,dashboardControls=false,moveColumn,tableClassName=''}: {
+export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true,dashboardControls=false,moveColumn,tableClassName='',hideSearchScope=false}: {
   rows:T[]; columns:Column<T>[]; rowKey:(row:T)=>string; onRow?:(row:T)=>void; onRowClick?:(row:T)=>void; rowClass?:(row:T)=>string; empty?:ReactNode; searchKey?:string; renderAfter?:(ordered:T[])=>ReactNode; renderExpandedRow?:(row:T)=>ReactNode; state?:TableState; stickyHeader?:boolean; onStateChange?:(state:TableState)=>void; paginate?:boolean;
-  dashboardControls?:boolean;moveColumn?:(source:string,target:string,after:boolean)=>void;tableClassName?:string;
+  dashboardControls?:boolean;moveColumn?:(source:string,target:string,after:boolean)=>void;tableClassName?:string;hideSearchScope?:boolean;
 }) {
   const [local,setLocal] = useState(initialTableState);
   const [query,setQuery]=useState('');
@@ -172,7 +172,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   const columns:Column<T>[]=providedColumns.some(column=>column.id==='number')?providedColumns:[{id:'number',label:'No.',className:'col-number',render:(_,index)=><span className="muted row-number">{index+1}</span>},...providedColumns];
   const internalSearch=searchKey===undefined&&!state;
   const searchable=providedColumns.filter(column=>column.sort);
-  const searchColumns=searchable.filter(column=>!filterField||column.id===filterField);
+  const searchColumns=searchable.filter(column=>hideSearchScope||!filterField||column.id===filterField);
   const terms=query.trim().toLocaleLowerCase('id-ID').split(/\s+/).filter(Boolean);
   const filteredRows=internalSearch&&terms.length?rows.filter(row=>{const text=searchColumns.map(column=>String(column.sort!(row))).join(' ').toLocaleLowerCase('id-ID');return terms.every(term=>text.includes(term))}):rows;
   const viewport=useRef<HTMLDivElement>(null);
@@ -201,7 +201,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   const visibleRows = paginate?sorted.slice(from,from+size):sorted;
   const columnClass=(column:Column<T>)=>[column.className,['action','actions','detail','open','archive','download','project-action','weekly-action'].includes(column.id)?'table-action-column':''].filter(Boolean).join(' ');
   return <>
-    {internalSearch&&searchable.length>0&&<div className="standard-table-toolbar"><SettingsSearch label="Cari data tabel" placeholder="Cari data tabel" value={query} change={value=>{setQuery(value);setPage(1)}} count={filteredRows.length} total={rows.length}/><div className="standard-table-filters"><SearchableFilter label="Filter kolom tabel" value={filterField} onChange={value=>{setFilterField(value);setPage(1)}} emptyLabel="Semua kolom" options={searchable.map(column=>({id:column.id,label:column.label}))}/></div></div>}
+    {internalSearch&&searchable.length>0&&<div className="standard-table-toolbar"><SettingsSearch label="Cari data tabel" placeholder="Cari data tabel" value={query} change={value=>{setQuery(value);setPage(1)}} count={filteredRows.length} total={rows.length}/>{!hideSearchScope&&<div className="standard-table-filters"><SearchableFilter label="Filter kolom tabel" value={filterField} onChange={value=>{setFilterField(value);setPage(1)}} emptyLabel="Semua kolom" options={searchable.map(column=>({id:column.id,label:column.label}))}/></div>}</div>}
     <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className={'data-table '+tableClassName}><thead><tr>{columns.map(column=>{
       const movable=moveColumn&&!['number','detail','open'].includes(column.id);
       const drop=dropColumn?.id===column.id?dropColumn:undefined;

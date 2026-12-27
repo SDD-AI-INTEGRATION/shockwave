@@ -1,0 +1,14 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {OperationsProjectDetail} from '../../apps/web/src/operations-project-detail';
+import {SnapshotProjectDetail} from '../../apps/web/src/snapshot-project-detail';
+import '../../apps/web/src/styles.css';
+import '../../apps/web/src/operations-detail.css';
+const role=new URLSearchParams(location.search).get('role');
+const project={id:'qa-project',code:'QA-OPS-01',number:1,detail:{name:'Synthetic operations project',customer:'Synthetic customer',pm:'Synthetic manager',sales:'Synthetic sales',period:'1 Jan 2027 s/d 31 Dec 2027',value:12345678,billing:'Synthetic terms',notes:'Native contract notes',resourceCount:2},verification:true,latestText:'Latest update',priorText:'Prior update',contractDates:['2027-01-01','2027-12-31'],manualStatus:'Aktif',pillar:'IT Infrastructure',ownerDepartment:{id:'qa-dept',name:'Synthetic department',code:'QA'},pmUnit:{name:'PM department',code:'PMO'},weeklyNotes:{lastWeek:'Last native note',currentWeek:'Current native note'}} as any;
+const values=Array(34).fill(null);values[2]=project.detail.name;values[4]=project.detail.customer;values[5]='Synthetic division';values[6]=project.pillar;values[7]='Network';values[8]='2027-01-01';values[9]='2027-12-31';values[24]='Open';values[25]='Y';values[26]='LKP';values[27]=project.detail.sales;values[28]=project.detail.pm;values[30]='Hijau';values[31]='Previous workbook note';values[32]='Current workbook note';values[33]='Workbook contract note';
+const row={source_row:2,project_code:'QA-OPS-01',project_id:project.id,pm_unit:project.pmUnit,owner_department:project.ownerDepartment,source_values:values,contract_amount:'12345678',actual_amount:'1000000',paid_through_cutoff:'1000000',monthly_amounts:['1234567','-1000','0',null,'1000000',null,null,null,null,null,null,null]};
+const period={id:'qa-report',year:2027,month:3,revision:1,created_at:'2027-03-01T00:00:00Z'};
+(window as any).qaRecord={row,period,version:1};
+(window as any).qaEdited=0;
+createRoot(document.getElementById('root')!).render(role==='drawer'?<div className="portfolio-drawer"><SnapshotProjectDetail row={row} period={period} linked dashboard whole/></div>:<OperationsProjectDetail project={project} financeAccess={role==='finance'} assignedWorkbookAccess={role==='assigned'} canEdit={role==='finance'||role==='assigned'} openProject={()=>{(window as any).qaEdited++}}/>);

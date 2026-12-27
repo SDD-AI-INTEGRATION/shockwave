@@ -3,7 +3,7 @@ import { useDocumentLogo } from './document-branding';
 import { FileChartColumn, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { revenueDocumentCurrency, type RevenueExport, type WeeklyExport } from '../../../packages/shared/assistant-reports';
-import { logbookId, type LogbookEntry, type SavedLogbook } from '../../../packages/shared/logbook';
+import { logbookId, mergeLegacyProjections, type LogbookDisplayEntry, type LogbookProjectRecord, type SavedLogbook } from '../../../packages/shared/logbook';
 import { DocumentExport } from './document-export';
 import { Button, api, ErrorBox } from './ui';
 import { WeeklyReportDocument, type Metrics } from './weekly-report';
@@ -47,7 +47,7 @@ function readMetrics(request:WeeklyExport,data:OperationRecord|null,signal:Abort
 
 export function AssistantWeeklyExport({request}:{request:WeeklyExport}){
   const logo=useDocumentLogo();
-  const [report,setReport]=useState<{metrics:Metrics;entries:LogbookEntry[];source:string}>();
+  const [report,setReport]=useState<{metrics:Metrics;entries:LogbookDisplayEntry[];source:string}>();
   const [loadError,setLoadError]=useState('');
   const [downloadError,setDownloadError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -57,11 +57,13 @@ export function AssistantWeeklyExport({request}:{request:WeeklyExport}){
     setLoadError('');
     async function load(){
       try{
-        const [saved,book]=await Promise.all([
+        const [saved,book,projectIndex]=await Promise.all([
           api<OperationRecord|null>('/documents/operations/'+request.projectId),
           api<SavedLogbook>('/documents/logbook/'+logbookId(request.projectId,request.week)),
+          api<LogbookProjectRecord[]>('/documents/logbook/project-index/'+request.projectId),
         ]);
-        const entries=book.data.entries;
+        const records=[...projectIndex.filter(record=>record.week!==request.week),{week:request.week,version:book.version,entries:book.data.entries,legacyDeleted:book.data.legacyDeleted}];
+        const entries:LogbookDisplayEntry[]=[...book.data.entries.map(entry=>({...entry,originWeek:request.week})),...mergeLegacyProjections(saved?.data,records,request.week).filter(row=>row.originWeek===request.week)];
         if(!saved&&request.projectId!=='P001'&&!entries.length){
           throw new Error('Belum ada data Operasional atau Log Book tersimpan untuk proyek dan minggu ini.');
         }

@@ -1,11 +1,11 @@
 import {SafeDocumentLogo} from './safe-document-logo';
 import { paperLayout } from './document-layout';
-import { LayoutControls } from './layout-controls';
+import './weekly-report-paper.css';
 import { defaultLayout, type DocumentLayout } from '../../../packages/shared/document-layout';
-import { logbookImage, rasterData } from '../../../packages/shared/document-workflow';
+import { logbookImage } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
 import { Fragment, useRef, useState, type RefObject } from 'react';
-import { sortedLogbook, type LogbookEntry } from '../../../packages/shared/logbook';
+import { type LogbookDisplayEntry } from '../../../packages/shared/logbook';
 import { Button, dateLabel, Dialog, ErrorBox } from './ui';
 import { DocumentPreview } from './document-workspace';
 import { DocumentExport } from './document-export';
@@ -16,7 +16,7 @@ export type Metrics = {
   gantt?:GanttPhase[];reportedWeeks?:boolean[];
   dates:string[];plan:number[];actual:number[];week:number;weekDate?:string;notes?:string;noteImages?:string[];
   issues?:{id:string;description:string;status:string;owner:string}[];
-  activities?:{name:string;weight:number;plan:number;actual:number}[];
+  activities?:{code?:string;name:string;weight:number;plan:number;actual:number;previous?:number|null;workNote?:string}[];
 };
 const percent=(value:number|undefined)=>value===undefined?'—':value.toFixed(1)+'%';
 function scheduleIndex(plan:number|undefined,actual:number|undefined){
@@ -96,11 +96,24 @@ function activityProgress(rows:GanttRow[],type:'plan'|'actual',weeks:number,weig
   });
 }
 
+function shortGanttDate(date:string){
+  const match=/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(date.trim());
+  if(match){
+    const names=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+    const alias:Record<string,string>={mei:'may',agu:'aug',okt:'oct',des:'dec'};
+    const key=match[2].toLowerCase(), month=names.indexOf(alias[key]??key)+1;
+    if(month>0)return String(Number(match[1])).padStart(2,'0')+'/'+String(month).padStart(2,'0')+'/'+match[3].slice(-2);
+  }
+  const iso=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if(iso)return iso[3]+'/'+iso[2]+'/'+iso[1].slice(-2);
+  return date.replace(/\b(\d{2})(\d{2})$/,'$2');
+}
+
 export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:boolean}){
   const {gantt,dates,week,plan,actual,reportedWeeks}=metrics;
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
   if(!gantt?.length)return null;
-  const blockSize=Math.max(1,dates.length);
+  const blockSize=Math.max(1,compact?Math.min(16,dates.length):dates.length);
   const blocks=Array.from({length:Math.ceil(dates.length/blockSize)},(_,block)=>
     dates.slice(block*blockSize,(block+1)*blockSize).map((date,index)=>({date,index:block*blockSize+index})));
   const format=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
@@ -118,12 +131,12 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
     <h3>Gantt Chart Proyek</h3>
     <p>Progres kumulatif per aktivitas. Angka menunjukkan persentase. Sel aktual kosong berarti belum ada laporan untuk minggu tersebut.</p>
     <div className="gantt-legend"><span className="gantt-plan">Plan</span><span className="gantt-actual">Aktual</span></div>
-    {blocks.map(columns=><div className="gantt-block" key={columns[0].index}>
+    {blocks.map(columns=><div className="gantt-block" key={columns[0].index} data-document-page-break={compact&&columns[0].index>0?true:undefined}>
       <div className="gantt-scroll" tabIndex={compact?undefined:0} role="region" aria-label="Linimasa Plan dan Aktual">
         <table className="gantt-table">
           <thead><tr><th scope="col">WBS</th><th scope="col">Aktivitas</th><th scope="col">Bobot</th><th scope="col">Progres</th>
             {columns.map(({date,index})=><th scope="col" key={index} className={index===week?'gantt-current':undefined}>
-              <span className="gantt-week-label">W{index}</span><small>{date}</small>
+              <span className="gantt-week-label">W{index}</span><small className="gantt-week-date" title={date}>{shortGanttDate(date)}</small>
             </th>)}
           </tr></thead>
           <tbody>{activities.map(phase=>{
@@ -166,7 +179,7 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
             {columns.map(({index})=><td key={index} className={index===week?'gantt-current':undefined}>
               <div className="gantt-bars"><span className="gantt-plan" title={'Plan '+label(plan[index]??0)} style={{height:(plan[index]??0)+'%'}}/>
                 {reportedWeeks?.[index]&&<span className="gantt-actual" title={'Aktual '+label(actual[index]??0)} style={{height:(actual[index]??0)+'%'}}/>}</div>
-              <strong>W{index}</strong><small>{label(plan[index]??0)} / {reportedWeeks?.[index]?label(actual[index]??0):'—'}</small>
+              <strong className="gantt-total-week">W{index}</strong><small className="gantt-total-values"><span title="Rencana" aria-label={'Rencana '+label(plan[index]??0)}>{label(plan[index]??0)}</span><span title="Aktual" aria-label={'Aktual '+(reportedWeeks?.[index]?label(actual[index]??0):'belum tersedia')}>{reportedWeeks?.[index]?label(actual[index]??0):'-'}</span></small>
             </td>)}
           </tr></tfoot>
         </table>
@@ -177,10 +190,10 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
   </section>;
 }
 
-export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo,layout}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookEntry[];source?:string;logo?:string;layout?:DocumentLayout}){
+export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo,layout}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookDisplayEntry[];source?:string;logo?:string;layout?:DocumentLayout}){
   const operationsLogo=useDocumentLogo('operations');
+  const fixedLayout:DocumentLayout={...defaultLayout,font:'Arial',size:10,margin:10,showLogo:layout?.showLogo??true};
   const {week,dates,plan,actual}=metrics;
-  const noteImages=(metrics.noteImages??[]).filter(rasterData);
   const tasks=(metrics.gantt??[]).flatMap(phase=>phase.rows.map(row=>({
     id:row.id,name:row.name,weight:row.weight,planned:row.plan[week]??0,done:row.actual[week]??0,
     next:row.plan[week+1]??row.plan[week]??0,
@@ -188,54 +201,54 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
   const work=tasks.length?tasks:(metrics.activities??[]).map((row,index)=>({
     id:String(index),name:row.name,weight:row.weight,planned:row.plan,done:row.actual,next:row.plan,
   }));
-  const workTable=(rows:typeof work,empty:string)=><>{rows.length?<table><thead><tr><th>Aktivitas</th><th>Bobot</th><th>Rencana</th><th>Aktual</th></tr></thead>
+  const workTable=(rows:typeof work,empty:string)=><>{rows.length?<table className="weekly-work-table"><colgroup><col style={{width:"55%"}}/><col style={{width:"15%"}}/><col style={{width:"15%"}}/><col style={{width:"15%"}}/></colgroup><thead><tr><th>Aktivitas</th><th>Bobot</th><th>Rencana</th><th>Aktual</th></tr></thead>
     <tbody>{rows.map(row=><tr key={row.id}><td>{row.name}</td><td>{percent(row.weight)}</td><td>{percent(row.planned)}</td><td>{percent(row.done)}</td></tr>)}</tbody></table>:<p>{empty}</p>}</>;
-  return <article ref={paper} className="paper weekly-paper weekly-landscape" {...paperLayout(layout??defaultLayout,true)}>
-    <section className="weekly-report-page" data-document-fit-page><header className="document-letterhead">
-      {layout?.showLogo!==false&&<SafeDocumentLogo logo={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
-      <h2>Detail Proyek</h2>
-      <p><strong>{project}</strong></p>
-      <p>Minggu {week} · {dates[week]||'—'}</p>
-      {source&&<p>{source}</p>}
-    </header>
+  const header=(title:string)=><header className="document-letterhead weekly-report-header">
+      {fixedLayout.showLogo&&<SafeDocumentLogo logo={logo??operationsLogo} className="paper-logo" alt="Logo dokumen"/>}
+      <h2>{title}</h2><p className="document-number">W{week} · {dates[week]||'-'}</p>
+    </header>;
+  const sectionTitle=(title:string)=><h3 className="weekly-section-heading">{title}</h3>;
+  return <article ref={paper} className="paper document-paper weekly-paper weekly-landscape weekly-standard-paper" {...paperLayout(fixedLayout,true)}>
+    <section className="weekly-report-page">{header('LAPORAN MINGGUAN')}
+      {sectionTitle('Detail Proyek')}
+      <table className="weekly-report-identities"><colgroup><col style={{width:"25%"}}/><col style={{width:"75%"}}/></colgroup><tbody>
+        <tr><th scope="row">Nama Proyek</th><td>{project}</td></tr>
+        <tr><th scope="row">Minggu Laporan</th><td>W{week} · {dates[week]||'-'}</td></tr>
+        {source&&<tr><th scope="row">Sumber</th><td>{source}</td></tr>}
+      </tbody></table>
     <dl className="weekly-report-kpi">
       <div><dt>Rencana</dt><dd>{percent(plan[week])}</dd></div>
       <div><dt>Aktual</dt><dd>{percent(actual[week])}</dd></div>
       <div><dt>{scheduleIndexLabel}</dt><dd>{index(plan[week],actual[week])}</dd></div>
     </dl>
-    <section className="paper-section"><h3>Riwayat kemajuan</h3><table><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section></section>
-    <section className="weekly-report-page weekly-chart-page" data-document-page-break data-document-fit-page><h2>Kurva S</h2><WeeklyPreviewCurve metrics={metrics}/></section>
-    <section className="weekly-report-page weekly-chart-page" data-document-page-break data-document-fit-page><h2>Gantt Chart Proyek</h2><WeeklyGantt metrics={metrics} compact/></section>
-    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Completed</h2>{workTable(work.filter(row=>row.done>=100),'Belum ada pekerjaan yang selesai.')}</section>
-    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Not Done Yet</h2>{workTable(work.filter(row=>row.done<100),'Tidak ada pekerjaan yang belum selesai.')}</section>
-    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Work Planned Next Week</h2>{workTable(work.filter(row=>row.next>row.planned&&row.done<100),'Belum ada pekerjaan yang direncanakan untuk minggu berikutnya.')}</section>
-    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Issue List</h2>
-      {metrics.issues?.length?<table><thead><tr><th>ID</th><th>Kendala</th><th>Status</th><th>PIC</th></tr></thead><tbody>{metrics.issues.map(issue=><tr key={issue.id}><td>{issue.id}</td><td>{issue.description}</td><td>{issue.status}</td><td>{issue.owner||'—'}</td></tr>)}</tbody></table>:<p>Belum ada kendala tercatat.</p>}</section>
-    <section className="weekly-report-page" data-document-page-break data-document-fit-page><h2>Notes</h2>
-      {metrics.notes?<p className="pre-wrap">{metrics.notes}</p>:!noteImages.length&&<p>Belum ada catatan mingguan.</p>}
-      {noteImages.map((src,i)=><img className="weekly-report-photo" key={i} src={src} alt={'Gambar catatan '+(i+1)}/>)}</section>
-    <section className="weekly-report-page" data-document-page-break><h2>Log Book</h2>
+    <section className="paper-section">{sectionTitle('Riwayat Kemajuan')}<table className="weekly-history-table"><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section></section>
+    <section className="weekly-report-page weekly-chart-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Kurva S')}<WeeklyPreviewCurve metrics={metrics}/></section>
+    {Boolean(metrics.activities?.length)&&<section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Progres Aktivitas')}<table className="weekly-activity-table"><colgroup>{[6,25,9,12,13,12,23].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>No.</th><th>Aktivitas</th><th>Bobot</th><th>Rencana Kerja</th><th>Aktual Minggu Lalu</th><th>Persentase Selesai</th><th>Catatan Pekerjaan</th></tr></thead><tbody>{metrics.activities?.map((row,i)=><tr key={row.code??i}><td>{row.code??i+1}</td><td>{row.name}</td><td>{percent(row.weight)}</td><td>{percent(row.plan)}</td><td>{row.previous==null?'-':percent(row.previous)}</td><td>{percent(row.actual)}</td><td className="pre-wrap">{row.workNote||'-'}</td></tr>)}</tbody></table></section>}
+    <section className="weekly-report-page weekly-chart-page" data-document-page-break>{header('LAPORAN MINGGUAN')}<WeeklyGantt metrics={metrics} compact/></section>
+    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Pekerjaan Selesai')}{workTable(work.filter(row=>row.done>=100),'Belum ada pekerjaan yang selesai.')}</section>
+    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Pekerjaan Belum Selesai')}{workTable(work.filter(row=>row.done<100),'Tidak ada pekerjaan yang belum selesai.')}</section>
+    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Rencana Pekerjaan Minggu Berikutnya')}{workTable(work.filter(row=>row.next>row.planned&&row.done<100),'Belum ada pekerjaan yang direncanakan untuk minggu berikutnya.')}</section>
+    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Log Book')}
       {entries.length>0?<>
-      <table><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>PIC</th><th>Hasil / catatan</th><th>Lampiran</th></tr></thead>
-        <tbody>{sortedLogbook(entries).map(entry=><tr key={entry.id}><td>{dateLabel(entry.date)}</td><td>{entry.activity}</td><td>{entry.owner||'—'}</td><td>{entry.result||'—'}</td><td>{entry.files?.length?entry.files.map(file=>{
+      <table className="weekly-logbook-table" style={{tableLayout:"fixed",width:"100%",overflowWrap:"anywhere"}}><colgroup>{[13,24,18,30,15].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>WBS Terkait</th><th>Catatan</th><th>Lampiran File</th></tr></thead>
+        <tbody>{entries.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(entry=><tr key={(entry.originWeek??week)+":"+entry.id}><td>{entry.date?dateLabel(entry.date):"-"}{entry.originWeek!==undefined&&entry.originWeek!==week&&<><br/>W{entry.originWeek}</>}</td><td>{entry.activity}{entry.legacy&&<><br/>Arsip lama</>}</td><td>{[entry.wbsCode,entry.wbsName].filter(Boolean).join(' - ')||entry.wbsUid||'-'}</td><td className="pre-wrap">{[...new Set([entry.result,entry.followup].filter(Boolean))].join('\n')||'-'}</td><td>{entry.files?.length?entry.files.map(file=>{
           const src=logbookImage(file.data);
           return <div className="weekly-log-attachment" key={file.id}>
             {src&&<img className="weekly-report-photo" src={src} alt={file.name}/>}
             <span>{file.name}</span>
           </div>;
-        }):'—'}</td></tr>)}</tbody>
-      </table>
+        }):'—'}</td></tr>)}</tbody></table>
       </>:<p>Belum ada catatan Log Book.</p>}</section>
   </article>;
 }
 
-export function WeeklyReportPreview({project,metrics,name,entries,close,layout,changeLayout}: {project:string;metrics:Metrics;name:string;entries:LogbookEntry[];close:()=>void;layout?:DocumentLayout;changeLayout:(layout:DocumentLayout)=>void}){
+export function WeeklyReportPreview({project,metrics,name,entries,close,layout,changeLayout}: {project:string;metrics:Metrics;name:string;entries:LogbookDisplayEntry[];close:()=>void;layout?:DocumentLayout;changeLayout:(layout:DocumentLayout)=>void}){
   const [error,setError]=useState('');
   const paper=useRef<HTMLElement>(null);
   return <Dialog title="Pratinjau laporan mingguan" className="landscape-preview-dialog" close={close}>
     <div className="dialog-content">
       {error&&<ErrorBox message={error}/>}
-      <DocumentPreview landscape paper={paper} toolbar={<LayoutControls layout={layout} change={changeLayout}/>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
+      <DocumentPreview landscape paper={paper} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
     </div>
     <div className="dialog-actions"><Button className="button" onClick={close}>Tutup</Button></div>
   </Dialog>;

@@ -171,3 +171,10 @@ html[data-theme="dark"] #aksel-view .rp .rp-fchip.on {
   #aksel-view .rp {--report-pad:var(--space-3)}
   #aksel-view .rp .rp-grid {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Same interactive header tokens as the host application; print templates stay untouched. */
+#aksel-view{--interactive-table-header:color-mix(in srgb,var(--panel) 78%,var(--focus) 22%)}
+html[data-theme] #aksel-view :is(table thead th,.table th,.timeline-grid-header,.timeline-sticky-header,.timeline-month-header,.timeline-week-header){background:var(--interactive-table-header)!important;color:var(--ink)!important;border-color:var(--line)!important}
+html[data-theme] #aksel-view .timeline-week-date{color:var(--ink)!important}
+#aksel-view .timeline-grid-header .timeline-week-header>span:first-child{background:var(--interactive-table-header)!important;color:var(--ink)!important}
+#aksel-view .timeline-grid-header .timeline-week-header[data-current="true"]>span:first-child{outline:2px solid var(--focus);outline-offset:0}

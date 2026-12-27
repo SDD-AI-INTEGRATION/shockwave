@@ -61,7 +61,13 @@ test('phase 7 shared design tokens match Sites and retain the deployed project l
   const active = new URL('../apps/web/src/', import.meta.url);
   const reference = new URL('../sites-v122/apps/web/src/', import.meta.url);
   for (const name of ['design.css','operations-theme.css','choice-bar.tsx']) {
-    assert.deepEqual(await readFile(new URL(name, active)),await readFile(new URL(name, reference)));
+    const deployed=await readFile(new URL(name,active)), pinned=await readFile(new URL(name,reference));
+    if(name==='operations-theme.css'){
+      assert.deepEqual(deployed.subarray(0,pinned.length),pinned,'pinned native theme base remains unchanged');
+      const override=deployed.subarray(pinned.length).toString();
+      assert.match(override,/--interactive-table-header:color-mix\(in srgb,var\(--panel\) 78%,var\(--focus\) 22%\)/);
+      assert.match(override,/\.timeline-week-header\[data-current="true"\]/);
+    }else assert.deepEqual(deployed,pinned);
   }
   const css=await readFile(new URL('styles.css',active),'utf8');
   for(const name of ['--touch-target','--compact-action-height','--tab-height','--filter-height','--badge-height']) {
