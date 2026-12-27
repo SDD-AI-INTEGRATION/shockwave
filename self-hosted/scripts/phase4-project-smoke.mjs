@@ -70,8 +70,8 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.equal(await snapshot.getByRole('combobox',{name:'Periode snapshot',exact:true}).count(),0);
   const search=snapshot.getByRole('searchbox',{name:'Cari proyek portofolio',exact:true});
   await search.fill('Workbook split QA B');await search.press('Escape');
-  await snapshot.getByRole('button',{name:'Detail proyek QA-V133',exact:true}).waitFor({state:'hidden'});
-  await snapshot.getByRole('button',{name:'Detail proyek QA-V133-B',exact:true}).waitFor();
+  await snapshot.getByRole('row').filter({has:page.getByRole('cell',{name:'QA-V133',exact:true})}).waitFor({state:'hidden'});
+  await snapshot.getByRole('row').filter({has:page.getByRole('cell',{name:'QA-V133-B',exact:true})}).waitFor();
   assert.deepEqual(await get('/api/project-workflow-scope'),scope);
   await navigate('Penunjukan PM');await picker('assignment-project','Proyek');
 
