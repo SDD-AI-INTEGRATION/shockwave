@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import type {BastDraft,BastFields,BastKind} from './bast-templates';
 import {bastHtmlTemplates,emptyBastHtmlData,sourceFieldsBase,sourceRecordRows,valueForSourceField,
-  type BastHtmlData,type SourceField,type SourceRows} from './bast-html-source';
+  type SourceField} from './bast-html-source';
 import './bast-html-form.css';
 
 type Props={kind:BastKind;draft:BastDraft;disabled:boolean;onChange:(draft:BastDraft)=>void};
@@ -10,14 +10,26 @@ const commonShownElsewhere=new Set([
   'mOrg','mName','mRole','attachment'
 ]);
 const escapeRow=(value:string)=>value.replaceAll('|','/').replaceAll('\n',' ');
-function parseIndex(value:string){const n=Number(value);return Number.isFinite(n)?n:0}
 
 export function BastHtmlFields({kind,draft,disabled,onChange}:Props){
   const spec=bastHtmlTemplates[kind];
   const html=draft.htmlData??emptyBastHtmlData();
   const groups=useMemo(()=>spec?.groups.map(group=>({
     ...group,
-    fields:group.fields.filter(field=>!commonShownElsewhere.has(field.key)),
+    fields:group.fields.filter(field=>{
+      if(commonShownElsewhere.has(field.key))return false;
+      if(['pekerjaan','bast1','bast2','parsial','manualBook'].includes(kind)&&
+        ['start','end','spk','spkDate','pks','pksDate'].includes(field.key))return false;
+      if(['bast1','parsial','progress100','laporan100'].includes(kind)&&
+        ['contractValue','finalContractValue','spml','spmlDate','deadline'].includes(field.key))return false;
+      if(kind==='bast1'&&field.key==='maintenanceDays')return false;
+      if(kind==='ceklis'&&field.key==='signatureDate')return false;
+      if(['monitoring','monitoringTkdn','verifikasi','capaianTkdn'].includes(kind)&&
+        ['commitment','progress','interim','final'].includes(field.key))return false;
+      if(['onboarding','sla','pekerjaan','sit','uat','golive','monitoring','monitoringTkdn','verifikasi','capaianTkdn']
+        .includes(kind)&&field.key==='period')return false;
+      return true;
+    }),
   })).filter(group=>group.fields.length)??[],[spec]);
   if(!spec)return null;
 
