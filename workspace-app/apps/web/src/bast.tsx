@@ -6,7 +6,7 @@ import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
 import {BastReferencePaper,hasBastSourceLayout} from './bast-reference-paper';
 import {BastHtmlFields,BastHtmlSupplement,adaptBastHtmlPreview} from './bast-html-form';
-import {bastHtmlTemplates} from './bast-html-source';
+import {bastHtmlTemplates,bastHtmlRequiredIssues} from './bast-html-source';
 import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,sourceHasTable,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
@@ -247,11 +247,12 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   }
   const requiredFields=new Set(bastRequiredFields(kind));
   const invalid=invalidDate||invalidPeriod||invalidBilling||invalidPercent||invalidTable;
-  const blocked=invalid||[...requiredFields].some(key=>!fields[key].trim());
+  const htmlIssues=bastHtmlRequiredIssues(kind,fields,draft.htmlData);
+  const blocked=invalid||htmlIssues.length>0||[...requiredFields].some(key=>!fields[key].trim());
   const fieldLabels:Record<string,string>={...Object.fromEntries([...common,...customer,...provider,...reference,...monitoring(bastSubject(kind)),...verification(bastSubject(kind))].map(item=>[item.key,item.label])),tableRows:'Isi tabel',details:'Keterangan'};
   const readinessIssues=[...[...requiredFields].filter(key=>!fields[key].trim()).map(key=>'Lengkapi '+(fieldLabels[key]??key)),
     ...(invalidDate?['Periksa tanggal dokumen']:[]),...(invalidPeriod?['Periode pekerjaan tidak valid']:[]),
-    ...(invalidBilling?['Periksa nilai tagihan']:[]),...(invalidPercent?['Periksa persentase']:[]),...(invalidTable?['Periksa tabel']:[])];
+    ...(invalidBilling?['Periksa nilai tagihan']:[]),...(invalidPercent?['Periksa persentase']:[]),...(invalidTable?['Periksa tabel']:[]),...htmlIssues];
   const documentName=bastTemplates[kind].label.replaceAll(' ','-')+(fields.date?'-'+fields.date:'');
   const inputs=(items:Field[])=>items.map(({key,label,type})=>{
     const placeholder=examples[key]??'';
