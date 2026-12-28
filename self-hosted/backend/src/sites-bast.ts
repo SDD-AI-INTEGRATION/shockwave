@@ -35,6 +35,31 @@ export function validateSitesBast(input:unknown,publish=false){
     if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)&&!(draft.kind==='sit'&&row.split('|').length===4)))
       throw new BadRequestException('Jumlah baris atau kolom tabel BA tidak sesuai templat.');
   }
+  if(publish&&draft.htmlData){
+    const rowRequirements:Record<string,{key:string;min:number;required:string[]}[]>={
+      ceklis:[{key:'checklist',min:1,required:['group','sub','item','bq','bqu','installed','insunit','result']}],
+      laporan100:[{key:'prestasi',min:1,required:['description','percent']}],
+      sit:[{key:'sitTests',min:1,required:['module','type','script','status']},
+        {key:'sitActors',min:1,required:['name','role','unit']}],
+      uat:[{key:'approvers',min:1,required:['unit','name','role']}],
+      golive:[{key:'approvers',min:1,required:['unit','name','role']},
+        {key:'operation',min:1,required:['scenario','status']}],
+      onboarding:[{key:'staff',min:1,required:['criteria','name','start']}],
+    };
+    for(const spec of rowRequirements[draft.kind]??[]){
+      const rows=draft.htmlData.rows[spec.key]??[];
+      if(rows.length<spec.min||rows.some(row=>spec.required.some(key=>!row[key]?.trim())))
+        throw new BadRequestException('Lengkapi baris '+spec.key+' sesuai templat BA sebelum menerbitkan.');
+    }
+    for(const row of draft.htmlData.rows.sitTests??[])
+      if(!['Positif','Negatif','Abnormal'].includes(row.type??'')||
+         !['OK','Not OK','N/A','Pending'].includes(row.status??''))
+        throw new BadRequestException('Status pengujian SIT tidak valid.');
+    for(const row of draft.htmlData.rows.checklist??[])
+      if(!['A','B','C','D'].includes(row.group??'')||
+        !['Diterima','Tidak diterima'].includes(row.result??''))
+        throw new BadRequestException('Kategori atau penerimaan BA Ceklis tidak valid.');
+  }
   if(publish){
     const workKinds=['pekerjaan','bast1','bast2','parsial','manualBook'];
     const acknowledgmentKinds=['laporan100','onboarding'];
