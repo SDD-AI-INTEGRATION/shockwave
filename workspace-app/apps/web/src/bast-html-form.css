@@ -1,0 +1,34 @@
+
+.bast-html-source-fields{display:grid;gap:16px}
+.bast-html-source-heading{padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.bast-html-source-heading h3{margin:0 0 6px;font-size:15px}
+.bast-html-source-heading p,.bast-html-source-note{font-size:12px;line-height:1.5;color:var(--muted)}
+.bast-html-source-group{border:1px solid var(--line);border-radius:10px;min-width:0;padding:16px;background:var(--panel)}
+.bast-html-source-group legend{font-weight:700;color:var(--ink);padding:0 7px}
+.bast-html-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bast-html-source-grid label{min-width:0;display:grid;gap:5px;color:var(--ink);font-size:12px;font-weight:600}
+.bast-html-source-grid label.wide{grid-column:1/-1}
+.bast-html-source-grid input,.bast-html-source-grid textarea,.bast-html-source-grid select{width:100%;min-width:0;border-radius:6px;border:1px solid var(--control-border,var(--line));background:var(--field);color:var(--text);padding:9px;font:inherit}
+.bast-html-source-grid input,.bast-html-source-grid select{min-height:37px}
+.bast-html-source-grid textarea{min-height:64px}
+.bast-html-source-rows{display:grid;gap:11px;margin-bottom:13px}
+.bast-html-source-row{border:1px solid var(--line);padding:12px;border-radius:8px;background:var(--soft)}
+.bast-html-source-row-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.bast-html-source-row-title button,.bast-html-source-group>button{border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:var(--panel);color:var(--text)}
+.bast-html-document-supplement{margin-top:20px;break-before:auto;border-top:1px solid #ddd;padding-top:12px;font-family:Arial,sans-serif;font-size:9pt;color:#171717}
+.bast-html-document-supplement h3{font-size:11pt;margin:0 0 10px}
+.bast-html-document-supplement h4{font-size:9pt;margin:12px 0 6px}
+.bast-html-document-supplement dl{display:grid;gap:6px}
+.bast-html-document-supplement dl>div{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:8px}
+.bast-html-document-supplement dt{font-weight:600}
+.bast-html-document-supplement dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bast-html-document-supplement table{border-collapse:collapse;width:100%}
+.bast-html-document-supplement th,.bast-html-document-supplement td{border:1px solid #888;padding:4px;vertical-align:top;overflow-wrap:anywhere}
+@media(max-width:680px){.bast-html-source-grid{grid-template-columns:1fr}.bast-html-source-grid label.wide{grid-column:auto}}
+
+/* Follow Shockwave's resolved light/dark (including OS/system) theme tokens. */
+.bast-html-source-fields{color:var(--text)}
+.bast-html-source-grid :is(input,textarea)::placeholder{color:var(--placeholder-color)}
+.bast-html-source-grid select option{color:var(--text);background:var(--panel)}
+.bast-html-source-row-title button:hover:not(:disabled),.bast-html-source-group>button:hover:not(:disabled){background:var(--active);color:var(--ink)}
+.bast-html-source-grid :is(input,textarea,select):disabled{opacity:var(--control-disabled-opacity)}

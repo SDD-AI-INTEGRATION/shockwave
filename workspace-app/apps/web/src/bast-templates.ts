@@ -41,7 +41,7 @@ export function bastRequiredFields(kind:BastKind):Array<keyof BastFields>{
       form==='monitoring'?['commitment','progress','interim'] as const:form==='verification'?['commitment','final'] as const:[])];
 }
 export type BillingRow = { id:string; document:string; description:string; amount:string };
-export type BastDraft = { fields:BastFields; projectId:string; billing:BillingRow[]; showLogo?:boolean };
+export type BastDraft = { fields:BastFields; projectId:string; billing:BillingRow[]; showLogo?:boolean; htmlData?:import('./bast-html-source').BastHtmlData };
 
 export const billingLimit = 50;
 export const maxBillingAmount = 999_999_999_999;

@@ -36,6 +36,18 @@ test('BAST validation rejects invalid dates, duplicate rows, decimals, limits an
  ])assert.throws(()=>validateSitesBast(data));
  for(const kind of ['monitoring','verifikasi'])assert.equal(validateSitesBast({...draft,kind,billing:[]}).kind,kind);
 });
+test('BAST HTML workspace data is additive, bounded and survives current API validation',()=>{
+ const source={version:1 as const,fields:{scope:'Network QA',outcome:'Berhasil GO-LIVE'},rows:{
+   sitTests:[{module:'Integrasi',no:'1',type:'Positif',script:'Pengujian contoh',status:'OK'}],
+ }};
+ const data={...draft,kind:'sit',billing:[],htmlData:source};
+ assert.deepEqual(validateSitesBast(data),data);
+ assert.deepEqual(validateSitesBast({...data,htmlData:undefined}),{...data,htmlData:undefined});
+ assert.throws(()=>validateSitesBast({...data,htmlData:{...source,version:2}}));
+ assert.throws(()=>validateSitesBast({...data,htmlData:{...source,fields:{'bad-key':'value'}}}));
+ assert.throws(()=>validateSitesBast({...data,htmlData:{...source,fields:{scope:'X'.repeat(3001)}}}));
+ assert.throws(()=>validateSitesBast({...data,htmlData:{...source,rows:{sitTests:Array.from({length:351},()=>({status:'OK'}))}}}));
+});
 test('reference BA tables accept valid blank structures and reject malformed row shapes',()=>{
  const valid={...draft,kind:'onboarding',fields:{...fields,tableRows:'1 | Posisi Contoh | Tenaga Ahli Contoh | 2026-12-01',additionalSigners:''},billing:[]};
  assert.equal(validateSitesBast(valid,true).kind,'onboarding');

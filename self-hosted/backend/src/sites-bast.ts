@@ -1,6 +1,6 @@
 import {BadRequestException} from '@nestjs/common';
 import {z} from 'zod';
-import {bastDocumentSchema,bastKinds} from './bast-model.js';
+import {bastDocumentSchema,bastHtmlDataSchema,bastKinds} from './bast-model.js';
 import {parse} from './db.js';
 
 // Sites uses locale-formatted text values. Validate that representation and
@@ -9,7 +9,7 @@ const fieldNames=['work','location','date','city','attachments','start','end','c
 const optionalFields=new Set<string>(['details','tableRows','additionalSigners','documentNumber','periodLabel','contractValue','finalContractValue','spml','spmlDate','deadline','maintenanceDays','signatureDate','consultant','consultantSigner','consultantRole']);
 const fieldShape=Object.fromEntries(fieldNames.map(k=>{const field=z.string().max(k==='tableRows'?50000:['location','attachments','address','details','additionalSigners'].includes(k)?3000:250);return [k,optionalFields.has(k)?field.optional():field]})) as Record<typeof fieldNames[number],z.ZodString|z.ZodOptional<z.ZodString>>;
 const draftSchema=z.strictObject({
-  kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),
+  kind:z.enum(bastKinds),projectId:z.union([z.uuid(),z.literal('')]),showLogo:z.boolean().optional(),htmlData:bastHtmlDataSchema.optional(),
   fields:z.strictObject(fieldShape),
   billing:z.array(z.strictObject({id:z.uuid(),document:z.string().max(250),description:z.string().max(3000),amount:z.string().max(32)})).max(50)
 });
@@ -25,7 +25,7 @@ function numeric(raw:string,percentage:boolean){
 export function validateSitesBast(input:unknown,publish=false){
   const draft=parse(draftSchema,input);
   const f={...draft.fields,details:draft.fields.details??'',tableRows:draft.fields.tableRows??'',additionalSigners:draft.fields.additionalSigners??'',documentNumber:draft.fields.documentNumber??'',periodLabel:draft.fields.periodLabel??'',contractValue:draft.fields.contractValue??'',finalContractValue:draft.fields.finalContractValue??'',spml:draft.fields.spml??'',spmlDate:draft.fields.spmlDate??'',deadline:draft.fields.deadline??'',maintenanceDays:draft.fields.maintenanceDays??'',signatureDate:draft.fields.signatureDate??'',consultant:draft.fields.consultant??'',consultantSigner:draft.fields.consultantSigner??'',consultantRole:draft.fields.consultantRole??''} as Record<typeof fieldNames[number],string>;
-  parse(bastDocumentSchema,{kind:draft.kind,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
+  parse(bastDocumentSchema,{kind:draft.kind,htmlData:draft.htmlData,fields:{...f,commitment:numeric(f.commitment,true),progress:numeric(f.progress,true),interim:numeric(f.interim,true),final:numeric(f.final,true)},
     billing:draft.billing.map(row=>({...row,amount:numeric(row.amount,false)??0}))});
   const tableWidths:Record<string,number>={ceklis:10,laporan100:3,progress100:3,tescom:4,trainingInfra:4,
     manualBook:4,parsial:4,bast1:3,onboarding:4,sla:2,pekerjaan:3,sit:5,uat:4,golive:4};
@@ -34,6 +34,31 @@ export function validateSitesBast(input:unknown,publish=false){
     const width=tableWidths[draft.kind];
     if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)&&!(draft.kind==='sit'&&row.split('|').length===4)))
       throw new BadRequestException('Jumlah baris atau kolom tabel BA tidak sesuai templat.');
+  }
+  if(publish&&draft.htmlData){
+    const rowRequirements:Record<string,{key:string;min:number;required:string[]}[]>={
+      ceklis:[{key:'checklist',min:1,required:['group','sub','item','bq','bqu','installed','insunit','result']}],
+      laporan100:[{key:'prestasi',min:1,required:['description','percent']}],
+      sit:[{key:'sitTests',min:1,required:['module','type','script','status']},
+        {key:'sitActors',min:1,required:['name','role','unit']}],
+      uat:[{key:'approvers',min:1,required:['unit','name','role']}],
+      golive:[{key:'approvers',min:1,required:['unit','name','role']},
+        {key:'operation',min:1,required:['scenario','status']}],
+      onboarding:[{key:'staff',min:1,required:['criteria','name','start']}],
+    };
+    for(const spec of rowRequirements[draft.kind]??[]){
+      const rows=draft.htmlData.rows[spec.key]??[];
+      if(rows.length<spec.min||rows.some(row=>spec.required.some(key=>!row[key]?.trim())))
+        throw new BadRequestException('Lengkapi baris '+spec.key+' sesuai templat BA sebelum menerbitkan.');
+    }
+    for(const row of draft.htmlData.rows.sitTests??[])
+      if(!['Positif','Negatif','Abnormal'].includes(row.type??'')||
+         !['OK','Not OK','N/A','Pending'].includes(row.status??''))
+        throw new BadRequestException('Status pengujian SIT tidak valid.');
+    for(const row of draft.htmlData.rows.checklist??[])
+      if(!['A','B','C','D'].includes(row.group??'')||
+        !['Diterima','Tidak diterima'].includes(row.result??''))
+        throw new BadRequestException('Kategori atau penerimaan BA Ceklis tidak valid.');
   }
   if(publish){
     const workKinds=['pekerjaan','bast1','bast2','parsial','manualBook'];
