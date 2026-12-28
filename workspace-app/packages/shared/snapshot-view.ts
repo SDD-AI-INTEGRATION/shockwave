@@ -2,7 +2,7 @@ import {resolvePillar,type ProjectRow} from './domain';
 import type {SnapshotRow,SnapshotSource} from './portfolio-snapshot';
 
 function canonicalValues(source:SnapshotSource['values']):SnapshotSource['values']{
-  const values:Array<SnapshotSource['values'][number]>=Array.from({length:34},(_,index)=>source[index]??null);
+  const values:Array<SnapshotSource['values'][number]>=Array.from({length:source.length>34?35:34},(_,index)=>source[index]??null);
   if(source.length<=32){
     values[31]=null;
     values[32]=source[31]??null;

@@ -192,12 +192,13 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     setExporting(true);
     try{
       if(kind==='template'){
-        await (await import('./project-workbook')).downloadMasterProjectTemplate(portfolioScope.importPeriod?.year??new Date().getFullYear());
+        await (await import('./project-workbook')).downloadMasterProjectTemplate(portfolioScope.importPeriod?.year??new Date().getFullYear(),catalog);
         return;
       }
       if(import.meta.env.MODE==='self-hosted'){
         const workbook=await import('./project-workbook');
-        if(financeAccess)await workbook.downloadProjectRows(filtered);
+        if(financeAccess&&!dashboard&&portfolioScope.detailContext)await workbook.downloadMasterProjectTemplate(portfolioScope.detailContext.period.year,catalog,filtered,portfolioScope.detailContext.rows);
+        else if(financeAccess)await workbook.downloadProjectRows(filtered);
         else await workbook.downloadOperationalProjectRows(filtered);
         return;
       }

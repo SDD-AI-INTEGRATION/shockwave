@@ -52,7 +52,8 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,operatio
         <dl className="detail-grid">{[
           [compact?dashboardProjectLabels.billing:'Status penagihan',snapshotOperationalCategory('billing',row.source_values[25])],
           ['Kelengkapan dokumen',snapshotOperationalCategory('docs',row.source_values[26])],
-          ['Conclusion',snapshotConclusion(row.source_values[30])],
+          ['Usia Proyek',snapshotConclusion(row.source_values[30])],
+          ['Risk',String(row.source_values[34]??(snapshotConclusion(row.source_values[30])==='Merah'?'Perlu Atensi':'BAU'))],
         ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </section>
   );

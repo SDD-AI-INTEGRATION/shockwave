@@ -11,14 +11,21 @@ export const projectDataColumns=[...sourceColumns.slice(0,28),'Pm',...sourceColu
 export const projectDataHeaders=(year:number,weekly=false,contractNotes=false)=>
   (weekly?[...projectDataColumns.slice(0,-1),...sourceColumns.slice(-2),...(contractNotes?['Catatan SPK / PKS']:[])]:projectDataColumns)
     .map((label,index)=>index===10?'Kontrak porsi '+year:label);
+// Monitoring workbooks keep the historical row positions and append explicit Risk.
+export const monitoringProjectHeaders=(year:number)=>[
+  'No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir',
+  'Kont porsi '+year,'Real. Rev '+year,'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des',
+  'Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk',
+];
 export const projectDataMoneyUnit=1_000_000;
 export const portfolioWorkbookRowMax=1000;
 export const portfolioWorkbookMetadataMax=1024*1024-4096;
 
 export type SnapshotSource={row:number;values:(string|number|boolean|null)[]};
 export type SnapshotHeader={id:string;year:number;month:number;revision:number;created_at:string;is_active?:boolean};
-export type ProjectReconciliation={rows:{row:number;code:string;name:string;action:'link'|'review'|'create'|'conflict';projectId?:string;projectCode?:string;projectName?:string;messages:string[]}[];linked:number;review:number;created:number;conflicts:number};
-export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:string|null;expectedActiveSnapshotId:string|null;nextRevision:number;added:number;updated:number;removed:number;unchanged:number;count:number;token:string;reconciliation?:ProjectReconciliation};
+export type ImportResolution={row:number;customerId?:string;salesId?:string;pmId?:string;departmentId?:string};
+export type ProjectReconciliation={rows:{row:number;code:string;name:string;action:'link'|'review'|'create'|'conflict';projectId?:string;projectCode?:string;projectName?:string;messages:string[];suggestions?:string[];resolvedValues?:Record<number,string>}[];linked:number;review:number;created:number;conflicts:number};
+export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:string|null;expectedActiveSnapshotId:string|null;nextRevision:number;added:number;updated:number;removed:number;unchanged:number;count:number;token:string;reconciliation?:ProjectReconciliation;references?:{entries:{id:string;kind:string;label:string;unit_id:string|null}[];departments:{id:string;code:string;name:string}[]}};
 export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;owner_department?:Department|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
@@ -104,7 +111,8 @@ export function snapshotConclusion(value:SnapshotSource['values'][number]|undefi
 }
 
 export function snapshotProjectRisk(row:SnapshotRow):'Critical'|'BAU'{
-  return snapshotConclusion(row.source_values[snapshotFilters.conclusion])==='Merah'?'Critical':'BAU';
+  const risk=String(row.source_values[34]??'').trim().toLowerCase();
+  return risk==='perlu atensi'?'Critical':risk==='bau'?'BAU':snapshotConclusion(row.source_values[snapshotFilters.conclusion])==='Merah'?'Critical':'BAU';
 }
 
 // C362: use only known v122 risk categories; BAU and unknown labels are neutral.

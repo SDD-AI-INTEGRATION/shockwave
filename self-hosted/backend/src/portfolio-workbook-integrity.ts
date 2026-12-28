@@ -144,12 +144,17 @@ export async function parsePortfolioWorkbook(bytes:Buffer):Promise<Source>{
   try{
     const rows=await readSheet(safeArchive(bytes));
     const header=rows[0]?.map(key)??[];
-    const years=header.flatMap(h=>{const m=/^kontrak porsi (20\d{2})$/.exec(h);return m?[Number(m[1])]:[]});
+    const years=header.flatMap(h=>{const m=/^(?:kontrak|kont) porsi (20\d{2})$/.exec(h);return m?[Number(m[1])]:[]});
     if(years.length!==1)throw new BadRequestException('Gunakan tepat satu judul Kontrak porsi YYYY.');
     const last=header.includes(key(lastNote)),current=header.includes(key(currentNote)),old=header.includes(key(oldNote)),contract=header.includes(key(contractNote));
     if(last!==current||(last&&old)||(contract&&!last))throw invalid();
-    const headers=[...labels.map((label,i)=>i===10?'Kontrak porsi '+years[0]:label),...(last?[lastNote,currentNote,...(contract?[contractNote]:[])]:[oldNote])];
-    const indices=headers.map(h=>{const k=key(h),i=header.indexOf(k);if(i<0||i!==header.lastIndexOf(k))throw invalid();return i});
+    const modern=header.includes('risk')&&header.includes('project desc');
+    const headers=modern?[
+      'No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir',
+      'Kont porsi '+years[0],'Real. Rev '+years[0],'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des',
+      'Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek',lastNote,currentNote,contractNote,'Risk',
+    ]:[...labels.map((label,i)=>i===10?'Kontrak porsi '+years[0]:label),...(last?[lastNote,currentNote,...(contract?[contractNote]:[])]:[oldNote])];
+    const indices=headers.map((h,n)=>{const k=key(h),i=header.indexOf(k);if((i<0&&!(modern&&(n===3||n===33)))||i!==header.lastIndexOf(k))throw invalid();return i});
     const parsed:Row[]=[];
     for(let i=1;i<rows.length;i++){
       const values=indices.map((column,index):Value=>{
@@ -157,7 +162,9 @@ export async function parsePortfolioWorkbook(bytes:Buffer):Promise<Source>{
         if(v===null||v===undefined||String(v).trim()==='')return null;
         if(index>=10&&index<=23){if(typeof v!=='number'||!Number.isFinite(v))throw invalid();return v;}
         if(v instanceof Date)return v.toISOString().slice(0,10);
-        if(index===1||index===2||typeof v==='string')return String(v).trim();
+        // ExcelJS normalizes XML CRLF to LF. Match that representation without
+        // folding any other whitespace or weakening original-workbook equality.
+        if(index===1||index===2||typeof v==='string')return String(v).replace(/\r\n/g,'\n').trim();
         if(typeof v==='number'||typeof v==='boolean')return v;
         throw invalid();
       });
