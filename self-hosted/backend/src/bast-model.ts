@@ -10,8 +10,21 @@ const field = z.string().trim().max(250).default("");
 const notes = z.string().trim().max(3000).default("");
 const date = z.iso.date().or(z.literal("")).default("");
 const percentage = z.number().min(0).max(100).nullable().default(null);
+// Source-specific fields/rows from the 18 HTML BA references. Additive JSON,
+// versioned independently of old drafts and bounded for DB/API safety.
+const sourceKey=z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/);
+const sourceFieldMap=z.record(sourceKey,z.string().max(3000))
+  .refine(value=>Object.keys(value).length<=200,'Terlalu banyak field BA.');
+const sourceRow=z.record(sourceKey,z.string().max(3000))
+  .refine(value=>Object.keys(value).length<=20,'Terlalu banyak kolom BA.');
+export const bastHtmlDataSchema=z.strictObject({
+  version:z.literal(1),fields:sourceFieldMap,
+  rows:z.record(sourceKey,z.array(sourceRow).max(350))
+    .refine(value=>Object.keys(value).length<=20,'Terlalu banyak tabel BA.'),
+}).refine(value=>JSON.stringify(value).length<=100000,'Data template BA terlalu besar.');
 export const bastDocumentSchema = z.object({
   kind: z.enum(bastKinds),
+  htmlData: bastHtmlDataSchema.optional(),
   fields: z.object({
     work: field, location: notes, date, city: field, attachments: notes, start: date, end: date,
     customer: field, division: field, customerSigner: field, customerRole: field,
