@@ -651,7 +651,10 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   const monitoringSheet=currentBook.getWorksheet('Data proyek');assert.ok(monitoringSheet,'Current Master export contains the full monitoring layout');
   assert.deepEqual(monitoringSheet.getRow(1).values.slice(1),headerContract.headers);
   const monitoringRows=[];monitoringSheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)monitoringRows.push(row.values.slice(1));});
-  assert.equal(monitoringRows.length,fixture.rows.length+2);
+  const accessibleProjects=(await json(page,'/api/projects')).projects;
+  const projectNames=accessibleProjects.map(project=>project.name??project.detail?.name);
+  assert.deepEqual(monitoringRows.map(row=>row[2]).sort(),[...projectNames].sort(),'Monitoring export includes the same complete accessible project list as Master, including native projects retained from earlier snapshots');
+  assert.equal(new Set(monitoringRows.map(row=>row[1])).size,monitoringRows.length,'Monitoring export does not duplicate project codes');
   const importedMonitoring=monitoringRows.find(row=>row[2]===importedName);assert.ok(importedMonitoring);
   assert.ok(Array.from({length:14},(_,i)=>importedMonitoring[10+i]).every(v=>v===undefined||v===null||v===''),'Native finance must not be confused with report-only monitoring amounts');
   for(const source of sourceBefore){
@@ -662,7 +665,6 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   const currentHeaders=currentSheet.getRow(1).values.slice(1);
   assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
   const currentRows=Array.from({length:currentSheet.actualRowCount-1},(_,index)=>currentSheet.getRow(index+2).values.slice(1));
-  const projectNames=(await json(page,'/api/projects')).projects.map(project=>project.name??project.detail?.name);
   assert.deepEqual(currentRows.map(row=>row[2]).sort(),projectNames.sort(),'Master Project exports the accessible operational list');
   const importedExport=currentRows.find(row=>row[2]===importedName);assert.ok(importedExport);
   assert.deepEqual([importedExport[13],importedExport[7],importedExport[8]],[123456789,34567890,23456789],'The current-project export states and preserves full Rupiah values');
