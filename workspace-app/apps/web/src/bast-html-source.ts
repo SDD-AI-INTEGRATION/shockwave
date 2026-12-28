@@ -16,8 +16,8 @@ const D=(key:string,label:string)=>F(key,label,'date');
 const P=(key:string,label:string)=>F(key,label,'percent');
 const G=(title:string,...fields:SourceField[]):SourceGroup=>({title,fields});
 const R=(key:string,title:string,columns:SourceField[],min=1,initial?:Record<string,string>[]):SourceRows=>({key,title,columns,min,initial});
-const doc=(attachment=true)=>G('Informasi dokumen',D('date','Tanggal berita acara'),F('city','Kota penandatanganan'),
-  ...(attachment?[O('attachment','Lampiran','textarea')]:[]));
+const doc=(attachment=true,attachmentDate=true)=>G('Informasi dokumen',D('date','Tanggal berita acara'),F('city','Kota penandatanganan'),
+  ...(attachment?[O('attachment','Lampiran','textarea'),...(attachmentDate?[O('attachmentDate','Tanggal lampiran','date')]:[])]:[]));
 const project=(location=true)=>G('Informasi proyek',F('work','Nama pekerjaan / proyek','textarea'),
   ...(location?[F('location','Lokasi pekerjaan','textarea')]:[]));
 const person=(prefix:'c'|'p'|'m',label:string,withAddress=false)=>G(label,
@@ -36,11 +36,15 @@ const refs=(pks=false)=>G('Dasar pekerjaan',F('spk','Nomor SPK'),D('spkDate','Ta
 const knowing=()=>G('Mengetahui',F('approvalOrg','Instansi yang mengetahui'),
   F('approvalUnit','Divisi / unit'),O('approvalName','Nama penandatangan'),O('approvalRole','Jabatan'));
 const contract=(kind:'parsial'|'progress100'|'bast1')=>G('Data kontrak dan pemeriksaan',
-  F('package','Paket pekerjaan','textarea'),F('spk','Nomor SPK'),D('spkDate','Tanggal SPK'),
-  F('spml','Nomor SPML'),D('spmlDate','Tanggal SPML'),F('contractValue','Nilai kontrak awal'),
-  F('finalContractValue','Nilai kontrak akhir'),
-  ...(kind==='parsial'?[F('appointment','Surat penunjukan pelaksana'),D('appointmentDate','Tanggal penunjukan')]:[]),
-  ...(kind==='bast1'?[D('deadline','Jatuh tempo proyek')]:[]));
+  F('package','Paket pekerjaan','textarea'),
+  ...(kind==='parsial'?[F('projectName','Proyek','textarea'),F('appointment','Nomor surat penunjukan pelaksana'),
+    D('appointmentDate','Tanggal surat penunjukan')]:[]),
+  F('spk','Nomor SPK'),D('spkDate','Tanggal SPK'),F('spml','Nomor SPML'),
+  D('spmlDate','Tanggal SPML'),F('contractValue',kind==='parsial'?'Nilai perjanjian / kontrak (Rp)':'Harga borongan (Rp)','number'),
+  ...(kind==='parsial'?[O('taxNote','Keterangan jasa dan PPN')]:[]),
+  D('deadline',kind==='parsial'?'Jatuh tempo awal proyek':'Jatuh tempo masa proyek'),
+  ...(kind==='progress100'?[O('addendum','Addendum','textarea'),F('finalValue','Harga akhir (Rp)','number'),
+    D('reportDate','Tanggal laporan prestasi'),P('achievement','Prestasi hasil pemeriksaan (%)')]:[]));
 const signerCols=[F('unit','Unit / grup'),F('name','Nama'),F('role','Jabatan')];
 const BA:SourceTemplate[]=[
  {kind:'ceklis',category:'Infrastructure',source:'Draft BA Ceklis.docx',title:'CEK LIST JARINGAN IT, INTERNET, IP PHONE DAN SOUND SYSTEM',
@@ -52,7 +56,7 @@ const BA:SourceTemplate[]=[
     F('installed','Vol terpasang — Unit','number'),F('insunit','Vol terpasang — Satuan'),
     F('result','Keterangan penerimaan','select',true,['Diterima','Tidak diterima']),O('note','Keterangan','textarea')])]},
  {kind:'laporan100',category:'Infrastructure',source:'Draft BA Laporan Pekerjaan 100%.docx',title:'Laporan Prestasi Pekerjaan Progres 100%',
-  groups:[doc(),project(),customer(true),consultant(true),provider(true),knowing()],
+  groups:[doc(true,false),project(),customer(true),consultant(true),provider(true),knowing()],
   rows:[R('prestasi','Uraian pekerjaan dan prestasi',[O('no','No.'),F('description','Uraian pekerjaan','textarea'),P('percent','Prestasi (%)')])]},
  {kind:'progress100',category:'Infrastructure',source:'Draft BA Pemeriksaan Progres 100%.docx',title:'Pemeriksaan Prestasi Pekerjaan Progres 100%',
   groups:[doc(),project(),provider(true),consultant(true),customer(true),contract('progress100'),knowing()],rows:[]},
@@ -136,7 +140,7 @@ const BA:SourceTemplate[]=[
     G('Pelaksanaan onboarding',F('period','Bulan / periode onboarding'),F('position','Posisi tenaga ahli'))],
   rows:[R('staff','Rincian tenaga ahli',[F('criteria','Kriteria tenaga ahli'),F('name','Nama'),D('start','Tanggal mulai')])]},
  {kind:'sla',category:'Managed Service',source:'BA SLA.docx',title:'BERITA ACARA LAPORAN SLA',
-  groups:[doc(),project(),G('Periode laporan',F('period','Periode SLA')),party(),second(),refs(true),
+  groups:[doc(true,false),project(),G('Periode laporan',F('period','Periode SLA')),party(),second(),refs(true),
     G('Capaian SLA',P('totalSla','Total SLA tercapai (%)'),P('finalSla','SLA Final (%)'),
       A('evaluation','Evaluasi pencapaian dan pemenuhan target'))],rows:[]},
  {kind:'pekerjaan',category:'Managed Service',source:'BAST Pekerjaan.docx',title:'BERITA ACARA SERAH TERIMA PEKERJAAN',
@@ -164,7 +168,7 @@ export const sourceFieldsBase:Partial<Record<string,keyof BastFields>>={
   cOrg:'customer',cName:'customerSigner',cRole:'customerRole',cDivision:'division',
   pOrg:'provider',pName:'providerSigner',pRole:'providerRole',pAddress:'address',
   mOrg:'consultant',mName:'consultantSigner',mRole:'consultantRole',
-  number:'documentNumber',period:'periodLabel',spk:'spk',spkDate:'spkDate',pks:'pks',pksDate:'pksDate',
+  number:'documentNumber',period:'periodLabel',spk:'spk',spkDate:'spkDate',pks:'pks',pksDate:'pksDate',finalValue:'finalContractValue',
   spml:'spml',spmlDate:'spmlDate',contractValue:'contractValue',finalContractValue:'finalContractValue',
   deadline:'deadline',maintenanceDays:'maintenanceDays',signatureDate:'signatureDate',
   details:'details',commitment:'commitment',progress:'progress',interim:'interim',final:'final',
