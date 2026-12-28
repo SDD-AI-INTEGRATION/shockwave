@@ -179,5 +179,5 @@ export function sourceRecordRows(kind:BastKind,key:string,html?:BastHtmlData){
   const spec=bastHtmlTemplates[kind]?.rows.find(row=>row.key===key);
   if(!spec)return [];
   const rows=html?.rows[key];
-  return rows?.length?rows:(spec.initial?.length?spec.initial:[]);
+  return rows?.length?rows:(spec.initial?.length?spec.initial:Array.from({length:spec.min},()=>({})));
 }
