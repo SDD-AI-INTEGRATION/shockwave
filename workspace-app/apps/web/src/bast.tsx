@@ -5,6 +5,7 @@ import { FieldLabel } from './form-controls';
 import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
 import {BastReferencePaper,hasBastSourceLayout} from './bast-reference-paper';
+import {BastHtmlFields,BastHtmlSupplement,adaptBastHtmlPreview} from './bast-html-form';
 import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,sourceHasTable,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
@@ -79,9 +80,9 @@ function introduction(date:string){
 
 type BastRecord={id:string;version:number;updated:string;data:BastDraft&{kind:BastKind;published?:boolean;logo?:string}};
 const endpoint='/documents/bast';
-const recordDraft=({data:{projectId,fields,billing,showLogo}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??false});
+const recordDraft=({data:{projectId,fields,billing,showLogo,htmlData}}:BastRecord):BastDraft=>({projectId,fields:{...blankBastFields,...fields},billing,showLogo:showLogo??false,htmlData});
 function hasInput(kind:BastKind,draft:BastDraft){
-  return Boolean(draft.projectId)||draft.showLogo!==newBastDraft(kind).showLogo||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
+  return Boolean(draft.projectId)||Boolean(draft.htmlData&&(Object.keys(draft.htmlData.fields).length+Object.keys(draft.htmlData.rows).length))||draft.showLogo!==newBastDraft(kind).showLogo||Object.keys(blankBastFields).some(key=>draft.fields[key as keyof BastFields]!==blankBastFields[key as keyof BastFields])||
     draft.billing.some(row=>row.description||row.amount||row.document!=='Berita Acara Serah Terima Pekerjaan');
 }
 
@@ -301,8 +302,10 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
         {kind!=='ceklis'&&<label className="check"><input type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>}</>}
       actions={<><DocumentPrint disabled={blocked} paper={paper} name={documentName} onError={setError}/><DocumentExport disabled={blocked} paper={paper} name={documentName} formats={['Word','PDF']} onError={setError}/></>}>
       <article ref={paper} className="paper bast-paper" {...paperLayout({font:'Arial',size:hasBastSourceLayout(kind)?9:11,margin:hasBastSourceLayout(kind)?15:25.4,showLogo})}>
-         {hasBastSourceLayout(kind)?<BastReferencePaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:
-           <BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/>}
+         {hasBastSourceLayout(kind)?<>
+           <BastReferencePaper kind={kind} draft={adaptBastHtmlPreview(kind,draft)} savedLogo={record?.data.logo} showLogo={showLogo}/>
+           <BastHtmlSupplement kind={kind} draft={draft}/>
+         </>:<BastDocument kind={kind} draft={draft} total={total} savedLogo={record?.data.logo} showLogo={showLogo}/>}
        </article>
     </DocumentPreview>}>
       {allowDraft&&<section ref={editor} tabIndex={-1} className="no-print bast-editor document-editor-cards" aria-label="Isi dokumen"><fieldset key={kind+':'+editorEpoch} disabled={busy} className="clean-fieldset document-editor-cards">
@@ -398,6 +401,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
               kind==='manualBook'?'Uraian dokumen panduan yang diserahkan':
               kind==='pekerjaan'?'Rincian pelaksanaan dan bukti pendukung':
               'Catatan monitoring atau verifikasi',type:'textarea'}])}</EditGroup>}
+        <BastHtmlFields kind={kind} draft={draft} disabled={busy} onChange={next=>patch({fields:next.fields,htmlData:next.htmlData})}/>
         <EditGroup title="Penandatanganan">
           {(isWork||bastCounterpartyKinds.includes(kind))&&inputs(customer.slice(2))}
           {inputs(provider.slice(1))}
