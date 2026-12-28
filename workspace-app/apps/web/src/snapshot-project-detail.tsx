@@ -1,8 +1,8 @@
 import {useEffect,useRef,type RefObject} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {months} from '../../../packages/shared/corporate-target';
-import {snapshotConclusion,snapshotForecast,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,sumKnown,type SnapshotHeader,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
-import {snapshotDateLabel} from '../../../packages/shared/snapshot-table';
+import {snapshotForecast,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,sumKnown,type SnapshotHeader,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotDateLabel,snapshotProjectAge,snapshotAgeRisk} from '../../../packages/shared/snapshot-table';
 import {SnapshotMoney} from './snapshot-money';
 import {dashboardProjectLabels} from './snapshot-table';
 
@@ -10,7 +10,7 @@ import {dashboardProjectLabels} from './snapshot-table';
 // UUID lookup, rather than workbook code/name, connects it to operational details.
 export type SnapshotDetailContext={period:SnapshotHeader;rows:SnapshotRow[]};
 
-export function SnapshotProjectDetail({row,period,linked,embedded=false,operationsDetail=false,dashboard=false,whole=false,identityRef}:{row:SnapshotRow;period:SnapshotHeader;linked:boolean;embedded?:boolean;operationsDetail?:boolean;dashboard?:boolean;whole?:boolean;identityRef?:RefObject<HTMLHeadingElement>}){
+export function SnapshotProjectDetail({row,period,linked,embedded=false,operationsDetail=false,dashboard=false,whole=false,identityRef,operationalNotes}:{row:SnapshotRow;period:SnapshotHeader;linked:boolean;embedded?:boolean;operationsDetail?:boolean;dashboard?:boolean;whole?:boolean;identityRef?:RefObject<HTMLHeadingElement>;operationalNotes?:{lastWeek?:string;currentWeek?:string;contract?:string}}){
   const compact=dashboard&&whole;
   const source=(index:number)=>String(row.source_values[index]??'').trim()||'—';
   const identity=useRef<HTMLHeadingElement>(null);
@@ -27,7 +27,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,operatio
       <h3>{embedded?'Informasi workbook':'Informasi utama'}</h3>
       <dl className="detail-grid">{[
         ...(compact&&!embedded?[[dashboardProjectLabels.name,source(2)]]:[]),
-        [compact?dashboardProjectLabels.customer:'Pelanggan',source(4)],['Project Manager',source(28)],[operationsDetail?'Department Project Manager':'Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],['Alias',source(3)],
+        [compact?dashboardProjectLabels.customer:'Pelanggan',source(4)],['Project Manager',source(28)],[operationsDetail?'Department Project Manager':'Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],
         [compact?dashboardProjectLabels.division:'Divisi',source(5)],['Pilar',snapshotPillarValue(row.source_values[6])??source(6)],['Subpilar',source(7)],
         ['Periode awal',snapshotDateLabel(row.source_values[8],compact)],['Periode akhir',snapshotDateLabel(row.source_values[9],compact)],[compact?dashboardProjectLabels.owner:'Department pemegang proyek',snapshotOwnerDepartment(row)||'—'],
         ['Status proyek',snapshotOperationalCategory('status',row.source_values[24])],
@@ -52,8 +52,8 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,operatio
         <dl className="detail-grid">{[
           [compact?dashboardProjectLabels.billing:'Status penagihan',snapshotOperationalCategory('billing',row.source_values[25])],
           ['Kelengkapan dokumen',snapshotOperationalCategory('docs',row.source_values[26])],
-          ['Usia Proyek',snapshotConclusion(row.source_values[30])],
-          ['Risk',String(row.source_values[34]??(snapshotConclusion(row.source_values[30])==='Merah'?'Perlu Atensi':'BAU'))],
+          ...(!operationsDetail?[['Usia Proyek',snapshotProjectAge(row)]]:[]),
+          ['Risk',snapshotAgeRisk(row)],
         ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </section>
   );
@@ -69,11 +69,16 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,operatio
         </dl>
       </section>
   );
+  // Operational identity and notes already come from the master project.
+  // Expose snapshot-only notes only when they differ; do not repeat master facts.
+  const differingNotes=operationsDetail?[
+    ...(row.source_values.length>32?[['Keterangan Minggu Lalu (snapshot)',source(31),operationalNotes?.lastWeek],['Keterangan Saat Ini (snapshot)',source(32),operationalNotes?.currentWeek],['Catatan SPK / PKS (snapshot)',source(33),operationalNotes?.contract]]:[['Keterangan (snapshot)',source(31),operationalNotes?.currentWeek]]),
+  ].filter(([,value,master])=>value!=='-'&&value!==String(master??'').trim()):[];
   if(operationsDetail)return <div className="ops-workbook-detail">
     <p className="ops-workbook-context muted"><span className="project-id">{contextLabel}</span></p>
     {!linked&&<p className="muted" role="status">Baris laporan ini belum terhubung ke proyek operasional yang dapat dibuka.</p>}
     <div className="ops-workbook-grid">
-      <div className="ops-workbook-facts">{information}{billing}<div className="ops-workbook-notes">{notes}</div></div>
+      <div className="ops-workbook-facts">{billing}{differingNotes.length>0&&<section className="project-facts" aria-label="Catatan historis snapshot"><h3>Catatan historis snapshot</h3><dl className="detail-grid">{differingNotes.map(([label,value])=><div key={label}><dt>{label}</dt><dd className="preserve-lines">{value}</dd></div>)}</dl></section>}</div>
       <div className="ops-workbook-finance">{financial}
         <MonthlyInvoice key={period.id+':'+row.source_row} year={period.year} values={row.monthly_amounts} flat={operationsDetail} dashboard={bareMoney} whole={whole}/>
       </div>

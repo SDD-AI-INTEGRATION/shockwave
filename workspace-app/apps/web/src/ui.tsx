@@ -4,7 +4,8 @@ import { Select } from './form-controls';
 import { SettingsSearch } from './settings-search';
 import { SearchableFilter } from './search-select';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Check, GripVertical, X } from 'lucide-react';
-import { Fragment, forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
+import { Fragment, forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject, type CSSProperties } from 'react';
+import type {DashboardColumnLayout} from './dashboard-column-layout';
 
 import type { WorkspaceMenu } from '../../../packages/shared/workspace-admin';
 
@@ -162,9 +163,9 @@ function TablePageNumber({page,pages,change}:{page:number;pages:number;change:(p
     onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/> <span>/ {pages}</span></label>;
 }
 
-export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true,dashboardControls=false,moveColumn,tableClassName='',hideSearchScope=false}: {
+export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRowClick, rowClass, empty, searchKey, renderAfter, renderExpandedRow, state, onStateChange,stickyHeader=false,paginate=true,dashboardControls=false,moveColumn,tableClassName='',hideSearchScope=false,columnLayout}: {
   rows:T[]; columns:Column<T>[]; rowKey:(row:T)=>string; onRow?:(row:T)=>void; onRowClick?:(row:T)=>void; rowClass?:(row:T)=>string; empty?:ReactNode; searchKey?:string; renderAfter?:(ordered:T[])=>ReactNode; renderExpandedRow?:(row:T)=>ReactNode; state?:TableState; stickyHeader?:boolean; onStateChange?:(state:TableState)=>void; paginate?:boolean;
-  dashboardControls?:boolean;moveColumn?:(source:string,target:string,after:boolean)=>void;tableClassName?:string;hideSearchScope?:boolean;
+  dashboardControls?:boolean;moveColumn?:(source:string,target:string,after:boolean)=>void;tableClassName?:string;hideSearchScope?:boolean;columnLayout?:DashboardColumnLayout;
 }) {
   const [local,setLocal] = useState(initialTableState);
   const [query,setQuery]=useState('');
@@ -177,6 +178,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   const filteredRows=internalSearch&&terms.length?rows.filter(row=>{const text=searchColumns.map(column=>String(column.sort!(row))).join(' ').toLocaleLowerCase('id-ID');return terms.every(term=>text.includes(term))}):rows;
   const viewport=useRef<HTMLDivElement>(null);
   const dragged=useRef<string|null>(null);
+  const resizing=useRef<{id:string;x:number;width:number}|null>(null);
   const [dropColumn,setDropColumn]=useState<{id:string;after:boolean}>();
   const {size,page,sort} = state??local;
   const update = onStateChange??setLocal;
@@ -199,14 +201,17 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   },[dashboardControls,activePage,size,sort.id,sort.direction,searchKey]);
   const from = paginate?(activePage-1)*size:0;
   const visibleRows = paginate?sorted.slice(from,from+size):sorted;
+  const totalWidth=columnLayout?columns.reduce((sum,column)=>sum+columnLayout.width(column.id),0):0;
+  const displayLabel=(column:Column<T>)=>columnLayout?.label(column.id,column.label)??column.label;
   const columnClass=(column:Column<T>)=>[column.className,['action','actions','detail','open','archive','download','project-action','weekly-action'].includes(column.id)?'table-action-column':''].filter(Boolean).join(' ');
   return <>
     {internalSearch&&searchable.length>0&&<div className="standard-table-toolbar"><SettingsSearch label="Cari data tabel" placeholder="Cari data tabel" value={query} change={value=>{setQuery(value);setPage(1)}} count={filteredRows.length} total={rows.length}/>{!hideSearchScope&&<div className="standard-table-filters"><SearchableFilter label="Filter kolom tabel" value={filterField} onChange={value=>{setFilterField(value);setPage(1)}} emptyLabel="Semua kolom" options={searchable.map(column=>({id:column.id,label:column.label}))}/></div>}</div>}
-    <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className={'data-table '+tableClassName}><thead><tr>{columns.map(column=>{
+    <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className={'data-table '+tableClassName+(columnLayout?' dashboard-compact-table':'')} style={columnLayout?{width:totalWidth,minWidth:totalWidth,'--dashboard-number-width':columnLayout.width('number')+'px'} as CSSProperties:undefined}>{columnLayout&&<colgroup>{columns.map(column=><col key={column.id} style={{width:columnLayout.width(column.id)}}/>)}</colgroup>}<thead><tr>{columns.map(column=>{
       const movable=moveColumn&&!['number','detail','open'].includes(column.id);
       const drop=dropColumn?.id===column.id?dropColumn:undefined;
-      const title=(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+column.label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{column.label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:column.label;
-      return <th key={column.id} className={columnClass(column)} data-column-drop={drop?(drop.after?'after':'before'):undefined} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}
+      const label=displayLabel(column);
+      const title=(column.sort||column.sortable)?<button type="button" className="table-sort" aria-label={'Urutkan menurut '+label} onClick={()=>setSort({id:column.id,direction:sort.id===column.id?-sort.direction:1})}>{label}{sort.id===column.id?(sort.direction===1?<ArrowUp size={12}/>:<ArrowDown size={12}/>):<ArrowUpDown size={12}/>}</button>:label;
+      return <th key={column.id} data-column-id={columnLayout?column.id:undefined} data-align={columnLayout?.align(column.id)} className={columnClass(column)} data-column-drop={drop?(drop.after?'after':'before'):undefined} aria-sort={sort.id===column.id?(sort.direction===1?'ascending':'descending'):undefined}
         onDragOver={movable?e=>{
           if(!dragged.current||dragged.current===column.id)return;
           e.preventDefault();e.dataTransfer.dropEffect='move';
@@ -225,6 +230,12 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
         {movable?<div className="data-table-column-heading"><span className="data-table-column-grip" draggable aria-hidden="true" title={'Geser '+column.label}
           onDragStart={e=>{dragged.current=column.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',column.id)}}
           onDragEnd={()=>{dragged.current=null;setDropColumn(undefined)}}><GripVertical size={15}/></span>{title}</div>:title}
+        {columnLayout&&<span className="dashboard-column-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={'Atur lebar '+label} aria-valuemin={columnLayout.minWidth(column.id)} aria-valuemax={columnLayout.maxWidth} aria-valuenow={columnLayout.width(column.id)} title={'Tarik untuk mengatur lebar '+label+'; klik dua kali untuk reset'}
+          onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();resizing.current={id:column.id,x:event.clientX,width:columnLayout.width(column.id)};event.currentTarget.setPointerCapture(event.pointerId)}}
+          onPointerMove={event=>{const drag=resizing.current;if(drag?.id===column.id)columnLayout.resize(drag.id,drag.width+event.clientX-drag.x)}}
+          onPointerUp={()=>{resizing.current=null}} onPointerCancel={()=>{resizing.current=null}} onLostPointerCapture={()=>{resizing.current=null}}
+          onClick={event=>event.stopPropagation()} onDoubleClick={event=>{event.stopPropagation();columnLayout.resetColumn(column.id)}}
+          onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();event.stopPropagation();columnLayout.resize(column.id,columnLayout.width(column.id)+(event.key==='ArrowLeft'?-16:16))}else if(event.key==='Home'){event.preventDefault();columnLayout.resetColumn(column.id)}}}/>}
       </th>;
     })}</tr></thead>
     <tbody>{visibleRows.map((row,index)=>{
@@ -232,7 +243,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
       return <Fragment key={rowKey(row)}>
         <tr onClick={!onRowClick&&onRow?e=>{if(!(e.target as HTMLElement).closest('button,a,input,select')) onRow(row)}:undefined}
           {...rowActivation(onRowClick?()=>onRowClick(row):undefined)} className={(onRowClick||onRow?'clickable ':'') +((from+index)%2===1?'data-row-even ':'')+(rowClass?.(row)??'')}>
-          {columns.map(column=><td key={column.id} data-label={column.label} className={columnClass(column)}>{column.render(row,from+index)}</td>)}
+          {columns.map(column=>{const cell=column.render(row,from+index);return <td key={column.id} data-column-id={columnLayout?column.id:undefined} data-align={columnLayout?.align(column.id)} data-label={displayLabel(column)} className={columnClass(column)}>{columnLayout?columnLayout.wrap(column.id,cell):cell}</td>})}
         </tr>
         {expanded&&<tr className="table-expanded-row"><td colSpan={columns.length}>{expanded}</td></tr>}
       </Fragment>;

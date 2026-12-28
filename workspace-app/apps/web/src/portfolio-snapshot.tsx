@@ -16,6 +16,7 @@ import {SnapshotOperationalChart,matchesSnapshotStatus,sameSnapshotStatus,snapsh
 import {SnapshotPeriodChart,matchesSnapshotPeriod,snapshotCalendarPeriod,snapshotPeriodAmount,snapshotPeriodLabel,type SnapshotPeriodChoice} from './snapshot-period-chart';
 import {SnapshotInvoiceChart,matchesSnapshotInvoice} from './snapshot-invoice-chart';
 import {useColumnSettings,useOrderedColumnSettings} from './column-settings';
+import {useDashboardColumnLayout} from './dashboard-column-layout';
 import {FormatIcon} from './download-menu';
 import {api,Button,ErrorBox,PendingButton,Dialog,DataTable,dashboardTableState,initialTableState} from './ui';
 import {defaultDashboardColumns,snapshotTableColumns} from './snapshot-table';
@@ -222,7 +223,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
   const {year:calendarYear,month:calendarMonth}=snapshotCalendarPeriod();
   const hasCalendarYear=report?.snapshot?.year===calendarYear;
   const activeDrill=drill?.kind==='period'&&!hasCalendarYear&&(!adminDashboard||drill.value!=='year')?undefined:drill;
-  const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,admin:adminDashboard,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined}).filter(column=>(financeAccess||!['contract','actual','billing'].includes(column.id)&&!column.id.startsWith('invoice-'))&&(fullFinanceAccess||!['contract-note','last-week','note'].includes(column.id)));
+  const dashboardLayout=useDashboardColumnLayout(userId);
+  const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,admin:adminDashboard,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined}).filter(column=>(financeAccess||!['contract','actual','billing'].includes(column.id)&&!column.id.startsWith('invoice-'))&&(fullFinanceAccess||!['contract-note','last-week','note'].includes(column.id))).map(column=>adminDashboard?{...column,label:dashboardLayout.label(column.id,column.label)}:column);
   const basicColumns=useColumnSettings(columns,['name','detail'],userId,'snapshot');
   const orderedColumns=useOrderedColumnSettings(columns,['number','name','detail'],defaultDashboardColumns,userId,'snapshot');
   const columnSettings=adminDashboard?orderedColumns:basicColumns;
@@ -381,7 +383,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
             <div className="portfolio-search-controls standard-table-search-inline">
               <div className="search-box" ref={searchAnchor} tabIndex={-1}>
                 <Search size={16} aria-hidden="true"/>
-                <TextInput type="search" aria-label="Cari proyek portofolio" placeholder={adminDashboard?'Nomor, nama, alias…':'Cari proyek…'} value={search}
+                <TextInput type="search" aria-label="Cari proyek portofolio" placeholder={adminDashboard?'Nomor, nama proyek…':'Cari proyek…'} value={search}
                   aria-expanded={searchOpen} aria-controls={searchOpen?searchId:undefined}
                   onFocus={()=>setSearchOpen(true)} onClick={()=>setSearchOpen(true)}
                   onChange={event=>{changeSearch(event.target.value);setSearchOpen(true)}}
@@ -473,13 +475,14 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
             <div className="snapshot-table-actions">{adminDashboard&&<>
               <PendingButton className="button no-print" pending={exporting?'Menyiapkan Excel.':undefined} disabled={!ready||!rows.length} onClick={()=>void exportRows('view')}><FormatIcon format="Excel"/> Ekspor Excel</PendingButton>
               <Button type="button" ref={fullToggle} className="button no-print" aria-pressed={fullTable} onClick={toggleFullTable}>{fullTable?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {fullTable?'Kembali ke dashboard':'Lihat full view'}</Button>
+              <Button type="button" className="button no-print" disabled={!dashboardLayout.customized} onClick={dashboardLayout.reset}>Reset lebar kolom</Button>
             </>}{columnSettings.control}{active&&tableActions}</div>
           </div>
           {exportError&&<ErrorBox message={exportError}/>}
           {adminDashboard&&<div className="project-table-toolbar">
             <ul className="project-table-conclusion" aria-label="Arti warna Usia Proyek">{snapshotRiskCategories.map(({label,description})=><li key={label}><strong className={snapshotConclusionClass(label)}>{label}</strong><span>{description}</span></li>)}</ul>
           </div>}
-          <DataTable stickyHeader dashboardControls={adminDashboard} moveColumn={adminDashboard?orderedColumns.move:undefined} rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(snapshotProjectAge(r))} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
+          <DataTable stickyHeader columnLayout={adminDashboard?dashboardLayout:undefined} dashboardControls={adminDashboard} moveColumn={adminDashboard?orderedColumns.move:undefined} rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(snapshotProjectAge(r))} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
         </div>
         <details className="snapshot-report-context">
           <summary>Tentang laporan dan cakupan data</summary>

@@ -356,7 +356,7 @@ function App() {
     if(!detail||(!available('projects')&&!((currentPage==='dashboard'&&available('dashboard'))||(currentPage==='operations'&&available('operations')&&canUpdateOperationsProject))))return null;
     const current=projects.find(project=>project.id===detail.id);
     const selectedSnapshot=current&&(user.workspaceAdmin||user.financeAccess)?context?.rows.find(row=>row.project_id===current.id):undefined;
-    return <ProjectDrawer project={current??detail} dashboard={currentPage==='dashboard'} whole={currentPage==='dashboard'&&import.meta.env.MODE==='self-hosted'&&!standardDashboard}
+    return <ProjectDrawer key={currentPage==='operations'?detail.id:'project-drawer'} directEdit={currentPage==='operations'} project={current??detail} dashboard={currentPage==='dashboard'} whole={currentPage==='dashboard'&&import.meta.env.MODE==='self-hosted'&&!standardDashboard}
       canEditWeeklyNotes={currentPage==='dashboard'?Boolean(user.workspaceAdmin&&canUpdateProject&&current&&context?.period.is_active!==false):undefined}
       scopedFinanceEdit={['operations','dashboard'].includes(currentPage)&&Boolean(user.assignedWorkbookAccess&&user.operationsPermissions?.update&&!user.financeAccess)}
       financeDetail={import.meta.env.MODE==='self-hosted'&&Boolean(user.workspaceAdmin||user.financeAccess||['operations','dashboard'].includes(currentPage)&&user.assignedWorkbookAccess)}

@@ -5,6 +5,7 @@ import { defaultLayout, type DocumentLayout } from '../../../packages/shared/doc
 import { logbookImage } from '../../../packages/shared/document-workflow';
 import { useDocumentLogo } from './document-branding';
 import { Fragment, useRef, useState, type RefObject } from 'react';
+import type {WeeklyNotes} from '../../../packages/shared/domain';
 import { type LogbookDisplayEntry } from '../../../packages/shared/logbook';
 import { Button, dateLabel, Dialog, ErrorBox } from './ui';
 import { DocumentPreview } from './document-workspace';
@@ -14,7 +15,7 @@ const buildWeeklyScreenPreview=(element:HTMLElement,name:string)=>buildDocumentP
 type GanttRow={id:string;code:string;name:string;weight:number;plan:(number|null)[];actual:(number|null)[]};
 type GanttPhase={id:string;code:string;name:string;rows:GanttRow[]};
 export type Metrics = {
-  gantt?:GanttPhase[];reportedWeeks?:boolean[];
+  gantt?:GanttPhase[];reportedWeeks?:boolean[];unavailableReason?:string;
   dates:string[];plan:number[];actual:number[];week:number;weekDate?:string;notes?:string;noteImages?:string[];
   issues?:{id:string;description:string;status:string;owner:string}[];
   activities?:{code?:string;name:string;weight:number;plan:number;actual:number;previous?:number|null;workNote?:string}[];
@@ -191,7 +192,7 @@ export function WeeklyGantt({metrics,compact=false}:{metrics:Metrics;compact?:bo
   </section>;
 }
 
-export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo,layout}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookDisplayEntry[];source?:string;logo?:string;layout?:DocumentLayout}){
+export function WeeklyReportDocument({project,metrics,paper,entries=[],source,logo,layout,projectNotes}: {project:string;metrics:Metrics;paper:RefObject<HTMLElement>;entries?:LogbookDisplayEntry[];source?:string;logo?:string;layout?:DocumentLayout;projectNotes?:WeeklyNotes}){
   const operationsLogo=useDocumentLogo('operations');
   const fixedLayout:DocumentLayout={...defaultLayout,font:'Arial',size:10,margin:10,showLogo:layout?.showLogo??true};
   const {week,dates,plan,actual}=metrics;
@@ -217,18 +218,21 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
         <tr><th scope="row">Minggu Laporan</th><td>W{week} · {dates[week]||'-'}</td></tr>
         {source&&<tr><th scope="row">Sumber</th><td>{source}</td></tr>}
       </tbody></table>
-    <dl className="weekly-report-kpi">
+    {metrics.unavailableReason?<p className="source-note">{metrics.unavailableReason}</p>:<><dl className="weekly-report-kpi">
       <div><dt>Rencana</dt><dd>{percent(plan[week])}</dd></div>
       <div><dt>Aktual</dt><dd>{percent(actual[week])}</dd></div>
       <div><dt>{scheduleIndexLabel}</dt><dd>{index(plan[week],actual[week])}</dd></div>
     </dl>
-    <section className="paper-section">{sectionTitle('Riwayat Kemajuan')}<table className="weekly-history-table"><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section></section>
-    <section className="weekly-report-page weekly-chart-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Kurva S')}<WeeklyPreviewCurve metrics={metrics}/></section>
+    <section className="paper-section">{sectionTitle('Riwayat Kemajuan')}<table className="weekly-history-table"><thead><tr>{['Minggu','Periode','Rencana','Aktual',scheduleIndexLabel].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{lines(metrics).map(row=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></section></>}</section>
+    {!metrics.unavailableReason&&<><section className="weekly-report-page weekly-chart-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Kurva S')}<WeeklyPreviewCurve metrics={metrics}/></section>
     {Boolean(metrics.activities?.length)&&<section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Progres Aktivitas')}<table className="weekly-activity-table"><colgroup>{[6,25,9,12,13,12,23].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>No.</th><th>Aktivitas</th><th>Bobot</th><th>Rencana Kerja</th><th>Aktual Minggu Lalu</th><th>Persentase Selesai</th><th>Catatan Pekerjaan</th></tr></thead><tbody>{metrics.activities?.map((row,i)=><tr key={row.code??i}><td>{row.code??i+1}</td><td>{row.name}</td><td>{percent(row.weight)}</td><td>{percent(row.plan)}</td><td>{row.previous==null?'-':percent(row.previous)}</td><td>{percent(row.actual)}</td><td className="pre-wrap">{row.workNote||'-'}</td></tr>)}</tbody></table></section>}
     <section className="weekly-report-page weekly-chart-page" data-document-page-break>{header('LAPORAN MINGGUAN')}<WeeklyGantt metrics={metrics} compact/></section>
     <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Pekerjaan Selesai')}{workTable(work.filter(row=>row.done>=100),'Belum ada pekerjaan yang selesai.')}</section>
     <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Pekerjaan Belum Selesai')}{workTable(work.filter(row=>row.done<100),'Tidak ada pekerjaan yang belum selesai.')}</section>
-    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Rencana Pekerjaan Minggu Berikutnya')}{workTable(work.filter(row=>row.next>row.planned&&row.done<100),'Belum ada pekerjaan yang direncanakan untuk minggu berikutnya.')}</section>
+    <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Rencana Pekerjaan Minggu Berikutnya')}{workTable(work.filter(row=>row.next>row.planned&&row.done<100),'Belum ada pekerjaan yang direncanakan untuk minggu berikutnya.')}</section></>}
+    {projectNotes&&<section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Keterangan Detail Proyek')}<p>Informasi terkini dari Detail Proyek.</p>
+      <table className="weekly-report-identities"><colgroup><col style={{width:'25%'}}/><col style={{width:'75%'}}/></colgroup><tbody><tr><th scope="row">Keterangan Minggu Lalu</th><td className="pre-wrap">{projectNotes.lastWeek||'-'}</td></tr><tr><th scope="row">Keterangan Minggu Ini</th><td className="pre-wrap">{projectNotes.currentWeek||'-'}</td></tr></tbody></table>
+    </section>}
     <section className="weekly-report-page" data-document-page-break>{header('LAPORAN MINGGUAN')}{sectionTitle('Log Book')}
       {entries.length>0?<>
       <table className="weekly-logbook-table" style={{tableLayout:"fixed",width:"100%",overflowWrap:"anywhere"}}><colgroup>{[13,24,18,30,15].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup><thead><tr><th>Tanggal</th><th>Aktivitas</th><th>WBS Terkait</th><th>Catatan</th><th>Lampiran File</th></tr></thead>
@@ -243,13 +247,13 @@ export function WeeklyReportDocument({project,metrics,paper,entries=[],source,lo
   </article>;
 }
 
-export function WeeklyReportPreview({project,metrics,name,entries,close,layout,changeLayout}: {project:string;metrics:Metrics;name:string;entries:LogbookDisplayEntry[];close:()=>void;layout?:DocumentLayout;changeLayout:(layout:DocumentLayout)=>void}){
+export function WeeklyReportPreview({project,metrics,name,entries,close,layout,changeLayout,projectNotes}: {project:string;metrics:Metrics;name:string;entries:LogbookDisplayEntry[];close:()=>void;layout?:DocumentLayout;changeLayout:(layout:DocumentLayout)=>void;projectNotes?:WeeklyNotes}){
   const [error,setError]=useState('');
   const paper=useRef<HTMLElement>(null);
   return <Dialog title="Pratinjau laporan mingguan" className="landscape-preview-dialog" close={close}>
     <div className="dialog-content">
       {error&&<ErrorBox message={error}/>}
-      <DocumentPreview landscape paper={paper} pdfBuilder={buildWeeklyScreenPreview} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries}/></DocumentPreview>
+      <DocumentPreview landscape paper={paper} pdfBuilder={buildWeeklyScreenPreview} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries} projectNotes={projectNotes}/></DocumentPreview>
     </div>
     <div className="dialog-actions"><Button className="button" onClick={close}>Tutup</Button></div>
   </Dialog>;

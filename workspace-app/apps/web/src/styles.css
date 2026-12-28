@@ -2089,3 +2089,10 @@ table:not(:is(.paper table,.document-paper table,.document-page-source table,.do
 .project-import .snapshot-import-source-table{width:max-content;min-width:100%}
 .project-import .snapshot-import-source-table td{max-width:340px;overflow-wrap:anywhere}
 .project-import .snapshot-import-source-table td:nth-child(3){min-width:180px}
+
+.project-modal.project-edit-modal:modal{width:min(1100px,calc(100vw - 2 * var(--space-4)));max-height:min(92dvh,calc(100dvh - 2 * var(--space-4)));margin:auto;border-radius:var(--control-radius);overflow:hidden}
+.project-edit-modal .project-drawer-form{min-height:0}
+.project-edit-modal .dialog-content{min-height:0;overflow:auto}
+.project-edit-modal .project-drawer-footer{flex-shrink:0}
+.project-import .snapshot-import-new-customer{display:grid;gap:var(--space-3);margin-top:var(--space-2);padding:var(--space-3) 0 0;border-top:1px solid var(--line)}
+.project-import .snapshot-import-new-customer>.button{justify-self:start}

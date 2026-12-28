@@ -8,7 +8,7 @@ const ExcelJS=require('exceljs');
 const fixture='/@fs/'+resolve('scripts/fixtures/dashboard-age.tsx').replaceAll('\\','/');
 const server=await createServer({mode:'self-hosted',cacheDir:'node_modules/.vite-dashboard-age',server:{host:'127.0.0.1',port:0,strictPort:true},plugins:[{name:'dashboard-age-fixture',configureServer(server){server.middlewares.use('/__dashboard-test',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__dashboard-test','<!doctype html><html><body><div id="root"></div><script type="module" src="'+fixture+'"></script></body></html>'));});}}]});
 const snapshot={id:'qa-report',year:2027,month:6,revision:1,created_at:'2027-06-01T00:00:00Z',is_active:true};
-function row(i,name,start,status,finance){const v=Array(34).fill(null);v[1]='QA-'+i;v[2]=name;v[3]='Alias '+i;v[4]='Synthetic customer';v[6]='IT Infrastructure';v[8]=start;v[24]=status;v[28]='Synthetic PM';v[30]='Kuning';return {source_row:i+2,project_code:'QA-'+i,project_id:'qa-'+i,source_values:v,contract_amount:finance?'100000000':null,actual_amount:finance?'20000000':null,monthly_amounts:Array(12).fill(null),paid_through_cutoff:null};}
+function row(i,name,start,status,finance){const v=Array(34).fill(null);v[1]='QA-'+i;v[2]=name;v[3]='Alias '+i;v[4]='Synthetic customer';v[6]='IT Infrastructure';v[8]=start;v[24]=status;v[28]='Synthetic PM';v[30]='Kuning';v[5]='QA Division with four words';v[33]='one two three four five six seven eight nine ten eleven twelve thirteen fourteen';return {source_row:i+2,project_code:'QA-'+i,project_id:'qa-'+i,source_values:v,contract_amount:finance?'100000000':null,actual_amount:finance?'20000000':null,monthly_amounts:Array(12).fill(null),paid_through_cutoff:null};}
 let browser;
 try{
  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
@@ -74,9 +74,23 @@ try{
    assert.equal(await page.locator('table.data-table').getByText('Closed project',{exact:false}).count(),0);
    await page.getByRole('button',{name:'Reset filter portofolio',exact:true}).click();
    const table=page.locator('table.data-table');const headers=await table.locator('thead th').allTextContents();
-   for(const label of ['Project Desc','Cust.','Div.','Usia Proyek','Risk','Dept'])assert.ok(headers.some(h=>h.includes(label)),label);
-   if(finance){assert.ok(headers.some(h=>h.includes('Kontrak porsi '+year)));assert.equal(targets,1);}
-   else{assert.equal(targets,0);assert.ok(!headers.some(h=>/Kontrak porsi|Realisasi revenue|Penagihan|Keterangan/.test(h)));}
+   for(const label of ['Project Desc','Cust','Div','Usia','Risk','Dept','PM'])assert.ok(headers.some(h=>h.includes(label)),label);
+   assert.ok(!headers.some(h=>/Cust\.|Div\.|Dok\.|Stat\.|Alias/.test(h)),'Retired punctuation and alias are absent');
+   assert.equal(await table.locator('tbody').getByText(/Alias 1/).count(),0);
+   const align=(id)=>table.locator('th[data-column-id="'+id+'"]').evaluate(el=>getComputedStyle(el).textAlign);
+   for(const id of ['number','customer','division','start','end','status','conclusion','project-risk','detail'])assert.equal(await align(id),'center',id);
+   for(const id of ['name','pm'])assert.ok(['start','left'].includes(await align(id)),id);
+   const group=await table.locator('td[data-column-id="division"]').first().textContent();assert.ok(group.split('\n').every(l=>l.trim().split(/\s+/).length<=3));
+   const nameHead=table.locator('th[data-column-id="name"]');const resize=nameHead.getByRole('separator',{name:'Atur lebar Project Desc'});
+   await resize.scrollIntoViewIfNeeded();const original=await nameHead.evaluate(el=>el.getBoundingClientRect().width);const resizeBox=await resize.boundingBox();assert.ok(resizeBox);
+   await page.mouse.move(resizeBox.x+resizeBox.width/2,resizeBox.y+resizeBox.height/2);await page.mouse.down();await page.mouse.move(resizeBox.x+resizeBox.width/2+64,resizeBox.y+resizeBox.height/2,{steps:4});await page.mouse.up();
+   const widened=await nameHead.evaluate(el=>el.getBoundingClientRect().width);assert.ok(widened>=original+60,'Drag resizes actual header: '+original+' -> '+widened+' accessible '+await resize.getAttribute('aria-valuenow'));
+   const cellWidth=await table.locator('td[data-column-id="name"]').first().evaluate(el=>el.getBoundingClientRect().width);assert.ok(Math.abs(widened-cellWidth)<2,'Header and value width aligned');
+   await resize.focus();await resize.press('ArrowLeft');const narrowed=await nameHead.evaluate(el=>el.getBoundingClientRect().width);assert.ok(narrowed<widened,'Keyboard adjusts width');
+   assert.match(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('shockwave:dashboard-column-widths:')).map(k=>localStorage.getItem(k)).join('')),/"name":/);
+   await page.getByRole('button',{name:'Reset lebar kolom',exact:true}).click();assert.ok(Math.abs(await nameHead.evaluate(el=>el.getBoundingClientRect().width)-original)<2);
+   if(finance){assert.ok(headers.some(h=>h.includes('Kontrak porsi '+year)));assert.equal(targets,1);assert.ok(['end','right'].includes(await align('contract')));assert.ok(headers.some(h=>h.includes('Stat PNGH')));if(role==='admin'){const noteValue=await table.locator('td[data-column-id="contract-note"]').first().textContent();assert.ok(noteValue.split('\n').every(l=>l.split(/\s+/).length<=12));assert.ok(noteValue.includes('thirteen fourteen'));}}
+   else{assert.equal(targets,0);assert.ok(!headers.some(h=>/Kontrak porsi|Realisasi revenue|Penagihan|Stat PNGH|Keterangan/.test(h)));}
    if(role==='staff'){
      const summary=page.getByRole('region',{name:'Ringkasan '+year,exact:true});
      assert.equal(await summary.locator('dl>div').filter({hasText:'Realisasi '+year+' (cakupan akses)'}).locator('dd').innerText(),'300');
@@ -91,7 +105,7 @@ try{
    const book=new ExcelJS.Workbook();await book.xlsx.readFile(await(await download).path());const sheet=book.worksheets[0];
    assert.equal(sheet.rowCount,15,'Export includes 14 filtered rows across pagination');
    const exportedHeaders=sheet.getRow(1).values.slice(1);
-   assert.ok(exportedHeaders.includes('Alias'),'Hidden permitted column must export');
+   assert.ok(exportedHeaders.includes('Sales'),'Hidden permitted column must export');assert.ok(!exportedHeaders.includes('Alias'),'Retired Alias is not exported in the Dashboard data view');
    assert.equal(exportedHeaders.includes('Jan'),finance);
    assert.equal(exportedHeaders.includes('Keterangan Saat Ini'),role==='admin');
    assert.ok(!JSON.stringify(sheet.getSheetValues()).includes('Old project'),'Excluded risk row must not export');
