@@ -185,3 +185,32 @@ export function sourceRecordRows(kind:BastKind,key:string,html?:BastHtmlData){
   const rows=html?.rows[key];
   return rows?.length?rows:(spec.initial?.length?spec.initial:Array.from({length:spec.min},()=>({})));
 }
+
+
+export function bastHtmlRequiredIssues(kind:BastKind,base:BastFields,html?:BastHtmlData):string[]{
+  if(!html)return [];
+  const source=bastHtmlTemplates[kind];if(!source)return [];
+  const issues:string[]=[];
+  function check(field:SourceField,value:string,context:string){
+    if(field.required&&!value.trim())issues.push('Lengkapi '+context+' — '+field.label);
+    if(!value.trim())return;
+    if(field.control==='percent'||field.control==='number'){
+      const amount=Number(value.trim().replace(',','.'));
+      if(!Number.isFinite(amount)||amount<0||(field.control==='percent'&&amount>100))
+        issues.push('Periksa nilai '+context+' — '+field.label);
+    }
+    if(field.control==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))))
+      issues.push('Periksa tanggal '+context+' — '+field.label);
+    if(field.control==='select'&&field.options&&!field.options.includes(value))
+      issues.push('Pilihan tidak valid '+context+' — '+field.label);
+  }
+  for(const group of source.groups)
+    for(const field of group.fields)check(field,valueForSourceField(field,base,html),group.title);
+  for(const table of source.rows){
+    const rows=sourceRecordRows(kind,table.key,html);
+    if(rows.length<table.min)issues.push('Minimal '+table.min+' baris pada '+table.title);
+    for(const [i,row] of rows.entries())for(const col of table.columns)
+      check(col,row[col.key]??col.defaultValue??'',table.title+' baris '+(i+1));
+  }
+  return issues.slice(0,100);
+}
