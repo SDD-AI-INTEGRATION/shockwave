@@ -2,7 +2,8 @@ import {operationalExportHeaders,operationalExportRows} from '../../../packages/
 import { contractAmount, parseContractDates, type ProjectRow, pillarOptions, projectStatuses, resolvePillar, type Project } from '../../../packages/shared/domain';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
 import { masterFields, masterLabels, projectDraft, validateProjectDraft, type ProjectCatalog, type ProjectImportRow, type ProjectOption } from '../../../packages/shared/project-entry';
-import { projectDataHeaders, projectDataSheet } from '../../../packages/shared/portfolio-snapshot';
+import { monitoringProjectHeaders, projectDataSheet, type SnapshotRow } from '../../../packages/shared/portfolio-snapshot';
+import { snapshotProjectAge, snapshotAgeRisk } from '../../../packages/shared/snapshot-table';
 import { normalizedProjectName } from '../../../packages/shared/workspace-admin';
 import { downloadFile, excel } from './download';
 import { addGuide, readColumns, spreadsheetType, workbookTable, workbookText } from './workspace-workbooks';
@@ -12,22 +13,56 @@ const columns=['Nama proyek','Pilar','Pelanggan','Project Manager','Sales','Stat
 const maxRows=200;
 export type ImportReview={row:number;name:string;status:'valid'|'invalid'|'missing-reference'|'duplicate'|'empty';message:string;project?:ProjectImportRow};
 
-// Both portfolio download entry points use this complete v133 workbook template.
-export async function downloadMasterProjectTemplate(year:number){
+// Import template and current data export use the same complete monitoring layout.
+export async function downloadMasterProjectTemplate(year:number,catalog?:ProjectCatalog,projects:ProjectRow[]=[],snapshotRows:SnapshotRow[]=[]){
+  const populated=projects.length>0;
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
-  const headers=projectDataHeaders(year,true,true);
+  const headers=monitoringProjectHeaders(year);
   const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,index)=>index===0?8:index===2?50:index===4||index>=31?34:22));
   sheet.getColumn(2).numFmt='@';
   for(const column of [9,10])sheet.getColumn(column).numFmt='yyyy-mm-dd';
-  for(let column=11;column<=24;column++)sheet.getColumn(column).numFmt='#,##0.00';
+  for(let column=11;column<=24;column++)sheet.getColumn(column).numFmt='#,##0.000000';
+  const byId=new Map(snapshotRows.filter(row=>row.project_id).map(row=>[row.project_id,row]));
+  for(const [i,p] of projects.entries()){
+    const snapshot=byId.get(p.id),values=Array.from({length:35},(_,index)=>snapshot?.source_values[index]??null);
+    values[0]=i+1;values[1]=p.code||snapshot?.project_code||'';values[2]=p.detail.name;
+    values[4]=p.detail.customer||null;values[6]=p.pillar;values[7]=p.sub||null;
+    values[8]=p.contractDates?.[0]??null;values[9]=p.contractDates?.[1]??null;
+    values[24]=(p.manualStatus??p.status)==='Selesai'?'Close':'Open';values[27]=p.detail.sales||null;values[28]=p.detail.pm||null;
+    values[29]=p.ownerDepartment?.code??null;values[31]=p.weeklyNotes?.lastWeek??values[31];values[32]=p.weeklyNotes?.currentWeek??values[32];values[33]=p.detail.notes||null;
+    if(snapshot){
+      const amount=(v:string|null)=>v===null?null:Number(v)/1_000_000;
+      values[10]=amount(snapshot.contract_amount);values[11]=amount(snapshot.actual_amount);snapshot.monthly_amounts.forEach((v,n)=>{values[12+n]=amount(v)});
+      values[30]=snapshotProjectAge(snapshot)==='Kosong'?null:snapshotProjectAge(snapshot);values[34]=snapshotAgeRisk(snapshot);
+    }
+    sheet.addRow(values);
+  }
+  sheet.autoFilter={from:'A1',to:'AI1'};
+  for(const i of [2,3])sheet.getRow(1).getCell(i).note='Wajib. No project menjadi identitas unik; Project Desc adalah nama terbaru.';
   addGuide(book,[
     'Master Project portofolio · lembar Data proyek.',
-    'Ubah tahun pada judul Kontrak porsi YYYY.',
-    'Nominal dalam Rp juta. Gunakan angka juta Rupiah dan nilai tetap, bukan rumus.',
+    'No project dan Project Desc wajib. Nomor yang sama memperbarui proyek; nomor baru membuat proyek baru setelah konfirmasi.',
+    'Tahun pada Kont porsi YYYY dan Real. Rev YYYY harus sama. Nominal kontrak, realisasi, Jan–Des dalam juta Rupiah; konversi ke Rupiah terdekat. Gunakan angka tetap, bukan rumus.',
+    'Periode awal/akhir: tanggal Excel atau YYYY-MM-DD. Stat. Proyek: Open / Close. Stat. Penagihan: Y / N. Dok.: LKP / SPK / PKS.',
+    'Usia Proyek: Merah / Kuning / Hijau. Risk: Perlu Atensi / BAU; keduanya merupakan field terpisah.',
+    'Isi Cust., Sales, PM, Dept dan Pilar sesuai data master. Alias dan Catatan SPK / PKS boleh kosong. Periksa referensi yang belum cocok di pratinjau.',
+    'Seluruh perubahan, termasuk proyek baru dan perubahan nama, diperiksa dahulu di pratinjau. Dokumen dan histori tidak dihapus.',
   ]);
+  if(catalog){
+    const reference=workbookTable(book,'Referensi',['Pilar','Customer','PM','Sales','Dept','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk'],[32,48,32,32,16,18,18,16,18,18]);
+    const lists=[pillarOptions.map(item=>item.label),catalog.customerId.map(item=>item.label),catalog.pmId.map(item=>item.label),catalog.salesId.map(item=>item.label),(catalog.departments??[]).map(item=>item.code),['Open','Close'],['Y','N'],['LKP','SPK','PKS'],['Merah','Kuning','Hijau'],['Perlu Atensi','BAU']];
+    const targetColumns=[7,5,29,28,30,25,26,27,31,35];
+    for(const [i,list] of lists.entries()){
+      list.forEach((value,n)=>{reference.getCell(n+2,i+1).value=value});
+      if(!list.length)continue;
+      const letter=String.fromCharCode(65+i),range='MonitoringRef'+(i+1);
+      book.definedNames.add('Referensi!$'+letter+'$2:$'+letter+'$'+(list.length+1),range);
+      for(let row=2;row<=1001;row++)sheet.getCell(row,targetColumns[i]).dataValidation={type:'list',allowBlank:true,showErrorMessage:false,formulae:[range]};
+    }
+  }
   const bytes=await book.xlsx.writeBuffer();
-  downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),'Template-Kosong-Data-Proyek.xlsx');
+  downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),populated?'Data-Proyek-Monitoring.xlsx':'Template-Kosong-Data-Proyek.xlsx');
 }
 
 export async function projectImportTemplate(catalog:ProjectCatalog){

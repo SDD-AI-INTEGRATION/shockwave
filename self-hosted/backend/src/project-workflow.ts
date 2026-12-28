@@ -33,13 +33,19 @@ export async function assertWorkflowProject(db:Pool|PoolClient,user:User,id:stri
   if(!scope.projectIds.includes(id))throw new ConflictException('Proyek tidak lagi ada dalam daftar aktif modul. Muat ulang pilihan proyek.');
 }
 
-export async function replaceWorkflowScope(c:PoolClient,user:User,snapshotId:string){
+export async function replaceWorkflowScope(c:PoolClient,user:User,snapshotId:string,preserveExisting=false){
   await lockWorkflowScope(c);
   if((await c.query('SELECT 1 FROM portfolio_snapshot_rows WHERE snapshot_id=$1 AND project_id IS NULL LIMIT 1',[snapshotId])).rowCount)
     throw new ConflictException('Integrasi modul memerlukan relasi UUID lengkap.');
   await c.query(`INSERT INTO project_workflow_scope_members(snapshot_id,project_id,ordinal)
     SELECT snapshot_id,project_id,min(source_row) FROM portfolio_snapshot_rows WHERE snapshot_id=$1
     GROUP BY snapshot_id,project_id ON CONFLICT(snapshot_id,project_id) DO NOTHING`,[snapshotId]);
+  if(preserveExisting)await c.query(`INSERT INTO project_workflow_scope_members(snapshot_id,project_id,ordinal)
+    SELECT $1,p.id,coalesce((SELECT max(ordinal) FROM project_workflow_scope_members WHERE snapshot_id=$1),0)+row_number() OVER (ORDER BY p.id)::int
+    FROM projects p LEFT JOIN project_workflow_scope s ON s.singleton
+    LEFT JOIN project_workflow_scope_members previous ON previous.snapshot_id=s.snapshot_id AND previous.project_id=p.id
+    WHERE p.archived_at IS NULL AND (s.snapshot_id IS NULL OR previous.project_id IS NOT NULL)
+    ON CONFLICT(snapshot_id,project_id) DO NOTHING`,[snapshotId]);
   await c.query(`INSERT INTO project_workflow_scope(singleton,snapshot_id,version,needs_sync) VALUES(true,$1,1,false)
     ON CONFLICT(singleton) DO UPDATE SET snapshot_id=EXCLUDED.snapshot_id,version=project_workflow_scope.version+1,needs_sync=false`,[snapshotId]);
   await audit(c,user,'project.workflow.published',snapshotId);

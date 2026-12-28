@@ -1,6 +1,6 @@
 import type {Workbook} from 'exceljs';
 import {cumulativeTarget,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
-import {projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {monitoringProjectHeaders,projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotProjectAge,snapshotAgeRisk,snapshotDateKey} from '../../../packages/shared/snapshot-table';
 import {snapshotViewRows} from '../../../packages/shared/snapshot-view';
 import {assertReportRows,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
@@ -18,7 +18,7 @@ export async function buildSnapshotWorkbook(year:number,orderedRows:SnapshotRow[
   assertReportRows(orderedRows);
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
-  const headers=projectDataHeaders(year,true,true);
+  const headers=orderedRows.some(row=>row.source_values.length===35)?monitoringProjectHeaders(year):projectDataHeaders(year,true,true);
   const sheet=workbookTable(book,projectDataSheet,headers,
     headers.map((_,index)=>index===0?8:index===2?50:index===4||index>=31?34:22));
   sheet.getColumn(2).numFmt='@';

@@ -16,25 +16,26 @@ import type {User} from './security.js';
 import {replaceWorkflowScope} from './project-workflow.js';
 import {syncWorkflowMeetings} from './meeting-project-sync.js';
 import {projectOwnerDepartmentJoin,projectOwnerDepartmentSelect,projectPmUnitJoins,projectPmUnitSelect,projectPmLabel,masterPmCandidates,snapshotPmUnit} from './project-pm-unit.js';
-import {planWorkbookProjects,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
+import {planWorkbookProjects,reconciliationReferences,reconciliationSummary,applyWorkbookProjects,type ReconciliationRow} from './portfolio-project-reconciliation.js';
 import {applyPortfolioEdit} from './project-portfolio-edits.js';
 
 const cell=z.union([z.string().max(4000),z.number().finite(),z.boolean(),z.null()]);
-const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).min(32).max(34)}).strict();
+const source=z.object({row:z.number().int().min(2).max(1048576),values:z.array(cell).min(32).max(35)}).strict();
 const payload=z.object({year:z.number().int().min(2000).max(2099),month:z.number().int().min(1).max(12),expectedSnapshotId:z.uuid().nullable(),rows:z.array(source).min(1).max(workbookRowMax)}).strict();
-const previewPayload=payload.omit({expectedSnapshotId:true}).extend({integrateProjects:z.boolean().optional()});
-const publishPayload=payload.extend({integrateProjects:z.boolean().optional(),approveNameMatches:z.boolean().optional(),expectedActiveSnapshotId:z.uuid().nullable(),previewToken:z.string().regex(/^[a-f0-9]{64}$/)});
+const resolutions=z.array(z.object({row:z.number().int().min(2).max(1048576),customerId:z.uuid().optional(),salesId:z.uuid().optional(),pmId:z.uuid().optional(),departmentId:z.uuid().optional()}).strict()).max(workbookRowMax).optional();
+const previewPayload=payload.omit({expectedSnapshotId:true}).extend({integrateProjects:z.boolean().optional(),resolutions});
+const publishPayload=payload.extend({integrateProjects:z.boolean().optional(),resolutions,approveNameMatches:z.boolean().optional(),expectedActiveSnapshotId:z.uuid().nullable(),previewToken:z.string().regex(/^[a-f0-9]{64}$/)});
 type Original={name:string;bytes:Buffer;scan:'clean'|'disabled';expectedActiveSnapshotId:string|null;previewToken:string;approveNameMatches?:boolean};
-type PublicationInput=z.infer<typeof payload>&{integrateProjects?:boolean};
+type PublicationInput=z.infer<typeof payload>&Pick<SourceInput,"integrateProjects"|"resolutions">;
 type SourceInput=z.infer<typeof previewPayload>;
 type Header={id:string;year:number;month:number;revision:number;created_at:Date};
 const querySchema=z.object({year:z.string().regex(/^20\d\d$/).transform(Number),month:z.string().regex(/^(?:[1-9]|1[0-2])$/).transform(Number),revision:z.string().regex(/^[1-9]\d{0,8}$/).transform(Number).optional()}).strict();
 const norm=(s:unknown)=>String(s??'').trim().normalize('NFKC').toLocaleLowerCase('id');
-function amount(value:unknown){
+function amount(value:unknown,roundRupiah=false){
   if(value===null)return null;
   if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1e9)throw new BadRequestException('Nilai sumber harus berupa angka juta Rupiah dalam batas yang diizinkan.');
   const converted=value*1000000,rounded=Math.round(converted);
-  if(!Number.isSafeInteger(rounded)||Math.abs(converted-rounded)>Math.max(1e-6,Math.abs(converted)*Number.EPSILON*2))throw new BadRequestException('Nilai sumber harus dapat dikonversi ke Rupiah utuh.');
+  if(!Number.isSafeInteger(rounded)||(!roundRupiah&&Math.abs(converted-rounded)>Math.max(1e-6,Math.abs(converted)*Number.EPSILON*2)))throw new BadRequestException('Nilai sumber harus dapat dikonversi ke Rupiah utuh.');
   return String(rounded);
 }
 function allowed(u:User){if(u.role!=='admin'&&(!u.access_group||!mayAct(u.access_group,'finance','read')))throw new ForbiddenException();}
@@ -44,7 +45,7 @@ function dashboardRow<T extends {source_row:number;source_values:(string|number|
   // Scoped staff finance does not grant the original workbook or freeform notes.
   const source_values=row.source_values.map((value,column)=>{
     if(column===0)return index+1;
-    if(column>=30)return null;
+    if(column>=30&&column!==34)return null;
     if(!staffFinanceRead && ((column>=10 && column<=23) || column===25))return null;
     return value;
   });
@@ -60,14 +61,20 @@ function validatedRows(input:SourceInput){
       throw new BadRequestException('Metadata workbook melebihi batas aman 1 MB.');
     const codes=new Set<string>(),rowNumbers=new Set<number>();
     if(new Set(input.rows.map(row=>row.values.length)).size!==1)throw new BadRequestException('Gunakan satu format kolom per workbook.');
+    if(input.resolutions?.length){
+      const corrections=new Set(input.resolutions.map(r=>r.row));
+      if(!input.integrateProjects||input.rows[0]?.values.length!==35||corrections.size!==input.resolutions.length||input.resolutions.some(r=>!input.rows.some(s=>s.row===r.row)))throw new BadRequestException('Koreksi harus menunjuk baris monitoring yang unik.');
+    }
     const rows=input.rows.map(row=>{
       const raw=row.values,code=typeof raw[1]==='string'?raw[1].trim():'';
       if(!code||code.length>200||typeof raw[2]!=='string'||!raw[2].trim()||raw[2].length>500)throw new BadRequestException('No project dan Nama project wajib diisi.');
       if(codes.has(norm(code))||rowNumbers.has(row.row))throw new BadRequestException('Nomor proyek atau baris duplikat.');
       codes.add(norm(code));rowNumbers.add(row.row);
-      const contract=amount(raw[10]);
+      const modern=raw.length===35;
+      if(modern&&(!['merah','kuning','hijau',''].includes(norm(raw[30]))||!['perlu atensi','bau',''].includes(norm(raw[34]))))throw new BadRequestException('Usia Proyek atau Risk tidak valid.');
+      const contract=amount(raw[10],modern);
       if(contract!==null&&BigInt(contract)<0n)throw new BadRequestException('Kontrak porsi tidak boleh negatif.');
-      return {row:row.row,code,raw,contract,actual:amount(raw[11]),monthly:raw.slice(12,24).map(amount)};
+      return {row:row.row,code,raw,contract,actual:amount(raw[11],modern),monthly:raw.slice(12,24).map(value=>amount(value,modern))};
     });
     return rows;
 }
@@ -80,13 +87,13 @@ async function publication(c:PoolClient,input:SourceInput){
 }
 function previewToken(u:User,input:SourceInput,activeId:string|null,priorId:string|null,plan?:ReconciliationRow[],workflowVersion=0){
   const data=[u.id,activeId,priorId,input.year,input.month,input.rows];
-  return createHash('sha256').update(JSON.stringify(input.integrateProjects?[...data,'integrate-projects',plan,workflowVersion]:data)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(input.integrateProjects?[...data,'integrate-projects',plan,workflowVersion,...(input.resolutions?.length?[input.resolutions]:[])]:data)).digest('hex');
 }
 // Compare by normalized project code. Ignore spreadsheet display ordinal, not
 // the underlying source facts. Normalize the legacy single weekly-note column
 // to the same comparison layout as the v133 split notes.
 function comparable(values:z.infer<typeof source>['values']){
-  return JSON.stringify([...values.slice(1,31),...(values.length===32?[null,values[31],null]:[values[31],values[32],values[33]??null])]);
+  return JSON.stringify([...values.slice(1,31),...(values.length===32?[null,values[31],null]:[values[31],values[32],values[33]??null]),values[34]??null]);
 }
 async function comparePublication(c:PoolClient,active:Header|null,rows:ReturnType<typeof validatedRows>){
   const previous=active?(await c.query<{project_code:string;values:z.infer<typeof source>['values']}>(
@@ -203,13 +210,17 @@ export class PortfolioSnapshotController{
     checkOrigin(req);const u=await currentUser(this.db,req);
     if(!canImportProjects(u))throw new ForbiddenException();
     const input=parse(previewPayload,body),rows=validatedRows(input);
+    if(rows.some(row=>row.raw.length===35)&&u.role!=='admin')throw new ForbiddenException();
     return transaction(this.db,async c=>{
       if(input.integrateProjects)await c.query('SELECT pg_advisory_xact_lock(736492031)');
       await c.query('SELECT pg_advisory_xact_lock(736492032)');
       const state=await publication(c,input);
-      const plan=input.integrateProjects?await planWorkbookProjects(c,rows):undefined;
-      return {...state,...await comparePublication(c,state.active,rows),
+      const plan=input.integrateProjects?await planWorkbookProjects(c,rows,input.resolutions):undefined;
+      const corrections=new Map(plan?.map(r=>[r.row,r.resolvedValues])??[]);
+      const effective=rows.map(r=>({...r,raw:r.raw.map((value,index)=>corrections.get(r.row)?.[index]??value)}));
+      return {...state,...await comparePublication(c,state.active,effective),
         ...(plan?{reconciliation:reconciliationSummary(plan)}:{}),
+        ...(plan&&rows[0]?.raw.length===35?{references:await reconciliationReferences(c)}:{}),
         expectedActiveSnapshotId:state.active?.id??null,
         token:previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan,state.workflowVersion)};
     });
@@ -236,6 +247,7 @@ export class PortfolioSnapshotController{
   }
   private async publish(u:User,input:PublicationInput,original?:Original){
     const rows=validatedRows(input);
+    if(rows.some(row=>row.raw.length===35)&&(u.role!=='admin'||!original||!input.integrateProjects))throw new ForbiddenException('Impor monitoring memerlukan integrasi dan konfirmasi administrator.');
     let writtenKey:string|undefined;
     try{return await transaction(this.db,async c=>{
       // Match lock order of combined project/weekly-note writes (#62).
@@ -247,12 +259,13 @@ export class PortfolioSnapshotController{
       // Serialize operational inserts/edits/archive with identity reconciliation.
       if(input.integrateProjects)await c.query('LOCK TABLE projects IN SHARE ROW EXCLUSIVE MODE');
       const state=await publication(c,input);
-      const plan=input.integrateProjects?await planWorkbookProjects(c,rows):undefined;
+      const plan=input.integrateProjects?await planWorkbookProjects(c,rows,input.resolutions):undefined;
       if(state.expectedSnapshotId!==input.expectedSnapshotId)throw new ConflictException('Revisi snapshot berubah. Periksa ulang pratinjau sebelum mengimpor.');
       if(original&&(original.expectedActiveSnapshotId!==(state.active?.id??null)||
         original.previewToken!==previewToken(u,input,state.active?.id??null,state.expectedSnapshotId,plan,state.workflowVersion)))
         throw new ConflictException('Versi aktif atau isi pratinjau berubah. Periksa ulang sebelum menerbitkan.');
       const integrated=plan?await applyWorkbookProjects(c,u,plan,original?.approveNameMatches===true):undefined;
+      const corrected=new Map(plan?.map(r=>[r.row,r.resolvedValues])??[]);
       const {rows:[s]}=await c.query('INSERT INTO portfolio_snapshots(year,month,revision,created_by) VALUES($1,$2,$3,$4) RETURNING id,year,month,revision,created_at',[input.year,input.month,state.nextRevision,u.id]);
       if(original){
         await checkUploadQuota(c,u.id,null,1,original.bytes.length,false);
@@ -274,7 +287,8 @@ export class PortfolioSnapshotController{
           projectId=project&&norm(project.name)===norm(r.raw[2])?project.id:null;
         }
         if(projectId)linked++;
-        await c.query('INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,project_id,source_values,contract_amount,actual_amount,monthly_amounts,source_extra_values) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[s.id,r.row,r.code,projectId,JSON.stringify(r.raw.slice(0,32)),r.contract,r.actual,r.monthly,JSON.stringify(r.raw.slice(32))]);
+        const publishedValues=r.raw.map((value,index)=>corrected.get(r.row)?.[index]??value);
+        await c.query('INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,project_id,source_values,contract_amount,actual_amount,monthly_amounts,source_extra_values) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[s.id,r.row,r.code,projectId,JSON.stringify(publishedValues.slice(0,32)),r.contract,r.actual,r.monthly,JSON.stringify(publishedValues.slice(32))]);
       }
       // JSON-only legacy clients can still append immutable historical cutoff
       // revisions; only a screened original with a confirmed preview becomes
@@ -286,9 +300,10 @@ export class PortfolioSnapshotController{
       }
       await audit(c,u,'portfolio.snapshot.imported',s.id);
       if(plan){
-        await replaceWorkflowScope(c,u,s.id);
+        await replaceWorkflowScope(c,u,s.id,rows.some(row=>row.raw.length===35));
         await syncWorkflowMeetings(c,u);
         await audit(c,u,'portfolio.projects.reconciled',s.id);
+        if(input.resolutions?.length)await audit(c,u,'portfolio.projects.resolved',s.id);
       }
       return {snapshot:s,count:rows.length,linked,unlinked:rows.length-linked,...(plan?{reconciliation:reconciliationSummary(plan)}:{})};
     });}catch(error){
