@@ -647,7 +647,18 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   await page.goto(surface.origin+'/#projects');
   await heading.getByRole('button',{name:'Excel',exact:true}).click();
   const currentBook=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Unduh data proyek (.xlsx)',exact:true}).click());
-  const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet);
+  const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet,'Operational Rupiah amounts remain available alongside monitoring data');
+  const monitoringSheet=currentBook.getWorksheet('Data proyek');assert.ok(monitoringSheet,'Current Master export contains the full monitoring layout');
+  assert.deepEqual(monitoringSheet.getRow(1).values.slice(1),headerContract.headers);
+  const monitoringRows=[];monitoringSheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)monitoringRows.push(row.values.slice(1));});
+  assert.equal(monitoringRows.length,fixture.rows.length+2);
+  const importedMonitoring=monitoringRows.find(row=>row[2]===importedName);assert.ok(importedMonitoring);
+  assert.ok(Array.from({length:14},(_,i)=>importedMonitoring[10+i]).every(v=>v===undefined||v===null||v===''),'Native finance must not be confused with report-only monitoring amounts');
+  for(const source of sourceBefore){
+    const exported=monitoringRows.find(row=>row[1]===source.project_code);assert.ok(exported,'Monitoring export includes '+source.project_code);
+    const reportAmount=value=>value===null?null:Number(value)/1_000_000;
+    assert.deepEqual(Array.from({length:14},(_,i)=>exported[10+i]??null),[source.contract_amount,source.actual_amount,...source.monthly_amounts].map(reportAmount),'Monitoring values preserve the active report and Rp juta units');
+  }
   const currentHeaders=currentSheet.getRow(1).values.slice(1);
   assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
   const currentRows=Array.from({length:currentSheet.actualRowCount-1},(_,index)=>currentSheet.getRow(index+2).values.slice(1));

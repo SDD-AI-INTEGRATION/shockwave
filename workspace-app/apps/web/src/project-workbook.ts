@@ -1,3 +1,4 @@
+import type { Workbook } from 'exceljs';
 import {operationalExportHeaders,operationalExportRows} from '../../../packages/shared/operational-dashboard';
 import { contractAmount, parseContractDates, type ProjectRow, pillarOptions, projectStatuses, resolvePillar, type Project } from '../../../packages/shared/domain';
 import { formatMoneyNumber, parseRupiahInput } from '../../../packages/shared/money';
@@ -48,6 +49,7 @@ export async function downloadMasterProjectTemplate(year:number,catalog?:Project
     'Usia Proyek: Merah / Kuning / Hijau. Risk: Perlu Atensi / BAU; keduanya merupakan field terpisah.',
     'Isi Cust., Sales, PM, Dept dan Pilar sesuai data master. Alias dan Catatan SPK / PKS boleh kosong. Periksa referensi yang belum cocok di pratinjau.',
     'Seluruh perubahan, termasuk proyek baru dan perubahan nama, diperiksa dahulu di pratinjau. Dokumen dan histori tidak dihapus.',
+    ...(populated?['Lembar Daftar Proyek memuat nilai proyek operasional dalam Rupiah utuh. Nilai operasional tidak menjadi nilai laporan portofolio; impor Master Project membaca Data proyek saja.']:[]),
   ]);
   if(catalog){
     const reference=workbookTable(book,'Referensi',['Pilar','Customer','PM','Sales','Dept','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk'],[32,48,32,32,16,18,18,16,18,18]);
@@ -61,6 +63,7 @@ export async function downloadMasterProjectTemplate(year:number,catalog?:Project
       for(let row=2;row<=1001;row++)sheet.getCell(row,targetColumns[i]).dataValidation={type:'list',allowBlank:true,showErrorMessage:false,formulae:[range]};
     }
   }
+  if(populated)addCurrentProjectSheet(book,projects);
   const bytes=await book.xlsx.writeBuffer();
   downloadFile(new Blob([new Uint8Array(bytes)],{type:spreadsheetType}),populated?'Data-Proyek-Monitoring.xlsx':'Template-Kosong-Data-Proyek.xlsx');
 }
@@ -209,9 +212,7 @@ export async function downloadOperationalProjectRows(projects:ProjectRow[]){
   downloadFile(new Blob([await workbook.xlsx.writeBuffer() as BlobPart],{type:spreadsheetType}),'Proyek-Operasional-Shockwave.xlsx');
 }
 
-export async function downloadProjectRows(projects:ProjectRow[]){
-    const {default:ExcelJS}=await import('exceljs');
-    const workbook=new ExcelJS.Workbook();
+function addCurrentProjectSheet(workbook:Workbook,projects:ProjectRow[]){
     const sheet=workbook.addWorksheet('Daftar Proyek',{views:[{state:'frozen',ySplit:1}]});
     const includeWeekly=projects.some(p=>p.weeklyNotes!==undefined);
     sheet.addRow(['No','ID','Nama proyek','Pelanggan','PM','Periode','Pilar','Prognosa (Rp)','Realisasi (Rp)','Status',
@@ -225,5 +226,11 @@ export async function downloadProjectRows(projects:ProjectRow[]){
         p.detail.billing,p.detail.resourceCount,p.detail.notes,p.entrySource==='manual'?'Manual':p.entrySource==='excel'?'Excel':null,
         ...(includeWeekly?[p.weeklyNotes?.lastWeek??'',p.weeklyNotes?.currentWeek??'']:[])]);
     }
+}
+
+export async function downloadProjectRows(projects:ProjectRow[]){
+  const {default:ExcelJS}=await import('exceljs');
+  const workbook=new ExcelJS.Workbook();
+  addCurrentProjectSheet(workbook,projects);
   downloadFile(new Blob([await workbook.xlsx.writeBuffer() as BlobPart],{type:spreadsheetType}),'Proyek-Shockwave.xlsx');
 }
