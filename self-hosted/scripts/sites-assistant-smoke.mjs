@@ -1124,10 +1124,14 @@ try {
   const emptyTemplateXml=unzipSync(await buffer(await emptyTemplateFile.createReadStream()));
   const templateSheet=strFromU8(emptyTemplateXml['xl/worksheets/sheet1.xml']);
   const templateStrings=strFromU8(emptyTemplateXml['xl/sharedStrings.xml']);
-  assert.equal((templateSheet.match(/<row\b/g)||[]).length,1);
-  assert.equal((templateSheet.match(/<c\b/g)||[]).length,34);
+  // Dropdown validation creates 1,000 empty template rows, not project data.
+  const headerRow=templateSheet.match(/<row\b[^>]*\br="1"[^>]*>[\s\S]*?<\/row>/)?.[0];
+  assert.ok(headerRow,'Master template includes a header row');
+  assert.equal((headerRow.match(/<c\b/g)||[]).length,35);
+  assert.doesNotMatch(templateSheet.replace(headerRow,''),/<row\b[^>]*>[\s\S]*?<(?:v|f|is)(?:\s|>)/,'No values, formulas or inline strings in blank data rows');
+  assert.match(templateSheet,/<dataValidation\b[^>]*sqref="[^"]*AI2:AI1001/,'Risk dropdown covers all supported rows');
   const headerValues=[...templateStrings.matchAll(/<si><t(?: [^>]*)?>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
-  assert.deepEqual(headerValues.slice(0,34),[...headers.slice(0,-1),'Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS']);
+  assert.deepEqual(headerValues.slice(0,35),['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi 2027','Real. Rev 2027','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
   assert.doesNotMatch(templateStrings,/Workbook QA [AB]/);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();

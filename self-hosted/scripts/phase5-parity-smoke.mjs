@@ -557,11 +557,14 @@ function workbookGuide(book){
 function masterTemplateContract(book,year){
   const sheet=book.getWorksheet('Data proyek');assert.ok(sheet,'Master Project uses the Data proyek sheet');
   const headers=sheet.getRow(1).values.slice(1);
-  assert.equal(sheet.actualColumnCount,34);assert.equal(sheet.actualRowCount,1,'Master templates contain headers without invented project data');
-  assert.deepEqual(headers,phase5Fixture.headers.map((label,index)=>index===10?'Kontrak porsi '+year:label));
+  assert.equal(headers.length,35);
+  sheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)assert.ok(row.values.slice(1).every(v=>v===undefined||v===null||v===''),'Master templates contain no invented project data');});
+  assert.equal(sheet.getCell('AI2').dataValidation.type,'list');assert.equal(sheet.getCell('AI1001').dataValidation.type,'list');
+  assert.ok(book.getWorksheet('Referensi'),'Reference sheet is provided');
+  assert.deepEqual(headers,['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi '+year,'Real. Rev '+year,'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
   assert.equal(sheet.getColumn(2).numFmt,'@');
   for(const column of [9,10])assert.equal(sheet.getColumn(column).numFmt,'yyyy-mm-dd');
-  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.00');
+  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.000000');
   const guide=workbookGuide(book);assert.match(guide,/Rp juta|juta Rupiah/i,'The Master template states its million-rupiah unit');
   return {headers,formats:sheet.columns.map(column=>column.numFmt??null),guide};
 }
