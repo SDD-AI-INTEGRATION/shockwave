@@ -6,6 +6,7 @@ import { NavIcon } from './nav-icon';
 import { BastBaEditor } from './bast-ba-editor';
 import {BastReferencePaper,hasBastSourceLayout} from './bast-reference-paper';
 import {BastHtmlFields,BastHtmlSupplement,adaptBastHtmlPreview} from './bast-html-form';
+import {bastHtmlTemplates} from './bast-html-source';
 import {bastTableSpecs,bastCounterpartyKinds,bastConsultantKinds,bastAdditionalApprovalKinds,sourceHasTable,parsedBastRows,encodeBastRows} from './bast-source-layouts';
 import { baTemplates, isBaKind, newBaDraft, type BaDraft, type BaKind } from './bast-ba-templates';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
@@ -157,7 +158,8 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
   };
   const invalidPercent=(bastTemplates[kind].form==='monitoring'?monitoring(bastSubject(kind)):bastTemplates[kind].form==='verification'?verification(bastSubject(kind)):[]).some(({key})=>Boolean(fields[key])&&readPercentage(fields[key])===null);
   const invalidBilling=draft.billing.some(row=>Boolean(row.amount)&&billingAmount(row.amount)===null);
-  const tableSpec=(sourceHasTable(kind)||Boolean(fields.tableRows.trim()))?bastTableSpecs[kind]:undefined;
+  // Preserve old table rows, but do not display a second, generic table next to the HTML-specific editor.
+  const tableSpec=(!bastHtmlTemplates[kind]&&sourceHasTable(kind)||Boolean(fields.tableRows.trim()))?bastTableSpecs[kind]:undefined;
   const tableRows=tableSpec?fields.tableRows.split(/\r?\n/).filter(line=>line.trim()).slice(0,350).map(line=>{
     const cells=line.split('|').map(cell=>cell.trim());
     if(kind==='ceklis'&&cells.length===6)
