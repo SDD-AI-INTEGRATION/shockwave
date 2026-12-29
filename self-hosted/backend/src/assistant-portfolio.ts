@@ -110,7 +110,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
     const withWbs=rows.filter(r=>r.wbs.entries.length&&!r.shape.seeded).length;
     const withLogs=rows.filter(r=>r.logs.length).length;
     if(rights.operations&&!withLogs&&rights.notes&&rows.some(r=>r.now))lines.push('Logbook belum berisi aktivitas valid. Analisis menggunakan keterangan yang tersedia. Progres fisik memerlukan bukti terpisah.');
-    if(verify||executive||taskKind==='actions'){
+    if(verify||executive||taskKind==='actions'||weeklyIntent(q)==='actions'){
       const metrics:[string,number][]=[];
       if(rights.dashboard||rights.assigned)metrics.push(['Workbook',rows.filter(r=>r.e?.publication).length]);
       if(rights.notes)metrics.push(['Catatan mingguan',rows.filter(r=>r.now).length]);
@@ -155,6 +155,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
         if(k==='bast'&&/bukti|terverifikasi|sah/.test(q))continue;
         if(found.length)hits.push([r.p.code,({ba:'BA',bast:'BAST',invoice:'Invoice',billing:'Penagihan',payment:'Pembayaran',testing:'UAT',access:'Akses',delivery:'Implementasi',procurement:'Pengadaan'})[k],
           [...new Set(found.map(([a])=>a))].join(', '),found.map(([,v])=>v).join(' • ').slice(0,700)]);
+        if(rights.ledger&&r.e?.billing&&(k==='payment'||k==='invoice'))hits.push([r.p.code,'Tagihan terbuka','Keuangan',r.e.billing]);
         if(rights.ledger&&k==='payment'&&r.p.finance?.paid>0)hits.push([r.p.code,'Pembayaran','Keuangan','Ada pembayaran tercatat, pelunasan perlu diperiksa per termin.']);
         if(rights.ledger&&k==='invoice'&&r.p.finance?.billed>0)hits.push([r.p.code,'Invoice','Keuangan','Ada nilai ditagihkan.']);
       }
@@ -213,7 +214,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
         lines.push(known?'Indikasi kendala pada '+blocked.length+' dari '+known+' proyek dengan keterangan terkini atau Logbook valid.':'Belum ada bukti untuk menilai kendala.',
           (rows.length-known)+' proyek belum dapat dinilai dari kedua sumber tersebut.');
         const intent=taskKind==='actions'?'actions':weeklyIntent(q);
-        const check=(r:typeof rows[number])=>!r.eligible||rights.notes&&!r.now||rights.operations&&(!r.hasActual||!r.logs.length);
+        const check=(r:typeof rows[number])=>!r.eligible||(rights.notes&&!r.now)||(rights.operations&&(!r.hasActual||!r.logs.length));
         const priority=(r:typeof rows[number])=>r.late||r.implementationLate||rights.risks&&r.p.risks.high?1:r.assessment.blocked||r.soon||r.e?.billing||/penagihan|ditagih|sirkulir|review|pending/i.test(r.now)?2:r.assessment.state==='Operasional rutin'?4:!r.now&&!r.recent?5:3;
         const details=[...rows].sort((a,b)=>priority(a)-priority(b)||b.late-a.late);
         const log=(r:typeof rows[number])=>!rights.operations?'Dibatasi':r.recent?dateID(r.logs[0].date)+' '+short(r.recent):'Tanpa entri valid';
@@ -221,7 +222,11 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
         if(executive||intent==='actions'){
           lines.push('P1: terlambat atau risiko tinggi · P2: kendala atau tindak lanjut administrasi · P3: pantau · P4: rutin. Kualitas data dinilai terpisah.');
           if(taskKind==='actions')lines.push(/minggu|pekan/.test(q)?'Agenda minggu ini · tinjau P1 lebih dahulu, lalu konfirmasi jadwal P2 bersama PM.':'Agenda hari ini · periksa P1 dan catat keputusan yang masih tertunda.');
-          if(taskKind==='board')lines.push('**Bahan rapat direksi**','Keputusan yang diperlukan: '+details.filter(r=>priority(r)<=2).length+' proyek memerlukan tindak lanjut.'+(details.some(check)?' Tinjau kelengkapan data pada '+details.filter(check).length+' proyek.':''));
+          if(executive)lines.push(taskKind==='board'?'**Bahan rapat direksi**':'**Bahan evaluasi manajemen**','Keputusan yang diperlukan: '+details.filter(r=>priority(r)<=2).length+' proyek memerlukan tindak lanjut.'+(details.some(check)?' Tinjau kelengkapan data pada '+details.filter(check).length+' proyek.':''));
+          if(executive){
+            const focus=details.filter(r=>priority(r)<=2).slice(0,3);
+            if(focus.length)lines.push('Fokus rapat · '+focus.map(r=>r.p.code+' ('+(r.late?'kontrak lewat '+r.late+' hari':r.implementationLate?'target WBS lewat':r.soon?'kontrak segera berakhir':r.e?.billing?'tagihan terbuka':r.assessment.state)+')').join(' · '));
+          }
           table(executive?'Prioritas tindak lanjut':'Kendala dan tindakan per proyek',
             ['Kode','Prioritas','Indikasi','Bukti terkini','Tindakan','Proyek dan penanggung jawab'],details.map((r,i)=>{
               const next=(r.implementationLate?'Tinjau pemulihan jadwal WBS. ':'')+action(r)+(r.e?.billing?' '+r.e.billing+' Konfirmasi pembayaran dengan Finance.':'');

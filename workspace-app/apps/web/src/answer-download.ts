@@ -103,7 +103,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
   const executive=!!priorityTable&&blocks.some(b=>b.cells[0]==='Ringkasan eksekutif');
   const board=blocks.some(b=>b.cells[0]==='Bahan rapat direksi');
   const frontTitle=board?'Ringkasan direksi':executive?'Tinjauan manajemen':'Rencana operasional';
-  const overview=blocks.filter(b=>b.kind==='note'&&/^(Cakupan |\d+ proyek diperiksa|Keputusan yang diperlukan|Kontrak porsi snapshot|Prioritas pertama|Keterangan minggu ini tersedia)/.test(b.cells[0]));
+  const overview=blocks.filter(b=>b.kind==='note'&&/^(Cakupan |\d+ proyek diperiksa|Keputusan yang diperlukan|Fokus rapat|Kontrak porsi snapshot|Prioritas pertama|Keterangan minggu ini tersedia)/.test(b.cells[0]));
   const brand='SHOCKWAVE    /    PMO                                    '+stamp;
   if(format==='Excel'){
     const ExcelJS=(await import('exceljs')).default;
@@ -216,16 +216,17 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
   if(format==='Word'){
     const {Document,Paragraph,TextRun,ImageRun,Table,TableRow,TableCell,Packer,WidthType,PageOrientation}=await import('docx');
     const children:(InstanceType<typeof Paragraph>|InstanceType<typeof Table>)[]=[];
-    const para=(value:string,size:number,bold=false,color='18334F')=>new Paragraph({spacing:{before:80,after:90},children:[new TextRun({text:value,size,bold,color,font:'Calibri'})]});
+    const para=(value:string,size:number,bold=false,color='18334F')=>new Paragraph({spacing:{before:50,after:60},children:[new TextRun({text:value,size,bold,color,font:'Calibri'})]});
     children.push(para(brand,19,true,'007E83'),para(priorityTable?frontTitle:title,34,true));
-    if(executive)overview.forEach(b=>children.push(para(b.cells[0],19)));
-    if(chart)children.push(new Paragraph({children:[new ImageRun({type:'png',data:Uint8Array.from(atob(chart.image.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:600,height:chart.height/2}})]}));
+    if(executive)overview.forEach(b=>children.push(para(b.cells[0],17)));
+    if(chart)children.push(new Paragraph({children:[new ImageRun({type:'png',data:Uint8Array.from(atob(chart.image.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:executive?430:600,height:Math.round(chart.height*(executive?430:600)/1200)}})]}));
     if(executive){
       for(const group of groups)children.push(para(group.label+'  /  '+group.values.map(v=>v.label+' '+v.value+'/'+v.total).join('   ·   '),18));
       children.push(new Paragraph({pageBreakBefore:true,children:[new TextRun({text:'Rincian proyek',bold:true,size:28})]}));
     }
     for(let i=0;i<blocks.length;i++){
       const b=blocks[i];
+      if(executive&&(overview.includes(b)||groups.some(g=>b.cells[0].startsWith(g.label+' · '))))continue;
       if(b.kind==='note'||b.kind==='title'){children.push(para(b.cells[0],b.kind==='title'?24:20,b.kind==='title'));continue;}
       const rows:InstanceType<typeof TableRow>[]=[];
       do{
@@ -253,12 +254,12 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     pdf.text(stamp,width+36,29,{align:'right'});y=66;
   }
   page();
-  if(chart){pdf.addImage(chart.image,'PNG',36,y,600,chart.height/2);y+=chart.height/2+12;}
+  if(chart){const chartWidth=executive?480:600;const chartHeight=chart.height*chartWidth/1200;pdf.addImage(chart.image,'PNG',36,y,chartWidth,chartHeight);y+=chartHeight+12;}
   if(executive){
     pdf.setTextColor('#153457');pdf.setFontSize(14);pdf.text(frontTitle,36,y+10);y+=29;
     pdf.setFontSize(9);
     for(const line of overview){
-      const parts=pdf.splitTextToSize(line.cells[0],width) as string[];
+      const parts=(pdf.splitTextToSize(line.cells[0],width) as string[]).slice(0,2);
       pdf.text(parts,36,y);y+=parts.length*11+6;
     }
     groups.slice(0,3).forEach((group,i)=>{
