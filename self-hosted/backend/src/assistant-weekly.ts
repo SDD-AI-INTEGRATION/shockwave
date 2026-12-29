@@ -32,7 +32,7 @@ export function qualitative(prev:string,now:string,log:string){
     s.replace(/(?:tidak ada|tanpa) (?:kendala|hambatan)|kendala (?:sudah )?(?:selesai|teratasi)|belum ada kendala|tidak (?:terhambat|terlambat)/gi,''));
   const blocked=pending(now)||pending(log);
   const evidence=pending(now)?now:pending(log)?log:now||log;
-  const billing=/penagihan|invoice|tagihan|pembayaran/i;
+  const billing=/penagihan|invoice|tagihan|ditagih|pembayaran|lunas|dibayar/i;
   const review=/review|reviu|sirkulir/i;
   const done=/\b(done|selesai|teratasi|disetujui|diterima|didapatkan|lunas)\b/i;
   const maju=!blocked&&!!now&&change==='Berubah'&&
@@ -47,9 +47,12 @@ export function qualitative(prev:string,now:string,log:string){
   if(!evidence)action='Minta PM melengkapi keterangan terbaru.';
   else if(/akses|vpn|akun/i.test(evidence))action='Konfirmasi tiket akses, PIC dan target penyelesaian.';
   else if(/uat|testing|pengujian/i.test(evidence))action=blocked?'Tinjau kasus uji yang tertunda dan jadwalkan pengujian ulang.':'Verifikasi hasil uji dan persetujuan pengguna.';
+  else if(/adendum|addendum|perpanjangan|renewal/i.test(evidence))action='Verifikasi addendum, masa berlaku baru dan persetujuan kelanjutan layanan.';
   else if(billing.test(evidence)){
     meaning=maju?'Tahap penagihan muncul setelah catatan BA atau termin.':'Ada aktivitas terkait tagihan.';
-    action=/lunas|sudah dibayar/i.test(evidence)?'Cocokkan bukti pembayaran dengan invoice.':'Periksa dokumen penagihan dan tanggal jatuh tempo bersama Finance.';
+    const settled=!/belum|tidak|sebagian|parsial/i.test(evidence)&&/lunas|sudah dibayar/i.test(evidence);
+    action=settled?'Cocokkan bukti pembayaran dengan invoice.':'Periksa dokumen penagihan, nomor invoice, jatuh tempo dan status pembayaran bersama Finance.';
+    if(/sudah ditagih|telah ditagih/i.test(evidence)&&!settled)meaning='Penagihan dilaporkan. Pembayaran belum terkonfirmasi.';
     if(review.test(evidence))action+=' Konfirmasi target review BA yang masih berjalan.';
   }else if(/bast|tanda tangan|persetujuan|approval|sign.off|\bba\b|termin/i.test(evidence))
     action='Konfirmasi penandatangan dan tanggal persetujuan.';
@@ -79,9 +82,11 @@ const topics={
 type Topic=keyof typeof topics;
 const keys=Object.keys(topics) as Topic[];
 export function businessIntent(q:string){
+  if(/administrasi|adminnya|dokumen penutupan|berkas.*belum|kelengkapan dokumen/.test(q)&&/belum|tertunda|kurang|selesai|beres/.test(q))return 'admin';
+  if(/jenis keterlambatan|risiko (?:keterlambatan|tenggat)|potensi telat|sebelum jatuh tempo/.test(q))return 'exposure';
   if(/direksi|pimpinan|bahan rapat manajemen|briefing manajemen/.test(q))return 'board';
   if(/stagn|jalan di tempat|(?:tidak|belum|tanpa|nggak|ga )[^.]{0,24}(?:perkembangan|kemajuan|progres bertambah)|progres(?:nya)? (?:tetap|mandek)/.test(q))return 'flat';
-  if(/follow[ -]?up|prioritas(?:kan)? pekerjaan|perlu (?:saya )?(?:kejar|tindak lanjuti)|harus saya kerjakan/.test(q))return 'actions';
+  if(/agenda (?:hari|minggu)|ringkasan (?:hari|pekerjaan)|tugas (?:hari|minggu)|prioritas (?:hari|minggu)|follow[ -]?up|prioritas(?:kan)? pekerjaan|perlu (?:saya )?(?:kejar|tindak lanjuti)|harus saya kerjakan/.test(q))return 'actions';
   if(/kualitatif|kendala aktual|ringkasan eksekutif|rekomendasi mingguan|histori |riwayat |top \d/.test(q))return '';
   if(topics.ba.test(q)&&topics.billing.test(q)&&/selesai|done|rampung|tuntas/.test(q))return 'collection';
   if(/cari|telusuri|mana|status|temukan|bukti|terkait|tampilkan|daftar|sudah|belum/.test(q)&&keys.some(k=>topics[k].test(q)))return 'search';
@@ -96,6 +101,6 @@ export function baDone(s:string){
     /\b(ba|berita acara)\b.{0,45}\b(done|selesai|rampung|diterima|didapatkan|disetujui|ditandatangani|tuntas)\b/i.test(part));
 }
 export function collectionStage(prev:string,now:string){
-  if(!topics.billing.test(now)||/belum (?:ada |proses )?penagihan|(?:penagihan|tagihan) (?:sudah )?(selesai|lunas)|\bsudah (?:dibayar|lunas)\b/i.test(now))return '';
+  if(!topics.billing.test(now)||/sudah ditagih|telah ditagih/i.test(now)||/belum (?:ada |proses )?penagihan|(?:penagihan|tagihan) (?:sudah )?(selesai|lunas)|\bsudah (?:dibayar|lunas)\b/i.test(now))return '';
   return baDone(now)?'BA selesai dan penagihan disebut bersama':baDone(prev)?'BA periode lalu, konfirmasi kesamaan termin':'';
 }

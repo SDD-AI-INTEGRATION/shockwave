@@ -1335,6 +1335,27 @@ try {
       assert.ok(bytes.toString('latin1').includes(rankingCode));
     }
   }
+  // A priority export must preserve the action column even with owner details appended.
+  const actionExport=page.waitForEvent('download');
+  await page.getByLabel('Pesan',{exact:true}).fill('Ringkasan eksekutif untuk direksi dan buatkan Excel');
+  await page.getByRole('button',{name:'Kirim',exact:true}).click();
+  const portfolioFile=await actionExport;
+  assert.match(portfolioFile.suggestedFilename(),/\.xlsx$/);
+  const parts=unzipSync(await buffer(await portfolioFile.createReadStream()));
+  const summarySheet=strFromU8(parts['xl/worksheets/sheet2.xml']);
+  assert.match(summarySheet,/COUNTIF/);
+  assert.match(summarySheet,/SUM\(B3:B7\)/);
+  assert.match(summarySheet,/REPT/);
+  const profileSheet=strFromU8(parts['xl/worksheets/sheet4.xml']);
+  assert.match(profileSheet,/IFERROR/);
+  const actionTable=page.getByRole('log').locator('.chat-message:not(.mine)').last().getByRole('table').first();
+  const firstAction=(await actionTable.locator('tbody tr td').nth(4).innerText()).trim();
+  const strings=strFromU8(parts['xl/sharedStrings.xml']);
+  const stringsList=[...strings.matchAll(/<si><t[^>]*>(.*?)<\/t><\/si>/gs)].map(m=>m[1]);
+  const actionSheet=strFromU8(parts['xl/worksheets/sheet3.xml']);
+  const actionIndex=/<c r="C2"[^>]*t="s"><v>(\d+)<\/v>/.exec(actionSheet);
+  assert.ok(actionIndex);
+  assert.equal(stringsList[Number(actionIndex[1])],firstAction);
   const revenueRequests=[];
   const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
