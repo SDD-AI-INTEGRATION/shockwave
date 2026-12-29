@@ -225,3 +225,54 @@ test('scoped action report retains only permitted owners and avoids fabricated p
   assert.match(out.answer,/Cakupan 1 dari 217/);
   assert.doesNotMatch(out.answer,/Restricted|BA sirkulir/);
 });
+
+test('PIC is distinct from PM and sales. Only authorized roles see action owners',()=>{
+  const p={...projects[1],manager_name:'PM A'};
+  const data=new Map([['1',{sales:'Sales B',pic:'Owner C'}]]);
+  const plan=parsePortfolio('Siapa PICnya untuk P1?')!;
+  for(const role of ['Viewer','Sales','PM','Staff PMO','Manager PMO','Finance']){
+    const limited=portfolioResult(plan,[p],data,portfolioRights(user(role,['assistant'])),date);
+    assert.doesNotMatch(limited.answer,/Owner C|PM A|Sales B|Logbook|WBS/);
+  }
+  const result=portfolioResult(plan,[p],data,admin,date);
+  assert.match(result.answer,/PM A.*Sales B.*Owner C/);
+  assert.doesNotMatch(result.answer,/Progres terverifikasi/);
+});
+test('upcoming deadlines exclude closed, past, distant and invalid contracts',()=>{
+  const input=[projects[0],projects[1],{...projects[2],end_date:'2026-12-28',days_to_end:-1},
+    {...projects[3],end_date:'2027-01-25',days_to_end:27},{...projects[4],end_date:projects[4].start_date}];
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,input,new Map(),admin,date);
+  assert.deepEqual(run('Tampilkan proyek yang memiliki risiko tenggat dalam waktu dekat.').sources,['P1']);
+  assert.deepEqual(run('Tampilkan tenggat bulan depan').sources,['P3']);
+  assert.deepEqual(run('Apa pekerjaan yang perlu saya kejar sebelum akhir tahun?').sources,['P1']);
+  assert.deepEqual(run('Tenggat yang sudah lewat').sources,['P2']);
+  assert.deepEqual(run('Tenggat besok').sources,[]);
+  assert.match(run('Deadline minggu depan').answer,/04\/01\/2027.*10\/01\/2027/);
+  assert.match(run('Deadline kuartal berikutnya').answer,/01\/01\/2027.*31\/03\/2027/);
+});
+test('task deadline and restricted actions do not inherit the contract owner',()=>{
+  const tasks=new Map([['1',{tasks:[{due:date,text:'Check review',pic:'Owner D'}]}]]);
+  const q=parsePortfolio('Tampilkan deadline tugas hari ini beserta PIC dan rekomendasi')!;
+  const report=portfolioResult(q,[projects[1]],tasks,admin,date);
+  assert.match(report.answer,/Check review.*Owner D/);
+  assert.match(report.answer,/Konfirmasi kesiapan/);
+  assert.doesNotMatch(portfolioResult(q,[projects[1]],tasks,portfolioRights(user('Viewer',['assistant'])),date).answer,/Owner D/);
+});
+test('waiting for scheduled work is not the same as missing SLA',()=>{
+  const run=(currentWeek:string)=>portfolioResult(parsePortfolio('Analisis kualitatif')!,[projects[1]],new Map([['1',{currentWeek}]]),admin,date).answer;
+  assert.doesNotMatch(run('Menunggu Januari 2027'),/Berisiko/);
+  assert.match(run('Menunggu UAT pelanggan'),/Ketergantungan eksternal.*jadwal pelanggan/);
+  assert.match(run('Menunggu approval melewati SLA'),/Berisiko/);
+});
+test('trend uses the last observed weekly actual in each month and skips missing periods',()=>{
+  const data=new Map([['1',{opStart:'2026-01-01',workspace:{phases:[{items:[{name:'QA',w:100,s:0,v:[25,40],actual:{0:10,1:15,10:40}}]}]}}]]);
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,[projects[1]],data,admin,date);
+  assert.match(run('Tren progres bulanan').answer,/2026-03.*40%.*25 poin/);
+  assert.equal(run('Tren progres kuartalan').mode,'insufficient');
+});
+test('short and detailed reports preserve the aggregate denominator',()=>{
+  const run=(q:string)=>portfolioResult(parsePortfolio('Ringkasan eksekutif '+q)!,projects.slice(0,10),extras,admin,date).answer;
+  assert.match(run('versi ringkas'),/5 prioritas teratas dari 10/);
+  assert.match(run('terperinci'),/Dasar pemeriksaan/);
+  assert.doesNotMatch(run('standar'),/Dasar pemeriksaan/);
+});

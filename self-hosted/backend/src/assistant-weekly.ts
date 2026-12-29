@@ -30,14 +30,17 @@ export function qualitative(prev:string,now:string,log:string){
     !prev?'Catatan baru':prev.toLowerCase()===now.toLowerCase()?'Tidak berubah':'Berubah';
   const pending=(s:string)=>/\b(menunggu|pending|belum|tertunda|terhambat|blocker|blocked|kendala|terkendala|gagal|terlambat|macet)\b/i.test(
     s.replace(/(?:tidak ada|tanpa) (?:kendala|hambatan)|kendala (?:sudah )?(?:selesai|teratasi)|belum ada kendala|tidak (?:terhambat|terlambat)/gi,''));
-  const blocked=pending(now)||pending(log);
-  const evidence=pending(now)?now:pending(log)?log:now||log;
+  const waiting=/menunggu|menanti|terjadwal/i.test(now||log);
+  const missed=/melewati (?:sla|target|jatuh tempo)|terlambat|tertunda|terhambat|terkendala|gagal|macet|overdue|lewat sla/i.test((now||log).replace(/(?:tidak|tanpa|belum) (?:terlambat|terhambat|melewati sla|tertunda)/gi,''));
+  const blocked=missed||pending(now||log)&&!waiting;
+  const dependency=dependencyFor(now||log);
+  const evidence=now||log;
   const billing=/penagihan|invoice|tagihan|ditagih|pembayaran|lunas|dibayar/i;
   const review=/review|reviu|sirkulir/i;
   const done=/\b(done|selesai|teratasi|disetujui|diterima|didapatkan|lunas)\b/i;
   const maju=!blocked&&!!now&&change==='Berubah'&&
     ((done.test(now)&&!done.test(prev))||(billing.test(now)&&!billing.test(prev)&&/\bba\b|bast|termin|sirkulir/i.test(prev)));
-  const state=blocked?'Berisiko':!evidence?'Belum diketahui':maju?'Perkembangan positif':
+  const state=blocked?'Berisiko':waiting?dependency?'Ketergantungan eksternal':'Menunggu konfirmasi jadwal':!evidence?'Belum diketahui':maju?'Perkembangan positif':
     /stagnan|tidak ada (?:kemajuan|perkembangan)/i.test(evidence)?'Stagnan':
     /\bbau\b|business as usual/i.test(evidence)?'Operasional rutin':
     change==='Tidak berubah'?'Catatan tetap, progres belum pasti':'Perlu pemantauan';
@@ -58,6 +61,12 @@ export function qualitative(prev:string,now:string,log:string){
     action='Konfirmasi penandatangan dan tanggal persetujuan.';
   else if(state==='Operasional rutin')action='Pantau SLA dan catat pengecualian layanan.';
   else if(blocked)action='Tentukan PIC kendala dan tanggal tindak lanjut.';
+  if(waiting&&!blocked){
+    meaning='Belum ada bukti tenggat terlewati.';
+    if(!dependency&&/jadwal|20\d\d/i.test(evidence))action='Konfirmasi jadwal dan tanggal evaluasi berikutnya.';
+  }
+  if(dependency)action=dependency;
+  if(missed&&billing.test(evidence))action='Periksa jatuh tempo dan konfirmasi tunggakan dengan Finance sebelum eskalasi.';
   return {change,action,blocked,state,meaning};
 }
 
@@ -82,6 +91,12 @@ const topics={
 type Topic=keyof typeof topics;
 const keys=Object.keys(topics) as Topic[];
 export function businessIntent(q:string){
+  if(/tren[d]? (?:aktual|wbs|progres|mingguan|bulanan|kuartalan)|perkembangan (?:bulanan|kuartalan)/.test(q))return 'trend';
+  if(!/jenis keterlambatan|ringkasan eksekutif|direksi|kpi keterlambatan|gagal selesai|progres.*(?:di bawah|kurang dari)/.test(q)&&
+    (/tenggat|deadline|jatuh tempo|kontrak.*berakhir|habis kontrak|kontrak.*habis/.test(q)&&!/jenis keterlambatan|dalam proses penagihan|invoice|pembayaran/.test(q)||
+    /(?:kejar|pekerjaan|agenda|tugas|follow up).*(?:akhir tahun|akhir bulan|besok|minggu depan|bulan depan|kuartal|triwulan)/.test(q)))return 'deadline';
+  if(/siapa|tampilkan|daftar|sebutkan|^pic|^pm |^sales /.test(q)&&/\b(?:pic|pm|sales|penanggung jawab|project manager)(?:nya)?\b/.test(q)&&!/rekomendasi|prioritas|kendala aktual|eksekutif/.test(q))return 'owner';
+  if(/ringkasan operasional|laporan operasional|risiko (?:penagihan|administrasi|pembayaran)|ketergantungan/.test(q))return 'actions';
   if(/administrasi|adminnya|dokumen penutupan|berkas.*belum|kelengkapan dokumen/.test(q)&&/belum|tertunda|kurang|selesai|beres/.test(q))return 'admin';
   if(/jenis keterlambatan|risiko (?:keterlambatan|tenggat)|potensi telat|sebelum jatuh tempo/.test(q))return 'exposure';
   if(/direksi|pimpinan|bahan rapat manajemen|briefing manajemen/.test(q))return 'board';
@@ -103,4 +118,40 @@ export function baDone(s:string){
 export function collectionStage(prev:string,now:string){
   if(!topics.billing.test(now)||/sudah ditagih|telah ditagih/i.test(now)||/belum (?:ada |proses )?penagihan|(?:penagihan|tagihan) (?:sudah )?(selesai|lunas)|\bsudah (?:dibayar|lunas)\b/i.test(now))return '';
   return baDone(now)?'BA selesai dan penagihan disebut bersama':baDone(prev)?'BA periode lalu, konfirmasi kesamaan termin':'';
+}
+
+// All dates are Jakarta calendar days represented as ISO strings, without clock time.
+export function deadlineWindow(q:string,today:string){
+  const d=new Date(today+'T00:00:00Z'),y=d.getUTCFullYear(),m=d.getUTCMonth();
+  const iso=(date:Date)=>date.toISOString().slice(0,10);
+  const offset=(n:number)=>iso(new Date(d.getTime()+n*86400000));
+  const month=(n:number,day=1)=>iso(new Date(Date.UTC(y,n,day)));
+  let from=today,to=offset(14);
+  if(/besok/.test(q))from=to=offset(1);
+  else if(/hari ini/.test(q))to=today;
+  else if(/akhir tahun/.test(q))to=month(12,0);
+  else if(/akhir bulan/.test(q))to=month(m+1,0);
+  else if(/bulan (?:depan|berikut)/.test(q)){from=month(m+1);to=month(m+2,0)}
+  else if(/bulan ini/.test(q))to=month(m+1,0);
+  else if(/kuartal|triwulan/.test(q)){
+    const next=3*(Math.floor(m/3)+1);
+    if(/depan|berikut/.test(q)){from=month(next);to=month(next+3,0)}else to=month(next,0);
+  }else if(/(?:minggu|pekan) (?:depan|berikut|ini)/.test(q)){
+    const monday=8-(d.getUTCDay()||7);
+    if(/depan|berikut/.test(q)){from=offset(monday);to=offset(monday+6)}else to=offset(monday-1);
+  }else{
+    const days=/\b(\d{1,4}) hari/.exec(q);
+    if(days)to=offset(Number(days[1]));
+    const dates=q.match(/\b20\d\d-\d\d-\d\d\b/g)?.filter(v=>isoDay(v)===v);
+    if(dates?.length){from=dates[0];to=dates[1]||from}
+  }
+  return {from,to};
+}
+export function dependencyFor(value:string){
+  if(/menunggu|bergantung|tertahan|pending/i.test(value)){
+    if(/pelanggan|klien|customer/i.test(value))return 'Konfirmasi jadwal pelanggan sebelum menetapkan kegiatan lanjutan.';
+    if(/persetujuan|approval|ttd|tanda tangan/i.test(value))return 'Konfirmasi penandatangan dan pemberi persetujuan sebelum melanjutkan tahap berikut.';
+    if(/vendor|pemasok/i.test(value))return 'Konfirmasi komitmen pemasok dan dampaknya pada pekerjaan lanjutan.';
+  }
+  return '';
 }
