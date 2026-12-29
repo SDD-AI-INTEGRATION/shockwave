@@ -8,7 +8,7 @@ const date='2026-12-29';
 const projects=Array.from({length:217},(_,i)=>({id:String(i),code:'P'+i,name:'Example '+i,
   pillar:'Managed Services',status:i===0?'completed':'active',progress:0,days_late:0,days_to_end:2,
   start_date:'2026-01-01',end_date:'2026-12-31',week:2,risks:{high:0},actual:null})) as unknown as ProjectHealth[];
-const extras=new Map(projects.map(p=>[p.id,{pillar:'Infrastruktur & Jaringan',contract:String(Number(p.id)+1000)}]));
+const extras=new Map(projects.map(p=>[p.id,{pillar:'Infrastruktur & Jaringan',contract:String(Number(p.id)+1000),workspace:{phases:[{items:[{name:'Setup',w:100,s:0,v:[50,80],actual:{2:0}}]}]}}]));
 const query='Top 5 proyek pilar infra dengan kontrak porsi paling banyak dan buatkan PDF.';
 function user(name:string,menus:Menu[]):User{
   return {role:name==='Admin'?'admin':name==='Viewer'?'viewer':'pm',id:'test',name,email:'test@example.invalid',
@@ -25,10 +25,10 @@ for(const name of ['Admin','Staff PMO','Manager PMO','PM','Sales','Finance','Vie
     if(['Admin','Staff PMO','Finance'].includes(name)){
       assert.equal(result.sources.length,5);
       assert.equal(result.sources[0],'P216');
-      assert.match(result.answer,/1216/);
+      assert.match(result.answer,/Rp 1[.]216/);
     }else{
       assert.equal(result.mode,'insufficient');
-      assert.doesNotMatch(result.answer,/1216/);
+      assert.doesNotMatch(result.answer,/Rp 1[.]216/);
     }
   });
 }
@@ -55,4 +55,28 @@ test('confirmed weekly drop, scoped history and empty export',()=>{
   assert.deepEqual(result('penurunan progres dibanding minggu lalu').sources,['P1']);
   assert.deepEqual(result('belum diperbarui selama 14 hari').sources,['P1']);
   assert.equal(result(query).mode,'insufficient');
+});
+test('snapshot status, subpillar, period and progress evidence stay distinct',()=>{
+  const group=projects.slice(0,3);
+  const data=new Map(group.map(p=>[p.id,{...extras.get(p.id),status:p.id==='0'?'OPEN':'CLOSE',sub:'Jaringan'}]));
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,group,data,admin,date);
+  assert.deepEqual(run('Tampilkan proyek aktif').sources,['P0']);
+  assert.deepEqual(run('Tampilkan proyek selesai').sources,['P1','P2']);
+  assert.equal(run('Tampilkan seluruh proyek di bawah 75%').sources.length,3);
+  assert.match(run('Verifikasi klasifikasi pilar dan subpilar').answer,/Jaringan/);
+  assert.equal(run('Tampilkan seluruh proyek Januari 2025').mode,'insufficient');
+  assert.match(run('Top 2 proyek progres tertinggi').answer,/Tidak ada peringkat pembeda/);
+  data.delete('2');
+  assert.deepEqual(run('Tampilkan seluruh proyek di bawah 75%').sources,['P0','P1']);
+  assert.match(run('Berapa jumlah seluruh proyek yang saya tangani?').answer,/1 proyek tanpa progres terverifikasi/);
+});
+test('logbook activities and WBS are different reports and do not disclose attachments',()=>{
+  const data=new Map([['1',{...extras.get('1'),books:[{week:2,entries:[{date:'2026-01-15',owner:'PIC A',activity:'Review',result:'OK',status:'Done',files:[{data:'secret-file'}]}]}]}]]) as unknown as Parameters<typeof portfolioResult>[2];
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,[projects[1]],data,admin,date);
+  const log=run('Tampilkan riwayat logbook seluruh proyek saya');
+  assert.match(log.answer,/15\/01\/2026.*Review.*PIC A.*OK.*Done/);
+  assert.doesNotMatch(log.answer,/secret-file|Setup/);
+  const wbs=run('Tampilkan riwayat WBS proyek saya');
+  assert.match(wbs.answer,/Setup.*100%.*100%.*0%.*-100%/);
+  assert.doesNotMatch(wbs.answer,/PIC A/);
 });
