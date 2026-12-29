@@ -1,3 +1,4 @@
+import {answerPortfolio} from './assistant-portfolio.js';
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { Pool } from "pg";
@@ -201,6 +202,7 @@ export function assistantGuardrail(question: string): string | null {
 }
 
 const SYSTEM = `Anda adalah Asisten PMO untuk PT Swadharma Duta Data di aplikasi Shockwave.
+Konteks proyek dapat berupa sampel. Jangan menyimpulkan seluruh portofolio aman atau lengkap dari sampel, RAG hijau atau nilai kosong. Pisahkan proyek selesai dari proyek aktif. Nyatakan batas data secara eksplisit.
 Jawab dalam Bahasa Indonesia yang ringkas dan langsung, dengan poin-poin bila membantu.
 Gunakan HANYA data JSON di dalam tag <data>. Data itu sudah dibatasi pada proyek yang boleh diakses pengguna.
 Sebut kode proyek untuk setiap klaim. Jika data tidak cukup untuk menjawab, katakan apa yang belum tercatat; jangan menebak atau mengarang angka.\nJangan menyebut angka nilai kontrak atau penagihan ketika konteks yang diberikan tidak memiliki data keuangan terverifikasi. Agregasi harus berasal dari query database pada seluruh scope, bukan sampel.
@@ -469,6 +471,14 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     } else ids=(await workflowScope(this.db,user)).projectIds;
+    const portfolio=await answerPortfolio(this.db,user,ids,input.question);
+    if(portfolio){
+      await audit(this.db,user,'assistant.asked','portfolio-query');
+      this.prepareAssistantStream(res);
+      res.write(assistantJsonLine({type:'delta',text:portfolio.answer}));
+      res.write(assistantJsonLine({type:'sources',sources:portfolio.sources}));
+      res.end(assistantJsonLine({type:'done',mode:portfolio.mode,sources:portfolio.sources}));return;
+    }
     if (isContractQuestion(input.question)) {
       if(!permittedFinance(user)){
         this.prepareAssistantStream(res);
@@ -617,6 +627,11 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     }else ids=(await workflowScope(this.db,user)).projectIds;
+    const portfolio=input.attachments.length?null:await answerPortfolio(this.db,user,ids,input.question);
+    if(portfolio){
+      await audit(this.db,user,'assistant.asked','portfolio-query');
+      return portfolio;
+    }
     if (isContractQuestion(input.question) && !input.attachments.length) {
       if(!permittedFinance(user))return {answer:'Informasi keuangan memerlukan izin Finance.',mode:'guardrail',sources:[]};
       const data=await financeContractSummary(this.db,ids,input.question);

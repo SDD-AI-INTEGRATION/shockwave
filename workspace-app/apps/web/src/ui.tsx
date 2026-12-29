@@ -52,7 +52,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   if (serverAssistant && path === '/assistant/status')
     return {...data, gateway:data.mode === 'ai', proposalPrompts:[]};
   if (serverAssistant && path === '/assistant/chat')
-    return {text:data.answer, references:data.sources, model:data.mode === 'ai' ? data.model : undefined} as T;
+    return {text:data.answer, noExport:['insufficient','guardrail'].includes(data.mode), references:data.sources, model:data.mode === 'ai' ? data.model : undefined} as T;
   return data;
 }
 

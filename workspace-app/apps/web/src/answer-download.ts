@@ -4,9 +4,10 @@ export type AnswerFormat = 'PDF'|'Excel'|'Word'|'CSV';
 
 export async function downloadAnswer(text:string, references:string[], format:AnswerFormat) {
   const name='Shockwave-Jawaban';
-  const lines=[...text.split(/\r?\n/), ...(references.length?['Sumber',...references]:[])];
+  if(!text.trim())throw new Error('Jawaban kosong tidak dapat diekspor.');
+  const lines=[...text.replace(/\\([*|\-])/g,'$1').replace(/\*\*/g,'').split(/\r?\n/), ...(references.length?['Sumber',...references]:[])].filter(line=>!/^\s*\|[\s:|-]+\|\s*$/.test(line));
   if(format==='Word')return word(name,'Jawaban Tanya Asisten',lines);
-  const cells=lines.map(line=>line.includes(' | ')?line.split(' | '):[line]);
+  const cells=lines.map(line=>line.includes(' | ')?line.replace(/^\| | \|$/g,'').split(' | '):[line]);
   if(format==='Excel')return excel(name,'Jawaban',cells);
   if(format==='CSV'){
     const data=cells.map(row=>row.map(line=>{

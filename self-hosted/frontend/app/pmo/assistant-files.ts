@@ -1,4 +1,3 @@
-import { rankedAnswer } from "./answer-ranking";
 import type { Operations } from "../../../backend/src/pmo-models";
 import { api, money, weekCount, type Project } from "./client";
 import { download, paperExcel, wordPaper, type Paper } from "./exports";
@@ -42,14 +41,7 @@ const formatOf = (query: string, fallback: AssistantFile["format"]) =>
 
 export async function assistantFileReply(question: string, selectedProject: string, allowFinance: boolean): Promise<FileReply | null> {
   const query = normalize(question).replace(/\b(pdf|word|excel|csv|xlsx|docx)nya\b/g,"$1");
-  const ranking = await rankedAnswer(query,allowFinance,async()=>{
-    const {projects}=await api("/projects") as {projects:Project[]};
-    return projects.filter(p=>!selectedProject||p.id===selectedProject);
-  }, kind=>api("/assistant/report?kind="+kind),()=>api("/v1/projects/portfolio-snapshot"));
-  if(ranking){
-    const {text:answer,sources,...paper}=ranking;
-    return {answer,sources,file:sources.length?{format:formatOf(query,"PDF"),paper}:undefined};
-  }
+  if (/\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/.test(query)) return null;
   if (!requestFile.test(query)) return null;
 
   if (/\b(?:mom|minut(?:es)? of meeting|notulen)\b/.test(query) && /\b(?:contoh|template|templat|sample)\b/.test(query)) {
