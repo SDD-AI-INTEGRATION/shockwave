@@ -38,6 +38,7 @@ try{
  assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic latest week three'}).textContent(),/Minggu 3/);
  assert.match(await bookRegion.getByRole('row').filter({hasText:'Synthetic weekly log entry'}).textContent(),/Minggu Ini/);
  await report.click();
+ const masterNotes=page.getByRole('region',{name:'Keterangan Detail Proyek',exact:true});await masterNotes.getByText('QA master previous week',{exact:true}).waitFor();await masterNotes.getByText('QA master current week',{exact:true}).waitFor();assert.equal(await masterNotes.locator('input,textarea,button').count(),0);
  const weeks=page.getByRole('region',{name:'Minggu laporan',exact:true});
  const selector=weeks.locator('#operations-report-week');
  const editor=page.frameLocator('iframe[title="Editor operasional"]');
@@ -90,6 +91,7 @@ try{
  const previewStyle=await paper.evaluate(el=>{const host=document.createElement('div');host.className='document-export-surface';host.style.width='277mm';const clone=el.cloneNode(true);clone.classList.add('weekly-lesson-preview');host.append(clone);document.body.append(host);try{const headers=[...clone.querySelectorAll('.weekly-chart-page .gantt-week-date')];const colored=clone.querySelector('.weekly-logbook-table thead th');return {weeks:headers.length,color:getComputedStyle(colored).backgroundColor,fit:headers.every(h=>h.scrollWidth<=h.clientWidth+1),dateWidth:Math.min(...headers.map(h=>h.clientWidth))};}finally{host.remove();}});
  assert.equal(previewStyle.weeks,14);assert.equal(previewStyle.color,'rgb(242, 245, 252)');assert.ok(previewStyle.fit,'14 preview week date labels fit: '+JSON.stringify(previewStyle));
  assert.match(await paper.textContent(),/Synthetic weekly log entry/);
+ assert.match(await paper.textContent(),/QA master previous week/);assert.match(await paper.textContent(),/QA master current week/);
  assert.match(await paper.textContent(),/Synthetic historical week one/);
  assert.match(await paper.textContent(),/Synthetic latest week three/);
  assert.match(await paper.textContent(),/QA known result/);
@@ -107,6 +109,7 @@ try{
  const word=page.waitForEvent('download');await page.getByRole('menuitem',{name:'Word (.docx)',exact:true}).click();
  const docx=unzipSync(new Uint8Array(await readFile(await(await word).path())));
  assert.match(strFromU8(docx['word/document.xml']),/Synthetic weekly log entry/);
+ assert.match(strFromU8(docx['word/document.xml']),/QA master previous week/);assert.match(strFromU8(docx['word/document.xml']),/QA master current week/);
  assert.match(strFromU8(docx['word/document.xml']),/Synthetic historical week one/);
  assert.match(strFromU8(docx['word/document.xml']),/Catatan Pekerjaan/);
  const xml=strFromU8(docx['word/document.xml']);assert.match(xml,/w:orient="landscape"/);assert.match(xml,/w:top="56[67]"/);assert.match(xml,/w:left="56[67]"/);assert.match(xml,/w:fill="EEEEEE"/);
@@ -237,4 +240,48 @@ try{
  await rolloverPaper.waitFor();assert.match(await rolloverPaper.locator('.weekly-logbook-table').textContent(),/New W4 confirmed note/);
  assert.match(await rolloverPaper.locator('.weekly-logbook-table').textContent(),/Synthetic W3 note/);
  console.log('Confirmed W4 rollover became current, W3 previous; WBS status unchanged and report default W4 shows exact log entries.');
+ await writer.getByRole('dialog',{name:'Pratinjau laporan mingguan',exact:true}).getByRole('button',{name:'Tutup',exact:true}).last().click();
+ await writer.getByRole('tab',{name:'WBS',exact:true}).click();
+ const draftWeight=writer.frameLocator('iframe[title="Editor operasional"]').locator('[data-wbs-weight]').first();await draftWeight.waitFor();
+ const countBeforeInvalid=writes.length;await draftWeight.fill('40');await draftWeight.blur();
+ await writer.getByText(/Total bobot WBS saat ini 90%/).waitFor();
+ assert.equal(await writer.getByRole('tab',{name:'Linimasa',exact:true}).isDisabled(),true);
+ assert.equal(await writer.getByRole('button',{name:'Simpan',exact:true}).isDisabled(),true);
+ await writer.getByRole('tab',{name:'Laporan Mingguan',exact:true}).click();
+ await writer.getByText(/Bobot WBS belum mencapai tepat 100%/).waitFor();
+ assert.equal(await writer.locator('iframe[title="Editor operasional"]').count(),0);
+ assert.equal(writes.length,countBeforeInvalid);
+ await writer.getByRole('button',{name:'Buka WBS',exact:true}).click();
+ await draftWeight.waitFor();assert.equal(await draftWeight.inputValue(),'40');
+ assert.equal(await writer.getByRole('button',{name:'Simpan',exact:true}).isDisabled(),true);
+ assert.equal(writes.length,countBeforeInvalid);
+ console.log('Invalid WBS draft remains intact across report navigation and is never saved; timeline stays locked.');
+ // No persisted WBS: use the real Log Book, do not initialize a sample plan or fabricate metrics.
+ const noPlan=await browser.newPage({viewport:{width:1440,height:900}});await noPlan.clock.setFixedTime(new Date('2027-01-19T12:00:00+07:00'));
+ let noPlanWrites=0;
+ await noPlan.route('**/api/**',r=>{
+   const path=new URL(r.request().url()).pathname;if(r.request().method()!=='GET'){noPlanWrites++;return r.abort()}
+   if(path.endsWith('/documents/operations'))return r.fulfill({json:[]});
+   if(path.includes('/documents/logbook/project-index/'))return r.fulfill({json:[{week:0,version:1,entries:[note],legacyDeleted:[]}]});
+   if(path.includes('/documents/logbook/logbook-'))return r.fulfill({json:{id:'logbook-P1-W0',version:1,updated:'2027-01-19T00:00:00Z',data:{projectId:'P1',week:0,entries:[note]}}});
+   return r.fulfill({json:[]});
+ });
+ await noPlan.goto(origin+'/__operations-wrapper-test?writable=1&deepLink');
+ await noPlan.getByRole('tab',{name:'Laporan Mingguan',exact:true}).click();
+ await noPlan.getByText(/WBS atau linimasa yang valid belum tersedia/).waitFor();
+ assert.equal(await noPlan.getByRole('region',{name:'Log Book',exact:true}).count(),0,'Log Book management is only on Detail');
+ await noPlan.getByText('Catatan Log Book diambil otomatis dari tab Detail.',{exact:true}).waitFor();
+ assert.equal(await noPlan.locator('iframe[title="Editor operasional"]').count(),0);
+ assert.equal(await noPlan.getByRole('heading',{name:'Kurva S',exact:true}).count(),0);
+ await noPlan.getByRole('button',{name:'Pratinjau laporan',exact:true}).click();
+ const noPlanPaper=noPlan.getByRole('dialog',{name:'Pratinjau laporan mingguan'}).locator('.weekly-paper');await noPlanPaper.waitFor();
+ assert.match(await noPlanPaper.textContent(),/WBS atau linimasa yang valid belum tersedia/);
+ assert.match(await noPlanPaper.textContent(),/Synthetic weekly log entry/);
+ assert.match(await noPlanPaper.textContent(),/QA master previous week/);assert.match(await noPlanPaper.textContent(),/QA master current week/);
+ assert.equal(await noPlanPaper.locator('.weekly-report-kpi,.weekly-chart-page').count(),0);
+ await noPlan.getByRole('dialog',{name:'Pratinjau laporan mingguan'}).getByRole('button',{name:'Tutup',exact:true}).last().click();
+ await noPlan.getByRole('tab',{name:'Detail',exact:true}).click();
+ await noPlan.getByRole('region',{name:'Log Book',exact:true}).getByText(note.activity,{exact:true}).waitFor();
+ assert.equal(noPlanWrites,0);
+ console.log('No-WBS report has no duplicate Log Book editor, preview includes existing entries, Detail retains management, no fake progress or sample plan.');
 }finally{await browser?.close();await server.close();}

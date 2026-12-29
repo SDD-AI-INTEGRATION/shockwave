@@ -364,7 +364,9 @@ button.overview-stat[aria-pressed=true]{background:var(--active)}
   flex-direction:column;
   overflow:hidden;
 }
-.project-import:modal{width:min(800px,calc(100% - 2 * var(--space-4)))}
+.project-import:modal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border-width:0}
+.project-import .dialog-content{min-width:0;overflow:auto}
+.project-import .dialog-header,.project-import .dialog-actions{flex:none}
 .project-modal .dialog-content{min-height:0;flex:1;overflow:auto}
 .project-modal .dialog-actions{flex-wrap:wrap}
 .project-action-icon{
@@ -2042,3 +2044,55 @@ table:not(:is(.paper table,.document-paper table,.document-page-source table,.do
 .logbook-upload-zone:focus-within,.logbook-upload-zone:hover{border-color:var(--focus);background:var(--active)}
 .logbook-upload-zone:has(input:disabled){opacity:.6;cursor:default}
 .logbook-files .split{padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+
+/* Import review: full viewport, centered working area; explicit component styling. */
+.project-import .snapshot-import-content{width:min(100%,1480px);margin-inline:auto;display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-4) clamp(12px,2vw,28px);min-width:0}
+.project-import .snapshot-import-content>p,.project-import .project-facts p{margin:0;line-height:1.5}
+.project-import .snapshot-import-setup{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
+.project-import .snapshot-import-setup>*{min-width:0}
+.project-import .snapshot-import-check{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);line-height:1.45}
+.project-import .snapshot-import-check>input[type=checkbox]{flex:none;width:18px;height:18px;min-height:0;margin:2px 0 0;accent-color:var(--action)}
+.project-import .snapshot-import-check>span{flex:1;min-width:0;overflow-wrap:break-word}
+.project-import .snapshot-import-check:has(input:disabled){opacity:.72}
+.project-import .snapshot-import-file{max-width:100%;padding:4px}
+.project-import .snapshot-import-file::file-selector-button{font:inherit;font-weight:650;margin-right:10px;padding:7px 12px;border:1px solid var(--control-border);border-radius:var(--control-radius);background:var(--panel);color:var(--ink);cursor:pointer}
+.project-import .snapshot-import-file::file-selector-button:hover{background:var(--soft)}
+.project-import .project-facts{margin:0;padding-top:var(--space-3);display:grid;gap:var(--space-2)}
+.project-import .project-facts>section{display:grid;gap:var(--space-2);min-width:0}
+.project-import .snapshot-import-actions{width:100%;padding-inline:max(var(--space-4),calc((100% - 1424px)/2));gap:var(--space-2)}
+@media(max-width:680px){.project-import .snapshot-import-setup{grid-template-columns:minmax(0,1fr)}.project-import .snapshot-import-actions{padding-inline:var(--space-3)}}
+
+.project-import .snapshot-import-resolution{display:grid;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--control-radius)}
+.project-import .snapshot-import-resolution-row{display:grid;gap:8px;min-width:0;padding:12px 0;border-bottom:1px solid var(--line)}
+.project-import .snapshot-import-resolution-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.project-import .snapshot-import-resolution>.button{justify-self:start}
+@media(max-width:900px){.project-import .snapshot-import-resolution-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.project-import .snapshot-import-resolution-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* The initial upload is a focused compact dialog; review uses the full viewport. */
+.project-import.project-import-select:modal{width:min(600px,calc(100vw - 2 * var(--space-4)));height:auto;max-height:calc(100dvh - 2 * var(--space-4));margin:auto;border:1px solid var(--line);border-radius:var(--control-radius)}
+.project-import .project-import-select-content{display:grid;gap:12px;align-content:start;flex:0 1 auto;padding:20px 24px}
+.project-import .project-import-select-content>p{margin:0;line-height:1.5}
+.project-import .project-import-select-content .heading-actions{justify-content:flex-start}
+.project-import .project-import-upload{min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:7px;padding:16px;border:1px dashed var(--control-border);border-radius:var(--control-radius);background:var(--panel);cursor:pointer}
+.project-import .project-import-upload:hover,.project-import .project-import-upload:focus-within{background:var(--soft);border-color:var(--focus)}
+.project-import .project-import-upload-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--active);color:var(--focus)}
+.project-import .project-import-upload-title{font-weight:700;font-size:var(--type-ui)}
+.project-import .project-import-upload .muted{font-size:var(--type-meta)}
+@media(max-width:600px){.project-import .project-import-select-content{padding:16px}.project-import .project-import-upload{min-height:132px}}
+
+/* DataTable returns multiple siblings; never let its scrolling viewport shrink to zero. */
+.project-import .snapshot-import-content>*{flex-shrink:0;min-width:0}
+.project-import .snapshot-import-data-review{display:grid;gap:var(--space-2);min-width:0;padding-top:var(--space-3);border-top:1px solid var(--line)}
+.project-import .snapshot-import-data-review>p{margin:0;line-height:1.45}
+.project-import .snapshot-import-data-review .table-scroll{min-width:0;max-width:100%;min-height:180px;max-height:min(58dvh,540px);overflow:auto;scrollbar-width:thin}
+.project-import .snapshot-import-source-table{width:max-content;min-width:100%}
+.project-import .snapshot-import-source-table td{max-width:340px;overflow-wrap:anywhere}
+.project-import .snapshot-import-source-table td:nth-child(3){min-width:180px}
+
+.project-modal.project-edit-modal:modal{width:min(1100px,calc(100vw - 2 * var(--space-4)));max-height:min(92dvh,calc(100dvh - 2 * var(--space-4)));margin:auto;border-radius:var(--control-radius);overflow:hidden}
+.project-edit-modal .project-drawer-form{min-height:0}
+.project-edit-modal .dialog-content{min-height:0;overflow:auto}
+.project-edit-modal .project-drawer-footer{flex-shrink:0}
+.project-import .snapshot-import-new-customer{display:grid;gap:var(--space-3);margin-top:var(--space-2);padding:var(--space-3) 0 0;border-top:1px solid var(--line)}
+.project-import .snapshot-import-new-customer>.button{justify-self:start}

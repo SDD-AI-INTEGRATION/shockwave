@@ -12,14 +12,22 @@ let browser;
 try{
  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
  browser=await chromium.launch({headless:true});
- for(const role of ['finance','assigned','denied','drawer','assigned-edit']){
+ for(const role of ['finance','assigned','denied','drawer','assigned-edit','direct-edit']){
    const page=await browser.newPage({viewport:{width:1440,height:900}});let calls=0,scopedCalls=0;
    await page.route('**/api/**',r=>{assert.equal(r.request().method(),'GET');if(r.request().url().endsWith('/projects/qa-project/operations-edit-detail')){scopedCalls++;return r.fulfill({json:{value:'12345678',billing:'Scoped billing',notes:'Scoped contract notes',weeklyNotes:{lastWeek:'Scoped last week',currentWeek:'Scoped current week'}}});}assert.ok(r.request().url().endsWith('/projects/qa-project/portfolio-detail'));calls++;return r.fulfill({json:record});});
    await page.goto(origin+'/__operations-detail-test?role='+role);
-   if(role==='assigned-edit'){
-     const edit=page.getByRole('button',{name:'Ubah detail',exact:true});await edit.waitFor();
-     await page.getByText('Scoped billing',{exact:true}).waitFor();
-     await edit.click();
+   if(role==='assigned-edit'||role==='direct-edit'){
+     if(role==='assigned-edit'){
+       const edit=page.getByRole('button',{name:'Ubah detail',exact:true});await edit.waitFor();
+       await page.getByText('Scoped billing',{exact:true}).waitFor();await edit.click();
+     }else{
+       const editModal=page.getByRole('dialog',{name:'Ubah detail proyek',exact:true});await editModal.waitFor();await editModal.locator('input[name="periodContract"]').waitFor();
+       assert.equal(await page.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
+       const box=await editModal.boundingBox();assert.ok(box.width>=1000&&Math.abs(box.x+box.width/2-720)<5,'Wide centered direct modal');
+       await page.setViewportSize({width:400,height:900});const mobile=await editModal.boundingBox();assert.ok(mobile.width<=400&&mobile.x>=0);
+     }
+     assert.equal(await page.getByText('Conclusion',{exact:true}).count(),0);await page.getByText('Usia Proyek',{exact:true}).waitFor();
+     await page.locator('select[name="risk"]').selectOption('Perlu Atensi');assert.equal(await page.locator('select[name="risk"]').inputValue(),'Perlu Atensi');
      assert.equal(await page.locator('input[name="periodContract"]').inputValue(),'12345678');
      assert.equal(await page.locator('input[name="invoice-0"]').inputValue(),'1234567');
      assert.equal(await page.locator('textarea[name="currentWeek"]').inputValue(),'Scoped current week');
@@ -42,7 +50,9 @@ try{
    }
    const grid=page.locator('.ops-workbook-grid');
    await grid.waitFor();assert.equal(calls,1);
-   await grid.getByText('Department Project Manager',{exact:true}).waitFor();
+   assert.equal(await grid.getByText('Department Project Manager',{exact:true}).count(),0,'Identity details are not repeated in the snapshot section');
+   assert.equal(await grid.getByText('Informasi workbook',{exact:true}).count(),0);
+   assert.equal(await page.getByText('Usia Proyek',{exact:true}).count(),1);
    for(const note of ['Previous workbook note','Current workbook note','Workbook contract note'])await grid.getByText(note,{exact:true}).waitFor();
    const invoice=page.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true});
    await invoice.waitFor({state:'visible'});assert.equal(await invoice.locator('tbody tr').count(),12);
@@ -50,7 +60,7 @@ try{
    assert.equal(await grid.locator('details, .ops-fold').count(),0,'Operations detail must not use any accordion');
    assert.equal(await page.locator('.ops-project-identity.panel').count(),1,'A single outer panel contains the entire detail');
    const groups=await grid.locator('.project-facts,.ops-monthly-invoice').evaluateAll(nodes=>nodes.map(el=>{const css=getComputedStyle(el);return {top:css.borderTopWidth,right:css.borderRightWidth,bottom:css.borderBottomWidth,left:css.borderLeftWidth,shadow:css.boxShadow,background:css.backgroundColor}}));
-   assert.ok(groups.length>=5);for(const group of groups)assert.deepEqual(group,{top:'0px',right:'0px',bottom:'0px',left:'0px',shadow:'none',background:'rgba(0, 0, 0, 0)'});
+   assert.ok(groups.length>=3);for(const group of groups)assert.deepEqual(group,{top:'0px',right:'0px',bottom:'0px',left:'0px',shadow:'none',background:'rgba(0, 0, 0, 0)'});
    const finance=page.getByRole('region',{name:'Keuangan 2027',exact:true});
    assert.equal(await finance.getByText('Kontrak porsi 2027',{exact:true}).locator('..').locator('dd').innerText(),'12,35');
    assert.equal(await invoice.getByRole('row',{name:/^Januari /}).locator('td').innerText(),'1,23');

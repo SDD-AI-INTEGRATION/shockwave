@@ -112,6 +112,17 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     const workbook=await (await call('/v1/projects/'+pb.id+'/portfolio-detail',tc)).json();
     assert.equal(workbook.row.contract_amount,'5000000');assert.equal(workbook.row.monthly_amounts[0],'2500000');
     assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',portfolioDraft)).status,409,'Stale portfolio version is rejected');
+    const {conclusion:legacyConclusion,...riskPortfolio}=portfolio;
+    assert.equal(legacyConclusion,'BAU');
+    const riskDraft={...portfolioDraft,portfolio:{...riskPortfolio,version:1,risk:'Perlu Atensi'}};
+    assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',riskDraft)).status,200);
+    const riskRead=await (await call('/v1/projects/'+pb.id+'/portfolio-detail',tc)).json();
+    assert.equal(riskRead.row.source_values[34],'Perlu Atensi');assert.equal(riskRead.row.source_values[30],'BAU');
+    assert.equal(riskRead.row.monthly_amounts[0],'2500000');
+    assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',{...portfolioDraft,portfolio:{...portfolio,version:2}})).status,200,'A legacy client can still edit without clearing Risk');
+    assert.equal((await (await call('/v1/projects/'+pb.id+'/portfolio-detail',tc)).json()).row.source_values[34],'Perlu Atensi');
+    assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',{...riskDraft,portfolio:{...riskDraft.portfolio,version:3,risk:'invalid'}})).status,400);
+    assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...riskDraft,name:'Scope A'})).status,403);
     assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...portfolioDraft,name:'Scope A'})).status,403);
     assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...scopedDraft,name:'Scope A'})).status,403);
     const current=await (await call(editDetail,tc)).json();

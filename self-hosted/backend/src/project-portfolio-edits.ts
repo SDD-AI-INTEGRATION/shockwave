@@ -6,7 +6,7 @@ const signedAmount=z.string().regex(/^-?\d{1,15}$/).nullable();
 const label=z.string().trim().max(500);
 export const portfolioEdit=z.object({
   snapshotId:z.uuid(),version:z.number().int().min(0).max(2_147_483_646),
-  alias:label,division:label,billingStatus:label,documentStatus:label,conclusion:label,
+  alias:label,division:label,billingStatus:label,documentStatus:label,conclusion:label.optional(),risk:z.enum(["BAU","Perlu Atensi"]).optional(),
   contract:z.string().regex(/^\d{1,15}$/).nullable(),actual:signedAmount,
   months:z.array(signedAmount).length(12),
 }).strict();
@@ -25,7 +25,14 @@ export function applyPortfolioEdit<T extends {source_values:Cell[];contract_amou
   fields.months.forEach((amount,index)=>{values[12+index]=cell(amount)});
   values[25]=fields.billingStatus||null;
   values[26]=fields.documentStatus||null;
-  values[30]=fields.conclusion||null;
+  // Preserve the historical source conclusion for legacy payloads; age is
+  // calculated from project dates/status and Risk is independent.
+  if(fields.conclusion!==undefined)values[30]=fields.conclusion||null;
+  if(fields.risk!==undefined){
+    if(values.length===32){values[32]=values[31];values[31]=null;}
+    while(values.length<35)values.push(null);
+    values[34]=fields.risk;
+  }
   return {...row,source_values:values,contract_amount:fields.contract,actual_amount:fields.actual,monthly_amounts:fields.months};
 }
 
@@ -36,6 +43,6 @@ export async function savePortfolioEdit(c:PoolClient,projectId:string,edit:Edit)
   const data=[snapshotId,projectId,JSON.stringify(fields),version];
   const result=version===0
     ?await c.query('INSERT INTO project_portfolio_edits(snapshot_id,project_id,fields) SELECT $1,$2,$3 WHERE $4::int=0 ON CONFLICT DO NOTHING',data)
-    :await c.query('UPDATE project_portfolio_edits SET fields=$3,version=version+1 WHERE snapshot_id=$1 AND project_id=$2 AND version=$4',data);
+    :await c.query('UPDATE project_portfolio_edits SET fields=fields||$3::jsonb,version=version+1 WHERE snapshot_id=$1 AND project_id=$2 AND version=$4',data);
   if(!result.rowCount)throw new ConflictException('Data invoice sudah diubah. Buka ulang detail untuk memuat perubahan terbaru.');
 }

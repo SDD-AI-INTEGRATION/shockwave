@@ -76,8 +76,8 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
   }
   const askClose=()=>{if(!pending.current)close()};
   const labels={valid:'Data baru','missing-reference':'Referensi belum tersedia',invalid:'Tidak valid',duplicate:'Kemungkinan duplikat',empty:'Kosong'};
-  return <Dialog restoreFocus title="Impor Excel" close={askClose} className="project-modal project-import">
-    <div className="dialog-content fields">
+  return <Dialog restoreFocus title="Impor Excel" close={askClose} className={"project-modal project-import"+(stage==="select"?" project-import-select":"")}>
+    <div className={"dialog-content fields"+(stage==="select"?" project-import-select-content":"")}>
       {stage!=='result'&&<>
         {openPortfolio&&<FormField label="Jenis impor"><Select searchable aria-label="Jenis impor" value={mode} disabled={busy} onChange={event=>changeMode(event.target.value as ImportMode)}>
           <option value="portfolio">Master Project (Rp juta)</option>
@@ -88,11 +88,18 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
           :'Gunakan lembar Proyek untuk menambahkan proyek operasional. Nominal dalam Rupiah. Pilih file .xlsx (maks. 5 MB), lalu periksa hasil validasi sebelum menyimpan.'}</p>
         <div className="heading-actions">
           <PendingButton className="button" disabled={busy&&operation!=='template'} pending={operation==='template'?status:undefined}
-            onClick={()=>void run('template',()=>portfolio?downloadMasterProjectTemplate(portfolioYear??new Date().getFullYear()):projectImportTemplate(catalog))}>
+            onClick={()=>void run('template',()=>portfolio?downloadMasterProjectTemplate(portfolioYear??new Date().getFullYear(),catalog):projectImportTemplate(catalog))}>
             <FormatIcon format="Excel"/> {portfolio?'Unduh template Master Project':'Unduh template proyek operasional'}
           </PendingButton>
-          <label className="button file-action">{file?'Ganti file':'Pilih .xlsx (daftar-proyek.xlsx)'}<input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/></label>
+          {stage!=='select'&&<label className="button file-action">{file?'Ganti file':'Pilih .xlsx (daftar-proyek.xlsx)'}<input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/></label>}
         </div>
+        {stage==='select'&&<label className="project-import-upload file-action">
+          <span className="project-import-upload-icon" aria-hidden="true"><span className="project-action-icon upload"/></span>
+          <span className="project-import-upload-title">Pilih file Excel</span>
+          <span className="muted">Format .xlsx · Maksimal 5 MB</span>
+          <span className="button primary compact" aria-hidden="true">Pilih File</span>
+          <input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/>
+        </label>}
       </>}
       {file&&<p className="muted">{file.name} · {(file.size/1024).toLocaleString('id-ID',{maximumFractionDigits:1})} KB</p>}
       <PendingStatus hidden message={status}/>

@@ -557,11 +557,14 @@ function workbookGuide(book){
 function masterTemplateContract(book,year){
   const sheet=book.getWorksheet('Data proyek');assert.ok(sheet,'Master Project uses the Data proyek sheet');
   const headers=sheet.getRow(1).values.slice(1);
-  assert.equal(sheet.actualColumnCount,34);assert.equal(sheet.actualRowCount,1,'Master templates contain headers without invented project data');
-  assert.deepEqual(headers,phase5Fixture.headers.map((label,index)=>index===10?'Kontrak porsi '+year:label));
+  assert.equal(headers.length,35);
+  sheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)assert.ok(row.values.slice(1).every(v=>v===undefined||v===null||v===''),'Master templates contain no invented project data');});
+  assert.equal(sheet.getCell('AI2').dataValidation.type,'list');assert.equal(sheet.getCell('AI1001').dataValidation.type,'list');
+  assert.ok(book.getWorksheet('Referensi'),'Reference sheet is provided');
+  assert.deepEqual(headers,['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi '+year,'Real. Rev '+year,'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
   assert.equal(sheet.getColumn(2).numFmt,'@');
   for(const column of [9,10])assert.equal(sheet.getColumn(column).numFmt,'yyyy-mm-dd');
-  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.00');
+  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.000000');
   const guide=workbookGuide(book);assert.match(guide,/Rp juta|juta Rupiah/i,'The Master template states its million-rupiah unit');
   return {headers,formats:sheet.columns.map(column=>column.numFmt??null),guide};
 }
@@ -644,11 +647,24 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   await page.goto(surface.origin+'/#projects');
   await heading.getByRole('button',{name:'Excel',exact:true}).click();
   const currentBook=await downloadedBook(page,()=>heading.getByRole('menuitem',{name:'Unduh data proyek (.xlsx)',exact:true}).click());
-  const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet);
+  const currentSheet=currentBook.getWorksheet('Daftar Proyek');assert.ok(currentSheet,'Operational Rupiah amounts remain available alongside monitoring data');
+  const monitoringSheet=currentBook.getWorksheet('Data proyek');assert.ok(monitoringSheet,'Current Master export contains the full monitoring layout');
+  assert.deepEqual(monitoringSheet.getRow(1).values.slice(1),headerContract.headers);
+  const monitoringRows=[];monitoringSheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)monitoringRows.push(row.values.slice(1));});
+  const accessibleProjects=(await json(page,'/api/projects')).projects;
+  const projectNames=accessibleProjects.map(project=>project.name??project.detail?.name);
+  assert.deepEqual(monitoringRows.map(row=>row[2]).sort(),[...projectNames].sort(),'Monitoring export includes the same complete accessible project list as Master, including native projects retained from earlier snapshots');
+  assert.equal(new Set(monitoringRows.map(row=>row[1])).size,monitoringRows.length,'Monitoring export does not duplicate project codes');
+  const importedMonitoring=monitoringRows.find(row=>row[2]===importedName);assert.ok(importedMonitoring);
+  assert.ok(Array.from({length:14},(_,i)=>importedMonitoring[10+i]).every(v=>v===undefined||v===null||v===''),'Native finance must not be confused with report-only monitoring amounts');
+  for(const source of sourceBefore){
+    const exported=monitoringRows.find(row=>row[1]===source.project_code);assert.ok(exported,'Monitoring export includes '+source.project_code);
+    const reportAmount=value=>value===null?null:Number(value)/1_000_000;
+    assert.deepEqual(Array.from({length:14},(_,i)=>exported[10+i]??null),[source.contract_amount,source.actual_amount,...source.monthly_amounts].map(reportAmount),'Monitoring values preserve the active report and Rp juta units');
+  }
   const currentHeaders=currentSheet.getRow(1).values.slice(1);
   assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
   const currentRows=Array.from({length:currentSheet.actualRowCount-1},(_,index)=>currentSheet.getRow(index+2).values.slice(1));
-  const projectNames=(await json(page,'/api/projects')).projects.map(project=>project.name??project.detail?.name);
   assert.deepEqual(currentRows.map(row=>row[2]).sort(),projectNames.sort(),'Master Project exports the accessible operational list');
   const importedExport=currentRows.find(row=>row[2]===importedName);assert.ok(importedExport);
   assert.deepEqual([importedExport[13],importedExport[7],importedExport[8]],[123456789,34567890,23456789],'The current-project export states and preserves full Rupiah values');

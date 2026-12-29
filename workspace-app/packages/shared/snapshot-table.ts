@@ -71,7 +71,7 @@ export function snapshotDateKey(value:unknown,localized=false):number|null {
   const date=new Date(Date.UTC(year,month-1,day));
   return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day?date.getTime():null;
 }
-export function snapshotProjectAge(row:SnapshotRow,date=new Date()):'Merah'|'Kuning'|'Hijau'|'Kosong' {
+export function snapshotProjectAge(row:Pick<SnapshotRow,'source_values'>,date=new Date()):'Merah'|'Kuning'|'Hijau'|'Kosong' {
   if(snapshotOperationalCategory('status',row.source_values[24])==='Selesai')return 'Hijau';
   const key=snapshotDateKey(row.source_values[8],true);
   if(key===null)return 'Kosong';
@@ -81,7 +81,10 @@ export function snapshotProjectAge(row:SnapshotRow,date=new Date()):'Merah'|'Kun
   const age=(get('year')-start.getUTCFullYear())*12+get('month')-1-start.getUTCMonth()-(get('day')<start.getUTCDate()?1:0);
   return age>6?'Merah':age>=4?'Kuning':'Hijau';
 }
-export const snapshotAgeRisk=(row:SnapshotRow)=>snapshotProjectAge(row)==='Merah'?'Perlu Atensi' as const:'BAU' as const;
+export const snapshotAgeRisk=(row:SnapshotRow)=>{
+  const risk=String(row.source_values[34]??'').trim().toLowerCase();
+  return risk==='perlu atensi'?'Perlu Atensi' as const:risk==='bau'?'BAU' as const:snapshotProjectAge(row)==='Merah'?'Perlu Atensi' as const:'BAU' as const;
+};
 export function snapshotDateLabel(value:unknown,numeric=false):string {
   const date=snapshotDateKey(value,numeric);
   return date===null?'—':(numeric?numericDateFormatter:dateFormatter).format(date);

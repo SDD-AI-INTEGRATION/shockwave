@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
-const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql','037-document-numbering.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql','037-document-numbering.sql','038-monitoring-project-risk.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -134,5 +134,28 @@ test('G5.5 upgrade from populated migration 016 preserves cutoff rows and backfi
     const after=(await pool.query('SELECT * FROM portfolio_snapshot_rows ORDER BY snapshot_id')).rows;
     assert.deepEqual(after.map(({source_extra_values,...row})=>row),before);
     assert.ok(after.every(row=>Array.isArray(row.source_extra_values)&&!row.source_extra_values.length));
+  }finally{await pool.end();await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await db.end();}
+});
+
+test('migration 038 preserves legacy snapshot suffix and adds explicit Risk without weakening bounds',{skip:!process.env.DATABASE_URL},async()=>{
+  const db=new Pool({connectionString:process.env.DATABASE_URL});
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
+  try{
+    await db.query('CREATE SCHEMA '+schema);
+    await applyHistoricalMigrations(pool,[...oldFiles,...newFiles.filter(name=>name<'038-')]);
+    const {rows:[snapshot]}=await pool.query("INSERT INTO portfolio_snapshots(year,month,revision) VALUES(2026,12,1) RETURNING id");
+    const values=Array(32).fill(null);values[1]='QA-RISK';values[2]='QA upgrade';values[31]='Legacy weekly note';
+    const oldExtra=['Previous note','Contract note'];
+    await pool.query('INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,source_values,source_extra_values,monthly_amounts) VALUES($1,2,$2,$3,$4,ARRAY[NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL]::numeric[])',[snapshot.id,'QA-RISK',JSON.stringify(values),JSON.stringify(oldExtra)]);
+    const before=(await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows;
+    await migrate(pool);await migrate(pool);
+    assert.deepEqual((await pool.query('SELECT * FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows,before);
+    const upgraded=[...oldExtra,'BAU'];
+    await pool.query('UPDATE portfolio_snapshot_rows SET source_extra_values=$2 WHERE snapshot_id=$1',[snapshot.id,JSON.stringify(upgraded)]);
+    assert.deepEqual((await pool.query('SELECT source_extra_values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows[0].source_extra_values,upgraded);
+    await assert.rejects(pool.query('UPDATE portfolio_snapshot_rows SET source_extra_values=$2 WHERE snapshot_id=$1',[snapshot.id,JSON.stringify([...upgraded,'invalid extra'])]));
+    assert.deepEqual((await pool.query('SELECT source_extra_values FROM portfolio_snapshot_rows WHERE snapshot_id=$1',[snapshot.id])).rows[0].source_extra_values,upgraded);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM schema_migrations WHERE name='038-monitoring-project-risk.sql'")).rows[0].n,1);
   }finally{await pool.end();await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await db.end();}
 });

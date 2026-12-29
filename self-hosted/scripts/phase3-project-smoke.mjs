@@ -133,10 +133,11 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   const columns=snapshot.getByRole('button',{name:'Atur kolom',exact:true});
   await columns.click();
   const choices=page.locator('.floating-popover[aria-label="Atur kolom"]');
-  await choices.getByRole('checkbox',{name:'Alias',exact:true}).uncheck();
+  assert.equal(await choices.getByRole('checkbox',{name:'Alias',exact:true}).count(),0,'Retired Alias cannot be enabled');
+  await choices.getByRole('checkbox',{name:'Divisi',exact:true}).uncheck();
   await choices.getByRole('searchbox',{name:'Cari Atur kolom',exact:true}).press('Escape');
   await choices.waitFor({state:'hidden'});
-  assert.equal(await table.locator('th').filter({has:page.getByRole('button',{name:'Urutkan menurut Alias',exact:true})}).count(),0);
+  assert.equal(await table.locator('th').filter({has:page.getByRole('button',{name:'Urutkan menurut Divisi',exact:true})}).count(),0);
   const initialExport=await exportWorkbook();
   verifySchema(initialExport.sheet,ordered);
   for(const code of ordered){
@@ -146,7 +147,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
     assert.ok(row.getCell(10).value instanceof Date);assert.equal(row.getCell(10).value.toISOString().slice(0,10),'2027-12-31');
   }
   assert.equal(exportedRow(initialExport.sheet,'QA-V133').getCell(14).value,-0.001,'A negative residual remains a real numeric cell after export');
-  await columns.click();await choices.getByRole('checkbox',{name:'Alias',exact:true}).check();
+  await columns.click();await choices.getByRole('checkbox',{name:'Divisi',exact:true}).check();
   await choices.getByRole('searchbox',{name:'Cari Atur kolom',exact:true}).press('Escape');
   await choices.waitFor({state:'hidden'});
 

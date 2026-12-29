@@ -7,7 +7,7 @@ const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const col=(i:number)=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
 export function portfolioFixture(input:{year:number;rows:{row:number;values:(string|number|boolean|null)[]}[]}){
   const length=input.rows[0].values.length;
-  const headers=[...labels.map((h,i)=>i===10?'Kontrak porsi '+input.year:h),...(length===32?['Keterangan']:['Keterangan Minggu Lalu','Keterangan Saat Ini',...(length===34?['Catatan SPK / PKS']:[])])];
+  const headers=length===35?['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi '+input.year,'Real. Rev '+input.year,...labels.slice(12,24),'Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']:[...labels.map((h,i)=>i===10?'Kontrak porsi '+input.year:h),...(length===32?['Keterangan']:['Keterangan Minggu Lalu','Keterangan Saat Ini',...(length===34?['Catatan SPK / PKS']:[])])];
   const xmlRow=(n:number,values:(string|number|boolean|null)[])=>'<row r="'+n+'">'+values.map((v,i)=>{
     const ref=col(i)+n;
     return v===null?'':typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':typeof v==='boolean'?'<c r="'+ref+'" t="b"><v>'+Number(v)+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+escape(v)+'</t></is></c>';

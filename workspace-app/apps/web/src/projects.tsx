@@ -1,6 +1,7 @@
 import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { ColumnSortControls, useColumnSettings, useOrderedColumnSettings } from './column-settings';
+import {useDashboardColumnLayout} from './dashboard-column-layout';
 import { FilterDock } from './filter-dock';
 import { SearchableFilter, SearchableMultiSelect } from './search-select';
 import {matchesProjectMetadata,projectMetadataLabels,projectMetadataOptions,type ProjectMetadataField,type ProjectMetadataFilters} from '../../../packages/shared/project-metadata-filters';
@@ -192,12 +193,13 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     setExporting(true);
     try{
       if(kind==='template'){
-        await (await import('./project-workbook')).downloadMasterProjectTemplate(portfolioScope.importPeriod?.year??new Date().getFullYear());
+        await (await import('./project-workbook')).downloadMasterProjectTemplate(portfolioScope.importPeriod?.year??new Date().getFullYear(),catalog);
         return;
       }
       if(import.meta.env.MODE==='self-hosted'){
         const workbook=await import('./project-workbook');
-        if(financeAccess)await workbook.downloadProjectRows(filtered);
+        if(financeAccess&&!dashboard&&portfolioScope.detailContext)await workbook.downloadMasterProjectTemplate(portfolioScope.detailContext.period.year,catalog,filtered,portfolioScope.detailContext.rows);
+        else if(financeAccess)await workbook.downloadProjectRows(filtered);
         else await workbook.downloadOperationalProjectRows(filtered);
         return;
       }
@@ -254,12 +256,13 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     </div>},
   ];
   const fallbackDefaults=defaultDashboardColumns.map(id=>id==='detail'?'open':id==='note'?'current-week':id);
-  const adminColumns=useOrderedColumnSettings(fallbackColumns,['number','name','open'],fallbackDefaults,userId,'projects');
+  const dashboardLayout=useDashboardColumnLayout(userId);
+  const adminColumns=useOrderedColumnSettings(fallbackColumns.map(column=>({...column,label:dashboardLayout.label(column.id,column.label)})),['number','name','open'],fallbackDefaults,userId,'projects');
   const conclusionByProject=new Map(portfolioScope.detailContext?.rows.map(row=>[row.project_id,snapshotConclusionClass(row.source_values[30])]));
   // Preserve operational master rows, joining only workbook data already gated by finance access and project authorization.
   const masterWorkbookRows=new Map<string,SnapshotRow>();
   if(financeAccess)for(const row of portfolioScope.detailContext?.rows??[]){if(row.project_id&&!masterWorkbookRows.has(row.project_id))masterWorkbookRows.set(row.project_id,row)}
-  const masterWorkbookColumns=financeAccess?snapshotTableColumns({openDetail:()=>{},linkedAvailable:()=>false,year:portfolioScope.detailContext?.period.year,admin:true}).filter(column=>['alias','division','contract','actual','docs','conclusion','project-risk','contract-note'].includes(column.id)||column.id.startsWith('invoice-')):[];
+  const masterWorkbookColumns=financeAccess?snapshotTableColumns({openDetail:()=>{},linkedAvailable:()=>false,year:portfolioScope.detailContext?.period.year,admin:true}).filter(column=>['division','contract','actual','docs','conclusion','project-risk','contract-note'].includes(column.id)||column.id.startsWith('invoice-')):[];
   const masterColumns:Column<ProjectRow>[]=[
     columns.find(column=>column.id==='number')!,
     {id:'name',label:dashboardProjectLabels.name,className:'col-project',sortable:true,render:p=><button className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button>},
@@ -378,9 +381,9 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
         {hasFilters&&<Button type="button" className="subtle-button" onClick={clear}>Reset filter</Button>}
       </div></div>}
       {dashboard&&!scopedDashboard&&<>{dashboardFilters}{adminDashboard?<div className="project-table-toolbar">
-        <ColumnSortControls columns={adminColumns.visible} sort={list.sort} change={sort=>updateList({...list,sort,page:1})}/>{adminColumns.control}
+        <ColumnSortControls columns={adminColumns.visible} sort={list.sort} change={sort=>updateList({...list,sort,page:1})}/>{adminColumns.control}<Button type="button" className="button" disabled={!dashboardLayout.customized} onClick={dashboardLayout.reset}>Reset lebar kolom</Button>
       </div>:columnSettings.control}</>}
-      <DataTable rows={dashboard?filtered:masterRows} dashboardControls={adminDashboard||!dashboard} moveColumn={adminDashboard?adminColumns.move:dashboard?undefined:masterColumnSettings.move} columns={adminDashboard?adminColumns.visible:dashboard?columnSettings.visible:masterColumnSettings.visible} rowKey={row=>row.id} rowClass={dashboard?undefined:row=>conclusionByProject.get(row.id)??''} onRowClick={openOperationalDetail} state={list}
+      <DataTable rows={dashboard?filtered:masterRows} columnLayout={dashboard&&adminDashboard?dashboardLayout:undefined} dashboardControls={adminDashboard||!dashboard} moveColumn={adminDashboard?adminColumns.move:dashboard?undefined:masterColumnSettings.move} columns={adminDashboard?adminColumns.visible:dashboard?columnSettings.visible:masterColumnSettings.visible} rowKey={row=>row.id} rowClass={dashboard?undefined:row=>conclusionByProject.get(row.id)??''} onRowClick={openOperationalDetail} state={list}
         stickyHeader onStateChange={table=>updateList({...list,...table})}
         empty={<><FolderOpen size={26}/><strong>{currentProjects.length?(query?'Proyek tidak ditemukan':'Tidak ada proyek yang sesuai'):'Belum ada proyek'}</strong>
           <span>{currentProjects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
@@ -479,7 +482,7 @@ function ProjectFacts({title, facts}: {title:string;facts:Array<[string,ReactNod
   </section>;
 }
 
-export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, canEditWeeklyNotes=canManage, close, navigate, saved, snapshot, dashboard=false, whole=false, financeDetail=false,scopedFinanceEdit=false}: {
+export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, canEditWeeklyNotes=canManage, close, navigate, saved, snapshot, dashboard=false, whole=false, financeDetail=false,scopedFinanceEdit=false,directEdit=false}: {
   project:ProjectRow;
   ordered:ProjectRow[];
   catalog?:ProjectCatalog;
@@ -491,7 +494,7 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
   snapshot?:{row:SnapshotRow;period:SnapshotHeader}|null;
   dashboard?:boolean;
   whole?:boolean;
-  financeDetail?:boolean;scopedFinanceEdit?:boolean;
+  financeDetail?:boolean;scopedFinanceEdit?:boolean;directEdit?:boolean;
 }) {
   const formatAmount=(value:number|bigint|string|null)=>dashboard?dashboardRupiah(value,whole):rupiahJuta(value);
   const [draft,setDraft] = useState<ProjectDraft|null>(null);
@@ -554,7 +557,15 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
     else identity.current?.focus({preventScroll:true});
   },[editing,project.id]);
 
+  const autoStarted=useRef(false);
+  useEffect(()=>{
+    if(!directEdit||autoStarted.current||!canManage||!catalog||(financeDetail&&!portfolioResult)||(scopedFinanceEdit&&!scopeFields)||portfolioResult?.error)return;
+    autoStarted.current=true;
+    setProjectCode(project.code??'');setSubpillar(project.sub);baseline.current=projectDraft(project);setDraft(baseline.current);
+  },[directEdit,canManage,catalog,financeDetail,portfolioResult,scopedFinanceEdit,scopeFields,project]);
+
   function toView() {
+    if(directEdit){close();return;}
     baseline.current=null;
     weeklyBaseline.current=null;
     setWeeklyDraft(null);
@@ -620,7 +631,7 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
     }}>Ubah keterangan mingguan</Button>}
   </section>;
 
-  return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing?'Ubah detail proyek':'Detail proyek'} className={'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
+  return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing||directEdit?'Ubah detail proyek':'Detail proyek'} className={directEdit||editing&&!weeklyDraft?'project-modal project-edit-modal':'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
     {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
       <div className="dialog-content fields">
         <h3>{detail.name}</h3><p className="muted">Perubahan disimpan pada proyek operasional, tanpa mengubah file Excel atau arsip workbook.</p>
@@ -638,7 +649,7 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
         </fieldset>}
         <ProjectFields showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
-        {record&&<ProjectPortfolioFields record={record} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
+        {record&&<ProjectPortfolioFields record={record} projectStart={draft.start} projectStatus={draft.status} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions project-drawer-footer">
@@ -646,7 +657,10 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
           <PendingStatus hidden message={busy?'Menyimpan perubahan…':undefined}/>
           <PendingButton className="button primary" pending={busy?'Menyimpan perubahan…':undefined}>Simpan perubahan</PendingButton>
       </div>
-    </form> : <>
+    </form> : directEdit?<><div className="dialog-content fields">
+      {portfolioResult?.error?<ErrorBox message={portfolioResult.error}/>:scopedRecord?.error?<ErrorBox message={scopedRecord.error}/>:!canManage?<ErrorBox message="Anda tidak memiliki izin ubah detail proyek."/>:<PendingStatus message="Memuat form detail proyek."/>}
+      {(portfolioResult?.error||scopedRecord?.error)&&<Button type="button" className="button" onClick={()=>{setPortfolioResponse(undefined);setScopedEdit(undefined);setPortfolioAttempt(n=>n+1)}}>Muat ulang</Button>}
+    </div><div className="dialog-actions"><Button type="button" className="button" onClick={close}>Batal</Button></div></>:<>
       <div className="dialog-content project-detail motion-project-mode">
         <div className="muted" role="status">{savedId===project.id&&'Detail proyek diperbarui.'}</div>
         <div className="project-identity" key={project.id}><div className="detail-tags">
