@@ -64,3 +64,38 @@ export function weeklyIntent(q:string){
   if(/kualitatif|analisis perkembangan|stagnan/.test(q))return 'analysis';
   return 'compare';
 }
+
+const topics={
+  ba:/\bba\b|berita acara(?! serah terima)/i,
+  bast:/\bbast\b|serah terima/i,
+  invoice:/invoice|faktur/i,
+  billing:/penagihan|tagihan|billing|ditagih/i,
+  payment:/pembayaran|dibayar|lunas|pelunasan/i,
+  testing:/\buat\b|pengujian|testing|uji terima/i,
+  access:/akses|vpn|izin masuk/i,
+  delivery:/implementasi|deployment|go.live|rilis/i,
+  procurement:/pengadaan|vendor|pemasok/i
+};
+type Topic=keyof typeof topics;
+const keys=Object.keys(topics) as Topic[];
+export function businessIntent(q:string){
+  if(/direksi|pimpinan|bahan rapat manajemen|briefing manajemen/.test(q))return 'board';
+  if(/stagn|jalan di tempat|(?:tidak|belum|tanpa|nggak|ga )[^.]{0,24}(?:perkembangan|kemajuan|progres bertambah)|progres(?:nya)? (?:tetap|mandek)/.test(q))return 'flat';
+  if(/follow[ -]?up|prioritas(?:kan)? pekerjaan|perlu (?:saya )?(?:kejar|tindak lanjuti)|harus saya kerjakan/.test(q))return 'actions';
+  if(/kualitatif|kendala aktual|ringkasan eksekutif|rekomendasi mingguan|histori |riwayat |top \d/.test(q))return '';
+  if(topics.ba.test(q)&&topics.billing.test(q)&&/selesai|done|rampung|tuntas/.test(q))return 'collection';
+  if(/cari|telusuri|mana|status|temukan|bukti|terkait|tampilkan|daftar|sudah|belum/.test(q)&&keys.some(k=>topics[k].test(q)))return 'search';
+  return '';
+}
+export function findTopic(q:string){
+  return keys.filter(k=>topics[k].test(q));
+}
+export function matchEvidence(topic:Topic,s:string){return topics[topic].test(s)}
+export function baDone(s:string){
+  return s.split(/[.,;\n]/).some(part=>topics.ba.test(part)&&!/\b(belum|tidak|batal|gagal)\b/i.test(part)&&
+    /\b(ba|berita acara)\b.{0,45}\b(done|selesai|rampung|diterima|didapatkan|disetujui|ditandatangani|tuntas)\b/i.test(part));
+}
+export function collectionStage(prev:string,now:string){
+  if(!topics.billing.test(now)||/belum (?:ada |proses )?penagihan|(?:penagihan|tagihan) (?:sudah )?(selesai|lunas)|\bsudah (?:dibayar|lunas)\b/i.test(now))return '';
+  return baDone(now)?'BA selesai dan penagihan disebut bersama':baDone(prev)?'BA periode lalu, konfirmasi kesamaan termin':'';
+}
