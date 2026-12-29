@@ -169,8 +169,11 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
               <p className="q">{t.question}</p>
               <div className="a">
                 <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.answer}</p>
-                {t.file && <button className="secondary" onClick={() =>
-                  downloadAssistantFile(t.file!).catch((failure) => setError(failure.message))}>Unduh {t.file.format}</button>}
+                {t.file && ([t.file.format, "PDF", "Excel", "Word", "CSV"] as const)
+                  .filter((format, index, list) => list.indexOf(format) === index)
+                  .map(format => <button key={format} className="secondary" onClick={() =>
+                    downloadAssistantFile({ paper: t.file!.paper, format }).catch((failure) => setError(failure.message))}>
+                    Unduh {format}</button>)}
                 <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} </small>
                 {!!t.sources.length && <details><summary>Sumber konteks ({t.sources.length} proyek)</summary><small>{t.sources.join(", ")}</small></details>}
                 {t.coverage && <small>Cakupan analisis: {t.coverage.selected} dari {t.coverage.accessible} proyek yang dapat diakses.</small>}
