@@ -1313,9 +1313,10 @@ try {
   const rankingXml=unzipSync(await buffer(await rankingFile.createReadStream()));
   assert.ok(Object.keys(rankingXml).filter(k=>k.startsWith('xl/')&&k.endsWith('.xml')).some(k=>strFromU8(rankingXml[k]).includes(rankingCode)));
   const rankingValue=await rankingTable.locator('tbody tr td').nth(2).innerText();
-  assert.match(rankingValue,/%$/);
+  const percentage = /^(\d+)(?:,(\d+))?%$/.exec(rankingValue.trim());
+  assert.ok(percentage, 'Expected a formatted progress percentage');
   const sheetXml=strFromU8(rankingXml['xl/worksheets/sheet1.xml']);
-  const rawProgress=Number(rankingValue.replace('%','').replace(',','.'))/100;
+  const rawProgress = Number(percentage[1] + '.' + (percentage[2] ?? '0')) / 100;
   assert.ok(sheetXml.includes('<v>'+rawProgress+'</v>'),'Excel must store the displayed progress as a number');
   assert.ok(Object.keys(rankingXml).some(key=>key.startsWith('xl/media/')),'Excel chart missing');
   for(const format of ['Word','PDF']){

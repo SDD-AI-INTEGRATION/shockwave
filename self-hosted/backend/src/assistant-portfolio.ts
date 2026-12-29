@@ -62,7 +62,10 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
     const raw=rights.operations&&(audit||history||stale)?logsOf(e??{}):[];
     const dated=raw.filter(l=>isoDay(l.date)&&l.date<=today);
     const future=raw.filter(l=>isoDay(l.date)&&l.date>today).length;
-    const logs=dated.filter(l=>!sampleEntry(l.activity+' '+l.result)&&!(shape.seeded&&'legacy' in l&&l.legacy));
+    const logs = dated.filter(entry => {
+      const seededLegacy = shape.seeded && ('legacy' in entry) && entry.legacy;
+      return !seededLegacy && !sampleEntry(entry.activity + ' ' + entry.result);
+    });
     const suspect=dated.length-logs.length;
     const wbsStart=e?.opStart||p.start_date;
     const week=e?.opStart?Math.min(600,Math.floor((Date.parse(today)-Date.parse(wbsStart))/(day*7))):p.week;

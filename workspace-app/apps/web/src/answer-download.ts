@@ -107,7 +107,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     }
     for(const b of blocks){
       if(b.kind!=='row')subtotal();
-      if(b.kind==='title'){banner(b.cells[0],'FF284B6B',11);continue}
+      if(b.kind==='title'){banner(b.cells[0],'FF284B6B',11);continue;}
       const r=sheet.addRow(b.cells);
       if(b.kind==='note')sheet.mergeCells(r.number,1,r.number,width);
       r.height=Math.min(400,23+Math.floor(Math.max(...b.cells.map((v,i)=>v.length/(b.kind==='note'?82:i===1?40:21))))*15);
@@ -142,7 +142,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     if(chart)children.push(new Paragraph({children:[new ImageRun({type:'png',data:Uint8Array.from(atob(chart.image.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:600,height:chart.height/2}})]}));
     for(let i=0;i<blocks.length;i++){
       const b=blocks[i];
-      if(b.kind==='note'||b.kind==='title'){children.push(para(b.cells[0],b.kind==='title'?24:20,b.kind==='title'));continue}
+      if(b.kind==='note'||b.kind==='title'){children.push(para(b.cells[0],b.kind==='title'?24:20,b.kind==='title'));continue;}
       const rows:InstanceType<typeof TableRow>[]=[];
       do{
         const row=blocks[i],head=row.kind==='header';
@@ -169,7 +169,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     pdf.text(stamp,width+36,29,{align:'right'});y=66;
   }
   page();
-  if(chart){pdf.addImage(chart.image,'PNG',36,y,600,chart.height/2);y+=chart.height/2+12}
+  if(chart){pdf.addImage(chart.image,'PNG',36,y,600,chart.height/2);y+=chart.height/2+12;}
   let header:Block|undefined;
   function draw(block:Block){
     const head=block.kind==='header',section=block.kind==='title',w=width/block.cells.length;
@@ -178,7 +178,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     const chunks=block.cells.map(v=>pdf.splitTextToSize(v.replace(/→/g,'->'),w-12) as string[]);
     const total=Math.max(1,...chunks.map(c=>c.length));
     for(let offset=0;offset<total;){
-      if(y+Math.min(total-offset,12)*14+12>554){page();if(block.kind==='row'&&header)draw(header);font()}
+      if(y+Math.min(total-offset,12)*14+12>554){page();if(block.kind==='row'&&header)draw(header);font();}
       const take=Math.max(1,Math.min(total-offset,Math.floor((554-y-12)/14))),height=take*14+10;
       pdf.setFillColor(head?'#007e83':section?'#d9eaf3':'#f5f8fa');pdf.rect(36,y,width,height,'F');
       pdf.setTextColor(head?'#ffffff':'#153457');
@@ -186,7 +186,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
       offset+=take;y+=height+2;
     }
   }
-  for(const b of blocks){if(b.kind!=='row')header=b.kind==='header'?b:undefined;draw(b)}
-  for(let i=1;i<=pdf.getNumberOfPages();i++){pdf.setPage(i);pdf.setFontSize(9);pdf.setTextColor('#536779');pdf.text('Tanya Asisten   /   '+i+'  dari  '+pdf.getNumberOfPages(),36,575)}
+  for(const b of blocks){if(b.kind!=='row')header=b.kind==='header'?b:undefined;draw(b);}
+  for(let i=1;i<=pdf.getNumberOfPages();i++){pdf.setPage(i);pdf.setFontSize(9);pdf.setTextColor('#536779');pdf.text('Tanya Asisten   /   '+i+'  dari  '+pdf.getNumberOfPages(),36,575);}
   downloadFile(pdf.output('blob'),name+'.pdf');
 }
