@@ -131,3 +131,23 @@ test('executive summary uses authorized signals, suppresses sample text and miss
   assert.match(result.answer,/tiket akses/);
   assert.doesNotMatch(result.answer,/Contoh data|123.456.789/);
 });
+test('weekly prompts choose different evidence, analysis, comparisons and actions',()=>{
+  const data=new Map([['1',{lastWeek:'BA sirkulir',currentWeek:'BA sudah selesai, proses penagihan'}]]);
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,projects.slice(1,3),data,admin,date).answer;
+  const outputs=['Bandingkan keterangan minggu lalu dan minggu ini','Analisis kualitatif seluruh proyek','Identifikasi kendala aktual dan rekomendasi','Analisis kualitatif berdasarkan keterangan minggu ini dan Logbook'].map(run);
+  assert.equal(new Set(outputs).size,4);
+  assert.match(outputs[0],/BA sirkulir.*Perkembangan positif/);
+  assert.match(outputs[1],/Tahap penagihan/);
+  assert.match(outputs[2],/Kendala dan tindakan.*[\s\S]*dokumen penagihan/);
+  assert.match(outputs[3],/Logbook terakhir.*WBS dan progres/);
+  assert.match(outputs[2],/0 dari 1 proyek/);
+  assert.match(outputs[2],/1 proyek belum dapat dinilai/);
+  assert.match(run('Diagnosis progres'),/WBS kosong/);
+});
+test('no eligible KPI denominator and no replacement of verified zero',()=>{
+  const result=portfolioResult(parsePortfolio('KPI keterlambatan')!,[projects[0]],extras,admin,date);
+  assert.match(result.answer,/KPI belum dapat dihitung/);
+  assert.doesNotMatch(result.answer,/0 dari 0/);
+  const diagnostic=portfolioResult(parsePortfolio('Validasi sumber')!,[projects[0]],extras,admin,date);
+  assert.match(diagnostic.answer,/WBS workspace 0%/);
+});

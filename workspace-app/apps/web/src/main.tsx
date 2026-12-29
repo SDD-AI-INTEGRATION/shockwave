@@ -552,7 +552,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
-        const portfolio=/ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
+        const portfolio=/diagnosis progres|progres terverifikasi|kendala mingguan|tindak lanjut mingguan|rekomendasi mingguan|identifikasi kendala|analisis perkembangan|ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
         documentReply=portfolio?null:mom??assistantReportReply(text,projects);
         if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
         const search=/^cari proyek:\s*(.+)/i.exec(text);
@@ -563,7 +563,17 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:intent?.question??text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      let message=intent?.question??text;
+      const follow=/^(?:lalu |terus |jadi )?(?:apa (?:saja )?)?(?:rekomendasi(?:nya)?|tindak lanjut(?:nya)?|kendalanya|bagaimana tindak lanjutnya|apa yang harus dilakukan|mana yang perlu diprioritaskan|bagaimana dengan logbook)(?: apa)?[?.! ]*$/i;
+      if(!attachments.length&&previous&&!previous.mine&&!previous.noExport&&follow.test(message)){
+        const prior=[...messages].reverse().find(m=>m.mine&&!follow.test(m.text));
+        if(prior&&!prior.files?.length&&/minggu|pekan|kualitatif|kendala|eksekutif|progres|wbs|logbook|\b(?:P\d+|C\d{3}-\d+)\b/i.test(prior.text)){
+          const scope=prior.text.match(/\b(?:P\d+|C\d{3}-\d+|aktif|selesai|infra(?:struktur)?|managed services?|software development|tahun ini|20\d\d)\b/gi)??[];
+          message=(/logbook/i.test(message)?'Analisis kualitatif dengan Logbook': 'Rekomendasi mingguan berdasarkan kendala aktual')+' '+scope.join(' ');
+          documentReply=null;
+        }
+      }
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
       setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
       if(intent && !result.noExport && result.text.trim() && !result.reportChoices && !result.weeklyExport && !result.revenueExport && !result.mom){
         try{await (await import('./answer-download')).downloadAnswer(result.text,result.references||[],intent.format)}
