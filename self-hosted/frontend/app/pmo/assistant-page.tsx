@@ -90,7 +90,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
             model:model||undefined,question:intent?.question ?? q,project_id:projectId||null,
-            history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
+            history:turns.filter(t=>!['document','portfolio','insufficient','guardrail'].includes(t.mode)).slice(-4).flatMap(t=>[
               {role:'user',content:t.question.slice(0,2000)},
               {role:'assistant',content:t.answer.slice(0,2000)},
             ]),

@@ -28,17 +28,23 @@ function previous(o:Operations|undefined,w:number){
   return [metrics(o,w-1).actual,metrics(o,w).actual];
 }
 export function parsePortfolio(raw:string){
-  const q=raw.split('\nBerikan isi jawaban')[0].toLowerCase();
+  const q=raw.split('\nBerikan isi jawaban')[0].toLowerCase()
+    .replace(/\b(pekan lalu|minggu sebelumnya)\b/g,'minggu lalu')
+    .replace(/\b(nol persen)\b/g,'0%')
+    .replace(/\b(akan habis|mau habis|segera habis)\b/g,'segera berakhir')
+    .replace(/\b(tidak ada update|belum diupdate|belum di update)\b/g,'belum diperbarui')
+    .replace(/\b(diperbarui|update)\s+(?:selama\s+)?(\d+)\s+minggu\b/g,(_,term:string,n:string)=>term+' '+Number(n)*7+' hari')
+    .replace(/\b(\d+)\s*persen\b/g,'$1%');
   const limit=Number(/\b(?:top|peringkat)\s*(\d+)\b/.exec(q)?.[1]);
   const compare=/banding|komparasi|performa/.test(q)&&/pilar/.test(q);
   const decline=/turun|penurunan|menurun/.test(q)&&/minggu|pekan/.test(q);
   const stale=/belum|tidak/.test(q)&&/update|diperbarui|diperbaharui|pembaruan/.test(q);
-  const months=Number(/(\d+)\s*bulan/.exec(q)?.[1]??0);
+  const months=Number(/(\d{1,3})\s*bulan/.exec(q)?.[1]??0);
   const threshold=/di bawah|dibawah|kurang dari|</.test(q)?Number(/(\d+)\s*%/.exec(q)?.[1]):undefined;
   const due=/berakhir|tenggat|jatuh tempo|deadline/.test(q);
   const risk=/gagal selesai|tidak selesai tepat|berpotensi terlambat/.test(q);
   const history=/histori logbook|riwayat logbook|riwayat wbs/.test(q);
-  if(!limit&&!compare&&!decline&&!stale&&!risk&&!history&&!(months&&/\b0\s*%/.test(q))&&!(due&&threshold!==undefined))return null;
+  if(!limit&&!compare&&!decline&&!stale&&!risk&&!history&&!(months&&/\b0\s*%/.test(q))&&!Number.isFinite(threshold))return null;
   return {q,limit,compare,decline,stale,months,threshold,due,risk,history};
 }
 export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfolio>>,projects:ProjectHealth[],extras:Map<string,Extra>,rights:Rights,today:string){
@@ -68,6 +74,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
     lines.push('**'+title+'**','| '+headers.join(' | ')+' |','| '+headers.map(()=>'---').join(' | ')+' |',
       ...values.map(row=>'| '+row.map(c=>c.replace(/[|\r\n]/g,' ')).join(' | ')+' |'));
   };
+  if(limit&&Number.isFinite(threshold))rows=rows.filter(r=>r.p.progress<(threshold??100));
   if(!rows.length)return fail('Tidak ada proyek yang cocok dalam '+projects.length+' proyek yang diizinkan. Periksa cakupan dan klasifikasi pilar.');
   if(compare){
     table('Perbandingan pilar '+year+' · proyek yang periodenya beririsan dengan tahun tersebut',['Pilar','Total','Aktif','Selesai','Terlambat','Rata-rata progres'],
@@ -79,7 +86,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   }else if(limit){
     const explicit=/kontrak|porsi|revenue|pendapatan|progres|risiko|terlama/.test(q)&&!q.includes('semua');
     const money=explicit?/kontrak|porsi|revenue|pendapatan/.test(q):!delayed;
-    function rank(label:string,unit:string,get:(r:typeof rows[number])=>number|string|null|undefined,asc=false){
+    function rank(label:string,unit:string,get:(r:typeof rows[number])=>number|string|null|undefined,asc=/terendah|terkecil|paling kecil/.test(q)){
       const sorted=rows.flatMap(r=>{
         const value=get(r);
         return value==null||String(value).trim()===''||!Number.isFinite(Number(value))?[]:[{p:r.p,n:Number(value)}];
@@ -114,10 +121,11 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
       if(stale)return updated&&Date.parse(today)-Date.parse(updated)>=days*day;
       if(history)return true;
       if(risk)return p.days_late>0||p.days_to_end<=days&&p.progress<100||rights.operations&&Number(p.deviation)<0||rights.risks&&p.risks.high>0;
+      if(!due&&threshold!==undefined)return p.progress<threshold;
       if(due)return p.days_to_end>=0&&p.days_to_end<=days&&p.progress<(threshold??100);
       return p.start_date<=cutoff.toISOString().slice(0,10)&&p.progress===0;
     });
-    const title=decline?'Penurunan progres WBS antarpekan':stale?'Tanpa pembaruan minimal '+days+' hari':history?'Riwayat Logbook dan WBS':risk?'Indikasi risiko jadwal, bukan prediksi pasti':due?'Aktif · tenggat dalam '+days+' hari':'Aktif · progres 0% minimal '+months+' bulan';
+    const title=decline?'Penurunan progres WBS antarpekan':stale?'Tanpa pembaruan minimal '+days+' hari':history?'Riwayat Logbook dan WBS':risk?'Indikasi risiko jadwal, bukan prediksi pasti':due?'Aktif · tenggat dalam '+days+' hari':threshold!==undefined?'Aktif · progres di bawah '+threshold+'%':'Aktif · progres 0% minimal '+months+' bulan';
     if(unknown)lines.push(unknown+' proyek dengan data pembanding atau pembaruan tidak lengkap.');
     if(!selected.length)return fail([title,'Tidak ada kecocokan yang dapat dikonfirmasi. Data yang kosong tidak membuktikan semua proyek aman.',...lines].join('\n'));
     table(title,['Kode','Proyek','Progres','Target','Keterangan'],selected.map(({p,e,pair,updated})=>{
