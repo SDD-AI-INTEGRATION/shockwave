@@ -1306,7 +1306,7 @@ try {
   await page.getByLabel('Pesan',{exact:true}).fill('Top 5 proyek progres tertinggi dan buatkan Excel');
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
   const rankingFile=await rankingDownload;
-  assert.equal(rankingFile.suggestedFilename(),'Shockwave-Jawaban.xlsx');
+  assert.match(rankingFile.suggestedFilename(),/^Shockwave-Top-5-Progres-\d{4}-\d{2}-\d{2}\.xlsx$/);
   const rankingTable=page.getByRole('log').locator('.chat-message:not(.mine)').last().getByRole('table');
   const rankingCode=await rankingTable.locator('tbody tr td').first().innerText();
   assert.ok(rankingCode.trim());
@@ -1314,8 +1314,26 @@ try {
   assert.ok(Object.keys(rankingXml).filter(k=>k.startsWith('xl/')&&k.endsWith('.xml')).some(k=>strFromU8(rankingXml[k]).includes(rankingCode)));
   const rankingValue=await rankingTable.locator('tbody tr td').nth(2).innerText();
   assert.match(rankingValue,/%$/);
-  const sharedXml=strFromU8(rankingXml['xl/sharedStrings.xml']);
-  assert.ok(sharedXml.includes(rankingValue),'Excel must include the percentage displayed in chat');
+  const sheetXml=strFromU8(rankingXml['xl/worksheets/sheet1.xml']);
+  const rawProgress=Number(rankingValue.replace('%','').replace(',','.'))/100;
+  assert.ok(sheetXml.includes('<v>'+rawProgress+'</v>'),'Excel must store the displayed progress as a number');
+  assert.ok(Object.keys(rankingXml).some(key=>key.startsWith('xl/media/')),'Excel chart missing');
+  for(const format of ['Word','PDF']){
+    const next=page.waitForEvent('download');
+    await page.getByLabel('Pesan',{exact:true}).fill('Buatkan '+format+'-nya');
+    await page.getByRole('button',{name:'Kirim',exact:true}).click();
+    const out=await next;
+    const bytes=await buffer(await out.createReadStream());
+    assert.ok(out.suggestedFilename().startsWith('Shockwave-Top-5-Progres-'));
+    if(format==='Word'){
+      const files=unzipSync(bytes);
+      assert.ok(strFromU8(files['word/document.xml']).includes(rankingCode));
+      assert.ok(Object.keys(files).some(key=>key.startsWith('word/media/')));
+    }else{
+      assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+      assert.ok(bytes.toString('latin1').includes(rankingCode));
+    }
+  }
   const revenueRequests=[];
   const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);

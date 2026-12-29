@@ -80,3 +80,23 @@ test('logbook activities and WBS are different reports and do not disclose attac
   assert.match(wbs.answer,/Setup.*100%.*100%.*0%.*-100%/);
   assert.doesNotMatch(wbs.answer,/PIC A/);
 });
+test('dated logbook excludes future activity and converts legacy HTML to plain text',()=>{
+  const entries=[{date:'2026-12-12',activity:'<b>Review</b>',result:'<p>OK &amp; valid</p><script>unsafe()</script>'},
+    {date:'2027-03-13',activity:'Future signing',result:'later'}];
+  const data=new Map([['1',{books:[{week:1,entries}]}]]) as unknown as Parameters<typeof portfolioResult>[2];
+  const run=()=>portfolioResult(parsePortfolio('riwayat logbook')!,[projects[1]],data,admin,date);
+  const result=run();
+  assert.match(result.answer,/OK & valid/);
+  assert.match(result.answer,/1 entri bertanggal/);
+  assert.doesNotMatch(result.answer,/unsafe|Future signing|<p>|<b>/);
+  entries.shift();
+  assert.equal(run().mode,'insufficient');
+});
+test('template matches and conflicting periods are flagged and not treated as actuals',()=>{
+  const items=['Kick-off meeting and team mobilization','Project charter and work plan','Business requirements analysis (BRD)'].map(name=>({name,w:100/3,actual:{0:0,13:100}}));
+  const data=new Map([['1',{bookStart:'2026-03-01',status:'Close',workspace:{phases:[{items}]}}]]);
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,[projects[1]],data,admin,date);
+  assert.match(run('rekonsiliasi proyek').answer,/Periode workbook berbeda.*Indikasi data contoh/);
+  assert.equal(run('riwayat WBS').mode,'insufficient');
+  assert.match(run('audit progres').answer,/0\/1/);
+});
