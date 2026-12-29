@@ -32,7 +32,7 @@ import { useWeeklyLogbook, WeeklyLogbook } from './weekly-logbook';
 import { OperationsArchive, type OperationsArchiveLocation } from './operations-archive';
 import './operations-detail.css';
 import './operations-report-ui.css';
-import { OperationsProjectDetail } from './operations-project-detail';
+import { OperationsProjectDetail, useScopedOperationsDetail } from './operations-project-detail';
 
 type Kind = 'assignment'|'risk'|'mom';
 type DocData = {
@@ -790,6 +790,10 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const [reportWeekSettled,setReportWeekSettled]=useState(false);
   const [reportLayout,setReportLayout]=useState<DocumentLayout>({...defaultLayout,showLogo:false});
   const [tab,setTab]=useState(()=>{if(reportProjectId)return initialTab;const saved=sessionStorage.getItem('ops-tab');return operationTabs.some(({id})=>id===saved)?saved!:'detail'});
+  const readScopedNotes=Boolean(tab==='report'&&selected&&own(project)&&user.assignedWorkbookAccess&&!user.financeAccess&&!user.workspaceAdmin&&canEditProject);
+  const scopedReportDetail=useScopedOperationsDetail(selected,readScopedNotes);
+  const reportProjectNotes=scopedReportDetail?.detail?.weeklyNotes??selected?.weeklyNotes;
+  const reportNotesLoading=readScopedNotes&&!scopedReportDetail;
   const [height,setHeight]=useState(780);
   const {items:records,setItems:setRecords,loading:recordsLoading,error:recordsError,retry:retryRecords}
     =useLoadingList<Saved<Record<string,unknown>>>('/documents/operations');
@@ -802,13 +806,18 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   const frameKey=project+'/'+tab+'/'+frameAttempt;
   const editorReady=readyFrame===frameKey;
   const editorFailed=failedFrame===frameKey;
-  const editorAvailable=Boolean(tab!=='detail'&&selected&&!recordsLoading&&!recordsError);
   const [pending,setPending]=useState<null|{project:string; data:Record<string,unknown>}>(null);
   const pendingRef=useRef<typeof pending>(null);
   const [metrics,setMetrics]=useState<Metrics|null>(null);
   const [weightStatus,setWeightStatus]=useState<{frame:string;total:number;balanced:boolean}>();
   const canEditPlan=writable&&own(project);
-  const weightLocked=canEditPlan&&weightStatus?.frame===frameKey&&!weightStatus.balanced;
+  const invalidDraft=Boolean(pending?.project===project&&!operationWeights(pending.data).balanced);
+  const weightLocked=canEditPlan&&(invalidDraft||weightStatus?.frame===frameKey&&!weightStatus.balanced);
+  const storedProject=plan?.data?.project as {start?:string;end?:string}|undefined;
+  const validPlan=Boolean(plan?.data?.version===2&&operationWeights(plan.data).balanced&&Date.parse(storedProject?.end??'')>Date.parse(storedProject?.start??''));
+  const reportWithoutPlan=Boolean(tab==='report'&&selected&&!recordsLoading&&!recordsError&&(!validPlan||invalidDraft));
+  const reportReason=invalidDraft?'Bobot WBS belum mencapai tepat 100%. Simpan WBS yang valid agar perhitungan laporan tersedia.':'WBS atau linimasa yang valid belum tersedia. Kurva S, Gantt, dan progres berbobot akan ditampilkan setelah rencana dilengkapi.';
+  const editorAvailable=Boolean(tab!=='detail'&&selected&&!recordsLoading&&!recordsError&&!reportWithoutPlan);
 
   const [template,setTemplate]=useState<string>(()=>templateFor(allProjects.find(p=>p.id===project)));
   const [reportPreview,setReportPreview]=useState(false);
@@ -823,14 +832,16 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     pendingRef.current=null;
     setPending(null);
   });
-  const reportName='Laporan-Mingguan-'+(selected?.code||project)+'-W'+(metrics?.week??0);
   const timeline=selected&&!recordsLoading&&!recordsError?logbookTimeline(plan?.data):undefined;
   const baseLogbookWeek=tab==='detail'?timeline?.currentWeek:tab==='report'?requestedWeek??(reportWeekSettled?metrics?.week:timeline?.currentWeek)??timeline?.currentWeek:undefined;
   const logbook=useWeeklyLogbook(project,baseLogbookWeek,{latest:false,maxWeek:timeline?timeline.dates.length-1:undefined,statusWeek:timeline?.currentWeek});
   const logbookWeek=logbook.week;
   const logbookEditable=(user.operationsPermissions?.[logbook.record?.version?'update':'create']??legacyWritable)&&own(project);
-  const reportReady=Boolean(tab==='report'&&reportWeekSettled&&metrics&&logbook.record&&!logbook.historyLoading&&!logbook.historyError&&logbookWeek===metrics.week);
-  const entries=metrics?logbook.mergedReportEntries(plan?.data):[];
+  const reportMetrics:Metrics|null=reportWithoutPlan&&timeline&&logbookWeek!==undefined
+    ?{dates:timeline.dates.map((date,week)=>validPlan||week===timeline.currentWeek?date:''),week:logbookWeek,plan:[],actual:[],unavailableReason:reportReason}:metrics;
+  const reportName='Laporan-Mingguan-'+(selected?.code||project)+'-W'+(reportMetrics?.week??0);
+  const reportReady=Boolean(tab==='report'&&!reportNotesLoading&&(reportWithoutPlan||reportWeekSettled)&&reportMetrics&&logbook.record&&!logbook.historyLoading&&!logbook.historyError&&logbookWeek===reportMetrics.week);
+  const entries=reportMetrics?logbook.mergedReportEntries(plan?.data):[];
   useEffect(()=>{
     if(tab!=='report'||reportWeekSettled||!editorReady||!metrics||logbook.historyLoading||logbook.historyError||logbookWeek===undefined)return;
     setReportWeekSettled(true);
@@ -876,7 +887,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       if(msg?.type==='shockwave-operations-height')setHeight(Math.max(340,Math.min(15000,Number(msg.height)||0)));
       if(msg.type==='shockwave-operations-weights'&&msg.project===project&&typeof msg.balanced==='boolean'&&Number.isFinite(msg.total)){
         setWeightStatus({frame:frameKey,total:msg.total,balanced:msg.balanced});
-        if(!msg.balanced&&writable&&own(project)&&tab!=='main'&&requestedWeek===undefined){
+        if(!msg.balanced&&writable&&own(project)&&tab==='scheduling'){
           setTab('main');sessionStorage.setItem('ops-tab','main');setMetrics(null);setReportPreview(false);
         }
       }
@@ -906,7 +917,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   function initialize(target:HTMLIFrameElement){
     if(target!==frame.current)return;
     const record=records.find(row=>row.id===project);
-    target.contentWindow?.postMessage({type:'shockwave-operations-load',data:record?.data, name:selected?.detail.name,template:templateFor(selected),readonly:!writable||!own(project)},location.origin);
+    const data=tab==='main'&&pendingRef.current?.project===project?pendingRef.current.data:record?.data;
+    target.contentWindow?.postMessage({type:'shockwave-operations-load',data, name:selected?.detail.name,template:templateFor(selected),readonly:!writable||!own(project)},location.origin);
   }
   async function save(){
     const request=pendingRef.current;
@@ -928,13 +940,14 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   },[pending,state,guard.confirming,weightLocked]);
   async function switchTo(next:string, nextTab:string){
     if(next===project&&nextTab===tab)return true;
-    if(weightLocked&&(next===project&&['scheduling','report'].includes(nextTab)||Boolean(pending)))return false;
+    const keepDraft=Boolean(pendingRef.current?.project===next&&next===project&&invalidDraft&&['detail','report','main'].includes(nextTab));
+    if(weightLocked&&next===project&&nextTab==='scheduling')return false;
     if(next&&!allProjects.some(project=>project.id===next))return false;
-    if(saving.current||pendingRef.current&&!await save())return false;
+    if(saving.current||pendingRef.current&&!keepDraft&&!await save())return false;
     if(next!==project)setTemplate(templateFor(allProjects.find(p=>p.id===next)));
     setFrameAttempt(value=>value+1);setProject(next);setTab(nextTab);sessionStorage.setItem('ops-tab',nextTab);
     setReportWeekSettled(false);
-    setMetrics(null);setRequestedWeek(undefined);setReportPreview(false);setState('');setError('');
+    setMetrics(null);setRequestedWeek(undefined);setReportPreview(false);setState(keepDraft?'Perubahan belum disimpan':'');setError('');
     return true;
   }
   async function openArchiveItem(item:OperationsArchiveLocation){
@@ -957,7 +970,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
   return <><Heading title="Operasional" description="Pilih proyek untuk mengelola rencana kerja, linimasa, dan laporan mingguan." actions={<Button className="button" onClick={()=>setArchiveOpen(true)}>
       <FolderOpen size={16}/> Arsip operasional</Button>}/>
     <p className="muted ops-save-status" role="status">{state}</p>
-    {weightLocked&&<ErrorBox message={'Total bobot WBS saat ini '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(weightStatus.total)+'%. Lengkapi atau sesuaikan bobot ke tepat 100% untuk menyimpan dan membuka Linimasa atau Laporan Mingguan.'}/>}
+    {weightLocked&&<ErrorBox message={'Total bobot WBS saat ini '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(invalidDraft&&pending?operationWeights(pending.data).total:weightStatus?.total??0)+'%. Sesuaikan bobot ke tepat 100% untuk menyimpan WBS dan membuka Linimasa. Laporan Mingguan tetap dapat dibuka.'}/>}
     <div className="ops-project-picker">
       <SearchableSelect id="ops-project" label="Pilih proyek" value={project} emptyLabel="Pilih proyek" required disabled={!projects.length||state==='Menyimpan…'||weightLocked&&Boolean(pending)}
         legacyLabel={selected?.detail.name} options={projects.map(p=>({id:p.id,label:p.detail.name,group:p.code,keywords:p.code||p.id}))}
@@ -967,7 +980,7 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     </div>
     {error&&<ErrorBox message={error}/>}
     {selected?<TabWorkspace label="Area Operasional" tabs={operationTabs.map(item=>({...item,
-      disabled:['scheduling','report'].includes(item.id)&&weightLocked}))} value={tab} onChange={next=>void switchTo(project,next)}>
+      disabled:item.id==='scheduling'&&weightLocked}))} value={tab} onChange={next=>void switchTo(project,next)}>
     {tab==='detail'&&<OperationsProjectDetail key={'detail/'+selected.id} project={selected} openProject={openProject}
       canEdit={canEditProject} assignedWorkbookAccess={user.assignedWorkbookAccess} financeAccess={Boolean(user.financeAccess||user.workspaceAdmin)}/>}
     {(tab==='main'||tab==='scheduling')&&<div className="heading-actions ops-tools wbs-toolbar">
@@ -987,7 +1000,8 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       {tab==='main'&&writable&&own(project)&&templateFor(selected)!=='application'&&<Button className="button" disabled={!editorReady} onClick={()=>setConfirmTemplate('reset')}><RotateCcw size={16}/> Kembali ke templat proyek</Button>}
       <Button className="button" disabled={!editorReady||weightLocked} onClick={()=>sendOperation('export')}><FormatIcon format="Excel"/> Ekspor rencana Excel</Button>
     </div>}
-    {tab==='report'&&<><section className="panel padded operations-week-picker" aria-label="Minggu laporan">
+    {tab==='report'&&reportWithoutPlan&&<section className="panel padded operations-week-picker" aria-label="Minggu laporan"><div className="operations-week-copy"><h3>Minggu Laporan</h3><p>{selected.detail.name} · {timeline?.currentDate}</p><p className="muted" role="status">{reportReason}</p><p className="muted">Catatan Log Book diambil otomatis dari tab Detail.</p></div><div className="heading-actions"><Button className="button" disabled={!reportReady} onClick={()=>setReportPreview(true)}><FileText size={15}/> Pratinjau laporan</Button><Button className="button" onClick={()=>void switchTo(project,'main')}>Buka WBS</Button></div></section>}
+    {tab==='report'&&!reportWithoutPlan&&<><section className="panel padded operations-week-picker" aria-label="Minggu laporan">
       <div className="operations-week-copy"><h3>Minggu Laporan</h3><p className="muted">{selected.code||selected.id} · Pilih periode laporan untuk menyesuaikan Kurva S, Gantt, dan isi laporan.</p></div>
       <div className="operations-week-controls">
         <Button className="button" disabled={!editorReady||activeReportWeek===undefined||activeReportWeek<=0} onClick={()=>selectReportWeek((activeReportWeek??0)-1)} aria-label="Minggu sebelumnya"><ChevronLeft size={18}/> Sebelumnya</Button>
@@ -1003,10 +1017,14 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       {saveAction}
       {planMenu}</div>
     </div></>}
-    {reportPreview&&metrics&&reportReady&&<WeeklyReportPreview layout={reportLayout} changeLayout={setReportLayout}
-      project={selected.detail.name} metrics={metrics} name={reportName} entries={entries} close={()=>setReportPreview(false)}/>}
+    {tab==='report'&&<section className="panel padded operations-project-notes" aria-label="Keterangan Detail Proyek">
+      <h3>Keterangan Detail Proyek</h3><p className="muted">Informasi terkini dari Detail Proyek, tidak mengubah riwayat laporan.</p>
+      {reportNotesLoading?<p className="muted" role="status">Memuat keterangan proyek...</p>:reportProjectNotes?<dl className="detail-grid ops-identity-fields"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{reportProjectNotes.lastWeek||'-'}</dd></div><div><dt>Keterangan Minggu Ini</dt><dd className="preserve-lines">{reportProjectNotes.currentWeek||'-'}</dd></div></dl>:<p className="muted">Keterangan Detail Proyek belum tersedia.</p>}
+    </section>}
+    {reportPreview&&reportMetrics&&reportReady&&<WeeklyReportPreview layout={reportLayout} changeLayout={setReportLayout}
+      project={selected.detail.name} metrics={reportMetrics} name={reportName} entries={entries} projectNotes={reportProjectNotes} close={()=>setReportPreview(false)}/>}
     {tab==='report'&&(logbook.error||logbook.historyError)&&<div className="panel padded"><ErrorBox message={logbook.error||logbook.historyError||''}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>}
-    {tab==='report'&&metrics&&<>
+    {tab==='report'&&!reportWithoutPlan&&metrics&&<>
       {requestedWeek!==undefined&&requestedWeek>=metrics.dates.length&&<p className="source-note">
         Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan untuk minggu tersebut tersedia di Log Book pada tab Detail.
       </p>}

@@ -60,7 +60,7 @@ export function snapshotPillarValue(value:unknown):Pillar|null {
 }
 export function snapshotMatchesQuery(row:SnapshotRow,query:string){
   const key=query.trim().normalize('NFKC').toLocaleLowerCase('id');
-  return !key||[row.project_code,row.project_id,row.source_values[2],row.source_values[3],row.source_values[4],row.source_values[28],
+  return !key||[row.project_code,row.project_id,row.source_values[2],row.source_values[4],row.source_values[28],
     row.source_values[6],snapshotPillarValue(row.source_values[6]),row.source_values[7]].map(value=>String(value??''))
     .join(' ').normalize('NFKC').toLocaleLowerCase('id').includes(key);
 }

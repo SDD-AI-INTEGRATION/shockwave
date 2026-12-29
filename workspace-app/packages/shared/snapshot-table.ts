@@ -71,7 +71,7 @@ export function snapshotDateKey(value:unknown,localized=false):number|null {
   const date=new Date(Date.UTC(year,month-1,day));
   return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day?date.getTime():null;
 }
-export function snapshotProjectAge(row:SnapshotRow,date=new Date()):'Merah'|'Kuning'|'Hijau'|'Kosong' {
+export function snapshotProjectAge(row:Pick<SnapshotRow,'source_values'>,date=new Date()):'Merah'|'Kuning'|'Hijau'|'Kosong' {
   if(snapshotOperationalCategory('status',row.source_values[24])==='Selesai')return 'Hijau';
   const key=snapshotDateKey(row.source_values[8],true);
   if(key===null)return 'Kosong';

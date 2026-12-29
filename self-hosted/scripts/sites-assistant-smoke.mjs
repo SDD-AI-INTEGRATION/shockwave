@@ -486,7 +486,8 @@ try {
   const [allColumnsFile]=await Promise.all([page.waitForEvent('download'),trigger.click()]);
   const allColumnsArchive=unzipSync(await buffer(await allColumnsFile.createReadStream()));
   const shared=strFromU8(allColumnsArchive['xl/sharedStrings.xml']);
-  for(const value of ['Workbook QA A','Workbook QA B','Project Desc','Alias','Jan'])assert.ok(shared.includes(value),'Single export contains '+value);
+  for(const value of ['Workbook QA A','Workbook QA B','Project Desc','Jan'])assert.ok(shared.includes(value),'Single export contains '+value);
+  assert.ok(!shared.includes('>Alias<')&&!shared.includes('QA Alias'),'Dashboard export omits retired Alias; historical source export stays unchanged');
   assert.equal(await page.getByRole('menuitem',{name:'Workbook laporan lengkap',exact:true}).count(),0);
   await switchDashboard(true);
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
