@@ -69,63 +69,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   const year=Number(/\b(20\d\d)\b/.exec(q)?.[1]??today.slice(0,4));
   if(limit&&/invoice|penagihan|outstanding|tagihan|beban kerja|pembayaran/.test(q))return fail('Metrik peringkat ini belum tersedia. Tidak ada laporan yang dibuat.');
   const delayed=/terhambat|terlambat|molor|terkendala|overdue/.test(q);
-  const all=projects.map(p=>{
-    const e=extras.get(p.id);
-    const shape=templateEvidence(rights.operations?e??{}:{});
-    const raw=rights.operations&&(briefing||audit||history||stale)?logsOf(e??{}):[];
-    const dated=raw.filter(l=>isoDay(l.date)&&l.date<=today);
-    const future=raw.filter(l=>isoDay(l.date)&&l.date>today).length;
-    const logs = dated.filter(entry => {
-      const seededLegacy = shape.seeded && ('legacy' in entry) && entry.legacy;
-      return !seededLegacy && !sampleEntry(entry.activity + ' ' + entry.result);
-    });
-    const suspect=dated.length-logs.length;
-    const wbsStart=e?.opStart||p.start_date;
-    const week=e?.opStart?Math.min(600,Math.floor((Date.parse(today)-Date.parse(wbsStart))/(day*7))):p.week;
-    const updated=[shape.seeded?null:e?.updated,shape.seeded?null:p.report_updated_at,...logs.map(l=>l.date),...(raw.length?[]:e?.logs??[])].filter((d):d is string=>!!d&&d.slice(0,10)<=today).map(d=>d.slice(0,10)).sort().at(-1);
-    const wbs=wbsOf(rights.operations?e??{}:{},week);
-    const actual=shape.seeded||week<0?null:wbs.total(week);
-    const progress=actual??(!shape.seeded&&p.progress>0?p.progress:null);
-    const origin=actual!==null?wbs.source:progress!==null?'Database':'Belum terverifikasi';
-    const points=wbs.entries.filter(t=>t.points.length);
-    const reason=progress!==null?origin+' '+percent(progress):!rights.operations?'Akses WBS dibatasi':shape.seeded?'WBS contoh':week<0?'Implementasi belum dimulai':
-      !wbs.entries.length?'WBS kosong':!points.length?'Belum ada aktual WBS sampai periode ini':
-      wbs.entries.some(t=>t.weight===null)||Math.abs(wbs.entries.reduce((n,t)=>n+(t.weight??0),0)-100)>0.01?'Bobot WBS tidak lengkap atau total bukan 100%':'Aktual tugas terjadwal belum lengkap';
-    const task=shape.seeded?'':points.map(t=>({name:t.name,point:t.points.at(-1)!})).sort((a,b)=>b.point.k-a.point.k)[0];
-    const proof=task?reason+' · '+plain(task.name)+' (M'+task.point.k+') '+percent(task.point.n):reason;
-    const before=(decline||taskKind==="flat")&&!shape.seeded?wbs.total(week-1,true):null;
-    const current=(decline||taskKind==="flat")&&!shape.seeded?wbs.total(week,true):null;
-    const db=statusOf(p.status)||p.status;
-    const status=statusOf(e?.status)||db;
-    const active=status==='Aktif';
-    const schedule=scheduleCheck(p.start_date,p.end_date,e?.bookStart,e?.bookEnd,e?.opStart,e?.opEnd);
-    const eligible=schedule.valid&&!e?.invalidBookDates&&status===db;
-    const prev=rights.notes?noteText(e?.lastWeek):'';
-    const now=rights.notes?noteText(e?.currentWeek):'';
-    const log=logs[0];
-    const recent=log?plain(log.activity+' '+log.result):'';
-    const assessment=qualitative(prev,now,recent);
-    const dates=[p.start_date,p.end_date,e?.bookStart,e?.bookEnd,e?.opStart,e?.opEnd];
-    const issues:string[]=[];
-    if(status!==db)issues.push('Status berbeda');
-    if(dates.some((v,i)=>v&&i%2===0&&dates[i+1]&&v>String(dates[i+1])))issues.push('Tanggal terbalik');
-    if(p.start_date===p.end_date)issues.push('Mulai dan target sama');
-    if(e?.bookStart&&e.bookStart!==p.start_date||e?.bookEnd&&e.bookEnd!==p.end_date)issues.push('Periode workbook berbeda');
-    if(schedule.implementation==='WBS di luar kontrak'||schedule.implementation==='Periksa tanggal WBS')issues.push(schedule.implementation);
-    if(e?.invalidBookDates)issues.push('Tanggal workbook tidak terbaca');
-    if(actual!==null&&actual!==p.progress)issues.push('Progres WBS berbeda');
-    if(shape.seeded)issues.push('Indikasi data contoh WBS');
-    else if(shape.layout)issues.push('Struktur template WBS');
-    if(future)issues.push(future+' entri masa depan');
-    if(suspect)issues.push(suspect+' catatan contoh');
-    if(status==='Selesai'&&progress!==null&&progress<100)issues.push('Selesai dengan progres di bawah 100%');
-    if(logs.some(l=>/project completed|proyek selesai|seluruh pekerjaan selesai/i.test(plain(l.activity+' '+l.result)))&&(active||progress!==100))issues.push('Logbook menyatakan selesai');
-    if(logs.some(l=>l.date<p.start_date||l.date>p.end_date))issues.push('Logbook di luar periode');
-    const category=e?.pillar?.trim()?pillarOf(e.pillar):pillarOf(p.pillar);
-    return {invalid:raw.length-dated.length-future,rawCount:raw.length,proof,p,e,prev,now,recent,assessment,schedule,eligible,issues,wbsStart,shape,suspect,future,pillar:category,updated,logs,wbs,progress,origin,db,status,active,
-      late:eligible&&active&&p.days_to_end<0&&progress!==100?-p.days_to_end:0,
-      pair:before!==null&&current!==null?[before,current]:null};
-  });
+  const all=measureProjects(projects,extras,rights,today,plan);
   const codes=new Set(q.match(/\b(?:c\d{3}-\d+|p\d+)\b/g)??[]);
   const subject=taskKind==='search'||taskKind==='collection';
   const finished=subject?/proyek (?:yang )?(?:sudah )?selesai/.test(q):/\bselesai\b/.test(q)&&!/belum selesai|gagal selesai|tidak selesai/.test(q);
@@ -202,7 +146,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
     const short=(value:string)=>value.length>450?value.slice(0,447)+'…':value||'—';
     const range=(a?:string,b?:string)=>dateID(a??'')+' – '+dateID(b??'');
     const metric=(r:typeof rows[number])=>!r.eligible?'Perlu validasi':!r.active?'Di luar KPI aktif':r.late?r.late+' hari terlambat':'Tidak lewat target';
-    const action=(r:typeof rows[number])=>r.assessment.blocked?r.assessment.action:!r.eligible?'Konfirmasi status dan tanggal kontrak dengan PM.':r.late?'Minta jadwal pemulihan dan target baru.':r.shape.seeded?'Validasi WBS contoh sebelum melaporkan progres.':r.assessment.action;
+    const action=(r:typeof rows[number])=>rights.risks&&r.p.risks.high?'Tinjau mitigasi risiko tinggi bersama pemilik risiko.':r.assessment.blocked?r.assessment.action:!r.eligible?'Konfirmasi status dan tanggal kontrak dengan PM.':r.late?'Minta jadwal pemulihan dan target baru.':r.shape.seeded?'Validasi WBS contoh sebelum melaporkan progres.':r.assessment.action;
     if(verify){
       const linked=rows.filter(r=>r.e?.publication).length;
       if(rights.assigned||rights.dashboard)lines.push(linked+'/'+rows.length+' proyek terhubung ke publikasi aktif melalui ID proyek.');
@@ -392,11 +336,11 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
 const intentRoutes=new Map([
   ['board','bahan rapat direksi'],['actions','follow up'],['flat','stagnan'],['collection','BA selesai proses penagihan'],
   ['compare_notes','keterangan minggu lalu dan minggu ini'],['progress','diagnosis progres'],['evidence','analisis kualitatif Logbook WBS'],
-  ...findTopic('BA BAST invoice penagihan pembayaran UAT akses implementasi pengadaan').map(k=>[k,'cari '+({billing:'penagihan',payment:'pembayaran',testing:'UAT',access:'akses',delivery:'implementasi',procurement:'pengadaan',ba:'BA',bast:'BAST'})[k]] as [string,string])
+  ...findTopic('BA BAST invoice penagihan pembayaran UAT akses implementasi pengadaan').map(k=>[k,'cari '+({invoice:'invoice',billing:'penagihan',payment:'pembayaran',testing:'UAT',access:'akses',delivery:'implementasi',procurement:'pengadaan',ba:'BA',bast:'BAST'})[k]] as [string,string])
 ]);
 export async function planQuestion(question:string,classify:(q:string)=>Promise<string>){
   const local=parsePortfolio(question);
-  if(local||!question.trim())return local;
+  if(local||!question.trim()||/\b(kontrak|contract|nilai|nominal|revenue|anggaran|pm|sales|jumlah)\b/i.test(question))return local;
   try{
     const label=(await classify(question)).trim().toLowerCase();
     const route=intentRoutes.get(label);
@@ -423,6 +367,87 @@ export async function answerPortfolio(db:Pool,user:User,ids:string[],question:st
   const extras=new Map<string,Extra>();
   if(!rights.assistant||!ids.length)return portfolioResult(plan,[],extras,rights,today);
   const projects=await projectHealth(db,ids,today);
+  await loadEvidence(db,ids,rights,plan,extras);
+  const signals:(Signal & {code:string})[]=[];
+  const result=portfolioResult(plan,projects,extras,rights,today,signals);
+  if(signals.length&&result.mode==='portfolio'){
+    const actionable=signals.filter(s=>s.overdue||s.check||s.status==='Berisiko'||s.status==='Perkembangan positif'||s.status==='Perlu pemantauan');
+    if(actionable.length){
+      try{
+        const candidates=actionable.slice(0,40);
+        const ids:unknown=JSON.parse(await rank(candidates.map(({code,...signal})=>signal)));
+        if(Array.isArray(ids)&&ids.length>0&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>candidates.some(c=>c.id===id))){
+          const picks=ids.map(id=>signals[id-1]);
+          result.answer+='\n**Fokus tindak lanjut pilihan AI**\n'+picks.map(s=>'• '+s.code+' — '+s.action).join('\n');
+        }
+      }catch{ /* Keep the complete local report on model failure. */ }
+    }
+  }
+  return result;
+}
+
+type EvidencePlan=Pick<NonNullable<ReturnType<typeof parsePortfolio>>,'briefing'|'audit'|'history'|'stale'|'decline'|'taskKind'>;
+function measureProjects(projects:ProjectHealth[],extras:Map<string,Extra>,rights:Rights,today:string,plan:EvidencePlan){
+  const {briefing,audit,history,stale,decline,taskKind}=plan;
+  return projects.map(p=>{
+    const e=extras.get(p.id);
+    const shape=templateEvidence(rights.operations?e??{}:{});
+    const raw=rights.operations&&(briefing||audit||history||stale)?logsOf(e??{}):[];
+    const dated=raw.filter(l=>isoDay(l.date)&&l.date<=today);
+    const future=raw.filter(l=>isoDay(l.date)&&l.date>today).length;
+    const logs = dated.filter(entry => {
+      const seededLegacy = shape.seeded && ('legacy' in entry) && entry.legacy;
+      return !seededLegacy && !sampleEntry(entry.activity + ' ' + entry.result);
+    });
+    const suspect=dated.length-logs.length;
+    const wbsStart=e?.opStart||p.start_date;
+    const week=e?.opStart?Math.min(600,Math.floor((Date.parse(today)-Date.parse(wbsStart))/(day*7))):p.week;
+    const updated=[shape.seeded?null:e?.updated,shape.seeded?null:p.report_updated_at,...logs.map(l=>l.date),...(raw.length?[]:e?.logs??[])].filter((d):d is string=>!!d&&d.slice(0,10)<=today).map(d=>d.slice(0,10)).sort().at(-1);
+    const wbs=wbsOf(rights.operations?e??{}:{},week);
+    const actual=shape.seeded||week<0?null:wbs.total(week);
+    const progress=actual??(!shape.seeded&&p.progress>0?p.progress:null);
+    const origin=actual!==null?wbs.source:progress!==null?'Database':'Belum terverifikasi';
+    const points=wbs.entries.filter(t=>t.points.length);
+    const reason=progress!==null?origin+' '+percent(progress):!rights.operations?'Akses WBS dibatasi':shape.seeded?'WBS contoh':week<0?'Implementasi belum dimulai':
+      !wbs.entries.length?'WBS kosong':!points.length?'Belum ada aktual WBS sampai periode ini':
+      wbs.entries.some(t=>t.weight===null)||Math.abs(wbs.entries.reduce((n,t)=>n+(t.weight??0),0)-100)>0.01?'Bobot WBS tidak lengkap atau total bukan 100%':'Aktual tugas terjadwal belum lengkap';
+    const task=shape.seeded?'':points.map(t=>({name:t.name,point:t.points.at(-1)!})).sort((a,b)=>b.point.k-a.point.k)[0];
+    const proof=task?reason+' · '+plain(task.name)+' (M'+task.point.k+') '+percent(task.point.n):reason;
+    const before=(decline||taskKind==="flat")&&!shape.seeded?wbs.total(week-1,true):null;
+    const current=(decline||taskKind==="flat")&&!shape.seeded?wbs.total(week,true):null;
+    const db=statusOf(p.status)||p.status;
+    const status=statusOf(e?.status)||db;
+    const active=status==='Aktif';
+    const schedule=scheduleCheck(p.start_date,p.end_date,e?.bookStart,e?.bookEnd,e?.opStart,e?.opEnd);
+    const eligible=schedule.valid&&!e?.invalidBookDates&&status===db;
+    const prev=rights.notes?noteText(e?.lastWeek):'';
+    const now=rights.notes?noteText(e?.currentWeek):'';
+    const log=logs[0];
+    const recent=log?plain(log.activity+' '+log.result):'';
+    const assessment=qualitative(prev,now,recent);
+    const dates=[p.start_date,p.end_date,e?.bookStart,e?.bookEnd,e?.opStart,e?.opEnd];
+    const issues:string[]=[];
+    if(status!==db)issues.push('Status berbeda');
+    if(dates.some((v,i)=>v&&i%2===0&&dates[i+1]&&v>String(dates[i+1])))issues.push('Tanggal terbalik');
+    if(p.start_date===p.end_date)issues.push('Mulai dan target sama');
+    if(e?.bookStart&&e.bookStart!==p.start_date||e?.bookEnd&&e.bookEnd!==p.end_date)issues.push('Periode workbook berbeda');
+    if(schedule.implementation==='WBS di luar kontrak'||schedule.implementation==='Periksa tanggal WBS')issues.push(schedule.implementation);
+    if(e?.invalidBookDates)issues.push('Tanggal workbook tidak terbaca');
+    if(actual!==null&&actual!==p.progress)issues.push('Progres WBS berbeda');
+    if(shape.seeded)issues.push('Indikasi data contoh WBS');
+    else if(shape.layout)issues.push('Struktur template WBS');
+    if(future)issues.push(future+' entri masa depan');
+    if(suspect)issues.push(suspect+' catatan contoh');
+    if(status==='Selesai'&&progress!==null&&progress<100)issues.push('Selesai dengan progres di bawah 100%');
+    if(logs.some(l=>/project completed|proyek selesai|seluruh pekerjaan selesai/i.test(plain(l.activity+' '+l.result)))&&(active||progress!==100))issues.push('Logbook menyatakan selesai');
+    if(logs.some(l=>l.date<p.start_date||l.date>p.end_date))issues.push('Logbook di luar periode');
+    const category=e?.pillar?.trim()?pillarOf(e.pillar):pillarOf(p.pillar);
+    return {invalid:raw.length-dated.length-future,rawCount:raw.length,proof,p,e,prev,now,recent,assessment,schedule,eligible,issues,wbsStart,shape,suspect,future,pillar:category,updated,logs,wbs,progress,origin,db,status,active,
+      late:eligible&&active&&p.days_to_end<0&&progress!==100?-p.days_to_end:0,
+      pair:before!==null&&current!==null?[before,current]:null};
+  });
+}
+async function loadEvidence(db:Pool,ids:string[],rights:Rights,plan:EvidencePlan,extras:Map<string,Extra>){
   if(rights.dashboard||rights.assigned){
     const {rows}=await db.query(`SELECT r.project_id,r.project_code,r.source_values||r.source_extra_values AS source_values,
       r.contract_amount::text,r.actual_amount::text,e.fields,s.year,s.month
@@ -483,20 +508,21 @@ export async function answerPortfolio(db:Pool,user:User,ids:string[],question:st
     for(const row of rows)extras.set(row.id,{...extras.get(row.id),ops:row.data,logs:row.dates??[],books:row.records??[],
       opStart:isoDay(row.start),opEnd:isoDay(row.finish),workspace:{phases:row.phases,report:row.report,project:{start:row.start,name:row.title}},updated:row.updated_at?new Date(row.updated_at).toISOString():undefined});
   }
-  const signals:(Signal & {code:string})[]=[];
-  const result=portfolioResult(plan,projects,extras,rights,today,signals);
-  if(signals.length&&result.mode==='portfolio'){
-    const actionable=signals.filter(s=>s.overdue||s.check||s.status==='Berisiko'||s.status==='Perkembangan positif'||s.status==='Perlu pemantauan');
-    if(actionable.length){
-      try{
-        const candidates=actionable;
-        const ids:unknown=JSON.parse(await rank(candidates.map(({code,...signal})=>signal)));
-        if(Array.isArray(ids)&&ids.length>0&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>candidates.some(c=>c.id===id))){
-          const picks=ids.map(id=>signals[id-1]);
-          result.answer+='\n**Fokus tindak lanjut pilihan AI**\n'+picks.map(s=>'• '+s.code+' — '+s.action).join('\n');
-        }
-      }catch{ /* Keep the complete local report on model failure. */ }
-    }
-  }
-  return result;
+}
+
+// Only derived signals leave the local weekly evidence pipeline.
+export async function contextSignals(db:Pool,user:User,projects:ProjectHealth[]){
+  const rights=portfolioRights(user);
+  const plan:EvidencePlan={briefing:true,audit:false,history:false,stale:false,decline:false,taskKind:''};
+  const extras=new Map<string,Extra>();
+  if(!rights.assistant||!projects.length)return new Map<string,never>();
+  await loadEvidence(db,projects.map(p=>p.id),rights,plan,extras);
+  return new Map(measureProjects(projects,extras,rights,todayIso(),plan).map(r=>[r.p.id,{
+    progress_verified:r.progress,contract_kpi_eligible:r.eligible,
+    logbook_valid:rights.operations?r.logs.length:undefined,
+    weekly_change:rights.notes?r.assessment.change:undefined,
+    current_topics:rights.notes?findTopic(r.now):undefined,
+    collection:rights.notes?collectionStage(r.prev,r.now):undefined,
+    condition:r.assessment.state
+  }] as const));
 }

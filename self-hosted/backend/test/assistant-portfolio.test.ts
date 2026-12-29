@@ -172,6 +172,7 @@ test('weekly stagnation needs actual points in both weeks and supports multiple 
 test('classifier only selects known intents and cannot inject scope or SQL',async()=>{
   const q='Apa agenda mendesak saya?';
   assert.equal((await planQuestion(q,async()=>'actions'))?.taskKind,'actions');
+  assert.equal((await planQuestion(q,async()=>'invoice'))?.taskKind,'search');
   assert.equal(await planQuestion(q,async()=>'actions P1'),null);
   assert.equal(await planQuestion(q,async()=>{throw Error('offline')}),null);
 });
