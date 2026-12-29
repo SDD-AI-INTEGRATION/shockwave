@@ -16,6 +16,16 @@ const suggestions = [
   "Dokumen apa yang masih menunggu verifikasi?",
 ];
 
+function answerPaper(t: Turn) {
+  return t.file?.paper ?? {
+    title: "Jawaban Tanya Asisten", subtitle: "Salinan percakapan",
+    sections: [
+      { heading: "Jawaban", text: t.answer },
+      ...(t.sources?.length ? [{ heading: "Sumber", text: t.sources.join("\n") }] : []),
+    ],
+  };
+}
+
 export function AssistantPage({ projects, allowFinance = true }: { projects: Project[]; allowFinance?: boolean }) {
   const [projectId, setProjectId] = useState(""),
     [question, setQuestion] = useState(""),
@@ -42,6 +52,15 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     setBusy(true);
     setError("");
     try {
+      const requested = !attachments.length && /^(?:(?:tolong|bisa|coba|minta|langsung|ekspor|export|unduh|download|buatkan|buat|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini)\s+)*(pdf|excel|xlsx|docx|word|csv)(?:nya)?[.!?]*$/i.exec(q.trim());
+      const previous = turns[turns.length-1];
+      if (requested && previous) {
+        const ext = requested[1].toLowerCase();
+        const format = ext === "pdf" ? "PDF" : ext === "csv" ? "CSV" : ["word","docx"].includes(ext) ? "Word" : "Excel";
+        await downloadAssistantFile({ format, paper: answerPaper(previous) });
+        setQuestion("");
+        return;
+      }
       const result = attachments.length ? null : await assistantFileReply(q, projectId, allowFinance);
       if (result) {
         setFallback("");
@@ -169,10 +188,10 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
               <p className="q">{t.question}</p>
               <div className="a">
                 <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.answer}</p>
-                {t.file && ([t.file.format, "PDF", "Excel", "Word", "CSV"] as const)
+                {t.answer && ([t.file?.format ?? "PDF", "PDF", "Excel", "Word", "CSV"] as const)
                   .filter((format, index, list) => list.indexOf(format) === index)
                   .map(format => <button key={format} className="secondary" onClick={() =>
-                    downloadAssistantFile({ paper: t.file!.paper, format }).catch((failure) => setError(failure.message))}>
+                    downloadAssistantFile({ paper: answerPaper(t), format }).catch((failure) => setError(failure.message))}>
                     Unduh {format}</button>)}
                 <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} </small>
                 {!!t.sources.length && <details><summary>Sumber konteks ({t.sources.length} proyek)</summary><small>{t.sources.join(", ")}</small></details>}

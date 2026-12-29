@@ -85,7 +85,7 @@ export async function assistantFileReply(question: string, selectedProject: stri
     if (!count || !Number(count[1]) || !/\bporsi\b/.test(query) ||
         !/\b(?:infra|infrastructure|infrastruktur)\b/.test(query) ||
         /\b(?:terkecil|terendah|bottom|revenue|pendapatan|aplikasi|layanan)\b/.test(query))
-      return stop("Untuk peringkat kontrak, gunakan ‘Top 5 proyek Infra berdasarkan kontrak porsi terbesar dalam PDF’. Format lain tersedia setelah laporan dibuat.");
+      return null;
     const { projects } = await api("/projects") as { projects: Project[] };
     const infra = projects.filter(p => (!selectedProject || p.id === selectedProject) &&
       /\b(?:infra|infrastruktur|infrastructure)\b/.test(normalize(p.pillar || "")));
