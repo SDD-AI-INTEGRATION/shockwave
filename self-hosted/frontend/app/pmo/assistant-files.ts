@@ -1,3 +1,4 @@
+import { rankedAnswer } from "./answer-ranking";
 import type { Operations } from "../../../backend/src/pmo-models";
 import { api, money, weekCount, type Project } from "./client";
 import { download, paperExcel, wordPaper, type Paper } from "./exports";
@@ -10,21 +11,6 @@ type FileReply = { answer: string; sources: string[]; file?: AssistantFile };
 export const downloadAssistantFile = ({ paper, format }: AssistantFile) =>
   ({ CSV: async (data: Paper) => download(new Blob([asCsv(data)], {type:"text/csv;charset=utf-8"}), "Shockwave.csv"), Word: wordPaper, Excel: paperExcel, PDF: downloadPaperPdf })[format](paper);
 
-type Published = { project_id: string | null; contract_amount: string | null };
-export function rankPortions(projects: Project[], rows: Published[], limit: number) {
-  const amounts = new Map<string, number>();
-  for (const row of rows) {
-    if (!row.project_id || !row.contract_amount?.trim()) continue;
-    const amount = Number(row.contract_amount);
-    if (Number.isFinite(amount)) amounts.set(row.project_id, amount);
-  }
-  const valid = projects.flatMap(p => {
-    const amount = amounts.get(p.id);
-    return amount === undefined ? [] : [{p, amount}];
-  });
-  valid.sort((a,b) => b.amount - a.amount || a.p.code.localeCompare(b.p.code));
-  return { top: valid.slice(0, limit), missing: projects.length - valid.length };
-}
 
 export function asCsv(paper: Paper) {
   const quote = (cell: string) => {
@@ -55,7 +41,15 @@ const formatOf = (query: string, fallback: AssistantFile["format"]) =>
     /\bpdf\b/.test(query) ? "PDF" : fallback;
 
 export async function assistantFileReply(question: string, selectedProject: string, allowFinance: boolean): Promise<FileReply | null> {
-  const query = normalize(question);
+  const query = normalize(question).replace(/\b(pdf|word|excel|csv|xlsx|docx)nya\b/g,"$1");
+  const ranking = await rankedAnswer(query,allowFinance,async()=>{
+    const {projects}=await api("/projects") as {projects:Project[]};
+    return projects.filter(p=>!selectedProject||p.id===selectedProject);
+  }, kind=>api("/assistant/report?kind="+kind),()=>api("/v1/projects/portfolio-snapshot"));
+  if(ranking){
+    const {text:answer,sources,...paper}=ranking;
+    return {answer,sources,file:sources.length?{format:formatOf(query,"PDF"),paper}:undefined};
+  }
   if (!requestFile.test(query)) return null;
 
   if (/\b(?:mom|minut(?:es)? of meeting|notulen)\b/.test(query) && /\b(?:contoh|template|templat|sample)\b/.test(query)) {
@@ -76,38 +70,6 @@ export async function assistantFileReply(question: string, selectedProject: stri
           { heading: "Pengesahan", text: "Notulis: Tim PMO\nDisetujui oleh: Ketua rapat" },
         ],
       } },
-    };
-  }
-  if (/\b(?:kontrak|contract)\b/.test(query) && /\b(?:pdf|excel|xlsx|word|docx|csv|ekspor|export|unduh|download)\b/.test(query)) {
-    const stop = (answer: string) => ({ answer, sources: [] as string[] });
-    if (!allowFinance) return stop("Grup Anda tidak memiliki akses ekspor keuangan.");
-    const count = /\btop (\d+)\b/.exec(query);
-    if (!count || !Number(count[1]) || !/\bporsi\b/.test(query) ||
-        !/\b(?:infra|infrastructure|infrastruktur)\b/.test(query) ||
-        /\b(?:terkecil|terendah|bottom|revenue|pendapatan|aplikasi|layanan)\b/.test(query))
-      return null;
-    const { projects } = await api("/projects") as { projects: Project[] };
-    const infra = projects.filter(p => (!selectedProject || p.id === selectedProject) &&
-      /\b(?:infra|infrastruktur|infrastructure)\b/.test(normalize(p.pillar || "")));
-    const { snapshot, rows } = await api("/v1/projects/portfolio-snapshot") as {
-      snapshot: {year: number; month: number} | null; rows: Published[];
-    };
-    const year = /\b20\d\d\b/.exec(query);
-    if (!snapshot || (year && Number(year[0]) !== snapshot.year))
-      return stop("Snapshot aktif untuk tahun tersebut tidak tersedia.");
-    const { top, missing } = rankPortions(infra, rows, Number(count[1]));
-    if (!top.length) return stop("Tidak ada nilai kontrak porsi yang dapat dibaca untuk proyek Infra terhubung dalam cakupan Anda.");
-    const subtitle = "Periode " + snapshot.month + "/" + snapshot.year + " · " + infra.length +
-      " proyek Infra dalam cakupan · " + missing + " tanpa nilai tersedia, dikecualikan";
-    const format = formatOf(query, "PDF");
-    return {
-      answer: "Peringkat " + top.length + " proyek berdasarkan kontrak porsi terbesar siap diunduh. " + subtitle,
-      sources: top.map(({p}) => p.code),
-      file: { format, paper: {
-        title: "Kontrak Porsi Terbesar — Infrastruktur", subtitle,
-        sections: [{ heading: subtitle, columns: ["No", "Kode", "Proyek", "Kontrak porsi (Rp)"],
-          rows: top.map(({p, amount}, i) => [String(i+1), p.code, p.name, String(amount)]) }]
-      } }
     };
   }
   const requestedWeek = /\b(?:minggu|pekan|week) (?:ke )?(\d+)\b|\bw(\d+)\b/.exec(query);

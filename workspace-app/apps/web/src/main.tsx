@@ -433,7 +433,7 @@ function App() {
       </main></ShellBackTarget.Provider>
     </div>
     {search&&<GlobalSearch available={available} projects={available('projects')?activeProjects:[]} close={()=>setSearch(false)} choose={value=>{setSearch(false);if(typeof value==='string')navigate(value);else setDetail(value)}}/>}
-    {showAssistant&&<Assistant menus={user.menus} width={assistantWidth} resize={setAssistantWidth}
+    {showAssistant&&<Assistant finance={Boolean(user.workspaceAdmin||user.financeAccess)} menus={user.menus} width={assistantWidth} resize={setAssistantWidth}
       close={()=>{setAssistant(false);assistantTrigger.current?.focus()}} projects={activeProjects} open={setDetail} navigate={navigate}
       reload={reload} notify={notify} updateCount={updateCount}/>}
     {(!ready||!['projects','dashboard'].includes(currentPage))&&renderProjectDrawer()}
@@ -485,7 +485,7 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
 
 function downloadIntent(input:string) {
-  const normalized=input.trim().replace(/[- ]nya\b/gi,'nya');
+  const normalized=input.trim().replace(/\b(?:spreadsheet|xls)\b/gi,'Excel').replace(/\b(?:ms word|doc)\b/gi,'Word').replace(/\b(?:bikinin|buatin|buatlah|bikinkan|siapkan|generate|cetak|simpan|convert|konversi)\b/gi,'buatkan').replace(/[- ]nya\b/gi,'nya');
   const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
   if(!match)return;
   const ext=match[1].toLowerCase();
@@ -493,14 +493,14 @@ function downloadIntent(input:string) {
     ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
   const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
   if(!rest)return {format,previous:true,question:input};
-  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi)\b/i.test(input))return;
-  const question=normalized.replace(match[0],' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi|format|file|dalam|ke)\b/i.test(input))return;
+  const question=normalized.replace(/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/gi,' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
   return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
 }
 
 type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
-function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
-  width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
+function Assistant({finance,close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
+  finance:boolean;width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
 }) {
   const [query,setQuery]=useState('');
   const [messages,setMessages]=useState<(Reply&{mine:boolean})[]>([]);
@@ -551,7 +551,11 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
-        documentReply=mom??assistantReportReply(text,projects);
+        const ranking=/\b(top|peringkat)\s*\d+/i.test(text)?await (await import('./answer-ranking')).rankedAnswer(
+          text,finance,async()=>projects.map(p=>({id:p.id,code:p.code||p.id,pillar:p.pillar})),
+          kind=>(import('./assistant-export')).then(mod=>mod.fetchAssistantReport(kind==='delayed'?'delayed':'all')),
+          ()=>api('/projects/portfolio-snapshot')):null;
+        documentReply=ranking?{text:ranking.text,references:ranking.sources}:mom??assistantReportReply(text,projects);
         if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
         const search=/^cari proyek:\s*(.+)/i.exec(text);
         if(search&&(!menus||menus.includes('projects'))){

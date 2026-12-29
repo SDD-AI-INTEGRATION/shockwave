@@ -6,12 +6,13 @@ export async function downloadAnswer(text:string, references:string[], format:An
   const name='Shockwave-Jawaban';
   const lines=[...text.split(/\r?\n/), ...(references.length?['Sumber',...references]:[])];
   if(format==='Word')return word(name,'Jawaban Tanya Asisten',lines);
-  if(format==='Excel')return excel(name,'Jawaban',lines.map(line=>[line]));
+  const cells=lines.map(line=>line.includes(' | ')?line.split(' | '):[line]);
+  if(format==='Excel')return excel(name,'Jawaban',cells);
   if(format==='CSV'){
-    const data=lines.map(line=>{
+    const data=cells.map(row=>row.map(line=>{
       const safe=/^[\s]*[=+@-]/.test(line)?"'"+line:line;
       return '"'+safe.replace(/"/g,'""')+'"';
-    }).join('\r\n');
+    }).join(',')).join('\r\n');
     return downloadFile(new Blob(['\uFEFF',data],{type:'text/csv;charset=utf-8'}),name+'.csv');
   }
   const {jsPDF}=await import('jspdf');

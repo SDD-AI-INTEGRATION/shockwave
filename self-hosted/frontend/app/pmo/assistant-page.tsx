@@ -18,7 +18,7 @@ const suggestions = [
 
 
 function downloadIntent(input:string) {
-  const normalized=input.trim().replace(/[- ]nya\b/gi,'nya');
+  const normalized=input.trim().replace(/\b(?:spreadsheet|xls)\b/gi,'Excel').replace(/\b(?:ms word|doc)\b/gi,'Word').replace(/\b(?:bikinin|buatin|buatlah|bikinkan|siapkan|generate|cetak|simpan|convert|konversi)\b/gi,'buatkan').replace(/[- ]nya\b/gi,'nya');
   const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
   if(!match)return;
   const ext=match[1].toLowerCase();
@@ -26,8 +26,8 @@ function downloadIntent(input:string) {
     ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
   const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
   if(!rest)return {format,previous:true,question:input};
-  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi)\b/i.test(input))return;
-  const question=normalized.replace(match[0],' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi|format|file|dalam|ke)\b/i.test(input))return;
+  const question=normalized.replace(/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/gi,' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
   return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
 }
 
