@@ -184,3 +184,44 @@ test('search filters inaccessible document metadata and ledger independently',()
   assert.match(run(['finance']),/Ada nilai/);
   assert.doesNotMatch(run(['finance']),/RAHASIA/);
 });
+test('empty logbook keeps weekly evidence and reports missing dimensions separately',()=>{
+  const data=new Map([['1',{currentWeek:'Sudah ditagihkan',sales:'Sales Contoh',pic:'PIC Contoh'}]]);
+  const output=portfolioResult(parsePortfolio('Ringkasan eksekutif untuk direksi')!,[projects[1]],data,admin,date).answer;
+  assert.match(output,/Catatan mingguan 1\/1.*Aktual WBS 0\/1.*Logbook 0\/1/);
+  assert.match(output,/Verifikasi data: 1 proyek/);
+  assert.match(output,/nomor invoice.*status pembayaran/);
+  assert.match(output,/Sales Contoh.*PIC Contoh/);
+  assert.match(output,/Distribusi pilar/);
+  assert.match(output,/Distribusi status/);
+});
+test('a planned handover cannot verify a BAST',()=>{
+  const data=new Map([['1',{workspace:{phases:[{items:[{name:'Dokumentasi serah terima',w:100}]}]},currentWeek:'BAST sudah dikirim'}]]);
+  const plan=parsePortfolio('Cari bukti BAST')!;
+  const report=portfolioResult(plan,[projects[1]],data,admin,date);
+  assert.equal(report.mode,'insufficient');
+  assert.match(report.answer,/Tidak ditemukan BAST terverifikasi/);
+  const p={...projects[1],documents:{needs_review:0,failed:0,bast_verified:1}};
+  assert.match(portfolioResult(plan,[p],data,admin,date).answer,/1 BAST terverifikasi/);
+  assert.doesNotMatch(portfolioResult(plan,[p],data,portfolioRights(user('Viewer',['assistant'])),date).answer,/1 BAST/);
+});
+test('BAU deadline requires contract review, historic comparisons need two observations',()=>{
+  const data=new Map([['1',{currentWeek:'BAU'}]]);
+  const p={...projects[1],end_date:'2026-12-28',days_to_end:-1};
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,[p],data,admin,date).answer;
+  assert.match(run('Agenda minggu ini'),/Kontrak 1 hari terlambat.*addendum/);
+  assert.match(run('Jenis keterlambatan'),/akhir kontrak.*Belum ada bukti aktual/);
+  assert.match(run('Proyek stagnan'),/Stagnasi belum dapat dinilai/);
+  assert.doesNotMatch(run('Proyek stagnan'),/0 dari 0/);
+});
+test('closure review needs delivery and unfinished paperwork, not merely a WBS label',()=>{
+  const data=new Map([['0',{currentWeek:'BAST belum ditandatangani'}],['1',{currentWeek:'BAST belum ditandatangani'}]]);
+  const q=parsePortfolio('Ada proyek yang administrasinya belom beres meskipun pekerjaan udah selesai?')!;
+  assert.deepEqual(portfolioResult(q,projects.slice(0,2),data,admin,date).sources,['P0']);
+});
+test('scoped action report retains only permitted owners and avoids fabricated payments',()=>{
+  const data=new Map([['1',{currentWeek:'BA sirkulir',sales:'Restricted Sales',pic:'Restricted Owner'}]]);
+  const rights=portfolioRights(user('Viewer',['assistant','operations']));
+  const out=portfolioResult(parsePortfolio('Folup proyek P1 hari ini')!,projects,data,rights,date);
+  assert.match(out.answer,/Cakupan 1 dari 217/);
+  assert.doesNotMatch(out.answer,/Restricted|BA sirkulir/);
+});
