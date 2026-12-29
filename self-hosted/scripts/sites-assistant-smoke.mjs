@@ -1321,6 +1321,7 @@ try {
     await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
     await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
     for(const format of ['Word','PDF','Excel']){
+      const automatic=page.waitForEvent('download');
       await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
       await page.getByRole('button',{name:'Kirim',exact:true}).click();
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
@@ -1335,6 +1336,9 @@ try {
       assert.ok((await paper.textContent()).includes(expectedActual));
       assert.ok((await paper.textContent()).includes('Realisasi tercatat'));
       assert.match(await paper.textContent(),excel?/Nominal dalam Rupiah penuh/:/Nominal dalam Rp juta/);
+      const autoFile=await automatic;
+      assert.equal(autoFile.suggestedFilename(),'Ringkasan-Pendapatan-2026.'+({Word:'docx',PDF:'pdf',Excel:'xlsx'}[format]));
+      assert.equal(await autoFile.failure(),null);
       const pendingFile=page.waitForEvent('download');
       await downloadButton.click();
       const file=await pendingFile;
