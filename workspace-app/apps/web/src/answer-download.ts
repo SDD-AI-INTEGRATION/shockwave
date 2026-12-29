@@ -39,7 +39,14 @@ function report(text:string,references:string[]){
 }
 function plot(blocks:Block[]){
   const points:Point[]=[];
-  for(const b of blocks){
+  const labels=['P1','P2','P3','P4','Perlu validasi'];
+  const priorities=blocks.some(b=>b.kind==='header'&&b.cells[1]==='Prioritas');
+  if(priorities){
+    for(const label of labels){
+      const value=blocks.filter(b=>b.kind==='row'&&b.cells[1]===label).length;
+      points.push({label,value,display:String(value)});
+    }
+  }else for(const b of blocks){
     if(b.kind==='header'&&points.length)break;
     if(b.kind!=='row')continue;
     const display=b.cells.at(-1)||'',n=numeric(display);
@@ -56,7 +63,7 @@ function plot(blocks:Block[]){
   if(!ctx)return;
   ctx.fillStyle='#f2f7fb';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle='#153457';ctx.font='bold 24px Arial';
-  ctx.fillText('Perbandingan nilai · '+points.length+' baris pertama dengan nilai tersedia',28,41);
+  ctx.fillText(priorities?'Distribusi prioritas · jumlah proyek':'Perbandingan nilai · '+points.length+' baris pertama dengan nilai tersedia',28,41);
   ctx.font='22px Arial';
   points.forEach((p,i)=>{
     const y=72+48*i;
@@ -127,9 +134,37 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
       });
     }
     subtotal();
+    const summary=book.addWorksheet(sheet.name.toLowerCase()==='ikhtisar'?'Ikhtisar laporan':'Ikhtisar');
+    summary.columns=[{width:36},{width:22}];
+    summary.addRow(['SHOCKWAVE / PMO',stamp]);
+    summary.addRow(['Indikator','Jumlah']);
+    const rows=blocks.filter(b=>b.kind==='row');
+    const ref="'"+sheet.name+"'!";
+    if(blocks.some(b=>b.kind==='header'&&b.cells[1]==='Prioritas')){
+      const tracker=book.addWorksheet('Rencana tindakan',{views:[{state:'frozen',ySplit:1}]});
+      tracker.columns=[{width:25},{width:22},{width:70},{width:24},{width:22},{width:20}];
+      tracker.addRow(['Kode','Prioritas','Rekomendasi','PIC','Target','Status']);
+      for(const b of rows){
+        const row=tracker.addRow([b.cells[0],b.cells[1],b.cells.at(-1),'','','Belum dikonfirmasi']);
+        row.height=50;row.alignment={wrapText:true,vertical:'middle'};
+      }
+      tracker.autoFilter='A1:F'+tracker.rowCount;
+      tracker.getRow(1).font={bold:true,color:{argb:'FF007E83'}};
+      for(const key of ['P1','P2','P3','P4','Perlu validasi']){
+        summary.addRow([key,{formula:'COUNTIF('+ref+'B1:B'+sheet.rowCount+',"'+key+'")',result:rows.filter(b=>b.cells[1]===key).length}]);
+      }
+      summary.addRow(['Total proyek',{formula:'SUM(B3:B7)',result:rows.length}]);
+    }else{
+      summary.addRow(['Baris tabel',rows.length]);
+      summary.addRow(['Referensi unik',new Set(references).size]);
+    }
+    summary.eachRow((r,i)=>{
+      r.height=24;r.font={bold:i<=2,color:{argb:i<=2?'FFFFFFFF':'FF163454'}};
+      r.eachCell(cell=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:i<=2?'FF163454':'FFF0F6FA'}}});
+    });
     if(chart){
       const id=book.addImage({base64:chart.image,extension:'png'});
-      sheet.addImage(id,{tl:{col:0,row:sheet.rowCount+1},ext:{width:600,height:chart.height/2}});
+      summary.addImage(id,{tl:{col:0,row:summary.rowCount+1},ext:{width:600,height:chart.height/2}});
     }
     const data=await book.xlsx.writeBuffer();
     return downloadFile(new Blob([new Uint8Array(data)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name+'.xlsx');

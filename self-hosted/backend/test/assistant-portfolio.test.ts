@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {portfolioRights,portfolioResult,parsePortfolio,pillarOf} from '../src/assistant-portfolio.js';
+import {portfolioRights,portfolioResult,parsePortfolio,pillarOf,planQuestion} from '../src/assistant-portfolio.js';
 import type {User} from '../src/security.js';
 import type {ProjectHealth} from '../src/insights.js';
 import type {Menu} from '../src/menu-access.js';
@@ -150,4 +150,36 @@ test('no eligible KPI denominator and no replacement of verified zero',()=>{
   assert.doesNotMatch(result.answer,/0 dari 0/);
   const diagnostic=portfolioResult(parsePortfolio('Validasi sumber')!,[projects[0]],extras,admin,date);
   assert.match(diagnostic.answer,/WBS workspace 0%/);
+});
+test('natural prompts cover the entire scope, including active projects with completed BA',()=>{
+  const data=new Map([['216',{currentWeek:'BA selesai, proses penagihan'}],['215',{currentWeek:'BAST selesai, proses penagihan'}],['214',{currentWeek:'BA belum selesai, proses penagihan'}]]);
+  const run=(q:string)=>portfolioResult(parsePortfolio(q)!,projects,data,admin,date);
+  assert.deepEqual(run('Mana saja proyek yang BA-nya sudah selesai tetapi masih dalam proses penagihan?').sources,['P216']);
+  for(const q of ['Mana yang harus saya follow up hari ini?','Tolong prioritaskan pekerjaan saya minggu ini berdasarkan kondisi proyek yang ada.']){
+    assert.match(run(q).answer,/P216 \| P2/);
+    assert.equal(run(q).sources.length,217);
+  }
+  assert.match(run('Kalau saya meeting dengan direksi hari ini, apa saja yang perlu saya sampaikan?').answer,/Bahan rapat direksi/);
+  assert.match(run('Ada proyek yang minggu ini tidak menunjukkan perkembangan?').answer,/Bukti tidak cukup/);
+});
+test('weekly stagnation needs actual points in both weeks and supports multiple codes',()=>{
+  const data=new Map([['1',{workspace:{phases:[{items:[{name:'UAT',w:100,s:0,v:[50,80],actual:{1:25,2:25}}]}]}}]]);
+  const output=portfolioResult(parsePortfolio('Proyek stagnan P1 dan P2')!,projects,data,admin,date);
+  assert.deepEqual(output.sources,['P1','P2']);
+  assert.match(output.answer,/P1 .*25%.*25%.*Stagnan/);
+  assert.match(output.answer,/P2 .*Bukti tidak cukup/);
+});
+test('classifier only selects known intents and cannot inject scope or SQL',async()=>{
+  const q='Apa agenda mendesak saya?';
+  assert.equal((await planQuestion(q,async()=>'actions'))?.taskKind,'actions');
+  assert.equal(await planQuestion(q,async()=>'actions P1'),null);
+  assert.equal(await planQuestion(q,async()=>{throw Error('offline')}),null);
+});
+test('search filters inaccessible document metadata and ledger independently',()=>{
+  const data=new Map([['1',{docs:['Invoice RAHASIA']}]]);const row={...projects[1],finance:{contract_value:50,billed:50,paid:0,outstanding:50,unbilled:0}};
+  const run=(menus:Menu[])=>portfolioResult(parsePortfolio('Cari invoice')!,[row],data,portfolioRights(user('Staff PMO',['assistant','dashboard',...menus])),date).answer;
+  assert.doesNotMatch(run([]),/RAHASIA|Ada nilai/);
+  assert.match(run(['documents']),/RAHASIA/);
+  assert.match(run(['finance']),/Ada nilai/);
+  assert.doesNotMatch(run(['finance']),/RAHASIA/);
 });

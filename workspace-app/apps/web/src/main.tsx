@@ -552,7 +552,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
-        const portfolio=/diagnosis progres|progres terverifikasi|kendala mingguan|tindak lanjut mingguan|rekomendasi mingguan|identifikasi kendala|analisis perkembangan|ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
+        const portfolio=/follow[ -]?up|prioritaskan|direksi|stagn|penagihan|diagnosis logbook|diagnosis progres|progres terverifikasi|kendala mingguan|tindak lanjut mingguan|rekomendasi mingguan|identifikasi kendala|analisis perkembangan|ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
         documentReply=portfolio?null:mom??assistantReportReply(text,projects);
         if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
         const search=/^cari proyek:\s*(.+)/i.exec(text);
@@ -568,7 +568,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(!attachments.length&&previous&&!previous.mine&&!previous.noExport&&follow.test(message)){
         const prior=[...messages].reverse().find(m=>m.mine&&!follow.test(m.text));
         if(prior&&!prior.files?.length&&/minggu|pekan|kualitatif|kendala|eksekutif|progres|wbs|logbook|\b(?:P\d+|C\d{3}-\d+)\b/i.test(prior.text)){
-          const scope=prior.text.match(/\b(?:P\d+|C\d{3}-\d+|aktif|selesai|infra(?:struktur)?|managed services?|software development|tahun ini|20\d\d)\b/gi)??[];
+          const scope=prior.text.match(/\b(?:P\d+|C\d{3}-\d+|proyek aktif|proyek selesai|infra(?:struktur)?|managed services?|software development|tahun ini|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|20\d\d)\b/gi)??[];
           message=(/logbook/i.test(message)?'Analisis kualitatif dengan Logbook': 'Rekomendasi mingguan berdasarkan kendala aktual')+' '+scope.join(' ');
           documentReply=null;
         }

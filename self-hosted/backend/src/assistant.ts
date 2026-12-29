@@ -78,7 +78,7 @@ function accessibleContext(context: Context[], user: User) {
 
 /** Builds the data the user is allowed to see; nothing outside these projects is read. */
 async function buildContext(db: Pool, ids: string[]): Promise<Context[]> {
-  const health = await projectHealth(db, ids.slice(0, 80));
+  const health = await projectHealth(db, ids);
   const [modules, actions, docs] = await Promise.all([
     db.query(
       "SELECT project_id,kind,data FROM project_modules WHERE project_id=ANY($1::uuid[]) AND kind IN ('operations','risks')",
@@ -471,7 +471,7 @@ export class AssistantController {
       await assertWorkflowProject(this.db,user,project.id);
       ids=[project.id];
     } else ids=(await workflowScope(this.db,user)).projectIds;
-    const portfolio=await answerPortfolio(this.db,user,ids,input.question);
+    const portfolio=await answerPortfolio(this.db,user,ids,resolveAssistantQuestion(input.question,input.history));
     if(portfolio){
       await audit(this.db,user,'assistant.asked','portfolio-query');
       this.prepareAssistantStream(res);
