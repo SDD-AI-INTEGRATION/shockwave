@@ -54,3 +54,48 @@ export function wbsOf(e:Evidence,week:number){
   }
   return {entries,total,source:site.length?'WBS workspace':'WBS operasional'};
 }
+
+// Render legacy rich text only as escaped plain text. Never evaluate markup or fetch URLs.
+export function plain(value:unknown){
+  const entities:Record<string,string>={nbsp:' ',amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+  const input=String(value??'').replace(/&(#x[\da-f]{1,6}|#\d{1,7}|nbsp|amp|lt|gt|quot|apos);/gi,(_,key:string)=>{
+    const k=key.toLowerCase();
+    if(k[0]!=='#')return entities[k];
+    const n=k[1]==='x'?Number.parseInt(k.slice(2),16):Number(k.slice(1));
+    return n>=32&&n<=0x10ffff?String.fromCodePoint(n):' ';
+  });
+  const parts:string[]=[];
+  let hidden='';
+  for(let i=0;i<input.length;){
+    if(input[i]==='<'&&/[a-z/!?]/i.test(input[i+1]??'')){
+      const end=input.indexOf('>',i+1);
+      if(end<0)break;
+      const tag=input.slice(i+1,end).toLowerCase().split(/[\s>]/)[0];
+      if(hidden){if(tag==='/'+hidden)hidden=''}
+      else if(['script','style','iframe','template'].includes(tag))hidden=tag;
+      if(!hidden)parts.push(' ');
+      i=end+1;
+    }else{if(!hidden)parts.push(input[i]);i++}
+  }
+  return parts.join('').replace(/\s+/g,' ').trim();
+}
+export function isoDay(v:unknown){
+  const raw=String(v??'').trim();
+  if(/^\d{5}$/.test(raw))return new Date((Number(raw)-25569)*86400000).toISOString().slice(0,10);
+  const local=/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(raw);
+  const day=local?local[3]+'-'+local[2].padStart(2,'0')+'-'+local[1].padStart(2,'0'):raw.slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))return '';
+  return new Date(day).toISOString().slice(0,10)===day?day:'';
+}
+export function templateEvidence(e:Evidence){
+  const phases=e.workspace?.phases;
+  const items=Array.isArray(phases)?phases.flatMap(p=>Array.isArray(p?.items)?p.items:[]):[];
+  const names=new Set(items.map(it=>it?.name));
+  const matched=['Kick-off meeting and team mobilization','Project charter and work plan','Business requirements analysis (BRD)','Documentation and handover (BAST)'].filter(n=>names.has(n)).length;
+  const project=e.workspace?.project as {name?:string}|undefined;
+  const seeded=matched>=3&&items.filter(t=>Number(t?.actual?.[13])===100&&t?.actual?.[0]!=null).length>=3;
+  return {layout:matched>=3,seeded:seeded||project?.name==='Sample Application (Dummy)'};
+}
+export function sampleEntry(text:string){
+  return /all activities reached 100% in the final week|handover document \(BAST\) is waiting for the customer signature|follow up with the customer sponsor to sign the BAST/i.test(text);
+}
