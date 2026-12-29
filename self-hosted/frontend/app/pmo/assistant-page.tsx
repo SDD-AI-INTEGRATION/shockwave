@@ -16,6 +16,21 @@ const suggestions = [
   "Dokumen apa yang masih menunggu verifikasi?",
 ];
 
+
+function downloadIntent(input:string) {
+  const normalized=input.trim().replace(/[- ]nya\b/gi,'nya');
+  const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
+  if(!match)return;
+  const ext=match[1].toLowerCase();
+  const format=ext==='pdf'?'PDF' as const:ext==='csv'?'CSV' as const:
+    ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
+  const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
+  if(!rest)return {format,previous:true,question:input};
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi)\b/i.test(input))return;
+  const question=normalized.replace(match[0],' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
+}
+
 function answerPaper(t: Turn) {
   return t.file?.paper ?? {
     title: "Jawaban Tanya Asisten", subtitle: "Salinan percakapan",
@@ -52,12 +67,11 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     setBusy(true);
     setError("");
     try {
-      const requested = !attachments.length && /^(?:(?:tolong|bisa|coba|minta|langsung|ekspor|export|unduh|download|buatkan|buat|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini)\s+)*(pdf|excel|xlsx|docx|word|csv)(?:nya)?[.!?]*$/i.exec(q.trim());
+      const intent = downloadIntent(q);
       const previous = turns[turns.length-1];
-      if (requested && previous) {
-        const ext = requested[1].toLowerCase();
-        const format = ext === "pdf" ? "PDF" : ext === "csv" ? "CSV" : ["word","docx"].includes(ext) ? "Word" : "Excel";
-        await downloadAssistantFile({ format, paper: answerPaper(previous) });
+      if (!attachments.length && intent?.previous) {
+        if (!previous) throw new Error("Belum ada jawaban untuk diekspor.");
+        await downloadAssistantFile({ format: intent.format, paper: answerPaper(previous) });
         setQuestion("");
         return;
       }
@@ -66,6 +80,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
         setFallback("");
         setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
         setQuestion("");
+        if (result.file && intent) await downloadAssistantFile({paper:result.file.paper,format:intent.format});
         return;
       }
       if (!attachments.length) {
@@ -73,7 +88,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
-            model:model||undefined,question:q,project_id:projectId||null,
+            model:model||undefined,question:intent?.question ?? q,project_id:projectId||null,
             history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
               {role:'user',content:t.question.slice(0,2000)},
               {role:'assistant',content:t.answer.slice(0,2000)},
@@ -113,16 +128,19 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           sources:meta.sources||[],coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
         setStreaming('');
         setQuestion('');
+        if (intent && answer) await downloadAssistantFile({format:intent.format,
+          paper:answerPaper({question:q,answer,sources:meta.sources||[],mode:meta.mode||'ai'})});
         return;
       }
       const r = await api("/assistant/ask", {
         method: "POST",
-        body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
+        body: JSON.stringify({ model: model || undefined, question: intent?.question ?? q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
       });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
       setQuestion("");
       setShareAttachmentText(false);
+      if (intent && r.answer) await downloadAssistantFile({format:intent.format,paper:answerPaper({question:q,...r})});
     } catch (e) {
       setError((e as Error).message);
     } finally {

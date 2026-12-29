@@ -483,6 +483,21 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 }
 
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
+
+function downloadIntent(input:string) {
+  const normalized=input.trim().replace(/[- ]nya\b/gi,'nya');
+  const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
+  if(!match)return;
+  const ext=match[1].toLowerCase();
+  const format=ext==='pdf'?'PDF' as const:ext==='csv'?'CSV' as const:
+    ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
+  const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
+  if(!rest)return {format,previous:true,question:input};
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi)\b/i.test(input))return;
+  const question=normalized.replace(match[0],' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
+}
+
 type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
 function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
   width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
@@ -519,11 +534,11 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   useEffect(()=>{api<AssistantStatus>('/assistant/status').then(setAssistantStatus).catch(()=>{})},[]);
   async function send(value:string, attachments=activeAttachments) {
     const text=value.trim();if(!text||busy||fileBusy)return;
-    const requested=!attachments.length && /^(?:(?:tolong|bisa|coba|minta|langsung|ekspor|export|unduh|download|buatkan|buat|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini)\s+)*(pdf|excel|xlsx|docx|word|csv)(?:nya)?[.!?]*$/i.exec(text);
+    const intent=downloadIntent(text);
     const previous=messages[messages.length-1];
-    if(requested && previous && !previous.mine){
-      const ext=requested[1].toLowerCase();
-      const format=ext==='pdf'?'PDF':ext==='csv'?'CSV':['word','docx'].includes(ext)?'Word':'Excel';
+    if(!attachments.length && intent?.previous){
+      if(!previous || previous.mine){notify('Belum ada jawaban untuk diekspor.');return}
+      const format=intent.format;
       setQuery('');
       try{await (await import('./answer-download')).downloadAnswer(previous.text,previous.references||[],format)}
       catch(e){notify((e as Error).message)}
@@ -546,8 +561,12 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:intent?.question??text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
       setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
+      if(intent && !result.reportChoices && !result.weeklyExport && !result.revenueExport && !result.mom){
+        try{await (await import('./answer-download')).downloadAnswer(result.text,result.references||[],intent.format)}
+        catch(e){notify((e as Error).message)}
+      }
     }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
