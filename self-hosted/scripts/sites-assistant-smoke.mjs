@@ -1202,8 +1202,17 @@ try {
   assert.equal(summaryReport.count,0);
   assert.equal(summaryReport.scope_count,0);
   assert.equal((await page.request.get(origin+'/api/assistant/report?kind=unknown')).status(),400);
-  // The self-hosted assistant exposes report data through the authorized API;
-  // PDF/Excel/Word export controls are not part of this UI.
+  // A request with no authorized projects must not generate an empty download.
+  const emptyDownloads=[];
+  const recordEmpty=file=>emptyDownloads.push(file.suggestedFilename());
+  page.on('download',recordEmpty);
+  await page.getByLabel('Pesan',{exact:true}).fill('Top 5 proyek pilar infra dengan kontrak porsi paling banyak dan buatkan PDF.');
+  await page.getByRole('button',{name:'Kirim',exact:true}).click();
+  const emptyReply=page.getByRole('log').locator('.chat-message:not(.mine)').last();
+  await emptyReply.getByText(/Tidak ada proyek yang cocok dalam 0 proyek/).waitFor();
+  assert.equal(await emptyReply.locator('details').count(),0);
+  assert.deepEqual(emptyDownloads,[]);
+  page.off('download',recordEmpty);
   await page.getByLabel('Pesan',{exact:true}).fill('Ringkas progres');
   await page.getByRole('button',{name:'Kirim',exact:true}).click();
   // A local no project answer must not call the model endpoint.
@@ -1289,6 +1298,20 @@ try {
   // with disposable test values, never an AI provider or production data.
   const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
   await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
+  // Exercise the server query, Markdown table and real auto-download together.
+  await page.reload();
+  await assertUnifiedProjects();
+  await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
+  const rankingDownload=page.waitForEvent('download');
+  await page.getByLabel('Pesan',{exact:true}).fill('Top 5 proyek progres tertinggi dan buatkan Excel');
+  await page.getByRole('button',{name:'Kirim',exact:true}).click();
+  const rankingFile=await rankingDownload;
+  assert.equal(rankingFile.suggestedFilename(),'Shockwave-Jawaban.xlsx');
+  const rankingTable=page.getByRole('log').locator('.chat-message:not(.mine)').last().getByRole('table');
+  const rankingCode=await rankingTable.locator('tbody tr td').first().innerText();
+  assert.ok(rankingCode.trim());
+  const rankingXml=unzipSync(await buffer(await rankingFile.createReadStream()));
+  assert.ok(Object.keys(rankingXml).filter(k=>k.startsWith('xl/')&&k.endsWith('.xml')).some(k=>strFromU8(rankingXml[k]).includes(rankingCode)));
   const revenueRequests=[];
   const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
@@ -1298,12 +1321,13 @@ try {
     await page.getByRole('button',{name:'Proyek Bersama QA',exact:true}).waitFor();
     await page.getByRole('button',{name:'Tanya AI',exact:true}).click();
     for(const format of ['Word','PDF','Excel']){
+      const automatic=page.waitForEvent('download');
       await page.getByLabel('Pesan',{exact:true}).fill('Buat ringkasan pendapatan '+format);
       await page.getByRole('button',{name:'Kirim',exact:true}).click();
       const result=page.getByRole('log').locator('.chat-message:not(.mine)').last();
       const downloadButton=result.getByRole('button',{name:'Unduh '+format,exact:true});
       await downloadButton.waitFor();
-      assert.match((await result.locator('p.pre-wrap').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
+      assert.match((await result.locator('.assistant-markdown').innerText()).replace(/\s+/g,' '),/Total prognosa Rp 12,35 juta\. Realisasi tercatat Rp 7,65 juta\./);
       const paper=result.locator('article.paper');
       const excel=format==='Excel';
       const expectedPlan=excel?'Rp 12.345.678':'Rp 12,35 juta';
@@ -1312,6 +1336,9 @@ try {
       assert.ok((await paper.textContent()).includes(expectedActual));
       assert.ok((await paper.textContent()).includes('Realisasi tercatat'));
       assert.match(await paper.textContent(),excel?/Nominal dalam Rupiah penuh/:/Nominal dalam Rp juta/);
+      const autoFile=await automatic;
+      assert.equal(autoFile.suggestedFilename(),'Ringkasan-Pendapatan-2026.'+({Word:'docx',PDF:'pdf',Excel:'xlsx'}[format]));
+      assert.equal(await autoFile.failure(),null);
       const pendingFile=page.waitForEvent('download');
       await downloadButton.click();
       const file=await pendingFile;

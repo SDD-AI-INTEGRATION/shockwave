@@ -1,4 +1,5 @@
 "use client";
+import { AssistantSafeMarkdown } from "./assistant-safe-markdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BookOpen, Bot, Search, Send } from "lucide-react";
 import { api, labelDate, type Project } from "./client";
@@ -70,7 +71,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
       const intent = downloadIntent(q);
       const previous = turns[turns.length-1];
       if (!attachments.length && intent?.previous) {
-        if (!previous) throw new Error("Belum ada jawaban untuk diekspor.");
+        if (!previous || !previous.answer.trim() || ["insufficient","guardrail"].includes(previous.mode)) throw new Error("Belum ada jawaban untuk diekspor.");
         await downloadAssistantFile({ format: intent.format, paper: answerPaper(previous) });
         setQuestion("");
         return;
@@ -78,7 +79,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
       const result = attachments.length ? null : await assistantFileReply(q, projectId, allowFinance);
       if (result) {
         setFallback("");
-        setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
+        setTurns((items) => [...items, { question: q, mode: result.file ? "document" : "insufficient", ...result }]);
         setQuestion("");
         if (result.file && intent) await downloadAssistantFile({paper:result.file.paper,format:intent.format});
         return;
@@ -89,7 +90,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
             model:model||undefined,question:intent?.question ?? q,project_id:projectId||null,
-            history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
+            history:turns.filter(t=>!['document','portfolio','insufficient','guardrail'].includes(t.mode)).slice(-4).flatMap(t=>[
               {role:'user',content:t.question.slice(0,2000)},
               {role:'assistant',content:t.answer.slice(0,2000)},
             ]),
@@ -128,7 +129,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           sources:meta.sources||[],coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
         setStreaming('');
         setQuestion('');
-        if (intent && answer) await downloadAssistantFile({format:intent.format,
+        if (intent && answer.trim() && !['insufficient','guardrail'].includes(meta.mode||'')) await downloadAssistantFile({format:intent.format,
           paper:answerPaper({question:q,answer,sources:meta.sources||[],mode:meta.mode||'ai'})});
         return;
       }
@@ -140,7 +141,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
       setTurns((t) => [...t, { question: q, ...r }]);
       setQuestion("");
       setShareAttachmentText(false);
-      if (intent && r.answer) await downloadAssistantFile({format:intent.format,paper:answerPaper({question:q,...r})});
+      if (intent && r.answer?.trim() && !['insufficient','guardrail'].includes(r.mode)) await downloadAssistantFile({format:intent.format,paper:answerPaper({question:q,...r})});
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -205,8 +206,8 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
             <div key={i} className="pmo-turn">
               <p className="q">{t.question}</p>
               <div className="a">
-                <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.answer}</p>
-                {t.answer && ([t.file?.format ?? "PDF", "PDF", "Excel", "Word", "CSV"] as const)
+                <AssistantSafeMarkdown text={t.answer}/>
+                {t.answer.trim() && !["insufficient","guardrail"].includes(t.mode) && ([t.file?.format ?? "PDF", "PDF", "Excel", "Word", "CSV"] as const)
                   .filter((format, index, list) => list.indexOf(format) === index)
                   .map(format => <button key={format} className="secondary" onClick={() =>
                     downloadAssistantFile({ paper: answerPaper(t), format }).catch((failure) => setError(failure.message))}>
