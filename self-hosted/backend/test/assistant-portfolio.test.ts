@@ -100,3 +100,34 @@ test('template matches and conflicting periods are flagged and not treated as ac
   assert.equal(run('riwayat WBS').mode,'insufficient');
   assert.match(run('audit progres').answer,/0\/1/);
 });
+test('P228 is not overdue, and an implementation within the contract is valid',()=>{
+  const subset=[
+    {...projects[0],code:'P228',start_date:'2026-12-12',end_date:'2026-12-12',days_to_end:-17},
+    {...projects[1],code:'C004-636240058',start_date:'2024-05-28',end_date:'2027-05-27',days_to_end:149}];
+  const data=new Map([['0',{status:'Open',opStart:'2026-12-12',opEnd:'2027-03-13'}],
+    ['1',{status:'Open',opStart:'2026-12-23',opEnd:'2027-03-24'}]]);
+  const report=portfolioResult(parsePortfolio('Tampilkan KPI keterlambatan kontrak dan periode WBS')!,subset,data,admin,date);
+  assert.match(report.answer,/0 dari 1 proyek aktif/);
+  assert.match(report.answer,/P228.*Perlu validasi/);
+  assert.match(report.answer,/C004-636240058.*WBS dalam kontrak/);
+  assert.doesNotMatch(report.answer,/17 hari terlambat/);
+});
+test('weekly comparison is permission-bound and never infers numeric progress',()=>{
+  const notes=new Map([['1',{lastWeek:'Pengujian awal',currentWeek:'Menunggu tanda tangan BAST',noteSource:'Workbook aktif'}]]);
+  const query=parsePortfolio('Bandingkan keterangan minggu lalu dan minggu ini')!;
+  const run=(u:User)=>portfolioResult(query,[projects[1]],notes,portfolioRights(u),date);
+  const staff=run(user('Staff PMO',['assistant','dashboard','operations']));
+  assert.match(staff.answer,/Pengujian awal.*Menunggu tanda tangan BAST.*Berubah.*penandatangan/);
+  assert.match(staff.answer,/0\/1 proyek/);
+  for(const name of ['Viewer','Sales','Manager PMO','Staff PMO']){
+    const denied=run(user(name,['assistant','dashboard']));
+    assert.doesNotMatch(denied.answer,/Pengujian awal|BAST/);
+  }
+});
+test('executive summary uses authorized signals, suppresses sample text and missing amounts',()=>{
+  const data=new Map([['1',{lastWeek:'Contoh data',currentWeek:'Menunggu akses VPN',contract:'123456789'}]]);
+  const staff=portfolioRights(user('Staff PMO',['assistant','operations']));
+  const result=portfolioResult(parsePortfolio('Buat ringkasan eksekutif seluruh proyek saya')!,[projects[1]],data,staff,date);
+  assert.match(result.answer,/tiket akses/);
+  assert.doesNotMatch(result.answer,/Contoh data|123.456.789/);
+});

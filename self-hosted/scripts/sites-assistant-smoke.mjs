@@ -1496,6 +1496,20 @@ try {
   const weeklySaved=await weeklyResponse;assert.equal(weeklySaved.status(),200,await weeklySaved.text());
   await weeklyEdit.waitFor({state:'hidden'});
   await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
+  const comparison=await page.request.post(origin+'/api/assistant/ask',{
+    headers:{Origin:origin,'X-Shockwave-Request':'1'},
+    data:{question:'Bandingkan keterangan minggu lalu dan minggu ini.'}
+  });
+  assert.equal(comparison.status(),200);
+  const weeklyResult=await comparison.json();
+  assert.equal(weeklyResult.mode,'portfolio');
+  assert.match(weeklyResult.answer,/QA Catatan lalu.*QA Catatan baru.*Berubah/);
+  const evidenceCheck=await page.request.post(origin+'/api/assistant/ask',{
+    headers:{Origin:origin,'X-Shockwave-Request':'1'},
+    data:{question:'Validasi sumber data seluruh proyek saya.'}
+  });
+  assert.equal(evidenceCheck.status(),200);
+  assert.match((await evidenceCheck.json()).answer,/Keterangan tersimpan/);
   assert.deepEqual((await pool.query('SELECT last_week,current_week FROM project_weekly_notes WHERE project_id=$1',[project.id])).rows[0],{last_week:'QA Catatan lalu',current_week:'QA Catatan baru'});
   assert.deepEqual((await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows,historicalBefore);
   await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();

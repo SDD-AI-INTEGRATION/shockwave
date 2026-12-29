@@ -219,7 +219,7 @@ async function portfolioAggregate(db:Pool, ids:string[]):Promise<PortfolioAggreg
       count(*) FILTER(WHERE lower(status) IN ('active','aktif','in progress','ongoing'))::int AS active,
       count(*) FILTER(WHERE lower(status) IN ('completed','complete','done','selesai'))::int AS completed,
       round(avg(progress)::numeric,2)::float AS average_progress,
-      count(*) FILTER(WHERE lower(status) IN ('active','aktif','in progress','ongoing') AND end_date::date < current_date)::int AS overdue_active
+      count(*) FILTER(WHERE lower(status) IN ('active','aktif','in progress','ongoing') AND start_date::date < end_date::date AND end_date::date < current_date)::int AS overdue_active
     FROM projects WHERE id=ANY($1::uuid[]) AND archived_at IS NULL`,[ids]);
   const risks=await db.query(`SELECT count(*)::int AS high_risks
     FROM project_modules m

@@ -552,7 +552,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
-        const portfolio=/\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
+        const portfolio=/ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
         documentReply=portfolio?null:mom??assistantReportReply(text,projects);
         if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
         const search=/^cari proyek:\s*(.+)/i.exec(text);
