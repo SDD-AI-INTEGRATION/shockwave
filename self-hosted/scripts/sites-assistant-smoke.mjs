@@ -1296,8 +1296,8 @@ try {
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   // G5.10: exercise the actual local report, hidden export document and downloads
   // with disposable test values, never an AI provider or production data.
-  const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual FROM projects WHERE id=$1',[project.id])).rows[0];
-  await pool.query('UPDATE projects SET revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
+  const originalRevenue=(await pool.query('SELECT revenue_forecast,revenue_actual,progress FROM projects WHERE id=$1',[project.id])).rows[0];
+  await pool.query('UPDATE projects SET progress=37,revenue_forecast=12345678,revenue_actual=7654321 WHERE id=$1',[project.id]);
   // Exercise the server query, Markdown table and real auto-download together.
   await page.reload();
   await assertUnifiedProjects();
@@ -1312,6 +1312,10 @@ try {
   assert.ok(rankingCode.trim());
   const rankingXml=unzipSync(await buffer(await rankingFile.createReadStream()));
   assert.ok(Object.keys(rankingXml).filter(k=>k.startsWith('xl/')&&k.endsWith('.xml')).some(k=>strFromU8(rankingXml[k]).includes(rankingCode)));
+  const rankingValue=await rankingTable.locator('tbody tr td').nth(2).innerText();
+  assert.match(rankingValue,/%$/);
+  const sharedXml=strFromU8(rankingXml['xl/sharedStrings.xml']);
+  assert.ok(sharedXml.includes(rankingValue),'Excel must include the percentage displayed in chat');
   const revenueRequests=[];
   const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);
@@ -1357,7 +1361,7 @@ try {
     await page.getByRole('button',{name:'Tutup asisten',exact:true}).click();
   }finally{
     page.off('request',trackRevenueRequest);
-    await pool.query('UPDATE projects SET revenue_forecast=$2,revenue_actual=$3 WHERE id=$1',[project.id,originalRevenue.revenue_forecast,originalRevenue.revenue_actual]);
+    await pool.query('UPDATE projects SET revenue_forecast=$2,revenue_actual=$3,progress=$4 WHERE id=$1',[project.id,originalRevenue.revenue_forecast,originalRevenue.revenue_actual,originalRevenue.progress]);
   }
   await page.reload();
   await assertUnifiedProjects();

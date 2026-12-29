@@ -2,7 +2,7 @@ import type {Pool} from 'pg';
 import type {User} from './security.js';
 import {projectHealth,todayIso,type ProjectHealth} from './insights.js';
 import {canReadStaffDashboardFinance,mayAct,type Menu} from './menu-access.js';
-import {metrics,type Operations} from './pmo-models.js';
+import {dateID,percent,moneyID,statusOf,wbsOf,logsOf,type Evidence} from './assistant-evidence.js';
 import {applyPortfolioEdit} from './project-portfolio-edits.js';
 
 export function portfolioRights(u:User){
@@ -18,15 +18,9 @@ export function pillarOf(value:unknown){
   if(/\b(software|aplikasi)\b/.test(s))return pillars[2];
   return '';
 }
-type Extra={pillar?:string;contract?:string|null;actual?:string|null;period?:string;logs?:string[];ops?:Operations;updated?:string};
+type Extra=Evidence & {status?:string;sub?:string;pillar?:string;contract?:string|null;actual?:string|null;period?:string;logs?:string[];updated?:string};
 type Rights=ReturnType<typeof portfolioRights>;
 const day=86400000;
-function previous(o:Operations|undefined,w:number){
-  if(!o||w<1)return null;
-  const tasks=o.phases.flatMap(p=>p.tasks);
-  if(!tasks.length||![w-1,w].every(i=>tasks.some(t=>t.actual[i]!=null)))return null;
-  return [metrics(o,w-1).actual,metrics(o,w).actual];
-}
 export function parsePortfolio(raw:string){
   const q=raw.split('\nBerikan isi jawaban')[0].toLowerCase()
     .replace(/\b(pekan lalu|minggu sebelumnya)\b/g,'minggu lalu')
@@ -43,58 +37,124 @@ export function parsePortfolio(raw:string){
   const threshold=/di bawah|dibawah|kurang dari|</.test(q)?Number(/(\d+)\s*%/.exec(q)?.[1]):undefined;
   const due=/berakhir|tenggat|jatuh tempo|deadline/.test(q);
   const risk=/gagal selesai|tidak selesai tepat|berpotensi terlambat/.test(q);
-  const history=/histori logbook|riwayat logbook|riwayat wbs/.test(q);
-  if(!limit&&!compare&&!decline&&!stale&&!risk&&!history&&!(months&&/\b0\s*%/.test(q))&&!Number.isFinite(threshold))return null;
-  return {q,limit,compare,decline,stale,months,threshold,due,risk,history};
+  const history=/(histori|riwayat|detail) (log ?book|wbs)/.test(q);
+  const audit=/rekonsiliasi|verifikasi (?:klasifikasi|pilar)|klasifikasi pilar|sub ?pilar|audit progres/.test(q);
+  const count=/berapa (jumlah|banyak)|jumlah (?:seluruh |semua )?proyek/.test(q)&&/proyek|project/.test(q)&&!/\b(pm|sales|manager|customer|perusahaan|klien)\b/.test(q);
+  const listing=/\b(tampilkan|daftar|lihat)\b/.test(q)&&/proyek/.test(q)&&/aktif|selesai|seluruh|semua/.test(q)&&!/risiko|invoice|dokumen|kendala|laporan mingguan|tagihan/.test(q);
+  if(!count&&!listing&&!audit&&!limit&&!compare&&!decline&&!stale&&!risk&&!history&&!(months&&/\b0\s*%/.test(q))&&!Number.isFinite(threshold))return null;
+  return {count,audit,listing,q,limit,compare,decline,stale,months,threshold,due,risk,history};
 }
 export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfolio>>,projects:ProjectHealth[],extras:Map<string,Extra>,rights:Rights,today:string){
-  const {q,limit,compare,decline,stale,months,threshold,due,risk,history}=plan;
+  const {count,audit,listing,q,limit,compare,decline,stale,months,threshold,due,risk,history}=plan;
   const fail=(answer:string)=>({answer,mode:'insufficient',sources:[] as string[]});
   if(!rights.assistant)return fail('Akses Tanya Asisten dibatasi.');
   if((decline||stale||history)&&!rights.operations)return fail('Riwayat memerlukan izin baca Operasional.');
-  if(/\b(?:pm|sales|customer|pelanggan|divisi|klien|c\d{3}-\d+)\b/.test(q))return fail('Filter khusus ini belum didukung dalam perhitungan portofolio. Gunakan cakupan proyek atau pilar.');
-  const pillar=pillarOf(q);
+  if(/\b(?:pm|sales|customer|pelanggan|divisi|klien)\b/.test(q))return fail('Filter khusus ini belum didukung dalam perhitungan portofolio. Gunakan cakupan proyek atau pilar.');
+  const subFilter=/sub ?pilar\s+["']([^"']+)["']/.exec(q)?.[1];
+  const pillar=pillarOf(subFilter?q.replace(subFilter,''):q);
   const days=Number(/(\d+)\s*hari/.exec(q)?.[1]??(stale?14:30));
   const year=Number(/\b(20\d\d)\b/.exec(q)?.[1]??today.slice(0,4));
   if(limit&&/invoice|penagihan|outstanding|tagihan|beban kerja|pembayaran/.test(q))return fail('Metrik peringkat ini belum tersedia. Tidak ada laporan yang dibuat.');
   const delayed=/terhambat|terlambat|molor|terkendala|overdue/.test(q);
   const all=projects.map(p=>{
     const e=extras.get(p.id);
-    const logs=e?.ops?.logbook||[];
-    const updated=[e?.updated,p.report_updated_at,...logs.map(l=>l.date),...e?.logs??[]].filter((d):d is string=>!!d&&d.slice(0,10)<=today).map(d=>d.slice(0,10)).sort().at(-1);
-    return {p,e,pillar:pillarOf(e?.pillar)||pillarOf(p.pillar),updated,pair:decline||history?previous(e?.ops,p.week):null,
-      active:/^(active|aktif|ongoing|in progress)$/i.test(p.status)};
+    const logs=rights.operations&&history&&/log ?book/.test(q)?logsOf(e??{}):[];
+    const updated=[e?.updated,p.report_updated_at,...(e?.ops?.logbook??[]).map(l=>l.date),...(e?.logs??[])].filter((d):d is string=>!!d&&d.slice(0,10)<=today).map(d=>d.slice(0,10)).sort().at(-1);
+    const wbs=wbsOf(rights.operations?e??{}:{},p.week);
+    const actual=wbs.total(p.week);
+    const progress=actual??(p.progress>0?p.progress:null);
+    const origin=actual!==null?wbs.source:p.progress>0?'Database':'Belum terverifikasi';
+    const before=decline?wbs.total(p.week-1,true):null;
+    const current=decline?wbs.total(p.week,true):null;
+    const db=statusOf(p.status)||p.status;
+    const status=statusOf(e?.status)||db;
+    const active=status==='Aktif';
+    const category=e?.pillar?.trim()?pillarOf(e.pillar):pillarOf(p.pillar);
+    return {p,e,pillar:category,updated,logs,wbs,progress,origin,db,status,active,
+      late:active&&p.days_to_end<0&&progress!==100?-p.days_to_end:0,
+      pair:before!==null&&current!==null?[before,current]:null};
   });
-  let rows=all.filter(r=>!pillar||r.pillar===pillar);
-  if(compare||/tahun ini|\b20\d\d\b/.test(q))rows=rows.filter(({p})=>p.start_date<=year+'-12-31'&&p.end_date>=year+'-01-01');
-  if(limit&&/aktif|belum selesai/.test(q))rows=rows.filter(r=>r.active);
-  if(delayed&&!risk)rows=rows.filter(({active,p})=>active&&(p.days_late>0||(rights.risks&&p.rag==='red')));
+  const code=/\b(c\d{3}-\d+|p\d+)\b/i.exec(q)?.[1];
+  const finished=/\bselesai\b/.test(q)&&!/belum selesai|gagal selesai|tidak selesai/.test(q);
+  const activeOnly=/\baktif\b|belum selesai/.test(q)&&!/snapshot aktif/.test(q);
+  const every=/\b(semua|seluruh)\b/.test(q);
+  const monthNames=['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
+  const month=q.includes('bulan ini')?Number(today.slice(5,7)):monthNames.findIndex(m=>q.split(/\W+/).includes(m))+1;
+  const period=Boolean(month||compare||/tahun ini|\b20\d\d\b/.test(q));
+  const start=year+'-'+String(month||1).padStart(2,'0')+'-01';
+  const end=new Date(Date.UTC(year,month||12,0)).toISOString().slice(0,10);
+  let rows=all.filter(r=>(!subFilter||r.e?.sub?.trim().toLowerCase()===subFilter)&&(!code||r.p.code.toLowerCase()===code)&&(!pillar||r.pillar===pillar));
+  if(period)rows=rows.filter(({p})=>p.start_date<=end&&p.end_date>=start);
+  if(activeOnly||finished)rows=rows.filter(r=>activeOnly?r.active:r.status==='Selesai');
+  if(delayed&&!risk)rows=rows.filter(({active,p,late})=>active&&(late>0||(rights.risks&&p.rag==='red')));
+  const scopeLabel=activeOnly||!finished&&(due||risk||months||stale&&!every||!every&&!listing&&!limit&&Number.isFinite(threshold))?'Aktif':finished?'Selesai':'Seluruh status';
+  const inPeriod=(date:string)=>!period||date>=start&&date<=end;
+  const average=(values:(number|null)[])=>{
+    const known=values.filter((n):n is number=>n!==null);
+    return known.length?percent(known.reduce((a,b)=>a+b,0)/known.length):'—';
+  };
   const lines:string[]=[],sources=new Set<string>();
   const table=(title:string,headers:string[],values:string[][])=>{
     lines.push('**'+title+'**','| '+headers.join(' | ')+' |','| '+headers.map(()=>'---').join(' | ')+' |',
       ...values.map(row=>'| '+row.map(c=>c.replace(/[|\r\n]/g,' ')).join(' | ')+' |'));
   };
-  if(limit&&Number.isFinite(threshold))rows=rows.filter(r=>r.p.progress<(threshold??100));
-  if(!rows.length)return fail('Tidak ada proyek yang cocok dalam '+projects.length+' proyek yang diizinkan. Periksa cakupan dan klasifikasi pilar.');
-  if(compare){
-    table('Perbandingan pilar '+year+' · proyek yang periodenya beririsan dengan tahun tersebut',['Pilar','Total','Aktif','Selesai','Terlambat','Rata-rata progres'],
+  if(limit&&Number.isFinite(threshold))rows=rows.filter(r=>r.progress!==null&&r.progress<(threshold??100));
+  if(!rows.length){
+    const reason=delayed?'Tidak ada proyek aktif yang melewati target atau memiliki risiko merah yang dapat dibaca.':pillar?'Tidak ada proyek dengan klasifikasi '+pillar+' pada filter ini.':'Periksa status dan periode yang dipilih.';
+    return fail('Tidak ada proyek yang cocok dalam '+projects.length+' proyek yang diizinkan. '+reason);
+  }
+  if(history){
+    const log=/log ?book/.test(q);
+    const details:string[][]=[];
+    for(const r of rows){
+      const {p}=r;
+      const first=details.length;
+      if(log){
+        for(const l of r.logs)if(inPeriod(l.date))details.push([p.code,dateID(l.date),l.week==null?'—':'W'+l.week,l.activity,l.owner||'—',l.result||'—',l.status||'—']);
+      }else{
+        for(const t of r.wbs.entries)for(const {k,n} of t.points){
+          const when=new Date(Date.parse(p.start_date)+k*7*day).toISOString().slice(0,10);
+          if(!inPeriod(when))continue;
+          const target=t.plan(k);
+          details.push([p.code,'W'+k,dateID(when),t.name,percent(t.weight),percent(target),percent(n),target===null?'—':percent(n-target)]);
+        }
+      }
+      if(details.length>first)sources.add(p.code);
+    }
+    const kind=log?'Logbook':'WBS';
+    if(!details.length)return fail('Tidak ada entri '+kind+' yang tercatat untuk '+rows.length+' proyek pada filter ini. Tidak ada berkas yang dibuat.');
+    table('Riwayat '+kind,log?['Kode','Tanggal','Pekan','Aktivitas','PIC','Hasil','Status']:['Kode','Pekan','Awal pekan','Tugas','Bobot','Rencana','Aktual','Deviasi'],details);
+    lines.push(details.length+' entri pada '+sources.size+' proyek. '+(rows.length-sources.size)+' proyek tanpa riwayat yang cocok.');
+  }else if(audit){
+    table('Rekonsiliasi sumber proyek',['Kode','Status workbook','Status operasional','Pilar workbook','Pilar operasional','Subpilar workbook','Progres DB','Progres acuan','Sumber'],rows.map(r=>{
+      sources.add(r.p.code);
+      return [r.p.code,r.e?.status||'—',r.db,r.e?.pillar||'—',r.p.pillar||'—',r.e?.sub||'—',percent(r.p.progress),percent(r.progress),r.origin];
+    }));
+  }else if(compare||count&&!limit&&!stale&&!due&&!decline&&!risk&&!months&&threshold===undefined){
+    const active=rows.filter(r=>r.active).length,done=rows.filter(r=>r.status==='Selesai').length;
+    lines.push('Ringkasan portofolio: '+rows.length+' proyek, aktif '+active+', selesai '+done+', status lainnya '+(rows.length-active-done)+'. Rata-rata progres terverifikasi '+average(rows.map(r=>r.progress))+'.');
+    table('Perbandingan pilar',['Pilar','Total','Aktif','Selesai','Lewat target','Rata-rata progres'],
       [...pillars,'Belum terklasifikasi'].map(label=>{
         const members=rows.filter(r=>(r.pillar||'Belum terklasifikasi')===label);
         members.forEach(r=>sources.add(r.p.code));
-        return [label,String(members.length),String(members.filter(r=>r.active).length),String(members.filter(r=>r.p.status==='completed').length),String(members.filter(r=>r.active&&r.p.days_late>0).length),members.length?(members.reduce((a,r)=>a+r.p.progress,0)/members.length).toFixed(1)+'%':'—'];
+        return [label,String(members.length),String(members.filter(r=>r.active).length),String(members.filter(r=>r.status==='Selesai').length),String(members.filter(r=>r.late>0).length),average(members.map(r=>r.progress))];
       }));
   }else if(limit){
-    const explicit=/kontrak|porsi|revenue|pendapatan|progres|risiko|terlama/.test(q)&&!q.includes('semua');
+    const explicit=/kontrak|porsi|revenue|pendapatan|progres|risiko|terlama/.test(q);
     const money=explicit?/kontrak|porsi|revenue|pendapatan/.test(q):!delayed;
     function rank(label:string,unit:string,get:(r:typeof rows[number])=>number|string|null|undefined,asc=/terendah|terkecil|paling kecil/.test(q)){
       const sorted=rows.flatMap(r=>{
         const value=get(r);
         return value==null||String(value).trim()===''||!Number.isFinite(Number(value))?[]:[{p:r.p,n:Number(value)}];
       }).sort((a,b)=>(asc?a.n-b.n:b.n-a.n)||a.p.code.localeCompare(b.p.code));
-      const selected=sorted.slice(0,limit);
+      const boundary=sorted[limit-1]?.n;
+      const selected=sorted.filter((r,i)=>i<limit||r.n===boundary);
+      const equal=sorted.length>1&&sorted[0].n===sorted[sorted.length-1].n;
+      if(equal){lines.push(label+': seluruh '+sorted.length+' nilai sama ('+(unit==='Rp'?moneyID(sorted[0].n):unit==='%'?percent(sorted[0].n):String(sorted[0].n))+'). Tidak ada peringkat pembeda.');table('Nilai setara · '+label,['Kode','Proyek',unit],sorted.map(({p,n})=>{sources.add(p.code);return [p.code,p.name,unit==='Rp'?moneyID(n):unit==='%'?percent(n):String(n)]}));return}
+      if(selected.length>limit)lines.push('Nilai seri di batas peringkat. Semua proyek yang setara disertakan.');
       if(!selected.length){lines.push(label+': data tidak tersedia.');return}
       table('Top '+limit+' · '+label+' · '+sorted.length+'/'+rows.length+' nilai tersedia',['Kode','Proyek',unit],selected.map(({p,n})=>{
-        sources.add(p.code);return [p.code,p.name,String(n)];
+        sources.add(p.code);return [p.code,p.name,unit==='Rp'?moneyID(n):unit==='%'?percent(n):String(n)];
       }));
     }
     if(money&&rights.finance){
@@ -104,41 +164,48 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
       if(!explicit||/kontrak|porsi/.test(q))rank('Kontrak porsi','Rp',r=>r.e?.contract);
       if(!explicit||/revenue|pendapatan/.test(q))rank('Realisasi revenue','Rp',r=>r.e?.actual);
     }else if(money)lines.push('Akses angka keuangan dibatasi.');
-    if(delayed&&!explicit||q.includes('terlama'))rank('Keterlambatan','Hari',r=>r.p.days_late);
-    if(!explicit||q.includes('progres'))rank('Progres','%',r=>r.p.progress,q.includes('terendah')||(delayed&&!q.includes('tertinggi')));
+    if(delayed&&!explicit||q.includes('terlama'))rank('Keterlambatan','Hari',r=>r.late);
+    if(!explicit||q.includes('progres'))rank('Progres','%',r=>r.progress,q.includes('terendah')||(delayed&&!q.includes('tertinggi')));
     if(delayed&&!explicit||q.includes('risiko')){
       if(rights.risks)rank('Risiko tinggi','Jumlah',r=>r.p.risks.high);
       else lines.push('Akses risiko dibatasi.');
     }
   }else{
-    rows=rows.filter(r=>r.active||history||decline);
+    if(!finished&&!activeOnly&&!decline&&(due||risk||months||!every&&(!listing||stale)))rows=rows.filter(r=>r.active);
     const unknown=rows.filter(r=>decline?!r.pair:stale?!r.updated:risk?(!rights.operations||r.p.actual==null):false).length;
     const cutoff=new Date(today);cutoff.setUTCDate(1);cutoff.setUTCMonth(cutoff.getUTCMonth()-months);
     const monthEnd=new Date(Date.UTC(cutoff.getUTCFullYear(),cutoff.getUTCMonth()+1,0)).getUTCDate();
     cutoff.setUTCDate(Math.min(Number(today.slice(-2)),monthEnd));
-    const selected=rows.filter(({p,pair,updated})=>{
+    const selected=rows.filter(({p,pair,updated,progress,late})=>{
       if(decline)return pair&&pair[1]<pair[0];
       if(stale)return updated&&Date.parse(today)-Date.parse(updated)>=days*day;
-      if(history)return true;
-      if(risk)return p.days_late>0||p.days_to_end<=days&&p.progress<100||rights.operations&&Number(p.deviation)<0||rights.risks&&p.risks.high>0;
-      if(!due&&threshold!==undefined)return p.progress<threshold;
-      if(due)return p.days_to_end>=0&&p.days_to_end<=days&&p.progress<(threshold??100);
-      return p.start_date<=cutoff.toISOString().slice(0,10)&&p.progress===0;
+      if(listing&&!risk&&!due&&!months&&threshold===undefined)return true;
+      if(risk)return late>0||p.days_to_end<=days&&progress!==null&&progress<100||rights.operations&&Number(p.deviation)<0||rights.risks&&p.risks.high>0;
+      if(progress===null)return false;
+      if(!due&&threshold!==undefined)return progress<threshold;
+      if(due)return p.days_to_end>=0&&p.days_to_end<=days&&progress<(threshold??100);
+      return p.start_date<=cutoff.toISOString().slice(0,10)&&progress===0;
     });
-    const title=decline?'Penurunan progres WBS antarpekan':stale?'Tanpa pembaruan minimal '+days+' hari':history?'Riwayat Logbook dan WBS':risk?'Indikasi risiko jadwal, bukan prediksi pasti':due?'Aktif · tenggat dalam '+days+' hari':threshold!==undefined?'Aktif · progres di bawah '+threshold+'%':'Aktif · progres 0% minimal '+months+' bulan';
+    const title=decline?'Penurunan progres WBS antarpekan':stale?'Tanpa pembaruan minimal '+days+' hari':risk?'Indikasi risiko jadwal, bukan prediksi pasti':due?'Tenggat dalam '+days+' hari':threshold!==undefined?'Progres di bawah '+threshold+'%':months?'Progres 0% minimal '+months+' bulan':'Daftar proyek';
     if(unknown)lines.push(unknown+' proyek dengan data pembanding atau pembaruan tidak lengkap.');
-    if(!selected.length)return fail([title,'Tidak ada kecocokan yang dapat dikonfirmasi. Data yang kosong tidak membuktikan semua proyek aman.',...lines].join('\n'));
-    table(title,['Kode','Proyek','Progres','Target','Keterangan'],selected.map(({p,e,pair,updated})=>{
+    if(!selected.length)return fail([title,rows.filter(r=>r.progress===null).length+' proyek tanpa progres terverifikasi.','Tidak ada kecocokan yang dapat dikonfirmasi. Data yang kosong tidak membuktikan semua proyek aman.',...lines].join('\n'));
+    table(title,['Kode','Proyek','Progres','Target','Keterangan'],selected.map(({p,progress,pair,updated,status})=>{
       sources.add(p.code);
-      const detail=history||decline?[pair?pair.join('% → ')+'%':'WBS tidak lengkap',history?'Logbook: '+([...new Set([...(e?.logs??[]),...(e?.ops?.logbook??[]).map(l=>l.date)])].sort().slice(-3).join(', ')||'belum tersedia'):''].join(' '):
-        stale?'Terakhir '+updated:risk?[p.days_to_end+' hari ke target',rights.operations&&p.deviation!=null?'Deviasi '+p.deviation+'%':'',rights.risks?'Risiko tinggi '+p.risks.high:''].filter(Boolean).join(' · '):'Mulai '+p.start_date;
-      return [p.code,p.name,p.progress+'%',p.end_date,detail];
+      const detail=decline&&pair?pair.map(percent).join(' → '):
+        stale?'Terakhir '+dateID(updated??''):risk?[p.days_to_end+' hari ke target',rights.operations&&p.deviation!=null?'Deviasi '+p.deviation+'%':'',rights.risks?'Risiko tinggi '+p.risks.high:''].filter(Boolean).join(' · '):'Mulai '+dateID(p.start_date);
+      return [p.code,p.name,percent(progress),dateID(p.end_date),status+' · '+detail];
     }));
   }
   if(!sources.size)return fail(lines.join('\n')||'Data belum memadai.');
-  const anomalies=all.filter(({p})=>p.status==='completed'&&p.progress===0).length;
-  if(anomalies)lines.push('Perlu verifikasi: '+anomalies+' proyek selesai dengan progres 0% dalam cakupan.');
-  return {answer:['Cakupan '+projects.length+' proyek · '+(pillar||'seluruh pilar')+' · '+today,...lines].join('\n'),sources:[...sources],mode:'portfolio'};
+  const conflicts=rows.filter(r=>r.status!==r.db);
+  const missing=rows.filter(r=>r.progress===null).length;
+  const mismatch=rows.filter(r=>r.e?.pillar&&pillarOf(r.e.pillar)!==pillarOf(r.p.pillar)).length;
+  lines.push('**Ringkasan** · '+sources.size+' proyek ditampilkan dari '+rows.length+' yang diperiksa. '+rows.filter(r=>r.late>0).length+' aktif melewati target.');
+  const delta=rows.filter(r=>r.progress!==null&&r.progress!==r.p.progress).length;
+  if(delta)lines.push(delta+' proyek memiliki progres WBS berbeda dari database. Gunakan “rekonsiliasi proyek” untuk memeriksa sumber.');
+  if(missing)lines.push(missing+' proyek tanpa progres terverifikasi. Nilai kosong tidak dihitung sebagai 0%.');
+  if(conflicts.length||mismatch)lines.push('Perlu rekonsiliasi: '+conflicts.length+' perbedaan status dan '+mismatch+' perbedaan pilar. Acuan: workbook aktif, lalu data operasional.');
+  return {answer:['Cakupan '+projects.length+' proyek · '+(pillar||'seluruh pilar')+' · '+scopeLabel+' · '+dateID(today),...(period?['Periode '+dateID(start)+' – '+dateID(end)]:[]),...lines].join('\n'),sources:[...sources],mode:'portfolio'};
 }
 
 // IDs come exclusively from workflowScope or projectAccess + assertWorkflowProject.
@@ -164,22 +231,28 @@ export async function answerPortfolio(db:Pool,user:User,ids:string[],question:st
       seen.add(id);
       const edited=applyPortfolioEdit({source_values:row.source_values,contract_amount:row.contract_amount,
         actual_amount:row.actual_amount,monthly_amounts:[]},row.fields);
-      extras.set(id,{pillar:String(edited.source_values[6]??''),...(rights.finance?{
+      extras.set(id,{pillar:String(edited.source_values[6]??''),sub:String(edited.source_values[7]??''),status:String(edited.source_values[24]??''),...(rights.finance?{
         contract:edited.contract_amount,actual:edited.actual_amount,period:row.year+'-'+String(row.month).padStart(2,'0')
       }:{})});
     }
   }
-  if(rights.operations&&(plan.stale||plan.decline||plan.history)){
-    const {rows}=await db.query(`SELECT p.id,m.data,greatest(w.updated_at,books.last_change) AS updated_at,books.dates FROM projects p
+  if(rights.operations){
+    const {rows}=await db.query(`SELECT p.id,m.data,workspace.data->'phases' AS phases,
+      CASE WHEN $2 THEN workspace.data->'report' END AS report,workspace.data->'project'->>'start' AS start,
+      greatest(w.updated_at,workspace.updated,books.last_change) AS updated_at,books.dates,books.records FROM projects p
+      LEFT JOIN workspace_documents workspace ON workspace.project_id=p.id AND workspace.kind='operations' AND workspace.id=p.id::text
       LEFT JOIN LATERAL (
-        SELECT max(d.updated) AS last_change,array_agg(DISTINCT entry->>'date') AS dates
-        FROM workspace_documents d CROSS JOIN LATERAL jsonb_array_elements(
-          CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) entry
-        WHERE d.kind='logbook' AND d.project_id=p.id AND entry->>'date' IS NOT NULL
+        SELECT max(d.updated) AS last_change,array_agg(DISTINCT entry->>'date') AS dates,
+          CASE WHEN $2 THEN jsonb_agg(jsonb_build_object('week',d.data->'week','legacyDeleted',d.data->'legacyDeleted',
+          'entries',CASE WHEN entry IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(entry-'files') END)) END AS records
+        FROM workspace_documents d LEFT JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(d.data->'entries')='array' THEN d.data->'entries' ELSE '[]'::jsonb END) entry ON true
+        WHERE d.kind='logbook' AND d.project_id=p.id
       ) books ON true
       LEFT JOIN project_modules m ON m.project_id=p.id AND m.kind='operations'
-      LEFT JOIN project_weekly_notes w ON w.project_id=p.id WHERE p.id=ANY($1::uuid[])`,[ids]);
-    for(const row of rows)extras.set(row.id,{...extras.get(row.id),ops:row.data,logs:row.dates??[],updated:row.updated_at?new Date(row.updated_at).toISOString():undefined});
+      LEFT JOIN project_weekly_notes w ON w.project_id=p.id WHERE p.id=ANY($1::uuid[])`,[ids,plan.history&&/log ?book/.test(plan.q)]);
+    for(const row of rows)extras.set(row.id,{...extras.get(row.id),ops:row.data,logs:row.dates??[],books:row.records??[],
+      workspace:{phases:row.phases,report:row.report,project:{start:row.start}},updated:row.updated_at?new Date(row.updated_at).toISOString():undefined});
   }
   return portfolioResult(plan,projects,extras,rights,today);
 }
