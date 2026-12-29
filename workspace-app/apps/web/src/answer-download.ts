@@ -52,7 +52,7 @@ function distributions(blocks:Block[]){
 }
 function plot(blocks:Block[]){
   const points:Point[]=[];
-  const labels=['P1','P2','P3','P4','Perlu validasi'];
+  const labels=['P1','P2','P3','P4','Belum diklasifikasi'];
   const priorities=blocks.some(b=>b.kind==='header'&&b.cells[1]==='Prioritas');
   if(priorities){
     for(const label of labels){
@@ -101,6 +101,11 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
   const groups=distributions(blocks);
   const priorityTable=blocks.find(b=>b.kind==='header'&&b.cells[1]==='Prioritas');
   const executive=!!priorityTable&&blocks.some(b=>b.cells[0]==='Ringkasan eksekutif');
+  const selected:Block[]=[];
+  if(priorityTable){
+    for(let i=blocks.indexOf(priorityTable)+1;blocks[i]?.kind==='row';i++)selected.push(blocks[i]);
+  }
+  const cards=[['Proyek ditampilkan',selected.length],['P1 · Mendesak',selected.filter(b=>b.cells[1]==='P1').length],['P2 · Tindak lanjut',selected.filter(b=>b.cells[1]==='P2').length],['Data perlu diperiksa',selected.filter(b=>b.cells[2]?.includes('Verifikasi data')).length]];
   const board=blocks.some(b=>b.cells[0]==='Bahan rapat direksi');
   const frontTitle=board?'Ringkasan direksi':executive?'Tinjauan manajemen':'Rencana operasional';
   const overview=blocks.filter(b=>b.kind==='note'&&/^(Cakupan |\d+ proyek diperiksa|Keputusan yang diperlukan|Fokus rapat|Kontrak porsi snapshot|Prioritas pertama|Keterangan minggu ini tersedia)/.test(b.cells[0]));
@@ -157,7 +162,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     summary.columns=[{width:36},{width:22},{width:48}];
     summary.addRow(['SHOCKWAVE / PMO',stamp]);
     summary.addRow(['Indikator','Jumlah','Proporsi']);
-    const rows=blocks.filter(b=>b.kind==='row');
+    const rows=priorityTable?selected:blocks.filter(b=>b.kind==='row');
     const ref="'"+sheet.name+"'!";
     if(priorityTable){
       const tracker=book.addWorksheet('Rencana tindakan',{views:[{state:'frozen',ySplit:1}]});
@@ -165,20 +170,29 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
       tracker.addRow(['Kode','Prioritas','Rekomendasi','PIC','Target','Status']);
       for(const b of rows){
         const row=tracker.addRow([b.cells[0],b.cells[1],b.cells[priorityTable.cells.indexOf('Tindakan')]||b.cells[4],b.cells[5]?.split(' · PIC aksi ')[1]||'','','Belum dikonfirmasi']);
-        row.height=50;row.alignment={wrapText:true,vertical:'middle'};
+        row.getCell(6).dataValidation={type:'list',allowBlank:true,formulae:['"Belum dikonfirmasi,Belum mulai,Dalam proses,Terhambat,Selesai"'],showErrorMessage:true,error:'Pilih status dari daftar.'};
+        row.height=Math.max(50,Math.ceil((b.cells[4]?.length||0)/55)*17);row.alignment={wrapText:true,vertical:'middle'};
+      }
+      if(tracker.rowCount>1){
+        tracker.addConditionalFormatting({ref:'F2:F'+tracker.rowCount,rules:['Terhambat','Dalam proses','Selesai'].map((label,i)=>({
+          type:'expression' as const,priority:i+1,formulae:['$F2="'+label+'"'],style:{fill:{type:'pattern' as const,pattern:'solid' as const,bgColor:{argb:['FFFADADD','FFFFE7AF','FFBEF4DB'][i]}}}
+        }))});
+        sheet.addConditionalFormatting({ref:'B1:B'+sheet.rowCount,rules:['P1','P2','P3','P4'].map((label,i)=>({
+          type:'expression' as const,priority:i+1,formulae:['$B1="'+label+'"'],style:{font:{bold:true,color:{argb:'FF'+priorityColors[i].slice(1)}}}
+        }))});
       }
       tracker.autoFilter='A1:F'+tracker.rowCount;
       tracker.getRow(1).font={bold:true,color:{argb:'FF007E83'}};
-      for(const key of ['P1','P2','P3','P4','Perlu validasi']){
+      for(const key of ['P1','P2','P3','P4','Belum diklasifikasi']){
         summary.addRow([key,{formula:'COUNTIF('+ref+'B1:B'+sheet.rowCount+',"'+key+'")',result:rows.filter(b=>b.cells[1]===key).length}]);
       }
       for(let i=3;i<=7;i++){
-        const v=rows.filter(b=>b.cells[1]===['P1','P2','P3','P4','Perlu validasi'][i-3]).length;
+        const v=rows.filter(b=>b.cells[1]===['P1','P2','P3','P4','Belum diklasifikasi'][i-3]).length;
         summary.getCell('C'+i).value={formula:'IFERROR(REPT("|",ROUND(B'+i+'/$B$8*30,0)),"")',result:'|'.repeat(Math.round(30*v/Math.max(1,rows.length)))};
       }
       summary.addRow(['Total proyek',{formula:'SUM(B3:B7)',result:rows.length}]);
     }else{
-      summary.addRow(['Baris tabel',rows.length]);
+      summary.addRow(['Proyek unik',new Set(rows.map(b=>b.cells[0])).size]);
       summary.addRow(['Referensi unik',new Set(references).size]);
     }
     summary.eachRow((r,i)=>{
@@ -218,8 +232,9 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     const children:(InstanceType<typeof Paragraph>|InstanceType<typeof Table>)[]=[];
     const para=(value:string,size:number,bold=false,color='18334F')=>new Paragraph({spacing:{before:50,after:60},children:[new TextRun({text:value,size,bold,color,font:'Calibri'})]});
     children.push(para(brand,19,true,'007E83'),para(priorityTable?frontTitle:title,34,true));
+    if(priorityTable)children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:cards.map(([label,n],i)=>new TableCell({shading:{fill:i===1?'FCE5E5':'E5F1F4'},children:[para(String(label),16,true),para(String(n),23,true)]}))})]}));
     if(executive)overview.forEach(b=>children.push(para(b.cells[0],17)));
-    if(chart)children.push(new Paragraph({children:[new ImageRun({type:'png',data:Uint8Array.from(atob(chart.image.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:executive?430:600,height:Math.round(chart.height*(executive?430:600)/1200)}})]}));
+    if(chart)children.push(new Paragraph({children:[new ImageRun({type:'png',data:Uint8Array.from(atob(chart.image.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:executive?365:600,height:Math.round(chart.height*(executive?365:600)/1200)}})]}));
     if(executive){
       for(const group of groups)children.push(para(group.label+'  /  '+group.values.map(v=>v.label+' '+v.value+'/'+v.total).join('   ·   '),18));
       children.push(new Paragraph({pageBreakBefore:true,children:[new TextRun({text:'Rincian proyek',bold:true,size:28})]}));
@@ -231,7 +246,7 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
       const rows:InstanceType<typeof TableRow>[]=[];
       do{
         const row=blocks[i],head=row.kind==='header';
-        rows.push(new TableRow({cantSplit:true,tableHeader:head,children:row.cells.map(v=>new TableCell({
+        rows.push(new TableRow({cantSplit:row.cells.every(c=>c.length<500),tableHeader:head,children:row.cells.map(v=>new TableCell({
           shading:{fill:head?'154463':rows.length%2?'EDF5F8':'FFFFFF'},
           children:[para(v,18,head,head?'FFFFFF':'153457')]
         }))}));
@@ -254,7 +269,15 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
     pdf.text(stamp,width+36,29,{align:'right'});y=66;
   }
   page();
-  if(chart){const chartWidth=executive?480:600;const chartHeight=chart.height*chartWidth/1200;pdf.addImage(chart.image,'PNG',36,y,chartWidth,chartHeight);y+=chartHeight+12;}
+  if(priorityTable){
+    cards.forEach(([label,value],i)=>{
+      const x=36+i*width/4;
+      pdf.setFillColor(i===1?'#fce4e5':'#e6f2f5');pdf.rect(x,y,width/4-6,40,'F');
+      pdf.setTextColor('#153457');pdf.setFontSize(9);pdf.text(String(label),x+9,y+14);
+      pdf.setFontSize(16);pdf.text(String(value),x+9,y+32);
+    });y+=47;
+  }
+  if(chart){const chartWidth=executive?405:510;const chartHeight=chart.height*chartWidth/1200;pdf.addImage(chart.image,'PNG',36,y,chartWidth,chartHeight);y+=chartHeight+12;}
   if(executive){
     pdf.setTextColor('#153457');pdf.setFontSize(14);pdf.text(frontTitle,36,y+10);y+=29;
     pdf.setFontSize(9);
@@ -278,17 +301,18 @@ export async function downloadAnswer(text:string,references:string[],format:Answ
   }
   let header:Block|undefined;
   function draw(block:Block){
-    const head=block.kind==='header',section=block.kind==='title',w=width/block.cells.length;
+    const head=block.kind==='header',section=block.kind==='title';
+    const weights=block.cells.length===6&&priorityTable?[.145,.097,.175,.188,.21,.185]:block.cells.map(()=>1/block.cells.length);
     const font=()=>{pdf.setFont('helvetica',head||section?'bold':'normal');pdf.setFontSize(section?12:9)};
     font();
-    const chunks=block.cells.map(v=>pdf.splitTextToSize(v.replace(/→/g,'->'),w-12) as string[]);
+    const chunks=block.cells.map((v,i)=>pdf.splitTextToSize(v.replace(/→/g,'->'),width*weights[i]-12) as string[]);
     const total=Math.max(1,...chunks.map(c=>c.length));
     for(let offset=0;offset<total;){
-      if(y+Math.min(total-offset,12)*14+12>554){page();if(block.kind==='row'&&header)draw(header);font();}
-      const take=Math.max(1,Math.min(total-offset,Math.floor((554-y-12)/14))),height=take*14+10;
+      if(y+Math.min(total-offset,12)*12+12>554){page();if(block.kind==='row'&&header)draw(header);font();}
+      const take=Math.max(1,Math.min(total-offset,Math.floor((554-y-12)/12))),height=take*12+10;
       pdf.setFillColor(head?'#007e83':section?'#d9eaf3':'#f5f8fa');pdf.rect(36,y,width,height,'F');
       pdf.setTextColor(head?'#ffffff':'#153457');
-      chunks.forEach((lines,i)=>{if(lines.length>offset)pdf.text(lines.slice(offset,offset+take),42+w*i,y+14,{lineHeightFactor:1.15})});
+      chunks.forEach((lines,i)=>{if(lines.length>offset)pdf.text(lines.slice(offset,offset+take),42+width*weights.slice(0,i).reduce((a,b)=>a+b,0),y+14,{lineHeightFactor:1.15})});
       offset+=take;y+=height+2;
     }
   }

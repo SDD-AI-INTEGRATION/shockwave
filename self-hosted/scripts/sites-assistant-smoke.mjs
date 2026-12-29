@@ -1356,6 +1356,10 @@ try {
   const actionIndex=/<c r="C2"[^>]*t="s"><v>(\d+)<\/v>/.exec(actionSheet);
   assert.ok(actionIndex);
   assert.equal(stringsList[Number(actionIndex[1])],firstAction);
+  assert.match(actionSheet,/dataValidation[^>]*type="list"/);
+  assert.match(actionSheet,/Dalam proses,Terhambat,Selesai/);
+  assert.match(actionSheet,/conditionalFormatting/);
+  assert.match(strFromU8(parts['xl/worksheets/sheet1.xml']),/conditionalFormatting/);
   const revenueRequests=[];
   const trackRevenueRequest=request=>{if(['/api/assistant/ask','/api/assistant/stream'].includes(new URL(request.url()).pathname))revenueRequests.push(request.url())};
   page.on('request',trackRevenueRequest);

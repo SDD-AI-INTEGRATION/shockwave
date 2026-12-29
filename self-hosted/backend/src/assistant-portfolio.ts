@@ -1,5 +1,5 @@
 import {mayReadWeeklyNotes,weeklyNotesJoins,weeklyNotesSelect} from './project-weekly-notes.js';
-import {businessIntent,collectionStage,findTopic,matchEvidence,weeklyIntent,noteText,qualitative,scheduleCheck,workbookNotes,type WeeklyEvidence} from './assistant-weekly.js';
+import {deadlineWindow,businessIntent,collectionStage,findTopic,matchEvidence,weeklyIntent,noteText,qualitative,scheduleCheck,workbookNotes,type WeeklyEvidence} from './assistant-weekly.js';
 import type {Pool} from 'pg';
 import type {User} from './security.js';
 import {projectHealth,todayIso,type ProjectHealth} from './insights.js';
@@ -22,7 +22,7 @@ export function pillarOf(value:unknown){
   if(/\b(software|aplikasi)\b/.test(s))return pillars[2];
   return '';
 }
-type Extra=Evidence & WeeklyEvidence & {sales?:string;pic?:string;docs?:string[];billing?:string;bookStart?:string;bookEnd?:string;opStart?:string;opEnd?:string;status?:string;sub?:string;pillar?:string;contract?:string|null;actual?:string|null;period?:string;logs?:string[];updated?:string};
+type Extra=Evidence & WeeklyEvidence & {tasks?:{due:string;text:string;pic:string}[];sales?:string;pic?:string;docs?:string[];billing?:string;bookStart?:string;bookEnd?:string;opStart?:string;opEnd?:string;status?:string;sub?:string;pillar?:string;contract?:string|null;actual?:string|null;period?:string;logs?:string[];updated?:string};
 type Rights=ReturnType<typeof portfolioRights>;
 const day=86400000;
 export function parsePortfolio(raw:string){
@@ -65,7 +65,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   if(!rights.assistant)return fail('Akses Tanya Asisten dibatasi.');
   if(weekly&&!executive&&!verify&&!rights.notes&&!rights.operations)return fail('Tidak ada akses keterangan atau Logbook untuk analisis mingguan.');
   if((decline||stale||history)&&!rights.operations&&!briefing)return fail('Riwayat memerlukan izin baca Operasional.');
-  if(/\b(?:pm|sales|customer|pelanggan|divisi|klien)\b/.test(q)&&!/(?:sertakan|beserta|tampilkan|dengan) (?:nama )?(?:pm|sales|pic)\b/.test(q))return fail('Filter khusus ini belum didukung dalam perhitungan portofolio. Gunakan cakupan proyek atau pilar.');
+  if(taskKind!=='owner'&&taskKind!=='deadline'&&/\b(?:pm|sales|customer|pelanggan|divisi|klien)\b/.test(q)&&!/(?:sertakan|beserta|tampilkan|dengan) (?:nama )?(?:pm|sales|pic)\b/.test(q))return fail('Filter khusus ini belum didukung dalam perhitungan portofolio. Gunakan cakupan proyek atau pilar.');
   const subFilter=/sub ?pilar\s+["']([^"']+)["']/.exec(q)?.[1];
   const pillar=pillarOf(subFilter?q.replace(subFilter,''):q);
   const days=Number(/(\d+)\s*hari/.exec(q)?.[1]??(stale?14:30));
@@ -76,11 +76,11 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   const codes=new Set(q.match(/\b(?:c\d{3}-\d+|p\d+)\b/g)??[]);
   const subject=taskKind==='search'||taskKind==='collection';
   const finished=taskKind==='admin'?false:subject?/proyek (?:yang )?(?:sudah )?selesai/.test(q):/\bselesai\b/.test(q)&&!/belum selesai|gagal selesai|tidak selesai/.test(q);
-  const activeOnly=taskKind==='admin'?false:subject?/proyek (?:yang )?aktif/.test(q):/\baktif\b|belum selesai/.test(q)&&!/snapshot aktif/.test(q);
+  const activeOnly=taskKind==='deadline'||(taskKind==='admin'?false:subject?/proyek (?:yang )?aktif/.test(q):/\baktif\b|belum selesai/.test(q)&&!/snapshot aktif/.test(q));
   const every=/\b(semua|seluruh)\b/.test(q);
   const monthNames=['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
   const month=q.includes('bulan ini')?Number(today.slice(5,7)):monthNames.findIndex(m=>q.split(/\W+/).includes(m))+1;
-  const period=Boolean(month||compare||/tahun ini|\b20\d\d\b/.test(q));
+  const period=taskKind!=='deadline'&&Boolean(month||compare||/tahun ini|\b20\d\d\b/.test(q));
   let rows=all.filter(r=>(!subFilter||r.e?.sub?.trim().toLowerCase()===subFilter)&&(!codes.size||codes.has(r.p.code.toLowerCase()))&&(!pillar||r.pillar===pillar));
   const years=[...new Set(q.match(/\b20\d\d\b/g)??[String(year)])];
   const monthsAsked=monthNames.flatMap((m,i)=>q.split(/\W+/).includes(m)?[i+1]:[]);
@@ -90,7 +90,7 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   if(period)rows=rows.filter(({p})=>ranges.some(t=>p.start_date<=t.to&&p.end_date>=t.from));
   if(activeOnly||finished)rows=rows.filter(r=>activeOnly?r.active:r.status==='Selesai');
   if(delayed&&!risk&&!briefing)rows=rows.filter(({active,p,late,eligible})=>eligible&&active&&(late>0||(rights.risks&&p.rag==='red')));
-  const scopeLabel=activeOnly||!finished&&(due||risk||months||stale&&!every||!every&&!listing&&!limit&&Number.isFinite(threshold))?'Aktif':finished?'Selesai':'Seluruh status';
+  const scopeLabel=activeOnly||!briefing&&!finished&&(due||risk||months||stale&&!every||!every&&!listing&&!limit&&Number.isFinite(threshold))?'Aktif':finished?'Selesai':'Seluruh status';
   const inPeriod=(date:string)=>!period||ranges.some(t=>date>=t.from&&date<=t.to);
   const average=(values:(number|null)[])=>{
     const known=values.filter((n):n is number=>n!==null);
@@ -106,10 +106,73 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
     const reason=delayed?'Tidak ada proyek aktif yang melewati target atau memiliki risiko merah yang dapat dibaca.':pillar?'Tidak ada proyek dengan klasifikasi '+pillar+' pada filter ini.':'Periksa status dan periode yang dipilih.';
     return fail('Tidak ada proyek yang cocok dalam '+projects.length+' proyek yang diizinkan. '+reason);
   }
+  const owner=(r:typeof rows[number])=>[
+    rights.owners?r.p.manager_name||'Belum tercatat':'Dibatasi',
+    rights.owners?r.e?.sales||'Belum tercatat':'Dibatasi',
+    rights.actions?r.e?.pic||'Belum ditetapkan':'Dibatasi'];
+  const direct=(suggestion:string)=>({answer:[...lines,'Saran lanjutan · '+suggestion].join('\n'),sources:[...sources],mode:'portfolio'});
+  if(taskKind==='owner'){
+    table('Penanggung jawab',['Kode','Proyek','PM','Sales','PIC tindakan terbuka'],rows.map(r=>[r.p.code,r.p.name,...owner(r)]));
+    rows.forEach(r=>sources.add(r.p.code));
+    return direct('Tampilkan tenggat dalam 14 hari.');
+  }
+  if(taskKind==='deadline'){
+    const {from,to}=deadlineWindow(q,today);
+    const overdue=/lewat|terlambat|overdue/.test(q);
+    const tasksOnly=/tugas|aksi terbuka/.test(q);
+    const includeTasks=tasksOnly||/pekerjaan|agenda|kejar|tindakan/.test(q);
+    const inWindow=(v:string)=>!!isoDay(v)&&(overdue?v<today:v>=from&&v<=to);
+    const items:string[][]=[];
+    for(const r of rows){
+      const add=(due:string,title:string,pic:string)=>{
+        if(!inWindow(due))return;
+        sources.add(r.p.code);
+        items.push([due,r.p.code,r.p.name,title,pic]);
+      };
+      if(!tasksOnly&&r.eligible)add(r.p.end_date,'Akhir kontrak',owner(r)[0]);
+      if(includeTasks&&rights.actions)for(const t of r.e?.tasks??[])add(t.due,t.text,t.pic||'Belum ditetapkan');
+    }
+    if(tasksOnly&&!rights.actions)return fail('Akses tindakan dibatasi.');
+    const label=overdue?'Sebelum '+dateID(today):dateID(from)+' – '+dateID(to);
+    if(!items.length)return fail('Tidak ada tenggat yang cocok pada '+rows.length+' proyek aktif dalam periode '+label+'. Hanya tanggal valid yang diperiksa.'+(includeTasks&&!rights.actions?' Akses tindakan dibatasi.':''));
+    items.sort((a,b)=>a[0].localeCompare(b[0]));
+    lines.push(sources.size+' dari '+rows.length+' proyek aktif · '+label);
+    table('Tenggat terpilih',['Tanggal','Kode','Proyek','Kegiatan','PM atau PIC tindakan'],items.map(([d,...v])=>[dateID(d),...v]));
+    if(/rekomendasi|tindak lanjut|risiko/.test(q))lines.push(overdue?'Konfirmasi penyebab dan target pemulihan dengan penanggung jawab.':'Konfirmasi kesiapan serah terima atau perpanjangan sebelum tenggat. Periksa ketergantungan kegiatan terdekat.');
+    if(includeTasks&&!rights.actions)lines.push('Akses tindakan dibatasi. Hanya kontrak ditampilkan.');
+    return direct('Tampilkan tenggat yang sudah lewat.');
+  }
+  if(taskKind==='trend'){
+    if(!rights.operations)return fail('Akses aktual WBS dibatasi.');
+    const bucket=(d:string)=>/kuartal|triwulan/.test(q)?d.slice(0,4)+' Q'+Math.ceil(Number(d.slice(5,7))/3):/bulan/.test(q)?d.slice(0,7):d;
+    const values:string[][]=[];
+    let paired=0;
+    for(const r of rows){
+      if(r.shape.seeded||!isoDay(r.wbsStart))continue;
+      const samples=new Map<string,number>();
+      const weeks=[...new Set(r.wbs.entries.flatMap(t=>t.points.map(v=>v.k)))].sort((a,b)=>a-b);
+      for(const week of weeks){
+        const date=new Date(Date.parse(r.wbsStart)+week*7*day).toISOString().slice(0,10);
+        const actual=r.wbs.total(week,true);
+        if(date<=today&&inPeriod(date)&&actual!==null)samples.set(bucket(date),actual);
+      }
+      if(samples.size<2)continue;
+      let prior:number|undefined;
+      for(const [date,value] of samples){
+        values.push([r.p.code,date,percent(value),prior===undefined?'—':(value-prior).toLocaleString('id-ID',{maximumFractionDigits:2})+' poin']);
+        prior=value;
+      }
+      paired++;sources.add(r.p.code);
+    }
+    if(!paired)return fail('Tren belum dapat dihitung. Setidaknya dua periode aktual WBS terverifikasi per proyek diperlukan.');
+    lines.push(paired+' dari '+rows.length+' proyek memiliki data pembanding. Perubahan dihitung dari aktual terakhir setiap periode yang tersedia.');
+    table('Tren aktual WBS',['Kode','Periode','Aktual','Perubahan'],values);
+    return direct('Bandingkan keterangan minggu lalu dan minggu ini.');
+  }
   if(briefing){
     const withWbs=rows.filter(r=>r.wbs.entries.length&&!r.shape.seeded).length;
     const withLogs=rows.filter(r=>r.logs.length).length;
-    if(rights.operations&&!withLogs&&rights.notes&&rows.some(r=>r.now))lines.push('Logbook belum berisi aktivitas valid. Analisis menggunakan keterangan yang tersedia. Progres fisik memerlukan bukti terpisah.');
+    if(!subject&&(verify||/log ?book/.test(q))&&rights.operations&&!withLogs&&rights.notes&&rows.some(r=>r.now))lines.push('Logbook belum berisi aktivitas valid. Analisis menggunakan keterangan yang tersedia. Progres fisik memerlukan bukti terpisah.');
     if(verify||executive||taskKind==='actions'||weeklyIntent(q)==='actions'){
       const metrics:[string,number][]=[];
       if(rights.dashboard||rights.assigned)metrics.push(['Workbook',rows.filter(r=>r.e?.publication).length]);
@@ -215,8 +278,11 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
           (rows.length-known)+' proyek belum dapat dinilai dari kedua sumber tersebut.');
         const intent=taskKind==='actions'?'actions':weeklyIntent(q);
         const check=(r:typeof rows[number])=>!r.eligible||(rights.notes&&!r.now)||(rights.operations&&(!r.hasActual||!r.logs.length));
-        const priority=(r:typeof rows[number])=>r.late||r.implementationLate||rights.risks&&r.p.risks.high?1:r.assessment.blocked||r.soon||r.e?.billing||/penagihan|ditagih|sirkulir|review|pending/i.test(r.now)?2:r.assessment.state==='Operasional rutin'?4:!r.now&&!r.recent?5:3;
-        const details=[...rows].sort((a,b)=>priority(a)-priority(b)||b.late-a.late);
+        const overdueAction=(r:typeof rows[number])=>rights.actions&&r.e?.tasks?.some(t=>isoDay(t.due)&&t.due<today);
+        const priority=(r:typeof rows[number])=>overdueAction(r)||r.late||r.implementationLate||rights.risks&&r.p.risks.high?1:r.assessment.blocked||r.soon||r.e?.billing||r.assessment.state==='Ketergantungan eksternal'||/penagihan|ditagih|sirkulir|review|pending/i.test(r.now)?2:r.assessment.state==='Operasional rutin'?4:!r.now&&!r.recent?5:3;
+        const details=[...rows].sort((a,b)=>priority(a)-priority(b)||b.late-a.late||a.p.days_to_end-b.p.days_to_end);
+        const concise=/\b(ringkas|singkat|pendek)\b/.test(q)&&!/terperinci|detail/.test(q);
+        const expanded=/terperinci|rinci|detail lengkap/.test(q);
         const log=(r:typeof rows[number])=>!rights.operations?'Dibatasi':r.recent?dateID(r.logs[0].date)+' '+short(r.recent):'Tanpa entri valid';
         const context=(r:typeof rows[number])=>short(r.now||r.recent);
         if(executive||intent==='actions'){
@@ -227,13 +293,18 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
             const focus=details.filter(r=>priority(r)<=2).slice(0,3);
             if(focus.length)lines.push('Fokus rapat · '+focus.map(r=>r.p.code+' ('+(r.late?'kontrak lewat '+r.late+' hari':r.implementationLate?'target WBS lewat':r.soon?'kontrak segera berakhir':r.e?.billing?'tagihan terbuka':r.assessment.state)+')').join(' · '));
           }
+          const view=concise?details.slice(0,5):details;
+          if(concise)lines.push('Versi ringkas · '+view.length+' prioritas teratas dari '+details.length+' proyek. Indikator portofolio mencakup seluruh hasil.');
           table(executive?'Prioritas tindak lanjut':'Kendala dan tindakan per proyek',
-            ['Kode','Prioritas','Indikasi','Bukti terkini','Tindakan','Proyek dan penanggung jawab'],details.map((r,i)=>{
-              const next=(r.implementationLate?'Tinjau pemulihan jadwal WBS. ':'')+action(r)+(r.e?.billing?' '+r.e.billing+' Konfirmasi pembayaran dengan Finance.':'');
+            ['Kode','Prioritas','Indikasi','Bukti terkini','Tindakan','Proyek dan penanggung jawab'],view.map((r,i)=>{
+              const next=(overdueAction(r)?'Konfirmasi aksi yang melewati tenggat dengan PIC. ':'')+(r.implementationLate?'Tinjau pemulihan jadwal WBS. ':'')+action(r)+(r.e?.billing?' '+r.e.billing+' Konfirmasi pembayaran dengan Finance.':'');
               signals?.push({code:r.p.code,id:i+1,status:r.assessment.state,action:next,overdue:r.late>0,check:!r.eligible,hasLog:!!r.recent,hasProgress:r.progress!==null});
-              return [r.p.code,priority(r)===5?'Perlu validasi':'P'+priority(r),[r.late?'Kontrak '+metric(r):r.soon?'Kontrak berakhir dalam '+r.p.days_to_end+' hari':'',r.implementationLate?'Target WBS terlewati':'',check(r)?'Verifikasi data':'',rights.risks&&r.p.risks.high?'Risiko tinggi':'',r.assessment.state].filter(Boolean).join(' · '),
+              return [r.p.code,priority(r)===5?'Belum diklasifikasi':'P'+priority(r),[overdueAction(r)?'Aksi lewat tenggat':'',r.late?'Kontrak '+metric(r):r.soon?'Kontrak berakhir dalam '+r.p.days_to_end+' hari':'',r.implementationLate?'Target WBS terlewati':'',check(r)?'Verifikasi data':'',rights.risks&&r.p.risks.high?'Risiko tinggi':'',r.assessment.state].filter(Boolean).join(' · '),
                 r.recent?short(r.now)+' · Logbook '+log(r):context(r),next,[r.p.name,rights.owners&&r.p.manager_name?'PM '+r.p.manager_name:'',rights.owners&&r.e?.sales?'Sales '+r.e.sales:'',rights.actions&&r.e?.pic?'PIC aksi '+r.e.pic:''].filter(Boolean).join(' · ')];
             }));
+          if(/siapa|sertakan pic|beserta pic/.test(q))table('Penanggung jawab',['Kode','PM','Sales','PIC tindakan'],view.map(r=>[r.p.code,...owner(r)]));
+          if(expanded)table('Dasar pemeriksaan',['Kode','Akhir kontrak','Aktual','Catatan sebelumnya','Logbook'],details.map(r=>[r.p.code,dateID(r.p.end_date),r.proof,short(r.prev),log(r)]));
+          if(!executive)lines.push('Saran lanjutan · '+(details.some(r=>r.late)?'Tampilkan kontrak yang sudah lewat tenggat.':'Periksa risiko tenggat dalam 14 hari.'));
         }else if(intent==='evidence'){
           table('Bukti operasional',['Kode','Keterangan','Logbook terakhir','WBS dan progres','Penilaian'],rows.map(r=>[r.p.code,short(r.now),log(r),r.proof,r.assessment.state]));
         }else if(intent==='analysis'){
@@ -362,8 +433,8 @@ export function portfolioResult(plan:NonNullable<ReturnType<typeof parsePortfoli
   const late=rows.filter(r=>r.late>0).sort((a,b)=>b.late-a.late);
   const valid=rows.length-missing;
   if(briefing){
-    lines.push('Progres terverifikasi: '+valid+'/'+rows.length+' proyek. '+(missing?'Nol database tanpa aktual WBS, nilai kosong dan contoh dikecualikan. Gunakan “Diagnosis progres” untuk rincian.':''));
-    if(!executive&&!kpi&&rows.some(r=>!r.eligible))lines.push('Periksa KPI keterlambatan untuk melihat jadwal yang perlu validasi.');
+    if(!subject&&taskKind!=='exposure'&&taskKind!=='admin'&&taskKind!=='flat')lines.push('Progres terverifikasi: '+valid+'/'+rows.length+' proyek. '+(missing?'Nol database tanpa aktual WBS, nilai kosong dan contoh dikecualikan. Gunakan “Diagnosis progres” untuk rincian.':''));
+    if(!subject&&!executive&&!kpi&&rows.some(r=>!r.eligible))lines.push('Periksa KPI keterlambatan untuk melihat jadwal yang perlu validasi.');
   }else if(history)lines.push('Cakupan riwayat: '+percent(sources.size*100/rows.length)+' proyek memiliki entri pada periode ini.');
   else if(limit&&/kontrak|revenue|pendapatan|porsi/.test(q)){
     lines.push('**Ringkasan** · '+sources.size+' proyek terpilih dari '+rows.length+' yang diperiksa. Nilai yang tidak tersedia dikecualikan.');
@@ -531,12 +602,12 @@ async function loadEvidence(db:Pool,ids:string[],rights:Rights,plan:EvidencePlan
     }
   }
   if(plan.briefing&&rights.actions){
-    const actions=await db.query("SELECT project_id,string_agg(DISTINCT pic, ', ' ORDER BY pic) AS pic FROM action_items WHERE project_id=ANY($1::uuid[]) AND status NOT IN ('done','cancelled') GROUP BY project_id",[ids]);
-    for(const row of actions.rows)extras.set(row.project_id,{...extras.get(row.project_id),pic:plain(row.pic)});
+    const actions=await db.query("SELECT project_id,string_agg(DISTINCT pic, ', ' ORDER BY pic) AS pic,jsonb_agg(jsonb_build_object('due',due::date::text,'text',text,'pic',pic) ORDER BY due) AS tasks FROM action_items WHERE project_id=ANY($1::uuid[]) AND status NOT IN ('done','cancelled') GROUP BY project_id",[ids]);
+    for(const row of actions.rows)extras.set(row.project_id,{...extras.get(row.project_id),pic:plain(row.pic),tasks:row.tasks});
   }
   if(plan.briefing&&rights.ledger){
-    const billing=await db.query("SELECT project_id,count(*) AS unpaid FROM billing_milestones WHERE project_id=ANY($1::uuid[]) AND invoice_date IS NOT NULL AND amount>coalesce(paid_amount,0) GROUP BY project_id",[ids]);
-    for(const row of billing.rows)extras.set(row.project_id,{...extras.get(row.project_id),billing:row.unpaid+' termin berinvoice belum lunas menurut catatan.'});
+    const billing=await db.query("SELECT project_id,count(*) AS unpaid,count(*) FILTER(WHERE due_date<CURRENT_DATE) AS past_due FROM billing_milestones WHERE project_id=ANY($1::uuid[]) AND invoice_date IS NOT NULL AND amount>coalesce(paid_amount,0) GROUP BY project_id",[ids]);
+    for(const row of billing.rows)extras.set(row.project_id,{...extras.get(row.project_id),billing:row.unpaid+' termin berinvoice belum lunas menurut catatan.'+(Number(row.past_due)?' '+row.past_due+' melewati tanggal termin, konfirmasi jatuh tempo invoice.':'')});
   }
   if(rights.documents&&plan.taskKind==='search'){
     const docs=await db.query("SELECT project_id,name,category FROM documents WHERE project_id=ANY($1::uuid[]) AND status='verified' AND deleted_at IS NULL ORDER BY verified_at DESC",[ids]);
