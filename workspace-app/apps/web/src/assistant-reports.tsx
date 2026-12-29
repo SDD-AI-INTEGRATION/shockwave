@@ -80,7 +80,7 @@ export function AssistantWeeklyExport({request}:{request:WeeklyExport}){
     {loadError?<><ErrorBox message={loadError}/><Button type="button" className="button space-small" onClick={()=>setAttempt(value=>value+1)}><RotateCw size={14}/> Coba lagi</Button></>:
     report?<>
       <p className="muted">{report.metrics.dates[request.week]} · {report.source}</p>
-      <div className="heading-actions space-small"><DocumentExport paper={paper} name={'Laporan-Mingguan-'+request.projectId+'-W'+request.week} formats={request.format?[request.format]:undefined} onError={setDownloadError}/></div>
+      <div className="heading-actions space-small"><DocumentExport paper={paper} name={'Laporan-Mingguan-'+request.projectId+'-W'+request.week} autoFormat={request.format} formats={request.format?[request.format]:undefined} onError={setDownloadError}/></div>
       {downloadError&&<ErrorBox message={downloadError}/>}
       <div hidden><WeeklyReportDocument paper={paper} project={request.projectName} metrics={report.metrics} entries={report.entries} source={report.source} logo={logo}/></div>
     </>:<p className="muted" role="status">Menyiapkan laporan…</p>}
@@ -95,7 +95,7 @@ export function AssistantRevenueExport({report}:{report:RevenueExport}){
   const [error,setError]=useState('');
   return <div className="assistant-mom-file">
     <div className="assistant-mom-file-title"><FileChartColumn size={16}/><strong>Ringkasan pendapatan {report.year}</strong></div>
-    <DocumentExport paper={paper} name={'Ringkasan-Pendapatan-'+report.year} formats={[format]} onError={setError}/>
+    <DocumentExport paper={paper} name={'Ringkasan-Pendapatan-'+report.year} autoFormat={report.format} formats={[format]} onError={setError}/>
     {error&&<ErrorBox message={error}/>}
     <div hidden>
       <article ref={paper} className="paper">

@@ -16,6 +16,31 @@ const suggestions = [
   "Dokumen apa yang masih menunggu verifikasi?",
 ];
 
+
+function downloadIntent(input:string) {
+  const normalized=input.trim().replace(/\b(?:spreadsheet|xls)\b/gi,'Excel').replace(/\b(?:ms word|doc)\b/gi,'Word').replace(/\b(?:bikinin|buatin|buatlah|bikinkan|siapkan|generate|cetak|simpan|convert|konversi)\b/gi,'buatkan').replace(/[- ]nya\b/gi,'nya');
+  const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
+  if(!match)return;
+  const ext=match[1].toLowerCase();
+  const format=ext==='pdf'?'PDF' as const:ext==='csv'?'CSV' as const:
+    ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
+  const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
+  if(!rest)return {format,previous:true,question:input};
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi|format|file|dalam|ke)\b/i.test(input))return;
+  const question=normalized.replace(/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/gi,' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
+}
+
+function answerPaper(t: Turn) {
+  return t.file?.paper ?? {
+    title: "Jawaban Tanya Asisten", subtitle: "Salinan percakapan",
+    sections: [
+      { heading: "Jawaban", text: t.answer },
+      ...(t.sources?.length ? [{ heading: "Sumber", text: t.sources.join("\n") }] : []),
+    ],
+  };
+}
+
 export function AssistantPage({ projects, allowFinance = true }: { projects: Project[]; allowFinance?: boolean }) {
   const [projectId, setProjectId] = useState(""),
     [question, setQuestion] = useState(""),
@@ -42,11 +67,20 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
     setBusy(true);
     setError("");
     try {
+      const intent = downloadIntent(q);
+      const previous = turns[turns.length-1];
+      if (!attachments.length && intent?.previous) {
+        if (!previous) throw new Error("Belum ada jawaban untuk diekspor.");
+        await downloadAssistantFile({ format: intent.format, paper: answerPaper(previous) });
+        setQuestion("");
+        return;
+      }
       const result = attachments.length ? null : await assistantFileReply(q, projectId, allowFinance);
       if (result) {
         setFallback("");
         setTurns((items) => [...items, { question: q, mode: "document", ...result }]);
         setQuestion("");
+        if (result.file && intent) await downloadAssistantFile({paper:result.file.paper,format:intent.format});
         return;
       }
       if (!attachments.length) {
@@ -54,7 +88,7 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
-            model:model||undefined,question:q,project_id:projectId||null,
+            model:model||undefined,question:intent?.question ?? q,project_id:projectId||null,
             history:turns.filter(t=>t.mode!=='document').slice(-4).flatMap(t=>[
               {role:'user',content:t.question.slice(0,2000)},
               {role:'assistant',content:t.answer.slice(0,2000)},
@@ -94,16 +128,19 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
           sources:meta.sources||[],coverage:meta.coverage,usage:meta.usage,fallback_reason:meta.fallback_reason}]);
         setStreaming('');
         setQuestion('');
+        if (intent && answer) await downloadAssistantFile({format:intent.format,
+          paper:answerPaper({question:q,answer,sources:meta.sources||[],mode:meta.mode||'ai'})});
         return;
       }
       const r = await api("/assistant/ask", {
         method: "POST",
-        body: JSON.stringify({ model: model || undefined, question: q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
+        body: JSON.stringify({ model: model || undefined, question: intent?.question ?? q, project_id: projectId || null, attachments, attachment_ai_consent: shareAttachmentText }),
       });
       setFallback(r.fallback_reason || '');
       setTurns((t) => [...t, { question: q, ...r }]);
       setQuestion("");
       setShareAttachmentText(false);
+      if (intent && r.answer) await downloadAssistantFile({format:intent.format,paper:answerPaper({question:q,...r})});
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -169,8 +206,11 @@ export function AssistantPage({ projects, allowFinance = true }: { projects: Pro
               <p className="q">{t.question}</p>
               <div className="a">
                 <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.answer}</p>
-                {t.file && <button className="secondary" onClick={() =>
-                  downloadAssistantFile(t.file!).catch((failure) => setError(failure.message))}>Unduh {t.file.format}</button>}
+                {t.answer && ([t.file?.format ?? "PDF", "PDF", "Excel", "Word", "CSV"] as const)
+                  .filter((format, index, list) => list.indexOf(format) === index)
+                  .map(format => <button key={format} className="secondary" onClick={() =>
+                    downloadAssistantFile({ paper: answerPaper(t), format }).catch((failure) => setError(failure.message))}>
+                    Unduh {format}</button>)}
                 <small>{t.mode === "ai" ? `Dijawab OpenAI · ${t.model || 'AI'}` : t.mode === "document" ? "Dokumen" : "Aturan lokal"} </small>
                 {!!t.sources.length && <details><summary>Sumber konteks ({t.sources.length} proyek)</summary><small>{t.sources.join(", ")}</small></details>}
                 {t.coverage && <small>Cakupan analisis: {t.coverage.selected} dari {t.coverage.accessible} proyek yang dapat diakses.</small>}

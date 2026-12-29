@@ -1,14 +1,27 @@
+import { rankedAnswer } from "./answer-ranking";
 import type { Operations } from "../../../backend/src/pmo-models";
 import { api, money, weekCount, type Project } from "./client";
-import { paperExcel, wordPaper, type Paper } from "./exports";
+import { download, paperExcel, wordPaper, type Paper } from "./exports";
 import { downloadPaperPdf } from "./paper-pdf";
 import { weeklyProgress } from "./progress-curve";
 import { weeklyPaper } from "./weekly-report";
 
-export type AssistantFile = { format: "Word" | "Excel" | "PDF"; paper: Paper };
+export type AssistantFile = { format: "Word" | "Excel" | "CSV" | "PDF"; paper: Paper };
 type FileReply = { answer: string; sources: string[]; file?: AssistantFile };
 export const downloadAssistantFile = ({ paper, format }: AssistantFile) =>
-  ({ Word: wordPaper, Excel: paperExcel, PDF: downloadPaperPdf })[format](paper);
+  ({ CSV: async (data: Paper) => download(new Blob([asCsv(data)], {type:"text/csv;charset=utf-8"}), "Shockwave.csv"), Word: wordPaper, Excel: paperExcel, PDF: downloadPaperPdf })[format](paper);
+
+
+export function asCsv(paper: Paper) {
+  const quote = (cell: string) => {
+    const safe = /^[\s\uFEFF]*[=+@-]/.test(cell) ? "'" + cell : cell;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  return '\uFEFF' + paper.sections.flatMap(section => [
+    [section.heading], ...(section.text ? [[section.text]] : []),
+    ...(section.columns ? [section.columns] : []), ...(section.rows || [])
+  ]).map(row => row.map(quote).join(',')).join('\r\n');
+}
 
 function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -22,13 +35,21 @@ const revenueMillions = (value: unknown) => {
   const amount = Number(value) || 0;
   return (amount < 0 ? '-' : '') + 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Math.abs(amount) / 1_000_000) + ' juta';
 };
-const requestFile = /\b(?:ekspor(?:t|kan)?|export|unduh(?:kan)?|download|buat(?:kan)?|bikin|susun|siapkan|generate|file|pdf|docx|xlsx|excel|word)\b/;
+const requestFile = /\b(?:ekspor(?:t|kan)?|export|unduh(?:kan)?|download|buat(?:kan)?|bikin|susun|siapkan|generate|file|pdf|docx|csv|xlsx|excel|word)\b/;
 const formatOf = (query: string, fallback: AssistantFile["format"]) =>
-  /\b(?:word|docx)\b/.test(query) ? "Word" : /\b(?:xlsx|excel)\b/.test(query) ? "Excel" :
+  /\bcsv\b/.test(query) ? "CSV" : /\b(?:word|docx)\b/.test(query) ? "Word" : /\b(?:xlsx|excel)\b/.test(query) ? "Excel" :
     /\bpdf\b/.test(query) ? "PDF" : fallback;
 
 export async function assistantFileReply(question: string, selectedProject: string, allowFinance: boolean): Promise<FileReply | null> {
-  const query = normalize(question);
+  const query = normalize(question).replace(/\b(pdf|word|excel|csv|xlsx|docx)nya\b/g,"$1");
+  const ranking = await rankedAnswer(query,allowFinance,async()=>{
+    const {projects}=await api("/projects") as {projects:Project[]};
+    return projects.filter(p=>!selectedProject||p.id===selectedProject);
+  }, kind=>api("/assistant/report?kind="+kind),()=>api("/v1/projects/portfolio-snapshot"));
+  if(ranking){
+    const {text:answer,sources,...paper}=ranking;
+    return {answer,sources,file:sources.length?{format:formatOf(query,"PDF"),paper}:undefined};
+  }
   if (!requestFile.test(query)) return null;
 
   if (/\b(?:mom|minut(?:es)? of meeting|notulen)\b/.test(query) && /\b(?:contoh|template|templat|sample)\b/.test(query)) {
@@ -68,7 +89,7 @@ export async function assistantFileReply(question: string, selectedProject: stri
     const forecast = matches.reduce((total, project) => total + Number(project.revenue_forecast || 0), 0);
     const actual = matches.reduce((total, project) => total + Number(project.revenue_actual || 0), 0);
     const format = formatOf(query, 'PDF');
-    const currency = format === 'Excel' ? money : revenueMillions;
+    const currency = (format === 'Excel' || format === 'CSV') ? money : revenueMillions;
     return {
       answer: `Ringkasan pendapatan ${matches.length} proyek siap diunduh. Prognosa ${revenueMillions(forecast)}, realisasi ${revenueMillions(actual)}.`,
       sources: matches.map((project) => project.code),
@@ -76,7 +97,7 @@ export async function assistantFileReply(question: string, selectedProject: stri
         format,
         paper: {
           title: "Ringkasan Pendapatan Proyek",
-          subtitle: `${matches.length} proyek · ${format === "Excel" ? "Rupiah penuh" : "Rp juta (maksimal dua desimal)"}`,
+          subtitle: `${matches.length} proyek · ${(format === "Excel" || format === "CSV") ? "Rupiah penuh" : "Rp juta (maksimal dua desimal)"}`,
           sections: [
             { heading: "Total", text: `Prognosa: ${currency(forecast)}\nRealisasi: ${currency(actual)}` },
             { heading: "Rincian", columns: ["Kode", "Proyek", "Pilar", "Prognosa", "Realisasi"],
