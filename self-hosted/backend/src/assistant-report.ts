@@ -17,6 +17,7 @@ export type AssistantReport = {
   columns:string[];rows:AssistantReportRow[];
   source:'authorized-project-database';disclaimer:string;
 };
+const validSchedule=(p:ProjectHealth)=>Date.parse(p.start_date)<Date.parse(p.end_date);
 const active=(status:string)=>['active','aktif','in progress','ongoing'].includes(status.toLowerCase());
 const complete=(status:string)=>['completed','complete','done','selesai'].includes(status.toLowerCase());
 const titles:Record<AssistantReportKind,string>={
@@ -44,15 +45,16 @@ export function selectAssistantReportRows(
   return projects.filter(p=>{
     if(kind==='active')return active(p.status);
     if(kind==='completed')return complete(p.status);
-    if(kind==='delayed')return active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'));
+    if(kind==='delayed')return validSchedule(p)&&active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'));
     if(kind==='high_risk')return p.risks.high>0;
     if(kind==='no_progress')return active(p.status)&&p.progress===0;
-    if(kind==='due_soon')return active(p.status)&&p.days_to_end>=0&&p.days_to_end<=30;
+    if(kind==='due_soon')return validSchedule(p)&&active(p.status)&&p.days_to_end>=0&&p.days_to_end<=30;
     if(kind==='no_report')return active(p.status)&&!p.report_updated_at;
     return true;
   }).map(p=>{
-    const overdue=active(p.status)?Math.max(0,p.days_late):0;
+    const overdue=validSchedule(p)&&active(p.status)?Math.max(0,p.days_late):0;
     const problems:string[]=[];
+    if(!validSchedule(p))problems.push('Validasi periode kontrak sebelum menghitung keterlambatan');
     if(overdue)problems.push(`Lewat target ${overdue} hari`);
     if(canReadRisk&&p.risks.high)problems.push(`${p.risks.high} risiko tinggi terbuka`);
     if(active(p.status)&&p.progress===0)problems.push('Progres tercatat 0%');
@@ -87,7 +89,7 @@ export async function buildAssistantReport(db:Pool,user:User,kind:AssistantRepor
   const rows=selectAssistantReportRows(projects,kind,canReadRisk,canReadOperations);
   const activeCount=projects.filter(p=>active(p.status)).length;
   const completedCount=projects.filter(p=>complete(p.status)).length;
-  const delayedCount=projects.filter(p=>active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'))).length;
+  const delayedCount=projects.filter(p=>validSchedule(p)&&active(p.status)&&(p.days_late>0||(canReadRisk&&p.rag==='red'))).length;
   const highRisk=canReadRisk?projects.filter(p=>p.risks.high>0).length:null;
   return {kind,title:titles[kind],description:descriptions[kind],generated_at:todayIso(),
     scope_count:ids.length,count:rows.length,

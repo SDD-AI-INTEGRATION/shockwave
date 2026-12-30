@@ -1,6 +1,6 @@
 import {awaitDocumentLogos} from './safe-document-logo';
 import { DownloadMenu, type DownloadFormat } from './download-menu';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { downloadFile } from './download';
 import { NavIcon } from './nav-icon';
 import { PendingButton } from './ui';
@@ -458,8 +458,8 @@ export function DocumentPrint({paper,name,onError,disabled,pdfBuilder}:{paper:Re
   </PendingButton>;
 }
 
-export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onError,label,disabled,describedBy}:{
-  paper:RefObject<HTMLElement>;name:string;label?:string;disabled?:boolean;describedBy?:string;formats?:readonly Format[];onError:(message:string)=>void;
+export function DocumentExport({paper,name,autoFormat,formats=['Word','Excel','PDF'],onError,label,disabled,describedBy}:{
+  autoFormat?:Format;paper:RefObject<HTMLElement>;name:string;label?:string;disabled?:boolean;describedBy?:string;formats?:readonly Format[];onError:(message:string)=>void;
 }){
   const [busy,setBusy]=useState(false);
   const working=useRef(false);
@@ -474,5 +474,12 @@ export function DocumentExport({paper,name,formats=['Word','Excel','PDF'],onErro
       else await excelDocument(blocks(document),name,documentSettings(document));
     }catch(error){onError('Unduhan gagal. '+(error as Error).message)}finally{working.current=false;setBusy(false)}
   }
+  const started=useRef(false);
+  useEffect(()=>{
+    if(autoFormat && !started.current && !disabled && paper.current){
+      started.current=true;
+      void download(autoFormat);
+    }
+  });
   return <DownloadMenu label={label} available={formats} busy={busy} disabled={disabled} describedBy={describedBy} download={format=>void download(format)}/>;
 }

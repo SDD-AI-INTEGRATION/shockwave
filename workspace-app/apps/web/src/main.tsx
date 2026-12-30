@@ -21,6 +21,7 @@ import { Documents, Operations } from './modules';
 import { Bast } from './bast';
 import { LessonLearned } from './lesson-learned';
 import { Account, Admin, Audit, Login, RequiredPasswordChange } from './account';
+import { AssistantSafeMarkdown } from './assistant-safe-markdown';
 import { acceptedAssistantFiles, extractAssistantFile } from './assistant-files';
 import type { AssistantAttachment, AssistantStatus } from '../../../packages/shared/assistant-knowledge';
 import { sampleMomReply, type MomData } from '../../../packages/shared/mom-sample';
@@ -483,7 +484,22 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
 }
 
 type Proposal={token:string;action:{type:string;date?:string;moderator?:string;name?:string;customer?:string;pm?:string;project?:string;summary?:string}};
-type Reply=AssistantReportReply & {model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
+
+function downloadIntent(input:string) {
+  const normalized=input.trim().replace(/\b(?:spreadsheet|xls)\b/gi,'Excel').replace(/\b(?:ms word|doc)\b/gi,'Word').replace(/\b(?:bikinin|buatin|buatlah|bikinkan|siapkan|generate|cetak|simpan|convert|konversi)\b/gi,'buatkan').replace(/[- ]nya\b/gi,'nya');
+  const match=/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/i.exec(normalized);
+  if(!match)return;
+  const ext=match[1].toLowerCase();
+  const format=ext==='pdf'?'PDF' as const:ext==='csv'?'CSV' as const:
+    ['word','docx'].includes(ext)?'Word' as const:'Excel' as const;
+  const rest=normalized.replace(match[0],' ').replace(/\b(tolong|bisa|coba|minta|langsung|ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|ke|jadi|dalam|format|file|versi|jawaban|tadi|terakhir|sebelumnya|itu|ini|ya|dong|saya|hasilnya)\b/gi,'').replace(/[^a-z0-9]/gi,'');
+  if(!rest)return {format,previous:true,question:input};
+  if(!/\b(ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah|dalam format|versi|format|file|dalam|ke)\b/i.test(input))return;
+  const question=normalized.replace(/\b(pdf|excel|xlsx|docx|word|csv)(?:nya)?\b/gi,' ').replace(/\b(?:dan )?(?:tolong )?(?:ekspor(?:kan)?|export|unduh|download|buatkan|buat|bikin|jadikan|ubah)(?: (?:ke|dalam|format|file|versi))*\s*$/i,'').trim();
+  return {format,previous:false,question:(question||input)+'\nBerikan isi jawaban lengkap di chat. Aplikasi menangani unduhan secara otomatis.'};
+}
+
+type Reply=AssistantReportReply & {noExport?:boolean;model?:string;projects?:string[];export?:boolean;proposal?:Proposal;files?:string[];mom?:MomData};
 function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus,width,resize}: {
   width:number;resize:(width:number)=>void;menus?:User['menus'];close:()=>void;projects:ProjectRow[];open:(p:ProjectRow)=>void;navigate:(page:string)=>void;notify:(msg:string)=>void;updateCount:(m:Meeting[])=>void;reload:()=>Promise<void>;
 }) {
@@ -519,6 +535,16 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
   useEffect(()=>{api<AssistantStatus>('/assistant/status').then(setAssistantStatus).catch(()=>{})},[]);
   async function send(value:string, attachments=activeAttachments) {
     const text=value.trim();if(!text||busy||fileBusy)return;
+    const intent=downloadIntent(text);
+    const previous=messages[messages.length-1];
+    if(!attachments.length && intent?.previous){
+      if(!previous || previous.mine || previous.noExport || !previous.text.trim()){notify('Belum ada jawaban untuk diekspor.');return}
+      const format=intent.format;
+      setQuery('');
+      try{await (await import('./answer-download')).downloadAnswer(previous.text,previous.references||[],format)}
+      catch(e){notify((e as Error).message)}
+      return;
+    }
     setPromptsOpen(false);
     setMessages(m=>[...m,{mine:true,text,files:attachments.map(file=>file.name)}]);setQuery('');setUseAttachments(true);setBusy(true);
     try{
@@ -526,7 +552,8 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       if(import.meta.env.MODE==='self-hosted'&&!attachments.length){
         const mom=sampleMomReply(text);
         if(mom&&menus&&!menus.includes('mom'))throw new Error('Grup Anda tidak memiliki akses ke Notulen.');
-        documentReply=mom??assistantReportReply(text,projects);
+        const portfolio=/siapa|penanggung jawab|tenggat|deadline|akhir tahun|bulan depan|minggu depan|kuartal|tren |administrasi|agenda |kualitas data|kelengkapan data|jenis keterlambatan|risiko tenggat|rapat manajemen|bukti bast|folup|follow[ -]?up|prioritaskan|direksi|stagn|penagihan|diagnosis logbook|diagnosis progres|progres terverifikasi|kendala mingguan|tindak lanjut mingguan|rekomendasi mingguan|identifikasi kendala|analisis perkembangan|ringkasan eksekutif|executive summary|validasi sumber|keterangan minggu|perubahan antarperiode|kendala aktual|analisis kualitatif|kpi keterlambatan|\b(top|peringkat)\s*\d+|pilar.*(?:banding|performa)|(?:banding|performa).*pilar/i.test(text);
+        documentReply=portfolio?null:mom??assistantReportReply(text,projects);
         if(/^ekspor proyek$/i.test(text)&&(!menus||menus.includes('projects')))documentReply={text:'Unduh daftar proyek dalam format Excel.',export:true};
         const search=/^cari proyek:\s*(.+)/i.exec(text);
         if(search&&(!menus||menus.includes('projects'))){
@@ -536,9 +563,29 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(documentReply?.revenueExport&&menus&&!menus.includes('projects'))throw new Error('Akses proyek diperlukan untuk laporan pendapatan.');
         if((documentReply?.weeklyExport||documentReply?.reportChoices)&&menus&&!menus.includes('operations'))throw new Error('Akses Operasional diperlukan untuk laporan mingguan.');
       }
-      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message:text,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
+      let message=intent?.question??text;
+      const revision=/^(?:(?:tolong|coba) )?(?:ubah|revisi|persingkat|ringkas lagi|buat lebih|tampilkan hanya|hanya|filter|ganti|jadikan|detailkan|perinci|koreksi)\b/i;
+      const follow=/^(?:lalu |terus |jadi )?(?:apa (?:saja )?)?(?:rekomendasi(?:nya)?|tindak lanjut(?:nya)?|kendalanya|bagaimana tindak lanjutnya|apa yang harus dilakukan|mana yang perlu diprioritaskan|bagaimana dengan logbook|bagaimana dengan wbs|bagaimana dengan penagihan|risikonya|bagaimana dengan kualitas data|mana yang paling mendesak|lalu bagaimana|siapa picnya|siapa pmnya|siapa salesnya|siapa penanggung jawabnya|apa tenggatnya|kapan tenggatnya)(?: apa)?[?.! ]*$/i;
+      if(!attachments.length&&previous&&!previous.mine&&!previous.noExport&&(follow.test(message)||revision.test(message))){
+        const prior=[...messages].reverse().find(m=>m.mine&&!follow.test(m.text)&&!revision.test(m.text));
+        if(prior&&!prior.files?.length&&/minggu|pekan|kualitatif|kendala|eksekutif|progres|wbs|logbook|direksi|prioritas|follow up|penagihan|tenggat|deadline|agenda|siapa|proyek|\b(?:P\d+|C\d{3}-\d+)\b/i.test(prior.text)){
+          const scope=prior.text.match(/\b(?:P\d+|C\d{3}-\d+|proyek aktif|proyek selesai|infra(?:struktur)?|managed services?|software development|tahun ini|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|20\d\d)\b/gi)??[];
+          if(revision.test(message)){
+            const base=prior.text.replace(/\b(?:ringkas|singkat|terperinci|rinci|standar|pdf|excel|word|csv)\b/gi,'');
+            const edited=/aktif|selesai/i.test(message)?base.replace(/\b(?:aktif|selesai|semua|seluruh)\b/gi,''):base;
+            const filtered=/\b(?:P\d+|C\d{3}-\d+)\b/i.test(message)?edited.replace(/\b(?:P\d+|C\d{3}-\d+)\b/gi,''):edited;
+            message=filtered+' '+message+(/persingkat|ringkas lagi/i.test(message)?' ringkas':/detailkan|perinci/i.test(message)?' terperinci':'');
+          }else message=(/siapa/i.test(message)?'Siapa PIC, PM dan Sales':/tenggat/i.test(message)?'Tampilkan tenggat':/logbook|wbs/i.test(message)?'Analisis kualitatif dengan Logbook dan WBS':/penagihan/i.test(message)?'Cari penagihan':/kualitas/i.test(message)?'Diagnosis kualitas data':/risiko/i.test(message)?'Risiko tenggat':'Rekomendasi mingguan berdasarkan kendala aktual')+' '+scope.join(' ');
+          documentReply=null;
+        }
+      }
+      const result=documentReply??await api<Reply>('/assistant/chat','POST',{message,attachment_ai_consent:shareText,attachments:attachments.map(({name,text})=>({name,text}))});
       setMessages(m=>[...m,{mine:false,...result}]);setShareText(false);
-    }catch(e){setMessages(m=>[...m,{mine:false,text:(e as Error).message}])}
+      if(intent && !result.noExport && result.text.trim() && !result.reportChoices && !result.weeklyExport && !result.revenueExport && !result.mom){
+        try{await (await import('./answer-download')).downloadAnswer(result.text,result.references||[],intent.format)}
+        catch(e){notify((e as Error).message)}
+      }
+    }catch(e){setMessages(m=>[...m,{mine:false,noExport:true,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
   function selectPrompt(option:PromptOption){
@@ -559,7 +606,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       const result=await api<{page:string}>('/assistant/apply','POST',{token:proposal.token});
       await Promise.all([reload(),api<Meeting[]>('/meetings').then(updateCount)]);
       notify('Usulan diterapkan.');navigate(result.page);
-    } catch(e){setMessages(m=>[...m.map((msg,i)=>i===index?{...msg,proposal:undefined}:msg),{mine:false,text:(e as Error).message}])}
+    } catch(e){setMessages(m=>[...m.map((msg,i)=>i===index?{...msg,proposal:undefined}:msg),{mine:false,noExport:true,text:(e as Error).message}])}
     finally{setBusy(false)}
   }
   useEffect(()=>{promptInput.current?.focus({preventScroll:true})},[]);
@@ -590,8 +637,15 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     {promptsOpen&&<AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} disabled={busy||fileBusy} select={selectPrompt}/>}
     {!promptsOpen&&<button type="button" className="assistant-prompt-reopen" disabled={busy||fileBusy} onClick={()=>setPromptsOpen(true)}>Pilih contoh prompt lainnya</button>}
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
-    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}><p className="pre-wrap">{m.text}</p>{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=><li key={source}>{source}</li>)}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
+    {messages.map((m,i)=><div key={i} className={'chat-message '+(m.mine?'mine':'')}>{m.mine?<p className="pre-wrap">{m.text}</p>:<AssistantSafeMarkdown text={m.text}/>}{m.model&&<small className="muted">Dijawab OpenAI · {m.model}</small>}{m.files?.length?<small className="muted">Lampiran · {m.files.join(' · ')}</small>:null}{m.references?.length?<ol className="assistant-sources">{m.references.map(source=>{
+        const matched=projects.filter(p=>p.id===source||p.code?.trim().toUpperCase()===source.trim().toUpperCase());
+        return <li key={source}>{matched.length===1?<button type="button" className="table-link" title={'Detail proyek '+matched[0].detail.name} onClick={()=>open(matched[0])}>{source}</button>:source}</li>;
+      })}</ol>:null}{m.projects?.map(id=>projects.find(p=>p.id===id)).filter((p):p is ProjectRow=>Boolean(p)).map(p=><button className="table-link" key={p.id} onClick={()=>open(p)}>{p.detail.name} <ChevronRight size={14}/></button>)}{m.mom&&<AssistantMomFile mom={m.mom}/>}
       {m.weeklyExport&&<AssistantWeeklyExport request={m.weeklyExport}/>}
+      {!m.mine && !m.noExport && m.text.trim() && <details><summary>Ekspor jawaban</summary>
+        {(['PDF','Excel','Word','CSV'] as const).map(format=><Button key={format} className="button" onClick={()=>
+          import('./answer-download').then(mod=>mod.downloadAnswer(m.text,m.references||[],format)).catch(e=>notify(e.message))}>{format}</Button>)}
+      </details>}
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
       {m.export&&import.meta.env.MODE==='self-hosted'?<Button className="button space-top" onClick={()=>import('./project-workbook').then(m=>m.downloadProjectRows(projects)).catch(e=>notify(e.message))}>Unduh Excel</Button>:m.export&&<a className="button space-top" href="/api/v1/projects/export.xlsx">Unduh Excel</a>}{m.proposal&&<div className="assistant-proposal"><p>{(({date,moderator,name,customer,pm,project,summary})=>[date,moderator,name,customer,pm,project,summary].filter(Boolean).join(' · '))(m.proposal.action)}</p><Button className="button" onClick={()=>setMessages(v=>v.map((item,k)=>k===i?{...item,text:'Usulan dibatalkan.',proposal:undefined}:item))}>Batal</Button> <Button className="button primary" onClick={()=>apply(i,m.proposal!)} disabled={busy}>Terapkan</Button></div>}</div>)}
@@ -614,4 +668,3 @@ const root=createRoot(document.getElementById('root')!);
 root.render(<div className="boot"><PendingStatus message="Menyiapkan Shockwave PMO…"/></div>);
 const startup = import.meta.env.MODE === 'self-hosted' ? Promise.resolve() : prepareReview();
 startup.then(()=>root.render(<App/>)).catch(error=>root.render(<div className="boot"><ErrorBox message={error.message}/></div>));
-
