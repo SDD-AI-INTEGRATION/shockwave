@@ -132,8 +132,13 @@ test('Workflow document master references, server numbering, histories and ACL',
   assert.equal((await save('assignment',assignment,1,letter.data)).status,409);
   assert.equal((await save('operations',project.id,0,{phases:[{items:[{w:99}]}]})).status,400);
   const plan=await save('operations',project.id,0,{phases:[{items:[{w:100}]}]});assert.equal(plan.status,200,await plan.clone().text());
-  const mom=randomUUID(),momData={projectId:project.id,fields:{purpose:'QA',attendeesInternal:'Internal',attendeesCustomer:'Customer'},photos:[],signatures:{}};
+  const tinyPng='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=';
+  const mom=randomUUID(),momData={projectId:project.id,fields:{purpose:'QA',attendeesInternal:'Internal',attendeesCustomer:'Customer'},photos:[tinyPng],signatures:{writer:tinyPng}};
   assert.equal((await save('mom',mom,0,momData)).status,200);
+  assert.equal((await save('mom',randomUUID(),0,{...momData,photos:['data:image/png;base64,'+Buffer.from('not an image').toString('base64')]})).status,400);
+  const archive=(await (await call('/v1/documents/mom?limit=100&offset=0','GET',undefined,ac)).json()).find((row:{id:string})=>row.id===mom);
+  assert.equal(archive.data.fields.purpose,'QA');assert.equal(archive.data.photos,undefined);assert.equal(archive.data.signatures,undefined);
+  const opened=await (await call(path('mom',mom),'GET',undefined,ac)).json();assert.deepEqual(opened.data.photos,[tinyPng]);
   assert.equal((await call(path('mom',mom),'PUT',{version:1,data:momData},ac,'https://invalid.example.test')).status,403);
   const mh=await call(path('mom',mom)+'/revisions','GET',undefined,ac);
   assert.equal(mh.status,200,await mh.clone().text());
@@ -141,6 +146,9 @@ test('Workflow document master references, server numbering, histories and ACL',
   assert.equal(revision.content.fields.attendeesCustomer,'Customer');
   const {rows:[canonical]}=await pool.query('SELECT data::text AS payload FROM workspace_documents WHERE kind=$1 AND id=$2',['mom',mom]);
   assert.equal(revision.content_hash,createHash('sha256').update(canonical.payload,'utf8').digest('hex'));
+  assert.equal(Number((await pool.query('SELECT attachment_bytes FROM workspace_documents WHERE kind=$1 AND id=$2',['mom',mom])).rows[0].attachment_bytes),Buffer.byteLength(canonical.payload));
+  process.env.UPLOAD_PROJECT_BYTES=String((await pool.query('SELECT sum(attachment_bytes)::bigint AS bytes FROM workspace_documents WHERE project_id=$1',[project.id])).rows[0].bytes);
+  try{assert.equal((await save('mom',randomUUID(),0,momData)).status,429)}finally{delete process.env.UPLOAD_PROJECT_BYTES}
   // Optional project association: general meetings remain owner/admin-only,
   // while project-related meetings obey the existing project ACL and active
   // workflow scope. A saved project association cannot be reassigned/cleared.
