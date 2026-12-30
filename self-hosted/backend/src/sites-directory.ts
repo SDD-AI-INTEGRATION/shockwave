@@ -120,7 +120,7 @@ export class SitesDirectoryController {
        throw new BadRequestException('Role akses harus sesuai dengan Department pengguna.');
      if(p.groupId===standardId&&!(await c.query('SELECT 1 FROM access_groups WHERE id=$1 AND master_unit_id=$2',[pmoAdministratorGroupId,p.unitId])).rowCount)
        throw new BadRequestException('Administrator PMO hanya tersedia untuk Department PMO.');
-     const saved=await c.query("INSERT INTO users(name,email,password_hash,role,access_group_id,master_unit_id) VALUES($1,lower($2),$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id",[p.name,p.email,hash,p.groupId===superId?'admin':'pm',p.groupId===standardId?pmoAdministratorGroupId:z.uuid().safeParse(p.groupId).success?p.groupId:null,p.unitId||null]);
+     const saved=await c.query("INSERT INTO users(name,email,password_hash,role,access_group_id,master_unit_id,must_change_password) VALUES($1,lower($2),$3,$4,$5,$6,true) ON CONFLICT DO NOTHING RETURNING id",[p.name,p.email,hash,p.groupId===superId?'admin':'pm',p.groupId===standardId?pmoAdministratorGroupId:z.uuid().safeParse(p.groupId).success?p.groupId:null,p.unitId||null]);
      if(!saved.rowCount)throw new ConflictException('Email sudah digunakan.');
      await audit(c,u,'user.created',saved.rows[0].id);return saved.rows[0];
    });
