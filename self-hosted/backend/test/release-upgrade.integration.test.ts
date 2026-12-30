@@ -9,7 +9,7 @@ import {applyHistoricalMigrations} from './migration-fixture.js';
 
 const directory=new URL('../../database/',import.meta.url);
 const oldFiles=['001-core.sql','002-prototype-features.sql','003-documents-and-administration.sql','004-governance-finance-insights.sql','005-workspace-parity.sql','006-workspace-documents.sql','007-sites-workspace.sql','008-logbook-quota.sql','008-upload-screening.sql','009-master-data.sql'];
-const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql','037-document-numbering.sql','038-monitoring-project-risk.sql'];
+const newFiles=['010-project-master-references.sql','011-corporate-targets.sql','012-portfolio-snapshots.sql','013-document-workflow.sql','014-bast-persistence.sql','015-portfolio-snapshot-files.sql','016-project-weekly-notes.sql','017-portfolio-publication.sql','018-project-workflow-scope.sql','019-workspace-group-actions.sql','020-project-portfolio-edits.sql','021-project-owner-department.sql','022-lesson-archive.sql','023-meeting-review-projects.sql','024-assignment-signatory.sql','025-rbac-scope.sql','026-rbac-default-deny.sql','027-rbac-explicit-authority.sql','028-assistant-intelligence.sql','028-department-roles.sql','029-department-role-hierarchy.sql','030-pm-sales-project-scope.sql','030a-rbac-preserve-scopes.sql','031-two-project-data-rules.sql','032-configurable-pmo-data-scope.sql','033-rbac-hybrid-pmo.sql','034-staff-pmo-project-edit.sql','035-document-identity.sql','036-default-document-identity.sql','037-document-numbering.sql','038-monitoring-project-risk.sql','039-workspace-image-quotas.sql'];
 
 test('v122 populated legacy schema upgrade, atomic rollback, history and idempotency', {skip:!process.env.DATABASE_URL},async()=>{
   const db=new Pool({connectionString:process.env.DATABASE_URL});
@@ -38,6 +38,8 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
     })));
     const ordered=(rows:Record<string,unknown>[])=>rows.map(r=>JSON.stringify(Object.fromEntries(Object.entries(r).sort(([a],[b])=>a.localeCompare(b))))).sort();
     const before=await snapshot();
+    // Migration 039 intentionally backfills quota accounting, without mutating document content.
+    const legacyQuotaBytes=new Map<string,number>((await pool.query("SELECT kind,id,greatest(attachment_bytes,octet_length(data::text)) AS bytes FROM workspace_documents WHERE kind IN ('mom','risk','assignment')")).rows.map(row=>[String(row.kind)+':'+String(row.id),Number(row.bytes)] as [string,number]));
     const applied=(await pool.query('SELECT name,applied_at FROM schema_migrations ORDER BY name')).rows;
     await pool.query('UPDATE lesson_documents SET record=$2 WHERE id=$1',[lessonId,JSON.stringify({...legacyLesson,version:'invalid'})]);
     await assert.rejects(migrate(pool));
@@ -67,7 +69,11 @@ test('v122 populated legacy schema upgrade, atomic rollback, history and idempot
       const preserved=name==='access_groups'?after[name].filter(row=>row.id!==pmoGroupId):after[name];
       assert.equal(preserved.length,before[name].length,name);
       const keys=Object.keys(before[name][0]).filter(key=>name!=='access_groups'||!['menus','version'].includes(key));
-      assert.deepEqual(ordered(preserved.map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(before[name].map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),name);
+      const expected=name==='workspace_documents'?before[name].map(row=>{
+        const bytes=legacyQuotaBytes.get(String(row.kind)+':'+String(row.id));
+        return bytes===undefined?row:{...row,attachment_bytes:bytes};
+      }):before[name];
+      assert.deepEqual(ordered(preserved.map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),ordered(expected.map((row:Record<string,unknown>)=>Object.fromEntries(keys.map(key=>[key,row[key]])))),name);
     }
     for(const old of before.access_groups){
       const group=after.access_groups.find(row=>row.id===old.id)!;

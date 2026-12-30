@@ -385,7 +385,9 @@ export class SitesDocumentsController {
         data.logo=effectiveDocumentLogo(session.rows[0]?.sites_branding??defaultDocumentBranding,kind);
       }
       if(imageKinds.has(kind)){
-        attachmentBytes=Buffer.byteLength(JSON.stringify(data),'utf8');
+        // Use the same canonical JSONB byte representation as the migration and stored payload.
+        const {rows:[size]}=await c.query('SELECT octet_length($1::jsonb::text) AS bytes',[JSON.stringify(data)]);
+        attachmentBytes=Number(size.bytes);
         if(attachmentBytes>documentBytesLimit)throw new BadRequestException('Ukuran dokumen maksimal 16 MB.');
         const prior=new Map<string,number>();
         for(const value of workspaceDocumentImageValues(kind,(old?.data??{}) as Record<string,unknown>))prior.set(value,(prior.get(value)??0)+1);
