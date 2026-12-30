@@ -60,6 +60,34 @@ test("workspace roles, BAST, attachment assistant, Google state and SIMPRO revie
         return cookieOf(result, "sw_session");
       }
       const adminCookie = await login(admin.email), staffCookie = await login(staff.email), managerCookie = await login(manager.email);
+      await t.test("Workspace-created accounts require password replacement before access",async()=>{
+        const initialPassword="workspace-initial-password",replacementPassword="workspace-replacement-password";
+        const {rows:[unit]}=await pool.query("SELECT id FROM master_units WHERE code='PMO'");
+        const response=await call('/v1/workspace/users','POST',{
+          name:'Provisioned Admin',email:'provisioned-admin@pmo.test',password:initialPassword,
+          groupId:'workspace-super-admin',unitId:unit.id,
+        },adminCookie);
+        assert.equal(response.status,201,await response.clone().text());
+        const created=await response.json() as {id:string};
+        const {rows:[account]}=await pool.query('SELECT role,must_change_password FROM users WHERE id=$1',[created.id]);
+        assert.deepEqual(account,{role:'admin',must_change_password:true});
+        const temporary=await call('/auth/login','POST',{email:'provisioned-admin@pmo.test',password:initialPassword});
+        assert.equal(temporary.status,200,await temporary.clone().text());
+        const temporaryCookie=cookieOf(temporary,'sw_session');
+        const profile=await call('/auth/me','GET',undefined,temporaryCookie);
+        assert.equal(profile.status,200);
+        assert.equal((await profile.json()).user.must_change_password,true);
+        assert.equal((await call('/v1/workspace','GET',undefined,temporaryCookie)).status,403);
+        assert.equal((await call('/auth/passkeys/register/options','POST',{password:initialPassword,label:'Provisioned key'},temporaryCookie)).status,403);
+        assert.equal((await call('/auth/password','POST',{current_password:initialPassword,password:replacementPassword},temporaryCookie)).status,200);
+        assert.equal((await call('/auth/me','GET',undefined,temporaryCookie)).status,401);
+        assert.equal((await call('/auth/login','POST',{email:'provisioned-admin@pmo.test',password:initialPassword})).status,401);
+        const normal=await call('/auth/login','POST',{email:'provisioned-admin@pmo.test',password:replacementPassword});
+        assert.equal(normal.status,200,await normal.clone().text());
+        const normalCookie=cookieOf(normal,'sw_session');
+        assert.equal((await call('/v1/workspace','GET',undefined,normalCookie)).status,200);
+        assert.equal((await call('/auth/passkeys/register/options','POST',{password:replacementPassword,label:'Provisioned key'},normalCookie)).status,200);
+      });
       await t.test("Profile edits preserve access and temporary passwords require authenticated replacement",async()=>{
         const {rows:[person]}=await pool.query(
           "INSERT INTO users(email,name,password_hash,role,access_group_id,master_unit_id,google_subject) SELECT 'profile@pmo.test','Fixture',$1,role,access_group_id,master_unit_id,'profile-sub' FROM users WHERE id=$2 RETURNING *",
