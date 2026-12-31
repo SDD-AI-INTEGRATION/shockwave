@@ -41,6 +41,13 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   const momRecords=await get('/api/v1/documents/mom');
   const oldMom=momRecords.find(record=>record.data.projectId===outside.id);
   assert.ok(oldMom,'The earlier workflow supplies an inactive-project MOM archive');
+  // The archive list is a bounded summary; the saved database row is the full-content baseline.
+  const oldMomStored=documentsBefore.find(row=>row.kind==='mom'&&row.id===oldMom.id);
+  assert.ok(oldMomStored,'The archived MOM has a persisted full document');
+  assert.equal(oldMom.version,oldMomStored.version);
+  assert.equal(oldMomStored.project_id,outside.id);
+  assert.equal(oldMom.data.fields.purpose,oldMomStored.data.fields.purpose);
+  assert.ok(!Object.hasOwn(oldMom.data,'photos')&&!Object.hasOwn(oldMom.data,'signatures'),'Archive summaries must not include embedded images');
   const plans=await get('/api/v1/documents/operations');
   assert.ok(plans.some(record=>record.id===outside.id),'The earlier workflow supplies an inactive-project WBS');
   const bastRecords=await get('/api/v1/documents/bast');
@@ -92,7 +99,9 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   assert.ok(momTitle);
   await momArchive.getByRole('button',{name:new RegExp('^'+escaped(momTitle)+'(?:\\s|$)')}).click();
   await momArchive.waitFor({state:'hidden'});
-  assert.equal((await get('/api/v1/documents/mom/'+oldMom.id)).data.projectId,outside.id);
+  const fullMom=await get('/api/v1/documents/mom/'+oldMom.id);
+  assert.equal(fullMom.version,oldMomStored.version);
+  assert.deepEqual(fullMom.data,oldMomStored.data,'Opening an archived MOM returns the full persisted document');
   await page.locator('.document-editor-pane').getByRole('heading',{name:'Tujuan Rapat',exact:true}).waitFor();
   assert.equal(await momPicker.isDisabled(),true,'Saved linked MOM must not be reassigned');
   const revisions=await get('/api/v1/documents/mom/'+oldMom.id+'/revisions');
@@ -228,7 +237,10 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
     assert.ok((await authorizedResponse.json()).projects.some(project=>project.id===outside.id),'The broader authorized catalogue still retains the project');
     const savedMomResponse=await restricted.request.get(origin+'/api/v1/documents/mom/'+oldMom.id);
     assert.equal(savedMomResponse.status(),200);
-    assert.deepEqual((await savedMomResponse.json()).data,oldMom.data,'The existing read-only member can still access saved project content');
+    const readOnlyMom=await savedMomResponse.json();
+    assert.equal(readOnlyMom.id,oldMom.id);
+    assert.equal(readOnlyMom.version,oldMomStored.version);
+    assert.deepEqual(readOnlyMom.data,oldMomStored.data,'The existing read-only member can still access the complete saved project content');
     assert.equal(await restricted.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),1,'Common dashboard shell keeps the operational fallback');
     assert.equal(await restricted.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
     assert.equal(await restricted.locator('main table.data-table:visible').count(),1);
