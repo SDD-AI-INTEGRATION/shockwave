@@ -12,6 +12,12 @@ const user={id:'qa',name:'QA Author',email:'qa@example.test',nik:'QA',role:'SUPE
   const [word,excel]=await Promise.all([lessonWord(data,logo),lessonExcel(data,logo)]);
   return {word:Array.from(new Uint8Array(await word.arrayBuffer())),excel:Array.from(new Uint8Array(await excel.arrayBuffer()))};
 }
+(window as any).bastWordXml=async()=>{
+ const paper=document.querySelector<HTMLElement>('.document-page-source article.bast-paper')!;
+ const {default:JSZip}=await import('jszip');
+ const blob=paper.querySelector('.ba-reviewed')?await (await import('../../apps/web/src/bast-software-word')).buildReviewedSoftwareWord(paper,'QA'):await (await import('../../apps/web/src/document-export')).buildDocumentWord(paper);
+ return (await JSZip.loadAsync(await blob.arrayBuffer())).file('word/document.xml')!.async('string');
+};
 function App(){
  const [branding,setBranding]=useState<DocumentBranding>(defaultDocumentBranding);
  return <DocumentBrandingContext.Provider value={{branding,update:async(scope,logo)=>{

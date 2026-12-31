@@ -12,7 +12,7 @@ try{
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  await page.route('**/api/**',route=>route.request().method()==='GET'?route.fulfill({json:[]}):route.abort());
- const cases=[['Managed Service','pekerjaan'],['Infrastructure','ceklis'],['Berita Acara Khusus','fsd']];
+ const cases=[['Managed Service','pekerjaan'],['Infrastructure','ceklis'],['Software','fsdtsd']];
  async function mode(category,kind){
    const selectors=page.locator('.bast-template-selectors select');
    await selectors.nth(0).selectOption(category);await selectors.nth(1).selectOption(kind);
@@ -32,13 +32,57 @@ try{
        heading:first.querySelector('h3')?.textContent};
    });
  }
+ async function paperLayout(kind,isSpecial=kind==='fsd'){
+   const standard=page.locator('.document-page-source article.bast-paper');
+   const special=page.locator('.document-page-source .ba-docx-wrapper > section.ba-docx').first();
+   if(isSpecial){
+     await special.waitFor({state:'attached'});
+     const dimensions=await special.evaluate(el=>{
+       const css=getComputedStyle(el),box=el.getBoundingClientRect();
+       return {width:box.width,height:parseFloat(css.minHeight),margin:[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(parseFloat)};
+     });
+     assert.ok(Math.abs(dimensions.width-210*96/25.4)<2,JSON.stringify(dimensions));
+     assert.ok(Math.abs(dimensions.height-297*96/25.4)<2,JSON.stringify(dimensions));
+     assert.ok(dimensions.margin.every(value=>Math.abs(value-96)<1),JSON.stringify(dimensions));
+   }else{
+     await standard.waitFor({state:'attached'});
+     assert.equal(await standard.getAttribute('data-page-orientation'),'portrait');
+     assert.equal(await standard.getAttribute('data-page-margin'),'25.4');
+   }
+   const sheet=page.locator('[data-preview-page="1"]');
+   await sheet.locator('canvas').waitFor({state:'visible'});
+   const box=await sheet.boundingBox();
+   assert.ok(Math.abs(box.width/box.height-210/297)<.012,kind+' preview is not A4 portrait');
+ }
  for(const width of [1440,900]){
    await page.setViewportSize({width,height:900});
    await page.goto(origin+'/__bast-test?kind=bast');
    for(const [category,kind] of cases){
-     await mode(category,kind);const measured=await alignment();console.log(width+' '+kind,measured);
+     await mode(category,kind);const measured=await alignment();await paperLayout(kind);console.log(width+' '+kind,measured);
      assert.equal(measured.compact,'false');
      assert.ok(Math.abs(measured.first-measured.preview)<=2,kind+' first card offset: '+JSON.stringify(measured));
+   }
+ }
+ // Special category and its in-memory template route have been retired from BAST.
+ const categories=page.locator('.bast-template-selectors select').nth(0).locator('option');
+ assert.deepEqual(await categories.evaluateAll(items=>items.map(option=>option.value)),['Infrastructure','Software','Managed Service','Lain-lain']);
+
+ // Check every active BAST type, including supplementary/checklist tables and Word's independent shading.
+ const selectors=page.locator('.bast-template-selectors select');
+ for(const category of ['Infrastructure','Software','Managed Service','Lain-lain']){
+   await selectors.nth(0).selectOption(category);
+   const kinds=await selectors.nth(1).locator('option').evaluateAll(items=>items.map(option=>option.value));
+   for(const kind of kinds){
+     await mode(category,kind);
+     const cells=page.locator('.document-page-source article.bast-paper :is(table,thead,tbody,tfoot,tr,th,td)');
+     await cells.first().waitFor({state:'attached'});
+     const fills=await cells.evaluateAll(items=>items.map(el=>getComputedStyle(el).backgroundColor));
+     assert.ok(fills.every(fill=>fill==='rgb(255, 255, 255)'),category+' '+kind+' unexpected fill: '+[...new Set(fills)].join(','));
+     const xml=await page.evaluate(()=>window.bastWordXml());
+     const fillsWord=[...xml.matchAll(/<w:shd\b[^>]*w:fill="([^"]+)"/g)].map(match=>match[1]);
+     assert.ok(xml.includes('<w:tbl>'),kind+' should export tables');
+     assert.ok(fillsWord.every(fill=>/^(FFFFFF|auto)$/i.test(fill)),kind+' Word fill: '+fillsWord.join(','));
+     console.log(category+' '+kind+' white table preview and Word verified');
    }
  }
  await page.setViewportSize({width:400,height:800});await page.goto(origin+'/__bast-test?kind=bast');

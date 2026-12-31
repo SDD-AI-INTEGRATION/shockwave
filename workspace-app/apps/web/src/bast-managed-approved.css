@@ -1,0 +1,14 @@
+/* Reviewed Managed Service layout matches the approved Word and Software BA family. */
+.bast-paper .ba-managed-reviewed .ba-reviewed-header{margin-bottom:12pt}
+.bast-paper .ba-managed-reviewed .ba-reviewed-header td{vertical-align:middle}
+.bast-paper .ba-managed-reviewed .ba-reviewed-refs p{font-size:9pt!important;line-height:12.6pt;margin:0 0 2pt}
+.bast-paper .ba-managed-reviewed .ba-managed-project-label{font-size:9pt}
+.bast-paper .ba-managed-reviewed .ba-managed-narrative{text-align:justify}
+.bast-paper .ba-managed-reviewed .ba-managed-detail{border-collapse:collapse;width:100%;table-layout:fixed;margin:4pt 0 5pt;font-size:11pt}
+.bast-paper .ba-managed-reviewed .ba-managed-detail th,.bast-paper .ba-managed-reviewed .ba-managed-detail td{border:0.5pt solid #666;padding:5pt 6pt;background:#fff;color:#171717;vertical-align:middle;overflow-wrap:anywhere;white-space:pre-wrap}
+.bast-paper .ba-managed-reviewed .ba-managed-detail th{text-align:center;font-weight:700}
+.bast-paper .ba-managed-reviewed .ba-managed-detail tr{break-inside:avoid}
+.bast-paper .ba-managed-reviewed .ba-managed-center{text-align:center}
+.bast-paper .ba-managed-reviewed .ba-managed-right{text-align:right}
+.bast-paper .ba-managed-reviewed .ba-reviewed-sign-space{height:58pt}
+.bast-paper .ba-managed-reviewed .ba-managed-table-title{margin-bottom:2pt}

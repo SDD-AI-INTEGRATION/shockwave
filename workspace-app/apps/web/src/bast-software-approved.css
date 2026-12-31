@@ -1,0 +1,26 @@
+/* Approved six BA Software templates; no visual change outside this renderer. */
+.bast-paper .ba-reviewed{font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#171717;line-height:14.5pt}
+.bast-paper .ba-reviewed :is(p,li){font-family:inherit;font-size:11pt;line-height:14.5pt;color:#171717}
+.bast-paper .ba-reviewed p{margin:0 0 8pt}
+.bast-paper .ba-reviewed .ba-reviewed-header{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 14pt}
+.bast-paper .ba-reviewed .ba-reviewed-header td{border:0.5pt solid #666;padding:5pt 6pt;background:#fff;color:#171717;overflow-wrap:anywhere;vertical-align:top}
+.bast-paper .ba-reviewed .ba-reviewed-title{text-align:center;vertical-align:middle}
+.bast-paper .ba-reviewed .ba-reviewed-title h2{font-family:Arial,Helvetica,sans-serif;font-size:12pt!important;line-height:1.15;font-weight:700;color:#171717;margin:0;text-align:center}
+.bast-paper .ba-reviewed .ba-reviewed-project{font-size:10pt;font-weight:700;line-height:1.2;text-align:left}
+.bast-paper .ba-reviewed .ba-reviewed-refs p{font-size:9pt!important;line-height:11.5pt;margin:0 0 1.5pt}
+.bast-paper .ba-reviewed .ba-reviewed-refs p:last-child{margin-bottom:0}
+.bast-paper .ba-reviewed .ba-reviewed-opening{margin:0 0 10pt}
+.bast-paper .ba-reviewed .ba-reviewed-party{margin:0 0 9pt}
+.bast-paper .ba-reviewed .ba-reviewed-party p{margin:0 0 3pt}
+.bast-paper .ba-reviewed .ba-reviewed-party p:last-child{margin-bottom:0}
+.bast-paper .ba-reviewed .ba-reviewed-content{margin-top:4pt}
+.bast-paper .ba-reviewed .ba-reviewed-colon{display:inline-block;margin-left:4pt}
+.bast-paper .ba-reviewed .ba-reviewed-list{padding-left:18pt;margin:0 0 8pt;list-style:disc}
+.bast-paper .ba-reviewed .ba-reviewed-list li{margin-bottom:5pt}
+.bast-paper .ba-reviewed .ba-reviewed-close{margin:5pt 0 10pt}
+.bast-paper .ba-reviewed .ba-reviewed-signatures{width:100%;table-layout:fixed;border-collapse:collapse;break-inside:avoid}
+.bast-paper .ba-reviewed .ba-reviewed-signatures td{width:50%;border:0;padding:0 4pt;text-align:center;vertical-align:top;background:#fff;color:#171717}
+.bast-paper .ba-reviewed .ba-reviewed-signatures p{font-size:10pt!important;line-height:12pt;margin:0 0 2pt;text-align:center}
+.bast-paper .ba-reviewed .ba-reviewed-signer-heading{font-weight:700}
+.bast-paper .ba-reviewed .ba-reviewed-sign-space{height:44pt}
+.bast-paper .ba-reviewed .ba-reviewed-signer-name{overflow-wrap:anywhere}

@@ -35,7 +35,77 @@ export function validateSitesBast(input:unknown,publish=false){
     if(!width||rows.length>350||rows.some(row=>row.split('|').length!==width&&!(draft.kind==='ceklis'&&row.split('|').length===6)&&!(draft.kind==='sit'&&row.split('|').length===4)))
       throw new BadRequestException('Jumlah baris atau kolom tabel BA tidak sesuai templat.');
   }
-  if(publish&&draft.htmlData){
+  const software=draft.htmlData?.fields.softwareLayout==='reviewed-v1';
+  const softwareKinds=['fsdtsd','sit','uat','golive','pir','trainingSoftware'];
+  if(software&&!softwareKinds.includes(draft.kind))throw new BadRequestException('Layout Software tidak sesuai jenis BA.');
+  if(software){
+    const extras=draft.htmlData!.fields;
+    for(const key of ['softwareStDate','softwareReportDate','softwareTrainingStart','softwareTrainingEnd'])
+      if(extras[key]&&!z.iso.date().safeParse(extras[key]).success)throw new BadRequestException('Tanggal BA Software tidak valid.');
+    if(extras.softwareTrainingStart&&extras.softwareTrainingEnd&&extras.softwareTrainingEnd<extras.softwareTrainingStart)
+      throw new BadRequestException('Tanggal akhir training mendahului awal.');
+    if(extras.softwareCopies!==undefined&&!/^(?:[1-9]|[1-9][0-9]|100)$/.test(extras.softwareCopies)&&publish)
+      throw new BadRequestException('Jumlah rangkap harus 1–100.');
+    if(publish){
+      const required=['work','date','customer','customerSigner','customerRole','provider','providerSigner','providerRole',...(draft.kind==='fsdtsd'?['city']:[])];
+      if(required.some(key=>!f[key as keyof typeof f]?.trim()))throw new BadRequestException('Lengkapi isian wajib BA Software.');
+      const perKind:Record<string,string[]>={fsdtsd:[],sit:['softwareParticipants','softwareSupportTeam'],uat:['softwareParticipants'],golive:[],pir:['softwareReport','softwareReportIssuer'],trainingSoftware:['softwareTrainingStart','softwareTrainingLocation','softwareParticipants','softwareTrainer']};
+      if((perKind[draft.kind]??[]).some(key=>!extras[key]?.trim())||
+         draft.kind==='fsdtsd'&&extras.softwareFsdDocument!==undefined&&!extras.softwareFsdDocument.trim()||
+         draft.kind==='golive'&&extras.softwareEnvironment!==undefined&&!extras.softwareEnvironment.trim())
+        throw new BadRequestException('Lengkapi informasi pelaksanaan BA Software.');
+      for(const [number,date] of [[f.spk,f.spkDate],[f.pks,f.pksDate],[extras.softwareSt??'',extras.softwareStDate??'']])
+        if(Boolean(number.trim())!==Boolean(date.trim()))throw new BadRequestException('Lengkapi pasangan nomor dan tanggal referensi.');
+      if(['sit','trainingSoftware'].includes(draft.kind)){
+        const rows=draft.htmlData!.rows.softwareActivities??[];
+        if(!rows.length||rows.length>100||rows.some(row=>!row.activity?.trim()))throw new BadRequestException('Lengkapi daftar kegiatan atau materi.');
+      }
+      if(extras.softwareConfirmed!=='yes')throw new BadRequestException('Konfirmasi pelaksanaan dan isi berita acara sebelum terbit.');
+    }
+  }
+  const managed=draft.htmlData?.fields.managedLayout==='reviewed-v1';
+  const managedKinds=['pekerjaan','onboarding','sla'];
+  if(managed&&(!managedKinds.includes(draft.kind)||software))throw new BadRequestException('Layout Managed Service tidak sesuai jenis BA.');
+  if(managed){
+    const extras=draft.htmlData!.fields;
+    if(extras.managedStDate&&!z.iso.date().safeParse(extras.managedStDate).success)throw new BadRequestException('Tanggal ST tidak valid.');
+    if(draft.billing.length)throw new BadRequestException('Rincian tagihan tidak termasuk format Managed Service ini.');
+    if(publish){
+      const required=['work','date','periodLabel','customer','customerSigner','customerRole','provider','providerSigner','providerRole',...(draft.kind==='pekerjaan'?[]:['city'])];
+      if(required.some(key=>!f[key as keyof typeof f]?.trim()))throw new BadRequestException('Lengkapi isian wajib BA Managed Service.');
+      for(const [number,date] of [[f.spk,f.spkDate],[f.pks,f.pksDate],[extras.managedSt??'',extras.managedStDate??'']])
+        if(Boolean(number.trim())!==Boolean(date.trim()))throw new BadRequestException('Lengkapi pasangan nomor dan tanggal referensi.');
+      if(draft.kind==='pekerjaan'){
+        if(!extras.executionPeriod?.trim()||!/^(?:[1-9]|[1-9][0-9]|100)$/.test(extras.copies??'3'))throw new BadRequestException('Lengkapi periode pelaksanaan dan jumlah rangkap (1-100).');
+        const rows=draft.htmlData!.rows.managedWorkRows??[];
+        if(!rows.length||rows.length>100||rows.some(row=>!row.description?.trim()||!row.result?.trim()))throw new BadRequestException('Lengkapi rincian pelaksanaan pekerjaan.');
+      }else if(draft.kind==='onboarding'){
+        const rows=draft.htmlData!.rows.staff??[];
+        if(!rows.length||rows.length>100||rows.some(row=>!row.criteria?.trim()||!row.name?.trim()||!z.iso.date().safeParse(row.start??'').success))throw new BadRequestException('Lengkapi rincian tenaga ahli dan tanggal mulai.');
+        const keys=rows.map(row=>row.name.trim().toLowerCase()+'|'+row.start);
+        if(new Set(keys).size!==keys.length)throw new BadRequestException('Nama dan tanggal mulai tenaga ahli tidak boleh duplikat.');
+      }else{
+        for(const key of ['totalSla','finalSla'])if(numeric(extras[key]??'',true)===null)throw new BadRequestException('Lengkapi nilai SLA 0-100.');
+      }
+      if(extras.managedConfirmed!=='yes')throw new BadRequestException('Konfirmasi pelaksanaan dan isi BA Managed Service sebelum terbit.');
+    }
+  }
+  const compliance=draft.htmlData?.fields.complianceLayout==='reviewed-v1';
+  if(compliance&&(!['verifikasi','capaianTkdn','monitoring','monitoringTkdn'].includes(draft.kind)||software||managed))
+    throw new BadRequestException('Layout PDN/TKDN tidak sesuai jenis BA.');
+  if(compliance&&publish){
+    const extras=draft.htmlData!.fields,final=['verifikasi','capaianTkdn'].includes(draft.kind);
+    const required=['work','date','city','location','provider','providerSigner','providerRole','address','commitment',...(final?['final']:['progress','interim']),...(draft.kind==='verifikasi'?['progress','periodLabel']:[])];
+    if(required.some(key=>!f[key as keyof typeof f]?.trim()))throw new BadRequestException('Lengkapi isian wajib BA PDN/TKDN.');
+    if(final)for(const [number,date] of [[f.spk,f.spkDate],[f.pks,f.pksDate]])
+      if(Boolean(number.trim())!==Boolean(date.trim()))throw new BadRequestException('Lengkapi pasangan nomor dan tanggal referensi.');
+    if(draft.kind==='verifikasi'&&numeric(extras.achievement??'',true)===null)
+      throw new BadRequestException('Lengkapi nilai capaian akhir PDN.');
+    if(draft.kind==='capaianTkdn'&&numeric(f.commitment,true)===0&&!extras.tkdnZeroComparison?.trim())
+      throw new BadRequestException('Komitmen nol: narasi perbandingan perlu dikonfirmasi manual.');
+    if(extras.complianceConfirmed!=='yes')throw new BadRequestException('Konfirmasi isi dan hasil BA PDN/TKDN sebelum terbit.');
+  }
+  if(publish&&draft.htmlData&&!software&&!managed&&!compliance){
     const rowRequirements:Record<string,{key:string;min:number;required:string[]}[]>={
       ceklis:[{key:'checklist',min:1,required:['group','sub','item','bq','bqu','installed','insunit','result']}],
       laporan100:[{key:'prestasi',min:1,required:['description','percent']}],
@@ -60,7 +130,7 @@ export function validateSitesBast(input:unknown,publish=false){
         !['Diterima','Tidak diterima'].includes(row.result??''))
         throw new BadRequestException('Kategori atau penerimaan BA Ceklis tidak valid.');
   }
-  if(publish){
+  if(publish&&!software&&!managed&&!compliance){
     const workKinds=['pekerjaan','bast1','bast2','parsial','manualBook'];
     const acknowledgmentKinds=['laporan100','onboarding'];
     const monitoringKinds=['monitoring','monitoringTkdn'];

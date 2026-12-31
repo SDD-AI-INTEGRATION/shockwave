@@ -1926,30 +1926,32 @@ try {
     await selectors.nth(1).selectOption(kind);
     const title='QA '+template;
     const details={
-      'Nama pekerjaan':title,
+      'Nama proyek':title,
       'Tanggal dokumen':'30/11/2026',
-      'Kota penandatanganan':'Jakarta',
+      ...(kind==='pekerjaan'?{}:{'Kota penandatanganan':'Jakarta'}),
       'Nama penanda tangan':'Penguji Penyedia',
       'Jabatan penanda tangan':'Manajer Proyek',
       ...(template==='BAST Pekerjaan'?{
-        'Awal periode pekerjaan':'01/11/2026',
-        'Akhir periode pekerjaan':'30/11/2026',
+        'Periode dokumen':'November 2026',
+        'Periode pelaksanaan pekerjaan':'November 2026',
+        'Uraian pekerjaan 1':'Pelaksanaan layanan QA',
+        'Periode/Hasil 1':'Hasil pekerjaan QA',
         'Perusahaan Pihak Pertama':'PT Pelanggan Sintetis',
         'Penanda tangan Pihak Pertama':'Penguji Pelanggan',
         'Jabatan Pihak Pertama':'Manajer Pengujian',
       }:{
+        'Lokasi pekerjaan':'Kantor QA',
+        'Alamat penyedia':'Alamat QA',
         'PDN komitmen (%)':'80',
-        ...(kind==='monitoring'?{'Progres pekerjaan (%)':'75','PDN capaian sementara (%)':'82'}:{'PDN hasil verifikasi (%)':'84'}),
+        ...(kind==='monitoring'?{'Progres pekerjaan (%)':'75','PDN capaian sementara (%)':'82'}:{'PDN hasil verifikasi (%)':'84','Progres pekerjaan (%)':'75','Periode dokumen':'November 2026','Nilai PDN capaian akhir (%)':'83'}),
       }),
     };
     const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
     for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
+    await editor.getByRole('checkbox',{name:/Saya mengonfirmasi isi/}).check();
     if(template==='BAST Pekerjaan'){
-      await page.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).first().fill('1234567');
-      // Document source is intentionally hidden: the visible preview is a rendered PDF.
-      // Assert the underlying value is correct without requiring the source cell to be visible.
-      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source > article.bast-paper tbody td'))
-        .some(cell=>cell.textContent?.trim()==='Rp 1.234.567'));
+      // Reviewed Managed Service renders the approved work detail table, with no redundant billing block.
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source .ba-managed-detail tbody td')).some(cell=>cell.textContent?.trim()==='Hasil pekerjaan QA'));
     }
     const pendingSave=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.startsWith('/api/v1/documents/bast/'));
     await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
@@ -1957,7 +1959,7 @@ try {
     assert.equal(response.status(),200,await response.text());
     const row=await response.json();
     assert.equal(row.version,1);assert.equal(row.data.fields.work,title);
-    if(template==='BAST Pekerjaan')assert.equal(row.data.billing[0].amount,'1.234.567');
+    if(template==='BAST Pekerjaan'){assert.deepEqual(row.data.billing,[]);assert.equal(row.data.htmlData.fields.managedLayout,'reviewed-v1');assert.equal(row.data.htmlData.rows.managedWorkRows[0].result,'Hasil pekerjaan QA');}
     await page.getByText('Draf BAST disimpan.',{exact:true}).waitFor();
     savedBast.push({template,title,row,kind});
     for(const format of ['Word','PDF']){
@@ -2031,44 +2033,51 @@ try {
       ['Infrastructure','tescom','ba-source-tescom'],
       ['Infrastructure','trainingInfra','ba-source-trainingInfra'],
       ['Infrastructure','manualBook','ba-source-manualBook'],
-      ['Software','sit','ba-source-sit'],
-      ['Software','uat','ba-source-uat'],
-      ['Software','golive','ba-source-golive'],
-      ['Managed Service','pekerjaan','ba-source-pekerjaan'],
-      ['Managed Service','onboarding','ba-source-onboarding'],
-      ['Managed Service','sla','ba-source-sla'],
-      ['Lain-lain','monitoring','ba-source-monitoring-pdn'],
-      ['Lain-lain','monitoringTkdn','ba-source-monitoring-tkdn'],
-      ['Lain-lain','verifikasi','ba-source-verification-pdn'],
-      ['Lain-lain','capaianTkdn','ba-source-verification-tkdn'],
+      ['Software','fsdtsd','ba-reviewed'],
+      ['Software','sit','ba-reviewed'],
+      ['Software','uat','ba-reviewed'],
+      ['Software','golive','ba-reviewed'],
+      ['Software','pir','ba-reviewed'],
+      ['Software','trainingSoftware','ba-reviewed'],
+      ['Managed Service','pekerjaan','ba-managed-reviewed'],
+      ['Managed Service','onboarding','ba-managed-reviewed'],
+      ['Managed Service','sla','ba-managed-reviewed'],
+      ['Lain-lain','monitoring','ba-compliance-reviewed'],
+      ['Lain-lain','monitoringTkdn','ba-compliance-reviewed'],
+      ['Lain-lain','verifikasi','ba-compliance-reviewed'],
+      ['Lain-lain','capaianTkdn','ba-compliance-reviewed'],
     ];
-    assert.equal(sourceCases.length,18);
+    assert.equal(sourceCases.length,21);
     const selectors=page.locator('.bast-template-selectors select');
     for(const [category,kind,cls] of sourceCases){
       await selectors.nth(0).selectOption(category);
       await selectors.nth(1).selectOption(kind);
       const paper=page.locator('.document-page-source > article.bast-paper');
       await paper.locator('.'+cls).waitFor({state:'attached'});
-      assert.equal(await paper.locator(':scope > .ba-source').count(),1,
+      assert.equal(await paper.locator(':scope > .ba-source, :scope > .ba-reviewed').count(),1,
         'Source layout must not be mixed with a generic BAST layout: '+kind);
     }
   }
   {
     const selectors=page.locator('.bast-template-selectors select');
-    await selectors.nth(0).selectOption('Berita Acara Khusus');
-    await selectors.nth(1).selectOption('fsd');
+    assert.deepEqual(await selectors.nth(0).locator('option').evaluateAll(items=>items.map(option=>option.value)),['Infrastructure','Software','Managed Service','Lain-lain']);
+    await selectors.nth(0).selectOption('Software');
+    await selectors.nth(1).selectOption('fsdtsd');
     const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
     const details={
-      'Nama pekerjaan':'QA BA FSD Sintetis',
+      'Nama proyek':'QA BA FSD Sintetis',
       'Tanggal dokumen':'30/11/2026',
+      'Kota penandatanganan':'Jakarta',
       'Perusahaan Pihak Pertama':'PT Contoh Satu',
       'Penanda tangan Pihak Pertama':'PM Contoh 1',
+      'Jabatan Pihak Pertama':'Manajer',
       'Nama penanda tangan':'PM Contoh 2',
+      'Jabatan penanda tangan':'Project Manager',
     };
     for(const [label,value] of Object.entries(details))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
     const download=page.getByRole('button',{name:'Unduh',exact:true});
     await download.waitFor();
-    await page.getByText('Menyiapkan pratinjau…',{exact:true}).waitFor({state:'hidden'});
+    await editor.getByRole('checkbox',{name:/Saya mengonfirmasi isi/}).check();
     for(const format of ['Word','PDF']){
       await download.click();
       const pendingFile=page.waitForEvent('download');
@@ -2101,7 +2110,7 @@ try {
     await saved.waitFor({state:'visible'});assert.equal(await saved.count(),1);
     await saved.click();await archive.waitFor({state:'hidden'});
     assert.equal(await page.locator('.bast-template-selectors select').nth(1).inputValue(),kind);
-    assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),title);
+    assert.equal(await page.getByRole('textbox',{name:'Nama proyek',exact:true}).inputValue(),title);
     const historyResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+row.id+'/revisions');
     await page.getByRole('button',{name:'Riwayat versi',exact:true}).click();
     const res=await historyResponse;assert.equal(res.status(),200,await res.text());
@@ -2117,7 +2126,7 @@ try {
     await dialog.waitFor({state:'hidden'});
   }
   const last=savedBast.at(-1);
-  await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).fill(last.title+' revised');
+  await page.getByRole('textbox',{name:'Nama proyek',exact:true}).fill(last.title+' revised');
   const revisedResponse=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/v1/documents/bast/'+last.row.id);
   await page.getByRole('button',{name:'Simpan draf',exact:true}).click();
   const revised=await revisedResponse;assert.equal(revised.status(),200,await revised.text());assert.equal((await revised.json()).version,2);

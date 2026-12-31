@@ -131,3 +131,6 @@
 .bast-paper .ba-source-software-header td p{margin:10px 0 0}
 .bast-paper .ba-source-heading-compliance .ba-source-heading-grid{font-size:8pt}
 .bast-paper .ba-source-heading-compliance .ba-source-heading-grid p{font-size:8pt}
+
+/* BA document tables use plain white fill, independent of application theme. */
+.paper.bast-paper :is(table,thead,tbody,tfoot,tr,th,td){background:#fff!important}

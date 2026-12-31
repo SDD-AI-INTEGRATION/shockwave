@@ -152,3 +152,55 @@ test('BAST persistence: three templates, project and menu isolation, conflict, a
   assert.equal((await call(path(ids[0]),'GET',undefined,sc)).status,404);
  }finally{await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
 });
+
+test('reviewed Software BA validates six templates and requires factual confirmation',()=>{
+ const base={...fields,attachments:'',start:'',end:'',commitment:'',progress:'',interim:'',final:''};
+ for(const kind of ['fsdtsd','sit','uat','golive','pir','trainingSoftware']){
+  const payload={kind,projectId:'',fields:base,billing:[],htmlData:{version:1,fields:{softwareLayout:'reviewed-v1',softwareConfirmed:'yes',softwareParticipants:'Tim QA',softwareSupportTeam:'Tim Pendamping',softwareReport:'PIR QA',softwareReportIssuer:'Penerbit QA',softwareTrainingStart:'2027-06-01',softwareTrainingLocation:'Jakarta',softwareTrainer:'Trainer QA',softwareCopies:'3'},rows:{softwareActivities:[{activity:'Kegiatan QA'}]}}};
+  assert.equal(validateSitesBast(payload,true).kind,kind);
+  assert.throws(()=>validateSitesBast({...payload,htmlData:{...payload.htmlData,fields:{...payload.htmlData.fields,softwareConfirmed:''}}},true),undefined,kind);
+  assert.equal(validateSitesBast({...payload,htmlData:{...payload.htmlData,fields:{...payload.htmlData.fields,softwareConfirmed:''}}}).kind,kind);
+ }
+});
+
+
+test('reviewed Managed Service preserves independent fields and rejects invalid publication',()=>{
+ const base={...fields,periodLabel:'Desember 2026',commitment:'',progress:'',interim:'',final:'',start:'',end:''};
+ for(const kind of ['pekerjaan','onboarding','sla']){
+  const extra={managedLayout:'reviewed-v1',managedConfirmed:'yes',managedSt:'ST-QA',managedStDate:'2027-01-01',executionPeriod:'November 2026',copies:'3',totalSla:'99,5',finalSla:'97',evaluation:'Evaluasi QA'};
+  const rows={managedWorkRows:[{description:'Uraian QA',result:'Hasil QA'}],staff:[{criteria:'Tenaga Ahli',name:'Ari',start:'2027-01-01'},{criteria:'Tenaga Ahli',name:'Nina',start:'2027-01-02'}]};
+  const data={kind,projectId:'',fields:base,billing:[],htmlData:{version:1,fields:extra,rows}};
+  assert.equal(validateSitesBast(data,true).kind,kind);
+  const changed=(more:Record<string,string>)=>({...data,htmlData:{...data.htmlData,fields:{...extra,...more}}});
+  assert.throws(()=>validateSitesBast(changed({managedConfirmed:''}),true));
+  assert.equal(validateSitesBast(changed({managedConfirmed:''})).kind,kind);
+  assert.throws(()=>validateSitesBast(changed({managedStDate:''}),true));
+  assert.throws(()=>validateSitesBast({...data,fields:{...base,customerSigner:''}},true));
+  if(kind==='pekerjaan'){
+   assert.throws(()=>validateSitesBast(changed({copies:'0'}),true));
+   assert.throws(()=>validateSitesBast(changed({executionPeriod:''}),true));
+   assert.throws(()=>validateSitesBast({...data,htmlData:{...data.htmlData,rows:{...rows,managedWorkRows:[]}}},true));
+  }else if(kind==='onboarding'){
+   assert.throws(()=>validateSitesBast({...data,htmlData:{...data.htmlData,rows:{...rows,staff:[rows.staff[0],rows.staff[0]]}}},true));
+   assert.throws(()=>validateSitesBast({...data,htmlData:{...data.htmlData,rows:{...rows,staff:[{...rows.staff[0],start:'2027-02-30'}]}}},true));
+  }else{
+   assert.throws(()=>validateSitesBast(changed({totalSla:'101'}),true));
+   assert.throws(()=>validateSitesBast(changed({finalSla:''}),true));
+   assert.equal(validateSitesBast(data,true).htmlData?.fields.finalSla,'97');
+  }
+ }
+});
+
+test('reviewed PDN/TKDN requires current data and handles zero commitment',()=>{
+ for(const kind of ['verifikasi','capaianTkdn','monitoring','monitoringTkdn']){
+  const base={...fields,periodLabel:'Desember 2026',commitment:'40',progress:'70',interim:'35',final:'50'};
+  const extra={complianceLayout:'reviewed-v1',complianceConfirmed:'yes',achievement:'45'};
+  const data={kind,projectId:'',fields:base,billing:[],htmlData:{version:1,fields:extra,rows:{}}};
+  assert.equal(validateSitesBast(data,true).kind,kind);
+  assert.throws(()=>validateSitesBast({...data,fields:{...base,location:''}},true));
+  assert.throws(()=>validateSitesBast({...data,htmlData:{...data.htmlData,fields:{...extra,complianceConfirmed:''}}},true));
+  assert.equal(validateSitesBast({...data,htmlData:{...data.htmlData,fields:{...extra,complianceConfirmed:''}}}).kind,kind);
+  if(kind==='verifikasi'){assert.throws(()=>validateSitesBast({...data,htmlData:{...data.htmlData,fields:{...extra,achievement:'101'}}},true));assert.throws(()=>validateSitesBast({...data,fields:{...base,spkDate:''}},true));}
+  if(kind==='capaianTkdn'){assert.throws(()=>validateSitesBast({...data,fields:{...base,commitment:'0'}},true));assert.equal(validateSitesBast({...data,fields:{...base,commitment:'0'},htmlData:{...data.htmlData,fields:{...extra,tkdnZeroComparison:'Komitmen nol; perbandingan relatif tidak berlaku.'}}},true).kind,kind);}
+ }
+});
