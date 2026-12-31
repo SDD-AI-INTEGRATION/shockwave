@@ -1,4 +1,4 @@
-import {BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Put, Req} from '@nestjs/common';
+import {BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Put, Query, Req} from '@nestjs/common';
 import {z} from 'zod';
 import {isDeepStrictEqual} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
@@ -18,7 +18,7 @@ import {autoMomNumber,manualNumber,requireDocumentNumber,reserveDocumentNumber,v
 import {lockWorkflowScope,assertWorkflowProject} from './project-workflow.js';
 
 import {validateSitesBast} from './sites-bast.js';
-import {documentSignatures,prepareSitesMom} from './sites-mom.js';
+import {documentSignatures,prepareSitesMom,workspaceDocumentImages,workspaceDocumentImageValues} from './sites-mom.js';
 import { mayAct, workspaceDocumentMenus } from './menu-access.js';
 import { documentSignersQuery, riskProjectAuthor } from './document-directory.js';
 type AuthorshipBook={id:string;version:number;ownerId?:string;entries:Array<{id:string;createdBy?:string}>};
@@ -45,12 +45,27 @@ const kinds=z.enum(['mom','assignment','risk','operations','logbook','bast']);
 const accessible='((d.project_id IS NULL AND (d.owner_id=$2 OR $1=\'admin\')) OR (d.project_id IS NOT NULL AND '+visibleProjects+'))';
 const from=' FROM workspace_documents d LEFT JOIN projects p ON p.id=d.project_id WHERE '+accessible;
 const fields='d.id,d.version,d.data,d.updated';
+const imageKinds=new Set(['mom','risk','assignment']);
+const documentBytesLimit=16*1024*1024;
+const archiveFields=`d.id,d.version,jsonb_build_object('projectId',d.data->>'projectId','fields',jsonb_strip_nulls(jsonb_build_object(
+  'projectName',left(d.data#>>'{fields,projectName}',500),'projectNo',left(d.data#>>'{fields,projectNo}',500),
+  'purpose',left(d.data#>>'{fields,purpose}',500),'number',left(d.data#>>'{fields,number}',500),
+  'numberMode',left(d.data#>>'{fields,numberMode}',500),'division',left(d.data#>>'{fields,division}',500),
+  'date',left(d.data#>>'{fields,date}',500),'writer',left(d.data#>>'{fields,writer}',500),
+  'author',left(d.data#>>'{fields,author}',500),'manager',left(d.data#>>'{fields,manager}',500),
+  'pm',left(d.data#>>'{fields,pm}',500),'signerName',left(d.data#>>'{fields,signerName}',500),
+  'customer',left(d.data#>>'{fields,customer}',500),'company',left(d.data#>>'{fields,company}',500),
+  'issued',left(d.data#>>'{fields,issued}',20)))) AS data,d.updated`;
 @Controller('api/v1/documents')
 export class SitesDocumentsController {
   constructor(@Inject('DB') private readonly db:Pool){}
-  @Get(':kind') async list(@Req() req:Request,@Param('kind') kind:string){
+  @Get(':kind') async list(@Req() req:Request,@Param('kind') kind:string,@Query('limit') requestedLimit?:string,@Query('offset') requestedOffset?:string){
     const u=await currentUser(this.db,req);
-    return (await this.db.query('SELECT '+fields+from+' AND d.kind=$3 ORDER BY updated DESC',[u.role,u.id,parse(kinds,kind)])).rows;
+    const parsedKind=parse(kinds,kind);
+    if(!imageKinds.has(parsedKind))return (await this.db.query('SELECT '+fields+from+' AND d.kind=$3 ORDER BY updated DESC',[u.role,u.id,parsedKind])).rows;
+    const limit=requestedLimit===undefined?100:parse(z.coerce.number().int().min(1).max(100),requestedLimit);
+    const offset=requestedOffset===undefined?0:parse(z.coerce.number().int().min(0).max(1_000_000),requestedOffset);
+    return (await this.db.query('SELECT '+archiveFields+from+' AND d.kind=$3 ORDER BY d.updated DESC,d.id DESC LIMIT $4 OFFSET $5',[u.role,u.id,parsedKind,limit,offset])).rows;
   }
   @Get(':kind/by-project/:projectId') async projectRisks(@Req() req:Request,@Param('kind') kind:string,@Param('projectId') projectId:string){
     const user=await currentUser(this.db,req);
@@ -148,6 +163,7 @@ export class SitesDocumentsController {
     if(kind==='mom')data.fields=prepareSitesMom(data,input.publish===true);
     if(['risk','assignment'].includes(kind))parse(z.record(z.string(),z.string()),data.fields);
     if(kind==='assignment'&&data.signatures!==undefined)parse(documentSignatures,data.signatures);
+    const embeddedImages=workspaceDocumentImages(kind,data);
     return transaction(this.db,async c=>{
       await lockWorkflowScope(c);
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[kind+':'+id]);
@@ -367,6 +383,25 @@ export class SitesDocumentsController {
         const session=await c.query('SELECT sites_branding FROM sessions WHERE token_hash=$1',[tokenHash(req.cookies[sessionCookie])]);
         if(kind==='bast')data.published=true;
         data.logo=effectiveDocumentLogo(session.rows[0]?.sites_branding??defaultDocumentBranding,kind);
+      }
+      if(imageKinds.has(kind)){
+        // Use the same canonical JSONB byte representation as the migration and stored payload.
+        const {rows:[size]}=await c.query('SELECT octet_length($1::jsonb::text) AS bytes',[JSON.stringify(data)]);
+        attachmentBytes=Number(size.bytes);
+        if(attachmentBytes>documentBytesLimit)throw new BadRequestException('Ukuran dokumen maksimal 16 MB.');
+        const prior=new Map<string,number>();
+        for(const value of workspaceDocumentImageValues(kind,(old?.data??{}) as Record<string,unknown>))prior.set(value,(prior.get(value)??0)+1);
+        let changedImages=0;
+        for(const value of embeddedImages.values){
+          const count=prior.get(value)??0;
+          if(count)prior.set(value,count-1);else changedImages++;
+        }
+        const previousBytes=Number(old?.attachment_bytes??0);
+        const globalDelta=attachmentBytes-previousBytes;
+        const projectDelta=old?.project_id!==project?attachmentBytes:globalDelta;
+        if(changedImages||globalDelta>0||projectDelta>0)
+          await checkUploadQuota(c,u.id,project,changedImages,globalDelta,false,projectDelta);
+        if(changedImages)await audit(c,u,'workspace.images.uploaded',String(changedImages));
       }
       const published=input.publish&&(kind==='bast'||kind==='mom'||kind==='risk');
       await audit(c,u,'workspace.'+kind+(published?'.published':'.saved'),id);

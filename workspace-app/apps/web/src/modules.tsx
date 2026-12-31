@@ -17,7 +17,7 @@ import { paperLayout } from './document-layout';
 import { PaperFacts } from './paper-facts';
 import { defaultLayout, type DocumentLayout } from '../../../packages/shared/document-layout';
 import { matchesSettingsSearch, SettingsSearch } from './settings-search';
-import { LoadingArea, useLoadingList } from './loading-list';
+import { LoadingArea, useLoadingList, usePagedLoadingList } from './loading-list';
 import { DateInput } from './date-input';
 import { DocumentExport, DocumentPrint } from './document-export';
 import { downloadFile } from './download';
@@ -96,7 +96,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const riskDirectory=useLoadingList<DocumentDirectory>(kind==='risk'&&draft.projectId&&draft.fields.issued!=='true'?'/document-directory?riskProjectId='+encodeURIComponent(draft.projectId):undefined);
   const [documentId,setDocumentId]=useState<string>(id);
   const [version,setVersion]=useState(0);
-  const {items:list,setItems:setList,loading:listLoading,error:listError,retry:retryList}=useLoadingList<Saved<DocData>>(endpoint);
+  const {items:list,setItems:setList,loading:listLoading,error:listError,retry:retryList}=usePagedLoadingList<Saved<DocData>>(endpoint);
   const [history,setHistory]=useState(false);
   const [archiveQuery,setArchiveQuery]=useState('');
   const [publish,setPublish]=useState(false);
@@ -306,10 +306,14 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     if(!saved&&kind==='assignment'){notify('Draf penunjukan baru siap diisi.');requestAnimationFrame(()=>document.getElementById('assignment-project')?.focus())}
   }
 
-  function load(saved?:Saved<DocData>){
+  async function load(saved?:Saved<DocData>){
     if(active.current)return;
     if(saved?.id===documentId){setHistory(false);return}
-    installDraft(saved);
+    if(!saved){installDraft();return}
+    active.current=true;setState('Memuat…');setError('');
+    try{installDraft(await api<Saved<DocData>>(endpoint+'/'+saved.id))}
+    catch(error){setError((error as Error).message);setState('Gagal memuat')}
+    finally{active.current=false}
   }
 
   async function reloadRisk(){
@@ -317,9 +321,9 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     active.current=true;
     setState('Menyimpan…');
     try{
-      const entries=await api<Saved<DocData>[]>(endpoint);
-      setList(entries);
-      installDraft(entries.find(entry=>entry.id===documentId));
+      const saved=await api<Saved<DocData>>(endpoint+'/'+documentId);
+      retryList();
+      installDraft(saved);
       requestAnimationFrame(focusRiskTable);
     }catch(e){
       setError((e as Error).message);setState('Gagal menyimpan');

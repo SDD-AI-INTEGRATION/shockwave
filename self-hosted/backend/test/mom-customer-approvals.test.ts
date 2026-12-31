@@ -11,7 +11,8 @@ test('MOM supports multiple customer approval blocks while legacy data and optio
   const entryId=randomUUID();
   const customerApprovals=[{id:'legacy',label:'Legacy approval',approver1:'Legacy first',approver2:'Legacy second'},
     {id:entryId,label:'Second approval',approver1:'Second first',approver2:'Second second'}];
-  const signatures={approver1:'data:image/png;base64,YQ==',['customerApproval:'+entryId+':2']:''};
+  const signatures={approver1:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=',
+    ['customerApproval:'+entryId+':2']:''};
   const modern={...legacy,fields:{...fields,momLayout:'modern'},customerApprovals,signatures};
   const prepared=prepareSitesMom(modern,true);
   assert.equal(prepared.issued,'true');
