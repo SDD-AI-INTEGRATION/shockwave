@@ -240,6 +240,28 @@ async function openDrawer(surface,code){
   }
   const dialog=surface.page.getByRole('dialog',{name:'Detail proyek',exact:true});await dialog.waitFor();return dialog;
 }
+// Self-hosted Dashboard links accessible projects directly to Operational Detail.
+async function openDashboardDetail(surface,code){
+  const row=rowFor(surface,code);await row.waitFor();
+  const eye=row.getByRole('link',{name:/^Buka Detail Operasional/});
+  if(surface.kind==='self-hosted'&&await eye.count()){
+    const href=await eye.getAttribute('href');assert.match(href,/^#operations\/[^/]+\/detail$/);
+    await row.locator('button.table-link').first().click();
+    await surface.page.waitForURL(url=>url.hash===href);
+    const view=surface.page.locator('.ops-project-identity');
+    await view.getByRole('heading',{name:phase5Fixture.rows.find(row=>row.values[1]===code).values[2],exact:true}).waitFor();
+    assert.equal(await surface.page.getByRole('tab',{name:'Detail',exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await surface.page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    return {view,operational:true};
+  }
+  return {view:await openDrawer(surface,code),operational:false};
+}
+async function closeDashboardDetail(surface,detail){
+  if(!detail.operational)return closeDrawer(detail.view);
+  await surface.page.goto(surface.origin+'/#dashboard');
+  await surface.page.getByRole('heading',{name:reportPage(surface),exact:true,level:1}).waitFor();
+  if(surface.standard)await sortByName(surface);
+}
 async function closeDrawer(dialog){await dialog.getByRole('button',{name:'Tutup',exact:true}).last().click();await dialog.waitFor({state:'hidden'});}
 async function financeFacts(surface,dialog){
   const section=dialog.locator('.project-facts').filter({hasText:/Keuangan 2027/});
@@ -287,6 +309,23 @@ async function coreFlow(surface){
     const label=index?'mobile':'desktop';await surface.page.setViewportSize(viewport);
     await surface.page.evaluate(()=>scrollTo(0,0));await layout(surface,'admin',label,'dashboard');
     await table(surface).scrollIntoViewIfNeeded();await assertSingleProjectSurface(surface);await layout(surface,'admin',label);
+    if(surface.kind==='self-hosted'){
+      const alpha=await openDashboardDetail(surface,'QA-P5-A');assert.equal(alpha.operational,true);
+      assert.deepEqual(await financeFacts(surface,alpha.view),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
+      await layout(surface,'admin',label,'operations-detail');
+      await closeDashboardDetail(surface,alpha);
+      const zulu=await openDashboardDetail(surface,'QA-P5-Z');assert.equal(zulu.operational,true);
+      assert.deepEqual(await financeFacts(surface,zulu.view),{'Kontrak porsi 2027':100_000_000,'Realisasi periode':60_000_000,'BA yang dikejar':40_000_000});
+      await closeDashboardDetail(surface,zulu);
+      if(index===0){
+        await surface.page.goto(surface.origin+'/#projects');
+        await surface.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
+        const drawer=await editNotes(surface,surface.page.getByRole('dialog',{name:'Detail proyek',exact:true}));
+        await closeDrawer(drawer);
+        await navigate(surface,'Dashboard');await sortByName(surface);
+      }
+      continue;
+    }
     let dialog=await openDrawer(surface,'QA-P5-A');
     await dialog.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
     assert.deepEqual(await financeFacts(surface,dialog),{'Kontrak porsi 2027':20_000_000,'Realisasi periode':0,'BA yang dikejar':20_000_000});
@@ -297,18 +336,8 @@ async function coreFlow(surface){
     await dialog.getByRole('heading',{name:'Zulu acceptance',exact:true}).waitFor();
     assert.deepEqual(await financeFacts(surface,dialog),{'Kontrak porsi 2027':100_000_000,'Realisasi periode':60_000_000,'BA yang dikejar':40_000_000});
     assert.equal(await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
-    if(index===0&&surface.kind==='self-hosted'){
-      await closeDrawer(dialog);
-      await surface.page.goto(surface.origin+'/#projects');
-      await surface.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
-      dialog=await editNotes(surface,surface.page.getByRole('dialog',{name:'Detail proyek',exact:true}));
-      await closeDrawer(dialog);
-      await navigate(surface,'Dashboard');
-      await sortByName(surface);
-    }else{
-      if(index===0)dialog=await editNotes(surface,dialog);
-      await closeDrawer(dialog);
-    }
+    if(index===0)dialog=await editNotes(surface,dialog);
+    await closeDrawer(dialog);
   }
   await surface.page.setViewportSize(report.viewports[0]);
   await setQuery(surface,'Zulu acceptance');
@@ -360,16 +389,22 @@ async function matchedRole(surface,role){
   if(surface.kind==='self-hosted')assert.equal(await heading.getByRole('button',{name:'Excel',exact:true}).count(),0,'The Dashboard must not offer the Master Project import menu');
   for(const [index,viewport] of report.viewports.entries()){
     await surface.page.setViewportSize(viewport);await table(surface).scrollIntoViewIfNeeded();
-    const dialog=await openDrawer(surface,'QA-P5-Z');
-    await layout(surface,role.key,index?'mobile':'desktop','drawer');
+    const detail=await openDashboardDetail(surface,'QA-P5-Z');
+    const dialog=detail.view;
+    await layout(surface,role.key,index?'mobile':'desktop',detail.operational?'operations-detail':'drawer');
     if(surface.kind==='published'){
       const action=dialog.getByRole('button',{name:'Ubah informasi operasional',exact:true});
       assert.equal(await action.count(),role.edit?1:0,'Matching edit capability controls weekly-note mutation');
       if(role.edit)assert.equal(await action.isEnabled(),true);
       await closeDrawer(dialog);
     }else{
-      assert.equal(await dialog.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).count(),0);
-      await closeDrawer(dialog);
+      assert.equal(detail.operational,role.menus.includes('operations'),'Only roles with Operations access navigate directly');
+      if(detail.operational){
+        const action=dialog.getByRole('button',{name:/^Ubah detail/});
+        assert.equal(await action.count(),role.edit?1:0,'Operational Detail enforces edit capability');
+        if(role.edit)assert.equal(await action.isEnabled(),true);
+      }else assert.equal(await dialog.getByRole('button',{name:'Ubah keterangan mingguan',exact:true}).count(),0);
+      await closeDashboardDetail(surface,detail);
       await surface.page.goto(surface.origin+'/#projects');
       await surface.page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
       await surface.page.getByRole('button',{name:'Zulu acceptance',exact:true}).click();
@@ -411,12 +446,12 @@ async function selfHostedProtections(surface,restricted,users,projects){
   assert.equal(await scopedPortfolio.locator('table.data-table th').filter({hasText:/Kontrak porsi|Realisasi revenue|Penagihan|Keterangan/}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
   assert.equal(await page.locator('main table.data-table:visible').count(),1,'Finance-less users retain one directly accessible operational list');
-  await scopedPortfolio.getByRole('button',{name:/^Alpha acceptance/}).click();
-  const restrictedDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
-  await restrictedDrawer.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
-  assert.equal(await restrictedDrawer.getByRole('region',{name:'Keuangan 2027',exact:true}).count(),0);
-  await closeDrawer(restrictedDrawer);
-  report.protections.push({name:'self-hosted project ACL, separate finance capability and operational fallback drawer',status:'passed'});
+  const restrictedDetail=await openDashboardDetail(restricted,'QA-P5-A');
+  assert.equal(restrictedDetail.operational,true,'Authorized non-finance Operations link remains accessible');
+  await restrictedDetail.view.getByRole('heading',{name:'Alpha acceptance',exact:true}).waitFor();
+  assert.equal(await restrictedDetail.view.getByRole('region',{name:'Keuangan 2027',exact:true}).count(),0);
+  await closeDashboardDetail(restricted,restrictedDetail);
+  report.protections.push({name:'self-hosted project ACL, separate finance capability and direct operational detail',status:'passed'});
 
   // Use ready documents and matching authorized projects. This distinguishes
   // the approval restriction from a merely incomplete or inaccessible draft.
@@ -656,11 +691,13 @@ async function currentProjectImportFlow(surface,fixture,historicalPublication){
   assert.deepEqual(monitoringRows.map(row=>row[2]).sort(),[...projectNames].sort(),'Monitoring export includes the same complete accessible project list as Master, including native projects retained from earlier snapshots');
   assert.equal(new Set(monitoringRows.map(row=>row[1])).size,monitoringRows.length,'Monitoring export does not duplicate project codes');
   const importedMonitoring=monitoringRows.find(row=>row[2]===importedName);assert.ok(importedMonitoring);
-  assert.ok(Array.from({length:14},(_,i)=>importedMonitoring[10+i]).every(v=>v===undefined||v===null||v===''),'Native finance must not be confused with report-only monitoring amounts');
+  const amountStart=headerContract.headers.indexOf('Kont porsi '+fixture.year);
+  assert.equal(amountStart,9,'Canonical 33-column Master has contract in J and amounts through W');
+  assert.ok(Array.from({length:14},(_,i)=>importedMonitoring[amountStart+i]).every(v=>v===undefined||v===null||v===''),'Native finance must not be confused with report-only monitoring amounts');
   for(const source of sourceBefore){
     const exported=monitoringRows.find(row=>row[1]===source.project_code);assert.ok(exported,'Monitoring export includes '+source.project_code);
     const reportAmount=value=>value===null?null:Number(value)/1_000_000;
-    assert.deepEqual(Array.from({length:14},(_,i)=>exported[10+i]??null),[source.contract_amount,source.actual_amount,...source.monthly_amounts].map(reportAmount),'Monitoring values preserve the active report and Rp juta units');
+    assert.deepEqual(Array.from({length:14},(_,i)=>exported[amountStart+i]??null),[source.contract_amount,source.actual_amount,...source.monthly_amounts].map(reportAmount),'Monitoring values preserve the active report and Rp juta units');
   }
   const currentHeaders=currentSheet.getRow(1).values.slice(1);
   assert.deepEqual([currentHeaders[7],currentHeaders[8],currentHeaders[13]],['Prognosa (Rp)','Realisasi (Rp)','Nilai kontrak (Rp)']);
