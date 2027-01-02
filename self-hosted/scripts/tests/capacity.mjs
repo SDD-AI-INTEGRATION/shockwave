@@ -47,11 +47,13 @@ try {
   await bastSelectors.nth(1).selectOption('pekerjaan');
   const editor=bast.getByRole('region',{name:'Isi dokumen',exact:true});
   const fields={
-    'Nama pekerjaan':'Uji kapasitas BAST',
+    'Nama proyek':'Uji kapasitas BAST',
     'Tanggal dokumen':'30/11/2026',
-    'Kota penandatanganan':'Jakarta',
-    'Awal periode pekerjaan':'01/11/2026',
-    'Akhir periode pekerjaan':'30/11/2026',
+    'Periode dokumen':'November 2026',
+    'Periode pelaksanaan pekerjaan':'November 2026',
+    'Perusahaan penyedia':'PT Penyedia Sintetis',
+    'Uraian pekerjaan 1':'Pekerjaan sintetis untuk pengujian ekspor PDF',
+    'Periode/Hasil 1':'Selesai November 2026',
     'Perusahaan Pihak Pertama':'PT Pelanggan Sintetis',
     'Penanda tangan Pihak Pertama':'Penguji Pelanggan',
     'Jabatan Pihak Pertama':'Manajer Pengujian',
@@ -61,14 +63,22 @@ try {
   for(const [label,value] of Object.entries(fields)){
     await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
   }
-  await editor.getByRole('textbox',{name:'Deskripsi pekerjaan',exact:true}).fill('Pekerjaan sintetis untuk pengujian ekspor PDF');
-  await editor.getByRole('textbox',{name:'Total tagihan (Rp)',exact:true}).fill('145000000');
+  assert.equal(await bast.getByRole('button',{name:'Terbitkan Dokumen',exact:true}).isDisabled(),true,'Confirm the reviewed document before publishing');
+  await editor.getByRole('checkbox',{name:/Saya mengonfirmasi isi/}).check();
+  await bast.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source .ba-managed-detail tbody td')).some(cell=>cell.textContent?.trim()==='Selesai November 2026'));
+  assert.equal(await bast.getByRole('button',{name:'Terbitkan Dokumen',exact:true}).isEnabled(),true);
   const [draftResponse]=await Promise.all([
     bast.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname.startsWith('/api/v1/documents/bast/')),
     bast.getByRole('button',{name:'Simpan draf',exact:true}).click(),
   ]);
   assert.equal(draftResponse.status(),200,await draftResponse.text());
-  assert.equal((await draftResponse.json()).version,1);
+  const saved=await draftResponse.json();
+  assert.equal(saved.version,1);
+  assert.equal(saved.data.fields.work,'Uji kapasitas BAST');
+  assert.equal(saved.data.htmlData.fields.managedLayout,'reviewed-v1');
+  assert.equal(saved.data.htmlData.fields.managedConfirmed,'yes');
+  assert.deepEqual(saved.data.billing,[]);
+  assert.equal(saved.data.htmlData.rows.managedWorkRows[0].result,'Selesai November 2026');
   async function exportPdf() {
     await bast.getByRole('button',{name:'Unduh',exact:true}).click();
     const pending=bast.waitForEvent('download');

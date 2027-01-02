@@ -31,7 +31,12 @@ try{
   for(const s of expected)assert.ok(text.includes(s),s);
   assert.equal(await src.locator('mark').count(),0);
   if(process.env.BA_PREVIEW_SCREENSHOTS){await mkdir(process.env.BA_PREVIEW_SCREENSHOTS,{recursive:true});await page.locator('[data-preview-page="1"] canvas').screenshot({path:resolve(process.env.BA_PREVIEW_SCREENSHOTS,kind+'.png')});}
-  const word=await page.evaluate(()=>window.managedWordXml()),wordText=word.replace(/<[^>]+>/g,'');
+  const word=await page.evaluate(()=>window.managedWordXml());
+  const wordText=await page.evaluate(xml=>{
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    if(doc.getElementsByTagName('parsererror').length)throw new Error('Invalid Word XML');
+    return Array.from(doc.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main','t'),node=>node.textContent??'').join('');
+  },word);
   assert.ok(word.includes('w:top="1440"')&&word.includes('w:bottom="1440"')&&word.includes('w:left="1440"')&&word.includes('w:right="1440"'));
   assert.ok(word.includes('w:w="11906"')&&word.includes('w:h="16838"')&&word.includes('w:ascii="Arial"'));
   assert.ok(wordText.includes('Ari QA')&&wordText.includes('Nina QA')&&wordText.includes('PIHAK PERTAMA')&&wordText.includes('PIHAK KEDUA'));
@@ -55,6 +60,21 @@ try{
   assert.equal(await page.getByLabel('Lokasi pekerjaan',{exact:true}).count(),0);
   console.log(kind+' editor and publish confirmation verified');
  }
+ await selectors.nth(1).selectOption('pekerjaan');
+ const editor=page.getByRole('region',{name:'Isi dokumen',exact:true});
+ const capacityFields={
+  'Nama proyek':'Uji kapasitas BAST','Tanggal dokumen':'30/11/2026','Periode dokumen':'November 2026',
+  'Periode pelaksanaan pekerjaan':'November 2026','Perusahaan penyedia':'PT Penyedia Sintetis',
+  'Uraian pekerjaan 1':'Pekerjaan sintetis untuk pengujian ekspor PDF','Periode/Hasil 1':'Selesai November 2026',
+  'Perusahaan Pihak Pertama':'PT Pelanggan Sintetis','Penanda tangan Pihak Pertama':'Penguji Pelanggan',
+  'Jabatan Pihak Pertama':'Manajer Pengujian','Nama penanda tangan':'Penguji Penyedia','Jabatan penanda tangan':'Manajer Proyek',
+ };
+ for(const [label,value] of Object.entries(capacityFields))await editor.getByRole('textbox',{name:label,exact:true}).fill(value);
+ assert.equal(await page.getByRole('button',{name:'Terbitkan Dokumen',exact:true}).isDisabled(),true);
+ await editor.getByRole('checkbox',{name:/Saya mengonfirmasi isi/}).check();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.document-page-source .ba-managed-detail tbody td')).some(cell=>cell.textContent?.trim()==='Selesai November 2026'));
+ assert.equal(await page.getByRole('button',{name:'Terbitkan Dokumen',exact:true}).isEnabled(),true);
+ console.log('Capacity fixture field selection, detail preview and confirmation verified.');
  await page.setViewportSize({width:400,height:800});await page.getByRole('button',{name:'Pratinjau',exact:true}).click();await page.locator('.document-preview').waitFor({state:'visible'});
  console.log('Managed Service mobile preview verified.');
 }finally{await browser?.close();await server.close();}

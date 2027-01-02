@@ -31,7 +31,12 @@ try{
   const word=await page.evaluate(()=>window.reviewedWordXml());
   assert.ok(word.includes('w:top="1440"')&&word.includes('w:bottom="1440"')&&word.includes('w:left="1440"')&&word.includes('w:right="1440"'));
   assert.ok(word.includes('w:w="11906"')&&word.includes('w:h="16838"'));
-  const wordText=word.replace(/<[^>]+>/g,''); assert.ok(wordText.includes('PORTAL APLIKASI CONTOH')&&wordText.includes('PIHAK PERTAMA')&&wordText.includes('PIHAK KEDUA'));
+  const wordText=await page.evaluate(xml=>{
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    if(doc.getElementsByTagName('parsererror').length)throw new Error('Invalid Word XML');
+    return Array.from(doc.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main','t'),node=>node.textContent??'').join('');
+  },word);
+  assert.ok(wordText.includes('PORTAL APLIKASI CONTOH')&&wordText.includes('PIHAK PERTAMA')&&wordText.includes('PIHAK KEDUA'));
   assert.ok(!word.includes('w:highlight'));
   assert.ok(word.includes('w:ascii="Arial"'));
   console.log(kind+' one-page A4, header padding, signer layout passed');

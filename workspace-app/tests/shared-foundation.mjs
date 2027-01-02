@@ -422,14 +422,17 @@ test('non-finance dashboard uses scoped redacted workbook and operational fallba
     assert.ok(!summary.includes(forbidden),'staff summary must not refer to '+forbidden);
 });
 
-test('v142 special BA templates are packaged in the shared self-hosted workspace',async()=>{
+test('legacy special BA assets remain packaged without exposing retired creation paths',async()=>{
   const root=new URL('../apps/web/',import.meta.url);
   const source=new URL('src/',root);
   const [bast,editor,templates,word,pdf,css,workspace,pkg]=await Promise.all([
     'bast.tsx','bast-ba-editor.tsx','bast-ba-templates.ts','bast-ba-word.ts','bast-ba-pdf.ts','bast-ba.css','document-workspace.tsx'
   ].map(name=>readFile(new URL(name,source),'utf8')).concat(readFile(new URL('../package.json',import.meta.url),'utf8')));
-  assert.ok(bast.includes("const baCategory='Berita Acara Khusus'"));
-  assert.ok(bast.includes('<BastBaEditor'));
+  assert.ok(bast.includes("const templateCategories=['Infrastructure','Software','Managed Service','Lain-lain'] as const"));
+  assert.ok(!bast.includes("const baCategory='Berita Acara Khusus'"));
+  assert.ok(!bast.includes('<BastBaEditor'));
+  assert.ok(bast.includes("const creatableTemplateKeys=templateKeys.filter(id=>id!=='bast2')"));
+  assert.ok(bast.includes("if(kind==='bast2'&&opened.bast2)availableTemplates.push('bast2')"));
   assert.ok(editor.includes("formats=['Word','PDF'] as const"));
   assert.ok(templates.includes("'unit-test-checklist': {label:'BA Unit Test Checklist'"));
   assert.ok(word.includes("fetch(import.meta.env.BASE_URL+'ba-templates/'"));
