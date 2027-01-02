@@ -1,33 +1,34 @@
-import { LockKeyhole, Search, X } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, Search, X } from 'lucide-react';
 import { forwardRef, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { FloatingPopover } from './floating-popover';
+import {inputStyles,cn} from './restyle-components';
 
 export const TextInput=forwardRef<HTMLInputElement,ComponentPropsWithoutRef<'input'>>(
-  function TextInput(props,ref){return <input {...props} ref={ref}/>},
+  function TextInput(props,ref){return <input {...props} data-ui="input" data-slot="input" className={cn(inputStyles,props.className)} ref={ref}/>},
 );
 
 export function Checkbox({children,...props}:Omit<ComponentPropsWithoutRef<'input'>,'type'|'children'>&{children:ReactNode}){
-  return <label className="design-checkbox"><input {...props} type="checkbox"/>{children}</label>;
+  return <label data-slot="checkbox-label" className="design-checkbox"><input {...props} data-slot="checkbox" type="checkbox"/>{children}</label>;
 }
 
-type PasswordFieldProps=Omit<ComponentPropsWithoutRef<'input'>,'type'>&{label:string;hint?:string};
+type PasswordFieldProps=Omit<ComponentPropsWithoutRef<'input'>,'type'>&{label:string;hint?:string;labelAction?:ReactNode;lucideEye?:boolean};
 
-export function PasswordField({label,hint,id,required,disabled,'aria-describedby':describedBy,...props}:PasswordFieldProps){
+export function PasswordField({label,hint,id,required,disabled,labelAction,lucideEye,'aria-describedby':describedBy,...props}:PasswordFieldProps){
   const generatedId=useId();
   const fieldId=id??generatedId;
   const hintId=hint?fieldId+'-hint':undefined;
   const [visible,setVisible]=useState(false);
   const action=(visible?'Sembunyikan ':'Tampilkan ')+label.toLocaleLowerCase('id');
   return <div className="field">
-    <label htmlFor={fieldId}><FieldLabel label={label} required={required}/></label>
+    {labelAction?<div className="password-label-row"><label htmlFor={fieldId}><FieldLabel label={label} required={required}/></label>{labelAction}</div>:<label htmlFor={fieldId}><FieldLabel label={label} required={required}/></label>}
     <div className="password-input">
       <LockKeyhole className="password-lock" size={17} aria-hidden="true"/>
       <TextInput {...props} id={fieldId} type={visible&&!disabled?'text':'password'} required={required} disabled={disabled}
         aria-describedby={[describedBy,hintId].filter(Boolean).join(' ')||undefined}/>
       <button type="button" className="password-toggle" aria-controls={fieldId} aria-label={action} title={action}
         disabled={disabled} onClick={()=>setVisible(value=>!value)}>
-        <span className={visible?'password-eye is-visible':'password-eye'} aria-hidden="true"/>
+        {lucideEye?(visible?<Eye size={16} aria-hidden="true"/>:<EyeOff size={16} aria-hidden="true"/>):<span className={visible?'password-eye is-visible':'password-eye'} aria-hidden="true"/>}
       </button>
     </div>
     {hint&&<small id={hintId} className="muted">{hint}</small>}
@@ -61,7 +62,7 @@ export const Textarea=forwardRef<HTMLTextAreaElement,TextareaProps>(
       observer.observe(field.current);
       return ()=>observer.disconnect();
     },[grow]);
-    return <textarea {...props} ref={field} value={value} defaultValue={defaultValue}
+    return <textarea {...props} data-ui="textarea" data-slot="textarea" className={cn(inputStyles,props.className)} ref={field} value={value} defaultValue={defaultValue}
       rows={grow?minimum:rows} data-grow={grow} style={grow?{...props.style,'--textarea-lines':minimum} as CSSProperties:props.style}
       onInput={event=>{onInput?.(event);resize()}}/>;
   },
@@ -143,7 +144,7 @@ export function Select({placeholder,clearLabel,searchable=false,searchLabel,valu
     }
   }
   const hasSearch=searchable&&!props.multiple&&Number(props.size??1)<=1;
-  const native=<select ref={select} {...props} value={value} defaultValue={value===undefined?(placeholder?defaultValue??'':defaultValue):undefined}
+  const native=<select ref={select} {...props} data-slot="select" className={cn(inputStyles,props.className)} value={value} defaultValue={value===undefined?(placeholder?defaultValue??'':defaultValue):undefined}
     aria-expanded={hasSearch?open:props['aria-expanded']} aria-controls={hasSearch&&open?listId:props['aria-controls']}
     onPointerDown={event=>{onPointerDown?.(event);if(!hasSearch||event.defaultPrevented||event.button!==0||event.currentTarget.matches(':disabled'))return;event.preventDefault();event.currentTarget.focus({preventScroll:true});if(open)close();else show()}}
     onClick={event=>{onClick?.(event);if(hasSearch&&!event.defaultPrevented){event.preventDefault();if(event.detail===0&&!open)show()}}}
@@ -154,15 +155,15 @@ export function Select({placeholder,clearLabel,searchable=false,searchLabel,valu
   </select>;
   const popup=hasSearch&&open&&select.current&&!select.current.matches(':disabled')?createPortal(
     <FloatingPopover anchor={select} onDismiss={close} className="search-select-menu form-select-menu">
-      <div className="search-box"><Search size={15} aria-hidden="true"/>
-        <input type="search" data-popover-focus="" role="combobox" aria-label={'Cari '+label.toLocaleLowerCase('id')}
+      <div data-slot="search" className="search-box"><Search size={15} aria-hidden="true"/>
+        <input data-slot="input" type="search" data-popover-focus="" role="combobox" aria-label={'Cari '+label.toLocaleLowerCase('id')}
           aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={visible[active]&&!visible[active].disabled?listId+'-'+active:undefined}
           placeholder={'Cari '+label.toLocaleLowerCase('id')} value={query}
           onChange={event=>{setQuery(event.target.value);setActive(-1)}} onKeyDown={move}/>
       </div>
-      <ul id={listId} role="listbox" aria-label={label}>
-        {visible.map((option,index)=><li key={option.index} id={listId+'-'+index} role="option"
+      <ul data-slot="select-content" id={listId} role="listbox" aria-label={label}>
+        {visible.map((option,index)=><li key={option.index} id={listId+'-'+index} role="option" data-slot="select-item"
           aria-selected={option.index===selection} aria-disabled={option.disabled||undefined}
           className={index===active?'highlighted':undefined}
           onPointerDown={event=>event.preventDefault()} onClick={event=>{event.preventDefault();event.stopPropagation();if(!option.disabled)choose(option)}}>
@@ -194,5 +195,5 @@ export function FieldLabel({label,required=false}:{label:string;required?:boolea
 export function FormField({label,required,children,...props}:ComponentPropsWithoutRef<'label'>&{
   label:string;required?:boolean;children:ReactNode;
 }){
-  return <label {...props}><FieldLabel label={label} required={required}/>{children}</label>;
+  return <label {...props} data-slot="field"><FieldLabel label={label} required={required}/>{children}</label>;
 }

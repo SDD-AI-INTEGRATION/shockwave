@@ -73,5 +73,5 @@ export function FloatingPopover({anchor,onDismiss,children,className='',id,label
       if(native&&layer.matches(':popover-open'))layer.hidePopover();
     };
   },[anchor,alignment,minimumWidth]);
-  return <div className={'floating-popover '+className} ref={ref} id={id} aria-label={label}>{children}</div>;
+  return <div data-slot="popover-content" className={'floating-popover '+className} ref={ref} id={id} aria-label={label}>{children}</div>;
 }

@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent} from './restyle-components';
+import {Button as UiButton} from './ui';
 import {SafeDocumentLogo} from './safe-document-logo';
 import { useLoadingList, LoadingArea } from './loading-list';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
@@ -284,7 +286,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
 
   return <div className="print-scope bast-page">
     <div className="no-print">
-      <Heading title="BAST" description="Susun berita acara Infrastructure, Software, Managed Service, dan dokumen lainnya." actions={<>
+      <Heading title="BAST" actions={<>
         <Button className="button" disabled={busy} onClick={()=>{setError('');setArchive(true);retry()}}><FolderOpen size={16}/> Arsip dokumen</Button>
         {canCreate&&<Button className="button primary" disabled={busy} onClick={()=>open()}><Plus size={16}/> BAST Baru</Button>}
         {record&&<DocumentRevisions key={record.id} path={endpoint+'/'+record.id} version={record.version}/>}
@@ -307,7 +309,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
     <DocumentWorkspace userId={userId} preview={<DocumentPreview key={kind} paper={paper}
       toolbar={<><Pill tone={record?.data.published?'green':'neutral'}>{record?.data.published?'Terbit':invalid?'Periksa isian':'Draf'}</Pill>
         {!record?.data.published&&<span className="muted" role="status">{readinessIssues.length?readinessIssues.length+' hal belum lengkap':'Isian siap'}</span>}
-        {kind!=='ceklis'&&<label className="check"><input type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>}</>}
+        {kind!=='ceklis'&&<label className="check"><input data-slot="checkbox" type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>}</>}
       actions={<><DocumentPrint disabled={blocked} paper={paper} name={documentName} onError={setError}/><DocumentExport disabled={blocked} paper={paper} name={documentName} formats={['Word','PDF']} onError={setError}/></>}>
       <article ref={paper} className={'paper bast-paper'+(reviewed?' bast-reviewed-paper':'')} {...paperLayout({font:'Arial',size:!reviewed&&hasBastSourceLayout(kind)?9:11,margin:25.4,showLogo})}>
          {reviewedSoftware&&isReviewedSoftwareKind(kind)?<BastSoftwarePaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:reviewedManaged&&isReviewedManagedKind(kind)?<BastManagedPaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:reviewedCompliance&&isReviewedComplianceKind(kind)?<BastCompliancePaper kind={kind} draft={draft} savedLogo={record?.data.logo} showLogo={showLogo}/>:hasBastSourceLayout(kind)?<>
@@ -383,7 +385,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
                 <label>Total tagihan (Rp)<CurrencyInput whole maxAmount={maxBillingAmount} placeholder="25.000.000" value={row.amount}
                   onValue={value=>changeBilling(row.id,{amount:value})}/></label>
                 <div className="bast-remove-line">
-                  <button className="icon-button danger-text" type="button" aria-label={'Hapus tagihan '+(index+1)} title="Hapus tagihan" onClick={()=>patch({billing:draft.billing.filter(item=>item.id!==row.id)})}><NavIcon name="trash"/></button>
+                  <UiButton className="icon-button danger-text" type="button" aria-label={'Hapus tagihan '+(index+1)} title="Hapus tagihan" onClick={()=>patch({billing:draft.billing.filter(item=>item.id!==row.id)})}><NavIcon name="trash"/></UiButton>
                 </div>
               </div>
             </fieldset>)}
@@ -441,7 +443,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
           {(isWork||bastCounterpartyKinds.includes(kind))&&inputs(customer.slice(2))}
           {inputs(provider.slice(1))}
         </EditGroup></>}
-        {kind!=='ceklis'&&<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3><label className="check"><input type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan Logo</label>{allowLogoChange&&<SessionDocumentLogo scope="bast"/>}</section>}
+        {kind!=='ceklis'&&<UiCard layout="existing" className="panel padded document-field-card document-logo-card"><UiCardHeader as="h3" layout="existing">Logo Dokumen</UiCardHeader><UiCardContent layout="existing"><label className="check"><input data-slot="checkbox" type="checkbox" checked={showLogo} onChange={event=>allowDraft?patch({showLogo:event.target.checked}):setLogoPreviewOverride(event.target.checked)}/> Tampilkan Logo</label>{allowLogoChange&&<SessionDocumentLogo scope="bast"/>}</UiCardContent></UiCard>}
         <DocumentReadiness issues={readinessIssues}/>
       </fieldset></section>}
       {allowDraft&&<DocumentEditorFooter status={<span role="status">{busy?'Menyimpan.':blocked?'Lengkapi isian dokumen':'Isian siap'}</span>}>
@@ -450,7 +452,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
       </DocumentEditorFooter>}
     </DocumentWorkspace>
     {archive&&<Dialog title="Arsip dokumen BAST" restoreFocus close={()=>{if(!busy)setArchive(false)}}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         <SettingsSearch label="Cari arsip BAST" placeholder="Cari proyek, pelanggan, jenis, atau status…" value={query} change={setQuery} count={savedRows.length} total={records.length}/>
         {loading||loadError?<LoadingArea message="Memuat arsip BAST…" error={loadError} retry={retry}/>:
           !savedRows.length?<Empty>{query.trim()?'Tidak ada dokumen yang cocok.':'Belum ada dokumen BAST tersimpan.'}</Empty>:
@@ -460,7 +462,7 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
             </Button>
             {canDelete&&<Button className="icon-button danger-text" disabled={busy} aria-label={'Hapus '+(item.data.fields.work||bastTemplates[item.data.kind].label)} onClick={()=>{setError('');setRemove(item)}}><NavIcon name="trash"/></Button>}
           </div>)}
-      </div>
+      </UiDialogContent>
     </Dialog>}
     {publish&&<ConfirmDialog title="Terbitkan BAST" object={fields.work} consequence="Dokumen diterbitkan dan dikunci dari perubahan." confirmLabel="Terbitkan BAST"
       error={error} pending={busy?'Menerbitkan…':undefined} onCancel={()=>{if(!busy)setPublish(false)}} onConfirm={()=>save(true)}/>}
@@ -478,9 +480,9 @@ export function Bast({projects,allProjects=projects,userId,allowLogoChange,canCr
 }
 
 function EditGroup({title,children}:{title:string;children:ReactNode}){
-  return <section className="panel padded bast-edit-group document-field-card">
-    <h3>{title}</h3><div className="field-grid">{children}</div>
-  </section>;
+  return <UiCard layout="existing" className="panel padded bast-edit-group document-field-card">
+    <UiCardHeader as="h3" layout="existing">{title}</UiCardHeader><UiCardContent layout="existing"><div className="field-grid">{children}</div></UiCardContent>
+  </UiCard>;
 }
 
 function BastDocument({kind,draft,total,savedLogo,showLogo}:{kind:BastKind;draft:BastDraft;total:number;savedLogo?:string;showLogo:boolean}){

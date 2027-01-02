@@ -1,3 +1,5 @@
+import {Donut} from './restyle-charts';
+import {Card,CardHeader,CardContent,CardFooter} from './restyle-components';
 import {TriangleAlert} from 'lucide-react';
 import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
 import {type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
@@ -36,21 +38,13 @@ export function SnapshotRiskChart({scope,active,choose,whole=false,financeAccess
   const ratio=(value:bigint)=>gross>0n?Number(value*1000000n/gross)/10000:0;
   const share=(value:bigint)=>(whole?dashboardWholeNumber.format(gross>0n?Number(value)*100/Number(gross):0):ratio(value).toLocaleString('id-ID',{maximumFractionDigits:1}))+'%';
   const highlighted=stats.find(category=>category.label===active)??stats[0];
-  let offset=0;
-  const segments=stats.filter(category=>category.value>0n).map(category=>{
-    const length=ratio(category.value);
-    const segment={...category,length,offset};
-    offset+=length;return segment;
-  });
-  return <section className="panel padded collection-risk" aria-label="Usia Proyek">
-    <h3><TriangleAlert size={17} aria-hidden="true"/> Usia Proyek</h3>
+  const slices=stats.map(item=>({name:item.label,value:Number(item.value),color:item.color,display:share(item.value)}));
+  return <Card className="collection-risk" aria-label="Usia Proyek">
+    <CardHeader><h3><TriangleAlert size={17} aria-hidden="true"/> Usia Proyek</h3></CardHeader><CardContent>
     <p>{financeAccess?'Porsi Potensi Revenue yang Belum Terealisasi Menurut Usia Proyek':'Jumlah proyek menurut usia proyek.'}</p>
     <div className="collection-risk-layout">
       <div className="collection-risk-ring">
-        <svg viewBox="0 0 180 180" aria-hidden="true" focusable="false">
-          <circle cx="90" cy="90" r="72" fill="none" stroke="var(--line)" strokeWidth="18"/>
-          {segments.map(({label,color,length,offset})=><circle key={label} cx="90" cy="90" r="72" pathLength="100" fill="none" stroke={color} strokeWidth="18" transform="rotate(-90 90 90)" strokeDasharray={length+' '+Math.max(0,100-length)} strokeDashoffset={-offset}/>)}
-        </svg>
+        <Donut slices={slices} inner="70%" outer="90%"/>
         <div className="collection-risk-ring-label"><strong>{gross>0n?share(highlighted.value):'—'}</strong><span>{gross>0n?'Porsi '+highlighted.label:'Belum ada BA positif'}</span></div>
       </div>
       <div className="collection-risk-cards">
@@ -62,5 +56,5 @@ export function SnapshotRiskChart({scope,active,choose,whole=false,financeAccess
           </button>)}
       </div>
     </div>
-  </section>;
+  </CardContent></Card>;
 }

@@ -13,8 +13,13 @@
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.2.0",
     "@fontsource-variable/figtree": "^5.2.0",
+    "@fontsource-variable/geist": "6.0.2",
+    "@fontsource-variable/geist-mono": "6.0.2",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
+    "@tanstack/react-table": "8.21.3",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "docx": "^9.15.4",
     "docx-preview": "0.4.1",
     "exceljs": "^4.4.0",
@@ -25,14 +30,19 @@
     "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-is": "18.3.1",
+    "recharts": "3.11.3",
+    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@vitejs/plugin-react": "^4.4.1",
     "buffer": "^6.0.3",
     "esbuild": "^0.25.0",
     "esbuild-plugins-node-modules-polyfill": "^1.8.3",
     "readable-stream": "^3.6.2",
+    "tailwindcss": "4.3.5",
     "vite": "^6.3.5"
   },
   "overrides": {

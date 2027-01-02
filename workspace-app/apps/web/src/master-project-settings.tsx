@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Select } from './form-controls';
@@ -43,9 +44,9 @@ export function MasterProjectSettings(){
   const rows=history?.filter(entry=>(!status||(status==='active'?entry.is_active:!entry.is_active))&&matchesSettingsSearch(query,entry.file_name,entry.uploaded_by,date.format(new Date(entry.created_at))))??[];
   const active=history?.find(entry=>entry.is_active);
   return <div className="settings-sections">
-    <section className="panel padded" aria-label="Riwayat impor proyek">
-      <h2>Riwayat impor proyek</h2>
-      <p className="muted">Terbitkan versi baru melalui Impor Excel di Pengaturan → Master → Proyek. Riwayat dan file asli tersimpan di server.</p>
+    <UiCard layout="existing" className="panel padded" aria-label="Riwayat impor proyek">
+      <UiCardHeader as="h2" layout="existing">Riwayat impor proyek</UiCardHeader>
+      <UiCardContent layout="existing"><p className="muted">Terbitkan versi baru melalui Impor Excel di Pengaturan → Master → Proyek. Riwayat dan file asli tersimpan di server.</p>
       {error&&<ErrorBox message={error}/>}
       {!history&&(error?<Button className="button" onClick={()=>setAttempt(n=>n+1)}>Coba lagi</Button>:<p role="status">Memuat riwayat unggahan…</p>)}
       {history&&<section aria-label="File aktif">
@@ -55,11 +56,11 @@ export function MasterProjectSettings(){
           {active.file_name&&<PendingButton className="button compact" disabled={Boolean(downloading)&&downloading!==active.id}
             pending={downloading===active.id?'Mengunduh…':undefined} onClick={()=>void download(active)}><FormatIcon format="Excel"/> Unduh Excel asli</PendingButton>}</>
           :<p className="muted">Belum ada file aktif yang tercatat. File asli dicatat saat unggahan berikutnya diterbitkan.</p>}
-      </section>}
-    </section>
-    {history&&<section className="panel workspace-master" aria-label="Riwayat unggahan">
-      <div className="table-heading spaced"><h2>Riwayat unggahan</h2></div>
-      <div className="standard-table-toolbar"><SettingsSearch label="Cari riwayat impor" placeholder="Cari nama file, pengunggah, atau tanggal…" value={query} change={setQuery} count={rows.length} total={history.length}/><div className="standard-table-filters"><SearchableFilter label="Filter status unggahan" value={status} onChange={setStatus} emptyLabel="Semua status" options={[{id:'active',label:'Aktif'},{id:'old',label:'Terdahulu'}]}/></div></div>
+      </section>}</UiCardContent>
+    </UiCard>
+    {history&&<UiCard layout="existing" className="panel workspace-master" aria-label="Riwayat unggahan">
+      <UiCardHeader as="div" layout="existing" className="table-heading spaced"><h2>Riwayat unggahan</h2></UiCardHeader>
+      <UiCardContent layout="existing"><div className="standard-table-toolbar"><SettingsSearch label="Cari riwayat impor" placeholder="Cari nama file, pengunggah, atau tanggal…" value={query} change={setQuery} count={rows.length} total={history.length}/><div className="standard-table-filters"><SearchableFilter label="Filter status unggahan" value={status} onChange={setStatus} emptyLabel="Semua status" options={[{id:'active',label:'Aktif'},{id:'old',label:'Terdahulu'}]}/></div></div>
       <DataTable rows={rows} searchKey={JSON.stringify([query,status])} rowKey={entry=>entry.id} empty={query.trim()||status?'Tidak ada unggahan yang cocok.':'Belum ada riwayat unggahan.'} columns={[
         {id:'file',label:'File',sort:entry=>entry.file_name??'',render:entry=><strong>{entry.file_name??'File asli tidak tersedia'}</strong>},
         {id:'user',label:'Pengunggah',sort:entry=>entry.uploaded_by??'',render:entry=>entry.uploaded_by??'—'},
@@ -69,7 +70,7 @@ export function MasterProjectSettings(){
           {entry.is_active?'Aktif':'Terdahulu'}</Pill>},
         {id:'download',label:'Tindakan',className:'col-table-actions',render:entry=>entry.file_name?<PendingButton className="icon-button" aria-label="Unduh Excel asli" title="Unduh Excel asli" disabled={Boolean(downloading)&&downloading!==entry.id}
           pending={downloading===entry.id?'Mengunduh…':undefined} onClick={()=>void download(entry)}><Download size={16} aria-hidden="true"/></PendingButton>:'—'},
-      ]}/>
-    </section>}
+      ]}/></UiCardContent>
+    </UiCard>}
   </div>;
 }

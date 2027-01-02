@@ -1,3 +1,4 @@
+import {Card as UiCard,CardContent as UiCardContent,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter,CardHeader as UiCardHeader} from './restyle-components';
 import {useEffect,useMemo,useState} from 'react';
 import './corporate-year-control.css';
 import {api,Button,DataTable,Dialog,ErrorBox} from './ui';
@@ -39,14 +40,14 @@ export function CorporateYearControl({periods,displayedYear,selected,onApply,req
  },[open,candidatePeriod?.id]);
  const ready=Boolean(targets&&candidate!==undefined&&(candidatePeriod?candidateReport&&!previewError:candidateTarget));
  const status=selected?(selected.is_active?'Laporan aktif':'Histori'):'Persiapan / belum ada laporan';
- return <section className="panel padded corporate-year-control" aria-label="Pengaturan tahun korporat">
-   <div><small className="muted">Tahun yang ditinjau</small><h3>{displayedYear??'Belum dipilih'} <span className="muted corporate-year-status">{status}</span></h3><small>{active?'Publikasi aktif: '+periodName(active):'Belum ada publikasi aktif'}</small></div>
+ return <UiCard layout="existing" className="panel padded corporate-year-control" aria-label="Pengaturan tahun korporat">
+   <UiCardContent layout="existing"><div><small className="muted">Tahun yang ditinjau</small><h3>{displayedYear??'Belum dipilih'} <span className="muted corporate-year-status">{status}</span></h3><small>{active?'Publikasi aktif: '+periodName(active):'Belum ada publikasi aktif'}</small></div>
    <Button type="button" className="button" onClick={()=>{setCandidate(displayedYear??active?.year);setOpen(true)}}>Ubah tahun</Button>
    {open&&<Dialog title="Pratinjau tahun korporat" className="project-modal" restoreFocus close={()=>setOpen(false)}>
-     <div className="dialog-content fields">
+     <UiDialogContent className="fields">
        <p className="muted">Pilihan tahun disimpan untuk persiapan di Master pada browser ini. Dashboard tetap mengikuti publikasi laporan aktif; data proyek dan arsip tidak berubah.</p>
        {error?<ErrorBox message={error}/>:!targets?<p role="status">Memuat daftar tahun.</p>:years.length===0?<p>Belum ada target atau laporan.</p>:<>
-         <label>Tahun korporat<select aria-label="Tahun korporat" value={candidate??''} onChange={e=>setCandidate(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y} — {reportForYear(periods,y)?.is_active?'Aktif':reportForYear(periods,y)?'Histori':'Persiapan'}</option>)}</select></label>
+         <label>Tahun korporat<select data-slot="select" aria-label="Tahun korporat" value={candidate??''} onChange={e=>setCandidate(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y} — {reportForYear(periods,y)?.is_active?'Aktif':reportForYear(periods,y)?'Histori':'Persiapan'}</option>)}</select></label>
          <div className="corporate-year-preview" aria-label="Ringkasan pratinjau tahun">
            <div><small>Tahun saat ini → dipilih</small><strong>{displayedYear??'-'} → {candidate??'-'}</strong></div>
            <div><small>Target tahunan (juta Rupiah)</small><strong>{candidateTarget?dashboardRupiah(candidateTarget.amount,true):'Belum ditetapkan'}</strong></div>
@@ -64,18 +65,18 @@ export function CorporateYearControl({periods,displayedYear,selected,onApply,req
          ]}/></section>}
          {previewError?<ErrorBox message={previewError}/>:candidatePeriod&&!candidateReport?<p role="status">Memuat pratinjau laporan.</p>:!candidatePeriod?<p className="muted">Mode persiapan: angka dari tahun lain tidak akan disalin. Realisasi dan capaian menunggu publikasi Excel periode {candidate}.</p>:<p className="muted">Data laporan mengikuti periode dan revisi yang ditampilkan.</p>}
        </>}
-     </div>
-     <div className="dialog-actions corporate-year-dialog-actions"><Button type="button" className="button" onClick={()=>setOpen(false)}>Batal</Button><Button type="button" className="button primary" disabled={!ready} onClick={()=>{if(ready&&candidate!==undefined){onApply(candidate,candidatePeriod);setOpen(false)}}}>Simpan pilihan tahun</Button></div>
-   </Dialog>}
- </section>;
+     </UiDialogContent>
+     <UiDialogFooter className="corporate-year-dialog-actions"><Button type="button" className="button" onClick={()=>setOpen(false)}>Batal</Button><Button type="button" className="button primary" disabled={!ready} onClick={()=>{if(ready&&candidate!==undefined){onApply(candidate,candidatePeriod);setOpen(false)}}}>Simpan pilihan tahun</Button></UiDialogFooter>
+   </Dialog>}</UiCardContent>
+ </UiCard>;
 }
 export function CorporateYearPlanning({year,target}:{year:number;target:PortfolioTargetInfo|undefined}){
  const annual=target?.period.year===year?target.target:undefined;
- return <section className="panel padded corporate-year-planning" aria-label={'Persiapan tahun '+year}>
-   <h2>Ringkasan {year} — Persiapan</h2><p>Target dapat ditampilkan. Laporan realisasi untuk {year} belum dipublikasikan. Impor dan konfirmasi workbook tahun yang sesuai melalui Master Proyek sebelum menggunakan angka realisasi.</p>
+ return <UiCard layout="existing" className="panel padded corporate-year-planning" aria-label={'Persiapan tahun '+year}>
+   <UiCardHeader as="h2" layout="existing">Ringkasan {year} — Persiapan</UiCardHeader><UiCardContent layout="existing"><p>Target dapat ditampilkan. Laporan realisasi untuk {year} belum dipublikasikan. Impor dan konfirmasi workbook tahun yang sesuai melalui Master Proyek sebelum menggunakan angka realisasi.</p>
    <div className="corporate-year-preview">
      <div><small>Target {year} (juta Rupiah)</small><strong>{annual?dashboardRupiah(annual.amount,true):target?'Belum ditetapkan':'Memuat target…'}</strong></div>
      {['Kontrak porsi '+year,'Realisasi '+year,'Total proyek laporan','Capaian target'].map(label=><div key={label}><small>{label}</small><strong>Belum tersedia</strong></div>)}
-   </div>
- </section>;
+   </div></UiCardContent>
+ </UiCard>;
 }

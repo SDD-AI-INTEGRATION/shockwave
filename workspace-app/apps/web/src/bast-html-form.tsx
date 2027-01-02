@@ -45,14 +45,14 @@ export function BastHtmlFields({kind,draft,disabled,onChange}:Props){
   function fieldInput(field:SourceField,value:string,change:(value:string)=>void,id:string){
     const args={id,value,disabled,required:field.required,'aria-label':field.label};
     if(field.control==='textarea'||field.control==='images')
-      return <textarea {...args} rows={field.control==='images'?2:3} maxLength={3000}
+      return <textarea data-slot="textarea" {...args} rows={field.control==='images'?2:3} maxLength={3000}
         placeholder={field.control==='images'?'Catatan atau referensi bukti gambar (PNG/JPG)':' '}
         onChange={e=>change(e.target.value)}/>;
-    if(field.control==='select')return <select {...args} onChange={e=>change(e.target.value)}>
+    if(field.control==='select')return <select data-slot="select" {...args} onChange={e=>change(e.target.value)}>
       <option value="">Pilih...</option>
       {(field.options??[]).map(option=><option key={option} value={option}>{option}</option>)}
     </select>;
-    return <input {...args} type={field.control==='date'?'date':field.control==='number'?'number':'text'}
+    return <input data-slot="input" {...args} type={field.control==='date'?'date':field.control==='number'?'number':'text'}
       inputMode={field.control==='percent'?'decimal':undefined}
       min={field.control==='number'||field.control==='percent'?0:undefined}
       max={field.control==='percent'?100:undefined}

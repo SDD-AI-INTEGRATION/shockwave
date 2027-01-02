@@ -37,8 +37,8 @@ export function ActionMenu({label,items,icon,compact=false,align='end',disabled=
       {compact?(icon??<MoreHorizontal size={19} aria-hidden="true"/>):<>{icon}{triggerLabel??label}<ChevronDown size={15} aria-hidden="true"/></>}
     </button>
     {expanded&&<FloatingPopover anchor={anchor} alignment={align} className="action-menu-popover" onDismiss={()=>close()}>
-      <div id={id} ref={list} role="menu" aria-label={label} onKeyDown={move}>
-        {items.map(item=><button type="button" role="menuitem" tabIndex={-1} key={item.id} aria-label={item.disabledReason?item.label:undefined} disabled={item.disabled&&!item.disabledReason} aria-disabled={item.disabled||undefined} aria-describedby={item.disabledReason?id+'-'+item.id:undefined} className={item.danger?'danger-text':undefined}
+      <div id={id} ref={list} role="menu" data-slot="dropdown-menu-content" aria-label={label} onKeyDown={move}>
+        {items.map(item=><button type="button" role="menuitem" data-slot="dropdown-menu-item" tabIndex={-1} key={item.id} aria-label={item.disabledReason?item.label:undefined} disabled={item.disabled&&!item.disabledReason} aria-disabled={item.disabled||undefined} aria-describedby={item.disabledReason?id+'-'+item.id:undefined} className={item.danger?'danger-text':undefined}
           onClick={()=>{if(!item.disabled){close(true);item.run()}}}>{item.icon}<span>{item.label}{item.disabledReason&&<small className="muted block" id={id+'-'+item.id}>{item.disabledReason}</small>}</span></button>)}
       </div>
       {description&&<small className="muted">{description}</small>}

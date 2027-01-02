@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
+import {Button as UiButton} from './ui';
 import './document-editor-cards.css';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Maximize, Minimize } from 'lucide-react';
@@ -90,7 +92,7 @@ export function DocumentWorkspace({children,preview,className='',userId,singlePa
 }
 
 export function DocumentReadiness({issues,label="Kesiapan terbit"}:{issues:string[];label?:string}){
-  return <section className="panel padded document-field-card document-readiness" aria-live="polite"><h3>{label}</h3>{issues.length?<><p>{issues.length} hal perlu dilengkapi</p><ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></>:<p className="document-ready">Isian siap</p>}</section>;
+  return <UiCard layout="existing" className="panel padded document-field-card document-readiness" aria-live="polite"><UiCardHeader as="h3" layout="existing">{label}</UiCardHeader><UiCardContent layout="existing">{issues.length?<><p>{issues.length} hal perlu dilengkapi</p><ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></>:<p className="document-ready">Isian siap</p>}</UiCardContent></UiCard>;
 }
 
 export function DocumentEditorFooter({children,status}:{children:ReactNode;status:ReactNode}){
@@ -233,7 +235,7 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
   return <section ref={stage} className={'paper-stage document-preview '+className} aria-label="Pratinjau dokumen">
     <div className="document-tabs document-toolbar no-print">
       <label className="document-zoom">
-        <span>Zoom</span><input type="range" min={50} max={200} step={5} value={zoom}
+        <span>Zoom</span><input data-slot="input" type="range" min={50} max={200} step={5} value={zoom}
           aria-label="Zoom pratinjau dokumen" aria-valuetext={zoom+'% dari ukuran pas halaman'}
           onChange={event=>setZoom(event.currentTarget.valueAsNumber)}/>
         <span>{zoom}%</span>
@@ -255,9 +257,9 @@ export function DocumentPreview({children,toolbar,actions,className='',paper,sho
         <div className="preview-loading" role="status"><span className="pending-spinner" aria-hidden="true"/> Memuat pratinjau dokumen…</div>)}
       {pdf&&<>
         <div className="heading-actions document-page-navigation">
-          <button type="button" className="icon-button" title="Halaman sebelumnya" aria-label="Halaman sebelumnya" disabled={page===1} onClick={()=>goTo(page-1)}><ChevronLeft size={17}/></button>
+          <UiButton type="button" className="icon-button" title="Halaman sebelumnya" aria-label="Halaman sebelumnya" disabled={page===1} onClick={()=>goTo(page-1)}><ChevronLeft size={17}/></UiButton>
           <span aria-live="polite">Halaman {page} / {pdf.numPages}</span>
-          <button type="button" className="icon-button" title="Halaman berikutnya" aria-label="Halaman berikutnya" disabled={page===pdf.numPages} onClick={()=>goTo(page+1)}><ChevronRight size={17}/></button>
+          <UiButton type="button" className="icon-button" title="Halaman berikutnya" aria-label="Halaman berikutnya" disabled={page===pdf.numPages} onClick={()=>goTo(page+1)}><ChevronRight size={17}/></UiButton>
         </div>
         <div className="document-sheet-scroll" ref={scroll} onScroll={trackPage} tabIndex={0} aria-label="Gulir halaman dokumen">
           {Array.from({length:pdf.numPages},(_,index)=><PreviewSheet key={index+1} pdf={pdf} page={index+1} zoom={zoom} space={sheetSpace} landscape={landscape} showStatus={showRefreshStatus&&!rendering}/>)}

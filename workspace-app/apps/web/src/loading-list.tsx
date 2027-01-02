@@ -1,3 +1,4 @@
+import {Skeleton} from './restyle-components';
 import { useEffect, useState } from 'react';
 import { Button, api, ErrorBox, PendingStatus } from './ui';
 
@@ -64,7 +65,7 @@ export function LoadingArea({message,error,retry}:{message:string;error?:string;
   return <div className="fields">
     {error?<><ErrorBox message={error}/><div><Button type="button" className="button" onClick={retry}>Coba lagi</Button></div></>:<>
       <PendingStatus message={message}/>
-      <div className="skeleton" aria-hidden="true"/>
+      <Skeleton/>
     </>}
   </div>;
 }

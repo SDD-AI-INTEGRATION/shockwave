@@ -1,0 +1,8 @@
+import React,{useState} from 'react';import{createRoot}from'react-dom/client';
+import '../../apps/web/src/styles.css';import '../../apps/web/src/portfolio-snapshot.css';
+import {AdminPillarCharts,matchesAdminDashboardDrill,sameAdminDashboardDrill,type AdminDashboardDrill} from '../../apps/web/src/admin-dashboard';
+import type {SnapshotRow} from '../../packages/shared/portfolio-snapshot';
+function row(i:string,pillar:string,contract:number|null,actual:number|null):SnapshotRow{const values=Array(34).fill(null);values[1]=i;values[2]=i;values[6]=pillar;values[7]='Synthetic';return {source_row:1,project_code:i,project_id:i,source_values:values,contract_amount:contract===null?null:String(contract*1000000),actual_amount:actual===null?null:String(actual*1000000),monthly_amounts:Array(12).fill(null),paid_through_cutoff:null,...(contract===null?{view_origin:'project',row_key:'project:'+i}:{view_origin:'report',row_key:'report:'+i})} as SnapshotRow;}
+const rows=[row('A-positive','IT Infrastructure',100,40),row('A-negative','IT Infrastructure',20,50),row('A-native','IT Infrastructure',null,null),row('B-negative','Managed Services',10,20)];
+function Fixture(){const [active,setActive]=useState<AdminDashboardDrill>();const selected=active?rows.filter(r=>matchesAdminDashboardDrill(r,active)):rows;return <main className="content content-dashboard"><AdminPillarCharts scope={rows} year={2027} active={active} choose={next=>setActive(current=>sameAdminDashboardDrill(current,next)?undefined:next)}><></></AdminPillarCharts><output id="selected">{selected.map(r=>r.project_code).join(',')}</output></main>}
+createRoot(document.getElementById('root')!).render(<Fixture/>);

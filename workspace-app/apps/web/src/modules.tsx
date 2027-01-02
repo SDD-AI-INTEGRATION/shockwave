@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent,CardFooter as UiCardFooter,DialogFooter as UiDialogFooter} from './restyle-components';
+import {Button as UiButton} from './ui';
 import {SafeDocumentLogo} from './safe-document-logo';
 import { Signature } from './signature';
 import { TabWorkspace } from './choice-bar';
@@ -405,7 +407,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
   const momProject=kind==='mom'?allProjects.find(project=>project.id===draft.projectId):undefined;
   const previewPane=<DocumentPreview key={documentId} paper={paper} showRefreshStatus={kind==='risk'} className={kind==='mom'?'mom-paper-stage':''}
     toolbar={<>{f.issued==='true'?<Pill tone="green">Terbit</Pill>:kind==='mom'?<Pill tone="gray">Draf</Pill>:null}
-      <label className="check"><input type="checkbox" checked={showDocumentLogo}
+      <label className="check"><input data-slot="checkbox" type="checkbox" checked={showDocumentLogo}
         onChange={event=>canEdit?change(current=>({layout:{font:current.layout?.font??'Arial',size:current.layout?.size??11,margin:25.4,showLogo:event.target.checked}})):setLogoPreviewOverride(event.target.checked)}/> Tampilkan logo</label>
       {f.issued!=='true'&&<span className="muted" role="status">{readinessIssues.length?readinessIssues.length+' hal belum lengkap':'Isian siap'}</span>}
       {riskDownloadBlocked&&<span className="muted document-download-hint" id={riskDownloadHintId}>{riskDownloadHint}</span>}</>}
@@ -498,11 +500,11 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
       </FormField>;
     });
   }
-  const logoField=<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3>
-    <label className="check"><input type="checkbox" checked={showDocumentLogo}
+  const logoField=<UiCard layout="existing" className="panel padded document-field-card document-logo-card"><UiCardHeader as="h3" layout="existing">Logo Dokumen</UiCardHeader>
+    <UiCardContent layout="existing"><label className="check"><input data-slot="checkbox" type="checkbox" checked={showDocumentLogo}
       onChange={event=>canEdit?change(current=>({layout:{font:current.layout?.font??'Arial',size:current.layout?.size??11,margin:25.4,showLogo:event.target.checked}})):setLogoPreviewOverride(event.target.checked)}/> Tampilkan Logo</label>
-    {canEdit&&<SessionDocumentLogo scope={kind} disabled={riskBusy}/>}
-  </section>;
+    {canEdit&&<SessionDocumentLogo scope={kind} disabled={riskBusy}/>}</UiCardContent>
+  </UiCard>;
   function momFields(step:number){
     return <fieldset disabled={!canEdit} className={"field-grid clean-fieldset"+(step===0?" assignment-fields":"")}>
       {step===6&&<p className="mom-section-help span-full">Atur batas waktu untuk mengajukan koreksi atas notulen serta instruksi tambahan, bila diperlukan.</p>}{step===9&&<p className="mom-section-help span-full">Akhiri isi notulen dengan kalimat penutup singkat sebelum penandatanganan.</p>}{step!==7&&renderFields(step===8?steps[step].fields.slice(0,1):step===0?steps[step].fields.filter(([key])=>key!=='purpose'):steps[step].fields,step===8)}
@@ -518,7 +520,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
           <Button type="button" className="button" pending={photosLoading?'Menyiapkan foto…':undefined}
             disabled={!canEdit||draft.photos.length>=10} onClick={()=>choosePhotos()}>Tambah foto</Button>
           <small className="muted">PNG, JPEG, WebP · hingga 5 MB per foto · {draft.photos.length}/10</small>
-          <input hidden ref={photoInput} aria-label="Foto lampiran" type="file" accept="image/png,image/jpeg,image/webp"
+          <input data-slot="file-input" hidden ref={photoInput} aria-label="Foto lampiran" type="file" accept="image/png,image/jpeg,image/webp"
             disabled={!canEdit||photosLoading} onChange={event=>{
               const replacement=photoReplacement.current;
               photoReplacement.current=undefined;
@@ -559,13 +561,13 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
           return <section key={entry.id} className="row-editor fields mom-approval-group">
             <div className="split">
               <h4>Persetujuan Pelanggan {index+1}</h4>
-              {canEdit&&<button type="button" className="icon-button danger-text" title={'Hapus persetujuan pelanggan '+(index+1)} aria-label={'Hapus persetujuan pelanggan '+(index+1)}
+              {canEdit&&<UiButton type="button" className="icon-button danger-text" title={'Hapus persetujuan pelanggan '+(index+1)} aria-label={'Hapus persetujuan pelanggan '+(index+1)}
                 onClick={()=>change(current=>{
                   const signatures={...current.signatures};
                   delete signatures[momApprovalSignatureKey(entry.id,1)];
                   delete signatures[momApprovalSignatureKey(entry.id,2)];
                   return {customerApprovals:momCustomerApprovals(current).filter(item=>item.id!==entry.id),signatures};
-                })}><NavIcon name="trash"/></button>}
+                })}><NavIcon name="trash"/></UiButton>}
             </div>
             <FormField label="Label persetujuan"><TextInput placeholder="Persetujuan pelanggan" maxLength={250} value={entry.label} onChange={e=>patch('label',e.target.value)}/></FormField>
             <div className="signature-grid">
@@ -612,27 +614,27 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
           projectName:related?.detail.name??'',projectNo:related?(related.code||related.id):'',projectCustomer:related?.detail.customer??''}}));
       }}/>{savedLinkedMom&&<small className="muted">Proyek dokumen yang tersimpan tidak dapat diganti.</small>}</div>;
   const editorPane=kind==='risk'?<div className="document-editor-cards no-print">
-    <section className="panel padded document-field-card risk-identity"><h3>Informasi Dokumen</h3>
-      <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{renderFields(riskHeaderFields)}</fieldset>
-    </section>
-    <section className="panel padded document-field-card risk-identity"><h3>Informasi Proyek</h3>
-      <fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{projectPicker}</fieldset>
-    </section>
+    <UiCard layout="existing" className="panel padded document-field-card risk-identity"><UiCardHeader as="h3" layout="existing">Informasi Dokumen</UiCardHeader>
+      <UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{renderFields(riskHeaderFields)}</fieldset></UiCardContent>
+    </UiCard>
+    <UiCard layout="existing" className="panel padded document-field-card risk-identity"><UiCardHeader as="h3" layout="existing">Informasi Proyek</UiCardHeader>
+      <UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset risk-identity-fields">{projectPicker}</fieldset></UiCardContent>
+    </UiCard>
   </div>:<div className="document-editor no-print document-editor-cards">
 
     {kind==='mom'?<div className="document-editor-cards mom-sections">
-      {[0,1,2,3,4,5,6,9,7,8].map(index=>{const section=steps[index];return <Fragment key={section.title}><section className={"panel padded mom-editor-section document-field-card"+(index===6?" mom-revision-card":index===9?" mom-closing-card":index===7||index===8?" mom-signing-card":"")}
+      {[0,1,2,3,4,5,6,9,7,8].map(index=>{const section=steps[index];return <Fragment key={section.title}><UiCard layout="existing" className={"panel padded mom-editor-section document-field-card"+(index===6?" mom-revision-card":index===9?" mom-closing-card":index===7||index===8?" mom-signing-card":"")}
         aria-labelledby={index===0?'mom-editor-title':'mom-section-'+index}>
-        <h3 id={index===0?'mom-editor-title':'mom-section-'+index} tabIndex={index===0?-1:undefined}>{index===0?'Informasi Dokumen':index===7?'Penandatanganan':section.title}</h3>
-        {momFields(index)}
-      </section>{index===0&&<section className="panel padded document-field-card"><h3>Informasi Proyek</h3><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{projectPicker}</fieldset></section>}{index===0&&<section className="panel padded document-field-card"><h3>Tujuan Rapat</h3><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{renderFields(steps[0].fields.filter(([key])=>key==='purpose'))}</fieldset></section>}</Fragment>})}
+        <UiCardHeader as="h3" layout="existing" id={index===0?'mom-editor-title':'mom-section-'+index} tabIndex={index===0?-1:undefined}>{index===0?'Informasi Dokumen':index===7?'Penandatanganan':section.title}</UiCardHeader>
+        <UiCardContent layout="existing">{momFields(index)}</UiCardContent>
+      </UiCard>{index===0&&<UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Informasi Proyek</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{projectPicker}</fieldset></UiCardContent></UiCard>}{index===0&&<UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Tujuan Rapat</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit} className="field-grid clean-fieldset">{renderFields(steps[0].fields.filter(([key])=>key==='purpose'))}</fieldset></UiCardContent></UiCard>}</Fragment>})}
     </div>:<>
-      <section className="panel padded document-field-card"><h3>Informasi Dokumen</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(9))}</fieldset></section>
-      <section className="panel padded document-field-card"><h3>Informasi Proyek</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
+      <UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Informasi Dokumen</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.slice(9))}</fieldset></UiCardContent></UiCard>
+      <UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Informasi Proyek</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
         {projectPicker}{renderFields(assignmentFields.filter(([key])=>key==='classification'))}
-      </fieldset></section>
-      <section className="panel padded document-field-card"><h3>Project Manager</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.filter(([key])=>key==='pm'))}</fieldset></section>
-      <section className="panel padded document-field-card"><h3>Penandatanganan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
+      </fieldset></UiCardContent></UiCard>
+      <UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Project Manager</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">{renderFields(assignmentFields.filter(([key])=>key==='pm'))}</fieldset></UiCardContent></UiCard>
+      <UiCard layout="existing" className="panel padded document-field-card"><UiCardHeader as="h3" layout="existing">Penandatanganan</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset assignment-fields">
         <FormField label="Nama" required className="span-full">
           <SearchableSelect label="Nama" value={f.signerId||(f.issued==='true'&&signerName?'__archive__':'')} required emptyLabel="Pilih nama"
             legacyLabel={signerName} options={(directory?.signers??[]).map(({id,name})=>({id,label:name}))}
@@ -646,7 +648,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
         <p className="span-full muted">Gambar tanda tangan opsional.</p><div className="span-full"><Signature key={documentId+f.signerId+draft.projectId} label="Penandatangan"
           value={draft.signatures.signer||''} disabled={!canEdit||state==='Menyimpan…'||!f.signerId}
           change={signature=>change(current=>({signatures:{...current.signatures,signer:signature}}))}/></div>
-      </fieldset></section>
+      </fieldset></UiCardContent></UiCard>
 
 
 
@@ -677,11 +679,11 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     filter={riskFilter} changeFilter={setRiskFilter} update={stageRisks} remove={setRemoveRisk}
     highlighted={highlightedRisk} jump={riskJump}
     dirty={rowDirty} busy={riskBusy} conflict={riskConflict} footer={documentActions} saveState={state}
-    afterRows={<><section className="panel padded no-print document-field-card"><h3>Penandatanganan</h3><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset">{riskAuthorPicker}</fieldset><p className="muted risk-signature-help">Gambar tanda tangan opsional.</p><div className="signature-grid">
+    afterRows={<><UiCard layout="existing" className="panel padded no-print document-field-card"><UiCardHeader as="h3" layout="existing">Penandatanganan</UiCardHeader><UiCardContent layout="existing"><fieldset disabled={!canEdit||riskBusy} className="field-grid clean-fieldset">{riskAuthorPicker}</fieldset><p className="muted risk-signature-help">Gambar tanda tangan opsional.</p><div className="signature-grid">
         {riskSigners.map(([key,label,name])=><Signature key={documentId+key+name} label="Tanda tangan"
           disabled={!canEdit||riskBusy||!name} value={draft.signatures[key]||''}
           change={signature=>change(current=>({signatures:{...current.signatures,[key]:signature}}))}/>)}
-      </div></section>{logoField}{canEdit&&readiness}</>}
+      </div></UiCardContent></UiCard>{logoField}{canEdit&&readiness}</>}
     apply={()=>void persist(false,riskRowsInEditor)} cancel={()=>riskGuard.exit(()=>{
       discardRiskRows();requestAnimationFrame(focusRiskTable);
     })}/>;
@@ -697,7 +699,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     </div>:editorPane}
     {kind!=='risk'&&documentActions}
   </DocumentWorkspace>
-  {photoPreview&&<Dialog title="Pratinjau foto" restoreFocus close={()=>setPhotoPreview(undefined)}><div className="dialog-content"><img className="mom-photo-large" src={photoPreview} alt="Foto lampiran notulen"/></div></Dialog>}
+  {photoPreview&&<Dialog title="Pratinjau foto" restoreFocus close={()=>setPhotoPreview(undefined)}><UiDialogContent className=""><img className="mom-photo-large" src={photoPreview} alt="Foto lampiran notulen"/></UiDialogContent></Dialog>}
   {assignmentGuard.confirming&&<ConfirmDialog title="Buang perubahan" object={f.projectName||'Penunjukan PM'} consequence="Isian penunjukan yang belum disimpan akan dibuang." cancelLabel="Lanjutkan edit" confirmLabel="Buang perubahan" danger onCancel={assignmentGuard.continueEditing} onConfirm={assignmentGuard.discardChanges}/>}
   {momGuard.confirming&&<ConfirmDialog title="Buang perubahan" object={f.purpose?.trim()||'Notulen'}
     consequence="Isian notulen yang belum disimpan akan dibuang." cancelLabel="Lanjutkan edit" confirmLabel="Buang perubahan" danger
@@ -712,7 +714,7 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
     }
     setRemoveRisk(null);
   }}/>}
-  {history&&<Dialog title="Arsip dokumen" restoreFocus close={()=>setHistory(false)}><div className="dialog-content fields">
+  {history&&<Dialog title="Arsip dokumen" restoreFocus close={()=>setHistory(false)}><UiDialogContent className="fields">
     {!listLoading&&!listError&&<SettingsSearch
       label={kind==='risk'?'Cari arsip daftar risiko':kind==='assignment'?'Cari surat penunjukan PM':'Cari notulen'}
       placeholder={kind==='risk'?'Cari proyek, nomor, penyusun, atau tanggal':kind==='assignment'?
@@ -730,11 +732,11 @@ export function Documents({kind,projects,allProjects=projects,user,notify}: {kin
           <button className="table-link" onClick={()=>requestDocument(doc)}><FileText size={16}/> {fields.projectName||fields.purpose||info.docTitle}
             <small className="block muted">{issued?['Terbit',number].filter(Boolean).join(' · '):'Draf'} · {dateLabel(doc.updated,'short')}</small>
           </button>
-          {canDelete&&<button className="icon-button danger-text" type="button" disabled={riskBusy||removing}
-            onClick={()=>{setRemoveError('');setRemove(doc)}} aria-label="Hapus dokumen"><NavIcon name="trash"/></button>}
+          {canDelete&&<UiButton className="icon-button danger-text" type="button" disabled={riskBusy||removing}
+            onClick={()=>{setRemoveError('');setRemove(doc)}} aria-label="Hapus dokumen"><NavIcon name="trash"/></UiButton>}
         </div>;
       })}
-  </div></Dialog>}
+  </UiDialogContent></Dialog>}
   {publish&&<ConfirmDialog title={kind==='assignment'?'Terbitkan surat penunjukan':publishLabel} object={f.purpose||f.projectName||info.docTitle}
     consequence="Dokumen terbit akan disimpan dalam arsip dan dikunci dari perubahan."
     confirmLabel={publishLabel} pending={state==='Menyimpan…'?'Menerbitkan dokumen…':undefined}
@@ -1004,30 +1006,30 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       {tab==='main'&&writable&&own(project)&&templateFor(selected)!=='application'&&<Button className="button" disabled={!editorReady} onClick={()=>setConfirmTemplate('reset')}><RotateCcw size={16}/> Kembali ke templat proyek</Button>}
       <Button className="button" disabled={!editorReady||weightLocked} onClick={()=>sendOperation('export')}><FormatIcon format="Excel"/> Ekspor rencana Excel</Button>
     </div>}
-    {tab==='report'&&reportWithoutPlan&&<section className="panel padded operations-week-picker" aria-label="Minggu laporan"><div className="operations-week-copy"><h3>Minggu Laporan</h3><p>{selected.detail.name} · {timeline?.currentDate}</p><p className="muted" role="status">{reportReason}</p><p className="muted">Catatan Log Book diambil otomatis dari tab Detail.</p></div><div className="heading-actions"><Button className="button" disabled={!reportReady} onClick={()=>setReportPreview(true)}><FileText size={15}/> Pratinjau laporan</Button><Button className="button" onClick={()=>void switchTo(project,'main')}>Buka WBS</Button></div></section>}
-    {tab==='report'&&!reportWithoutPlan&&<><section className="panel padded operations-week-picker" aria-label="Minggu laporan">
-      <div className="operations-week-copy"><h3>Minggu Laporan</h3><p className="muted">{selected.code||selected.id} · Pilih periode laporan untuk menyesuaikan Kurva S, Gantt, dan isi laporan.</p></div>
+    {tab==='report'&&reportWithoutPlan&&<UiCard layout="existing" className="panel padded operations-week-picker" aria-label="Minggu laporan"><UiCardContent layout="existing"><div className="operations-week-copy"><h3>Minggu Laporan</h3><p>{selected.detail.name} · {timeline?.currentDate}</p><p className="muted" role="status">{reportReason}</p><p className="muted">Catatan Log Book diambil otomatis dari tab Detail.</p></div></UiCardContent><UiCardFooter as="div" layout="existing" className="heading-actions"><Button className="button" disabled={!reportReady} onClick={()=>setReportPreview(true)}><FileText size={15}/> Pratinjau laporan</Button><Button className="button" onClick={()=>void switchTo(project,'main')}>Buka WBS</Button></UiCardFooter></UiCard>}
+    {tab==='report'&&!reportWithoutPlan&&<><UiCard layout="existing" className="panel padded operations-week-picker" aria-label="Minggu laporan">
+      <UiCardContent layout="existing"><div className="operations-week-copy"><h3>Minggu Laporan</h3><p className="muted">{selected.code||selected.id} · Pilih periode laporan untuk menyesuaikan Kurva S, Gantt, dan isi laporan.</p></div>
       <div className="operations-week-controls">
         <Button className="button" disabled={!editorReady||activeReportWeek===undefined||activeReportWeek<=0} onClick={()=>selectReportWeek((activeReportWeek??0)-1)} aria-label="Minggu sebelumnya"><ChevronLeft size={18}/> Sebelumnya</Button>
         <div className="operations-week-select"><label htmlFor="operations-report-week">Minggu laporan</label><Select id="operations-report-week" disabled={!editorReady||!metrics?.dates.length} value={activeReportWeek??''} onChange={e=>selectReportWeek(Number(e.target.value))}>
           {!metrics?.dates.length&&<option value="">Memuat minggu...</option>}{metrics?.dates.map((date,week)=><option key={week} value={week}>Minggu {week} · {date}</option>)}
         </Select></div>
         <Button className="button" disabled={!editorReady||activeReportWeek===undefined||!metrics||activeReportWeek>=metrics.dates.length-1} onClick={()=>selectReportWeek((activeReportWeek??0)+1)} aria-label="Minggu berikutnya">Berikutnya <ChevronRight size={18}/></Button>
-      </div>
-    </section><div className="weekly-report-toolbar">
+      </div></UiCardContent>
+    </UiCard><div className="weekly-report-toolbar">
       <div className="muted">{selected.code||selected.id} {activeReportWeek!==undefined&&<>· Minggu {activeReportWeek}</>}</div>
       <div className="heading-actions">
       <Button className="button" disabled={!reportReady} onClick={()=>setReportPreview(true)}><FileText size={15}/> Pratinjau laporan</Button>
       {saveAction}
       {planMenu}</div>
     </div></>}
-    {tab==='report'&&<section className="panel padded operations-project-notes" aria-label="Keterangan Detail Proyek">
-      <h3>Keterangan Detail Proyek</h3><p className="muted">Informasi terkini dari Detail Proyek, tidak mengubah riwayat laporan.</p>
-      {reportNotesLoading?<p className="muted" role="status">Memuat keterangan proyek...</p>:reportProjectNotes?<dl className="detail-grid ops-identity-fields"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{reportProjectNotes.lastWeek||'-'}</dd></div><div><dt>Keterangan Minggu Ini</dt><dd className="preserve-lines">{reportProjectNotes.currentWeek||'-'}</dd></div></dl>:<p className="muted">Keterangan Detail Proyek belum tersedia.</p>}
-    </section>}
+    {tab==='report'&&<UiCard layout="existing" className="panel padded operations-project-notes" aria-label="Keterangan Detail Proyek">
+      <UiCardHeader as="h3" layout="existing">Keterangan Detail Proyek</UiCardHeader><UiCardContent layout="existing"><p className="muted">Informasi terkini dari Detail Proyek, tidak mengubah riwayat laporan.</p>
+      {reportNotesLoading?<p className="muted" role="status">Memuat keterangan proyek...</p>:reportProjectNotes?<dl className="detail-grid ops-identity-fields"><div><dt>Keterangan Minggu Lalu</dt><dd className="preserve-lines">{reportProjectNotes.lastWeek||'-'}</dd></div><div><dt>Keterangan Minggu Ini</dt><dd className="preserve-lines">{reportProjectNotes.currentWeek||'-'}</dd></div></dl>:<p className="muted">Keterangan Detail Proyek belum tersedia.</p>}</UiCardContent>
+    </UiCard>}
     {reportPreview&&reportMetrics&&reportReady&&<WeeklyReportPreview layout={reportLayout} changeLayout={setReportLayout}
       project={selected.detail.name} metrics={reportMetrics} name={reportName} entries={entries} projectNotes={reportProjectNotes} close={()=>setReportPreview(false)}/>}
-    {tab==='report'&&(logbook.error||logbook.historyError)&&<div className="panel padded"><ErrorBox message={logbook.error||logbook.historyError||''}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></div>}
+    {tab==='report'&&(logbook.error||logbook.historyError)&&<UiCard as="div" layout="existing" className="panel padded"><UiCardContent layout="existing"><ErrorBox message={logbook.error||logbook.historyError||''}/><Button className="button" onClick={logbook.reload}>Muat ulang Log Book</Button></UiCardContent></UiCard>}
     {tab==='report'&&!reportWithoutPlan&&metrics&&<>
       {requestedWeek!==undefined&&requestedWeek>=metrics.dates.length&&<p className="source-note">
         Minggu {requestedWeek} berada di luar linimasa sekarang. Catatan tersimpan untuk minggu tersebut tersedia di Log Book pada tab Detail.
@@ -1050,10 +1052,10 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
       weekDate={timeline.currentDate} editable={logbookEditable} canCreate={(user.operationsPermissions?.create??legacyWritable)&&own(project)}
       historyEditable={(user.operationsPermissions?.update??legacyWritable)&&own(project)} deleteEditable={(user.operationsPermissions?.delete??legacyWritable)&&own(project)}
       logbook={logbook} userId={user.id} isAdmin={Boolean(user.workspaceAdmin||user.role==='SUPER_ADMIN')} operations={plan?.data} notify={notify} onWeekAdvanced={()=>setRequestedWeek(undefined)}/>}
-    {tab==='report'&&<section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3>
-      <label className="check"><input type="checkbox" checked={reportLayout.showLogo} onChange={e=>setReportLayout(previous=>({...previous,showLogo:e.target.checked}))}/> Tampilkan Logo</label>
-      {(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}
-    </section>}
+    {tab==='report'&&<UiCard layout="existing" className="panel padded document-field-card document-logo-card"><UiCardHeader as="h3" layout="existing">Logo Dokumen</UiCardHeader>
+      <UiCardContent layout="existing"><label className="check"><input data-slot="checkbox" type="checkbox" checked={reportLayout.showLogo} onChange={e=>setReportLayout(previous=>({...previous,showLogo:e.target.checked}))}/> Tampilkan Logo</label>
+      {(user.operationsPermissions?.update??legacyWritable)&&<SessionDocumentLogo scope="operations"/>}</UiCardContent>
+    </UiCard>}
     </TabWorkspace>:<Empty>Pilih proyek untuk membuka rencana.</Empty>}
     {archiveOpen&&<OperationsArchive plans={records} projects={allProjects}
       close={()=>setArchiveOpen(false)} open={item=>void openArchiveItem(item)}/>}
@@ -1063,10 +1065,10 @@ export function Operations({projects,allProjects=projects,user,notify,reportProj
     {frameConfirm&&<ConfirmDialog title={frameConfirm.title} object={frameConfirm.object} consequence={frameConfirm.consequence}
       confirmLabel={frameConfirm.label} danger deleteAction={frameConfirm.label.startsWith('Hapus')} onCancel={()=>respondToFrame(false)} onConfirm={()=>respondToFrame(true)}/>}
     {confirmImport&&<Dialog title="Impor Data" close={()=>setConfirmImport(false)} restoreFocus>
-      <div className="dialog-content"><p><strong>{selected?.detail.name||project}</strong></p><p>Unduh template Excel, isi data rencana, lalu unggah file .xlsx. Data WBS, linimasa, aktual, atau kendala dalam Excel dapat mengganti data proyek saat ini.</p>
+      <UiDialogContent className=""><p><strong>{selected?.detail.name||project}</strong></p><p>Unduh template Excel, isi data rencana, lalu unggah file .xlsx. Data WBS, linimasa, aktual, atau kendala dalam Excel dapat mengganti data proyek saat ini.</p>
         <Button className="button" disabled={!editorReady} onClick={()=>sendOperation('template')}><FormatIcon format="Excel"/> Unduh Template Excel</Button>
-      </div>
-      <div className="dialog-actions"><Button className="button" onClick={()=>setConfirmImport(false)}>Batal</Button><Button className="button primary" disabled={!editorReady} onClick={()=>{setConfirmImport(false);sendOperation('import')}}><FileUp size={16}/> Pilih File Excel</Button></div>
+      </UiDialogContent>
+      <UiDialogFooter className=""><Button className="button" onClick={()=>setConfirmImport(false)}>Batal</Button><Button className="button primary" disabled={!editorReady} onClick={()=>{setConfirmImport(false);sendOperation('import')}}><FileUp size={16}/> Pilih File Excel</Button></UiDialogFooter>
     </Dialog>}
     {confirmTemplate&&<ConfirmDialog
       title="Ganti rencana proyek" object={selected?.detail.name||project}
@@ -1119,10 +1121,10 @@ function Curve({metrics,select}:{metrics:Metrics;select:(week:number)=>void}){
   ] as const;
   const spi=plan[week]?actual[week]/plan[week]:0;
   const status=!plan[week]?'Rencana belum diatur':spi<.9?'Terlambat':spi>1.05?'Lebih cepat':'Sesuai jadwal';
-  return <section className="panel padded curve">
-    <div className="split curve-header"><h2>Kurva S</h2><SearchableSelect label="Minggu Kurva S" value={String(week)} emptyLabel="Pilih minggu" required searchable={false}
-      options={dates.map((date,i)=>({id:String(i),label:'W'+i+' · '+date}))} onChange={value=>select(Number(value))}/></div>
-    <div className="heading-actions curve-legend space-top">
+  return <UiCard layout="existing" className="panel padded curve">
+    <UiCardHeader as="div" layout="existing" className="split curve-header"><h2>Kurva S</h2><SearchableSelect label="Minggu Kurva S" value={String(week)} emptyLabel="Pilih minggu" required searchable={false}
+      options={dates.map((date,i)=>({id:String(i),label:'W'+i+' · '+date}))} onChange={value=>select(Number(value))}/></UiCardHeader>
+    <UiCardContent layout="existing"><div className="heading-actions curve-legend space-top">
       {series.map(({key,name,color})=><button key={key} aria-pressed={visible[key]} onClick={()=>setVisible({...visible,[key]:!visible[key]})} className={'chip '+(visible[key]?'filter-selected':'')} style={{borderColor:visible[key]?color:undefined}}>{name}</button>)}
     </div>
     <div className="curve-grid">
@@ -1141,7 +1143,7 @@ function Curve({metrics,select}:{metrics:Metrics;select:(week:number)=>void}){
         </svg>
       </div>
       <div className="curve-kpis"><Pill tone={!plan[week]?'amber':spi<.9?'red':'green'}>{status}</Pill><dl className="detail-grid"><div><dt>Rencana</dt><dd>{plan[week]}%</dd></div><div><dt>Aktual</dt><dd>{actual[week]}%</dd></div><div><dt>SPI</dt><dd>{plan[week]?spi.toFixed(3):'—'}</dd></div><div><dt>Kenaikan</dt><dd>{((actual[week]||0)-(actual[week-1]||0)).toFixed(2)} poin</dd></div></dl></div>
-    </div>
-  </section>;
+    </div></UiCardContent>
+  </UiCard>;
 }
 

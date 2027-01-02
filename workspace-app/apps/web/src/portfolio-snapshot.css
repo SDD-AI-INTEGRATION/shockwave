@@ -396,3 +396,143 @@
 /* Wrap category labels between words, not within Infrastructure or Development. */
 #admin-dashboard-projects .data-table.dashboard-compact-table td:is([data-column-id="pillar"],[data-column-id="subpillar"]){white-space:pre-line;word-break:normal;overflow-wrap:normal;hyphens:none;}
 #admin-dashboard-projects .data-table.dashboard-compact-table td:is([data-column-id="start"],[data-column-id="end"]){white-space:nowrap;word-break:normal;overflow-wrap:normal;}
+
+/* Compact page heading; no decorative panel or navy hero in either theme. */
+.content-dashboard .admin-dashboard-hero{min-height:0;padding:0;background:none;border:0;border-radius:0;color:var(--ink);box-shadow:none}
+.content-dashboard .admin-dashboard-hero h1{color:var(--ink);font-size:var(--type-title);line-height:1.3;margin:0;font-weight:600;letter-spacing:-.035em}
+
+/* Card structure keeps the existing chart and data geometry. */
+.admin-dashboard-distribution>[data-slot="card-header"]{margin-block-end:0}
+.admin-dashboard-potential[data-slot="card"]{border-top:1px solid var(--line)}
+.admin-dashboard-potential [data-slot="card-header"]{margin-block-end:var(--space-1)}
+.admin-dashboard-potential [data-slot="card-footer"]{margin-block-start:var(--space-1)}
+.admin-dashboard-metrics [data-slot="card-content"] dl{margin-block-start:0}
+.portfolio-target-panel>[data-slot="card-header"]{margin-block-end:var(--space-1)}
+
+.admin-dashboard-metrics[data-slot="card"]>[data-slot="card-header"]{margin-block-end:var(--space-2)}
+.portfolio-target-heading[data-slot="card-header"]{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--space-1) var(--space-3)}
+
+/* Recharts owns the plot; original readable labels and drill controls are retained. */
+.admin-dashboard-ring{position:relative;display:block;aspect-ratio:1;background:transparent;border:0}
+.admin-dashboard-ring>span{position:absolute;inset:12%;width:76%;height:76%;background:transparent;pointer-events:none;z-index:1}
+.restyle-donut{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.restyle-donut.interactive{pointer-events:auto}
+.restyle-chart-tooltip{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;box-shadow:var(--elevation-popover);display:grid;gap:4px;font-size:12px}
+.restyle-chart-tooltip span{width:auto!important;aspect-ratio:auto!important;padding:0!important;border-radius:0!important;background:none!important}
+.dashboard-risk-donut{aspect-ratio:1}
+.dashboard-risk-pie{position:relative;z-index:1}
+.dashboard-risk-sector:focus-visible{stroke:var(--focus)!important;stroke-width:2px;outline:none}
+.dashboard-risk-center{pointer-events:none;z-index:2}
+.collection-risk-ring{position:relative;aspect-ratio:1}
+.collection-risk-ring-label{z-index:1;pointer-events:none}
+.portfolio-month-column .restyle-plot-bar{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.portfolio-month-annotation{z-index:1}
+.portfolio-track>.restyle-plot-bar{display:block;width:100%;height:100%;background:none}
+.portfolio-operational-bar>.restyle-stack-bar{display:block;width:100%;height:100%;background:none}
+.portfolio-target-track{position:relative;--restyle-quarter-1:#e6eeff;--restyle-quarter-2:#bbd2f6;--restyle-quarter-3:#4279cf;--restyle-quarter-4:#225ac8}
+.content-dashboard .portfolio-target-track{--restyle-quarter-1:color-mix(in srgb,var(--focus) 18%,var(--panel));--restyle-quarter-2:color-mix(in srgb,var(--focus) 38%,var(--panel));--restyle-quarter-3:color-mix(in srgb,var(--focus) 70%,#102035);--restyle-quarter-4:color-mix(in srgb,var(--focus) 48%,#102035)}
+.portfolio-target-track>.restyle-stack-bar{position:absolute;inset:0;width:100%;height:100%;padding:0;background:none;pointer-events:none}
+.portfolio-target-track>span:not(.restyle-stack-bar){position:relative;background:transparent;z-index:1}
+
+.restyle-plot-bar,.restyle-stack-bar{display:block;width:100%;height:100%;min-width:0;pointer-events:none}
+
+/* Dashboard KPI tiles: violet / blue / cyan from the ShockWave login palette.
+   Keep the existing summary and drill-down DOM; artwork is paint-only. */
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) {
+  --kpi-violet:#6b4ce6;
+  --kpi-blue:#2563eb;
+  --kpi-cyan:#0891b2;
+}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div,
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div {
+  --kpi-hue:var(--kpi-violet);
+  --kpi-bg-a:color-mix(in srgb,var(--kpi-hue) 76%,#140b32);
+  --kpi-bg-b:color-mix(in srgb,var(--kpi-hue) 70%,#16152c);
+  --kpi-ink:#fff;
+  --kpi-muted:#fff;
+  --kpi-art:rgb(255 255 255 / .09);
+  display:grid;align-content:space-between;min-width:0;
+  min-height:102px;padding:var(--space-3);
+  border:1px solid transparent;border-radius:var(--radius-md,8px);
+  color:var(--kpi-ink);
+  background:
+    radial-gradient(circle at 105% -38%,transparent 0 40%,var(--kpi-art) 40.4% 60%,transparent 60.4%),
+    radial-gradient(circle at 104% -30%,var(--kpi-art) 0 38%,transparent 38.4%),
+    linear-gradient(135deg,var(--kpi-bg-a),var(--kpi-bg-b));
+}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div:nth-child(2),
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div:nth-child(2) {--kpi-hue:var(--kpi-blue)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div:nth-child(3) {--kpi-hue:var(--kpi-cyan)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div:nth-child(4),
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div:nth-child(2){
+  --kpi-bg-a:color-mix(in srgb,var(--kpi-hue) 11%,var(--panel));
+  --kpi-bg-b:color-mix(in srgb,var(--kpi-hue) 19%,var(--panel));
+  --kpi-ink:var(--ink);--kpi-muted:var(--text);
+  --kpi-art:color-mix(in srgb,var(--kpi-hue) 10%,transparent);
+  border-color:color-mix(in srgb,var(--kpi-hue) 24%,var(--line));
+}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div:first-child{--kpi-hue:var(--kpi-violet)}
+:root[data-theme=dark] :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div,
+:root[data-theme=dark] :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div{
+  --kpi-bg-a:color-mix(in srgb,var(--kpi-hue) 36%,#111113);
+  --kpi-bg-b:color-mix(in srgb,var(--kpi-hue) 20%,#111113);
+  --kpi-ink:#fafafa;--kpi-muted:#e4e4e7;
+  --kpi-art:rgb(255 255 255 / .045);
+  border-color:color-mix(in srgb,var(--kpi-hue) 35%,#27272a);
+}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl{gap:var(--space-3)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential[data-slot="card"]{gap:var(--space-3);border-top:1px solid var(--line)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div+div{padding:var(--space-3);border-inline-start:1px solid color-mix(in srgb,var(--kpi-hue) 24%,var(--line));border-top-width:1px}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dt{align-items:flex-start;min-height:2.5em;line-height:1.35;color:var(--kpi-muted)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dt svg{color:inherit;flex:none;margin-top:1px}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dd,
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential strong,
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential .admin-dashboard-value{color:var(--kpi-ink)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential h3,
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential small,
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential [data-slot="card-footer"]{color:var(--kpi-muted)}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential .admin-dashboard-value:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+:is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential .admin-dashboard-value[aria-pressed="true"]{text-decoration-thickness:2px}
+@container workspace (max-width:570px){
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div,
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div{min-height:94px}
+}
+@media print {
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-metrics dl>div,
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) .admin-dashboard-potential>div{background:#fff;color:#000;--kpi-ink:#000;--kpi-muted:#000;border-color:#ccc}
+}
+
+/* A restrained, pointer-only lift; no fake navigation or motion on touch. */
+@media (hover:hover) and (pointer:fine) {
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) :is(.admin-dashboard-metrics dl>div,.admin-dashboard-potential>div,.admin-dashboard-distribution,.admin-dashboard-pillar-detail,.portfolio-operational,.portfolio-target-panel){
+    transition:transform 180ms ease-out,box-shadow 180ms ease-out;
+  }
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) :is(.admin-dashboard-metrics dl>div,.admin-dashboard-potential>div,.admin-dashboard-distribution,.admin-dashboard-pillar-detail,.portfolio-operational,.portfolio-target-panel):hover{
+    transform:translateY(-3px);box-shadow:0 8px 20px rgb(24 24 27 / .13);
+  }
+  :root[data-theme=dark] :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) :is(.admin-dashboard-metrics dl>div,.admin-dashboard-potential>div,.admin-dashboard-distribution,.admin-dashboard-pillar-detail,.portfolio-operational,.portfolio-target-panel):hover{
+    box-shadow:0 8px 20px rgb(0 0 0 / .38);
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) :is(.admin-dashboard-metrics dl>div,.admin-dashboard-potential>div,.admin-dashboard-distribution,.admin-dashboard-pillar-detail,.portfolio-operational,.portfolio-target-panel){transition:none}
+  :is(.content-dashboard,.admin-dashboard,.scoped-operational-dashboard) :is(.admin-dashboard-metrics dl>div,.admin-dashboard-potential>div,.admin-dashboard-distribution,.admin-dashboard-pillar-detail,.portfolio-operational,.portfolio-target-panel):hover{transform:none}
+}
+/* A grouped analytic list inspired by Sneat without changing the table semantics. */
+.pillar-detail-visual .pillar-detail-group{--pillar-card-color:#6b4ce6}
+.pillar-detail-visual .pillar-detail-group[data-pillar-palette="1"]{--pillar-card-color:#2563eb}
+.pillar-detail-visual .pillar-detail-group[data-pillar-palette="2"]{--pillar-card-color:#0891b2}
+.pillar-detail-visual .admin-dashboard-detail-scroll table{border-collapse:separate;border-spacing:0 6px}
+.pillar-detail-visual .pillar-detail-group>tr:first-child{background:color-mix(in srgb,var(--pillar-card-color) 10%,var(--panel))}
+.pillar-detail-visual .pillar-detail-group>tr:first-child th{border-inline-start:3px solid var(--pillar-card-color);border-start-start-radius:6px;border-end-start-radius:6px}
+.pillar-detail-visual .pillar-detail-group>tr:first-child td:last-child{border-start-end-radius:6px;border-end-end-radius:6px}
+.pillar-detail-visual .pillar-detail-group>tr:first-child :is(th,td){border-bottom:0;padding-block:12px}
+.pillar-detail-visual .pillar-detail-group>tr:first-child .admin-dashboard-pillar-toggle svg{color:var(--pillar-card-color);flex:none}
+.pillar-detail-visual .pillar-metric-cell{min-width:100px;text-align:end;font-variant-numeric:tabular-nums;vertical-align:middle}
+.pillar-detail-visual .pillar-metric-cell .admin-dashboard-value{text-align:end}
+.pillar-detail-visual .pillar-metric-track{display:block;width:100%;max-width:132px;margin:4px 0 0 auto;height:4px;background:color-mix(in srgb,var(--pillar-card-color) 16%,var(--panel));border-radius:99px}
+.pillar-detail-visual .pillar-metric-track>span{height:100%;display:block;background:var(--pillar-card-color);border-radius:inherit}
+.pillar-detail-visual .admin-dashboard-subpillar th{padding-inline-start:36px}
+.pillar-detail-visual tfoot td{text-align:end;font-variant-numeric:tabular-nums}
+:root[data-theme=dark] .pillar-detail-visual .pillar-detail-group>tr:first-child .admin-dashboard-pillar-toggle svg{color:color-mix(in srgb,var(--pillar-card-color) 55%,white)}
+@media(hover:hover) and (pointer:fine){.pillar-detail-visual .pillar-detail-group>tr:first-child:hover{background:color-mix(in srgb,var(--pillar-card-color) 16%,var(--panel))}}

@@ -1,3 +1,4 @@
+import {DialogContent as UiDialogContent,Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Signature } from './signature';
 import { lessonAnswers, lessonCounts, lessonDataSchema, lessonDateValid, lessonDateLabel, lessonFinalErrors, lessonSeed, lessonToday,
@@ -91,7 +92,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
 
   function renderArchive(openRecord:(id:string)=>void){
     return archiveOpen&&<Dialog title="Arsip dokumen" restoreFocus close={()=>{if(!request.current)setArchiveOpen(false)}}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         {!busy&&!error&&<SettingsSearch label="Cari arsip Lesson Learned" placeholder="Cari proyek, penyusun, tanggal, atau status"
           value={query} change={setQuery} count={records.length} total={allRecords.length}/>}
         {busy||error?<LoadingArea message={busy||'Memuat arsip dokumen…'} error={error} retry={()=>void load()}/>:
@@ -103,7 +104,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
             {canDelete&&<Button type="button" className="icon-button danger-text" aria-label={'Hapus '+(row.projectName||'dokumen Lesson Learned')}
               onClick={()=>{setRemoveError('');setRemove(row)}}><NavIcon name="trash"/></Button>}
           </div>):<Empty>{allRecords.length?'Dokumen Lesson Learned tidak ditemukan.':'Belum ada dokumen tersimpan.'}</Empty>}
-      </div>
+      </UiDialogContent>
     </Dialog>;
   }
 
@@ -111,7 +112,7 @@ export function LessonLearned({user,notify}:{user:User;notify:(message:string)=>
     {editor&&index?<LessonEditor key={editor.id} first={editor} projects={index.projects} user={user}
       notify={notify} archive={showArchive} archiveCount={index.records.length} onSaved={saved=>setIndex(previous=>previous&&{...previous,records:[{id:saved.id,status:saved.status,updatedAt:saved.updatedAt,finalizedAt:saved.finalizedAt,projectId:saved.data.projectId,projectName:saved.data.projectName,preparedByName:saved.data.preparedByName,documentDate:saved.data.documentDate,number:saved.data.number},...previous.records.filter(row=>row.id!==saved.id)]})} createNew={start} renderArchive={renderArchive} openArchived={id=>void open(id)}/>:
       <section className="lesson-module">
-        <Heading title="Lesson Learned" description="Susun checklist dan catat pembelajaran dari pelaksanaan proyek." actions={<>
+        <Heading title="Lesson Learned" actions={<>
           <Button className="button" disabled={Boolean(busy)} onClick={showArchive}><FolderOpen size={16} aria-hidden="true"/> Arsip dokumen {index?'('+index.records.length+')':''}</Button>
           {canCreate(user)&&<Button className="button primary" disabled={!index?.projects.length||Boolean(busy)} onClick={start}>
             <RotateCcw size={16} aria-hidden="true"/> Lesson Learned Baru
@@ -359,7 +360,7 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
     </div>}
     <DocumentWorkspace userId={user.id} className="lesson-workspace" preview={
       <DocumentPreview paper={paper} toolbar={<><Pill tone={record?.status==='FINAL'?'green':'neutral'}>{record?statusLabel(record.status):'Draf baru'}</Pill>
-        <label className="check"><input type="checkbox" checked={showDocumentLogo}
+        <label className="check"><input data-slot="checkbox" type="checkbox" checked={showDocumentLogo}
           onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan logo</label>
         {!readonly&&<span className="muted">{ready?'Siap terbit':counts.answered+'/'+counts.total+' terjawab'+(numberMissing?' · Nomor belum lengkap':regularIssues.length?' · '+regularIssues.length+' isian belum lengkap':'')}</span>}</>}
         actions={<><DownloadMenu available={['Word','Excel','PDF']} disabled={!canOutput} busy={exporting} download={format=>void output(format)}/>
@@ -368,17 +369,17 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
       </DocumentPreview>
     }>
       <div className="lesson-editor document-editor-cards">
-        <section className="panel padded document-field-card">
-          <h3 ref={title} tabIndex={-1}>Informasi Dokumen</h3>
-          <fieldset disabled={controlsDisabled} className="field-grid clean-fieldset assignment-fields">
+        <UiCard layout="existing" className="panel padded document-field-card">
+          <UiCardHeader as="h3" layout="existing" ref={title} tabIndex={-1}>Informasi Dokumen</UiCardHeader>
+          <UiCardContent layout="existing"><fieldset disabled={controlsDisabled} className="field-grid clean-fieldset assignment-fields">
             <FormField label="Penomoran"><Select searchable searchLabel="Penomoran" placeholder="Pilih penomoran" value={data.numberMode??'Otomatis'} onChange={event=>patch({numberMode:event.currentTarget.value as 'Otomatis'|'Manual',...(event.currentTarget.value==='Otomatis'?{number:''}:{})})}><option>Otomatis</option><option>Manual</option></Select></FormField>
             {data.numberMode==='Manual'&&<FormField label="Nomor dokumen" required><TextInput id="ll-number" value={data.number??''} maxLength={160} placeholder="Isi nomor dokumen" aria-required="true" onChange={event=>patch({number:event.target.value})}/></FormField>}
             <FormField label="Tempat" className={data.numberMode==='Manual'?'span-full':''}><TextInput id="ll-place" value={data.place??''} maxLength={160} placeholder="Isi tempat" onChange={event=>patch({place:event.target.value})}/></FormField>
             <FormField label="Tanggal dokumen" required className="span-full"><DateInput id="ll-document-date" key={fieldEpoch} label="Tanggal dokumen" value={data.documentDate} aria-required="true"
                 onValue={documentDate=>patch({documentDate})} onInvalidDraft={setDateInvalid}/></FormField>
-          </fieldset>
-        </section>
-        <section className="card lesson-card document-field-card"><h3>Informasi Proyek</h3><div className="lesson-identity-grid"><div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
+          </fieldset></UiCardContent>
+        </UiCard>
+        <UiCard layout="existing" className="card lesson-card document-field-card"><UiCardHeader as="h3" layout="existing">Informasi Proyek</UiCardHeader><UiCardContent layout="existing"><div className="lesson-identity-grid"><div className="lesson-span"><FieldLabel label="Proyek terkait" required/>
               <SearchableSelect id="ll-project" label="Proyek terkait" options={projects.map(project=>({id:project.id,label:project.name,keywords:[project.id,project.pm].join(' ')}))}
                 value={data.projectId} legacyLabel={data.projectName} emptyLabel="Pilih proyek" required disabled={controlsDisabled} onChange={chooseProject}/>
             </div>
@@ -391,14 +392,14 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
                 onChange={event=>patch({[key]:event.target.value})}/>
             </label>)}
             {managerOnly&&data.projectId&&!data.projectManagerName&&<p className="muted lesson-span">Project Manager belum ditetapkan pada data master proyek.</p>}
-            </div></section>
-        <section className="card lesson-card document-field-card" id="ll-checklist" tabIndex={-1}>
-          <div className="split lesson-checklist-title">
+            </div></UiCardContent></UiCard>
+        <UiCard layout="existing" className="card lesson-card document-field-card" id="ll-checklist" tabIndex={-1}>
+          <UiCardHeader as="div" layout="existing" className="split lesson-checklist-title">
             <h3>Checklist</h3>
             {!readonly&&<Button type="button" className="icon-button" disabled={controlsDisabled} aria-pressed={structure} aria-label={structure?'Selesai edit struktur':'Edit struktur checklist'} title={structure?'Selesai edit struktur':'Edit struktur checklist'}
               onClick={()=>setStructure(value=>!value)}><Pencil size={15} aria-hidden="true"/></Button>}
-          </div>
-          <div className="lesson-counts"><strong>{counts.answered} dari {counts.total} terjawab</strong>
+          </UiCardHeader>
+          <UiCardContent layout="existing"><div className="lesson-counts"><strong>{counts.answered} dari {counts.total} terjawab</strong>
             {!readonly&&counts.unanswered>0&&<Button className="table-link" onClick={()=>jumpToAnswer()}>Ke pertanyaan belum terisi</Button>}
           </div>
           <Meter value={counts.progress*100}/>
@@ -438,7 +439,7 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
                         <fieldset className="lesson-answer-options" disabled={controlsDisabled} aria-describedby={promptId}>
                           <legend><FieldLabel label={'Jawaban pertanyaan '+number} required/></legend>
                           {lessonAnswers.map(([answer],index)=><label className="lesson-answer-option" key={answer} data-choice={answer} title={answerLabels[answer]}>
-                            <input type="radio" id={index===0?'ll-answer-'+item.id:undefined} name={'ll-answer-'+item.id}
+                            <input data-slot="radio" type="radio" id={index===0?'ll-answer-'+item.id:undefined} name={'ll-answer-'+item.id}
                               aria-label={answerLabels[answer]} required={index===0} checked={item.answer===answer} onChange={()=>question(value.id,item.id,{answer})}/>
                             <span aria-hidden="true">{answerSymbols[answer]}</span>
                           </label>)}
@@ -463,20 +464,20 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
               </div>
             </section>;
           })}
-          {structure&&!readonly&&<Button id="ll-add-category" className="button record-add" disabled={controlsDisabled||data.categories.length>=100} onClick={addCategory}><Plus size={16} aria-hidden="true"/> Tambah kategori</Button>}
-        </section>
-        <section className="card lesson-card document-field-card">
-          <h3><label htmlFor="ll-description">Deskripsi Lesson Learned</label></h3>
-          <Textarea id="ll-description" grow="paragraph" placeholder="Tuliskan pembelajaran dari pelaksanaan proyek." value={data.description}
-            maxLength={24000} readOnly={controlsDisabled} onChange={event=>patch({description:event.target.value})}/>
-        </section>
-      {!readonly&&<section className="card lesson-card document-field-card"><h3>Penandatanganan</h3><div className="signature-grid">
+          {structure&&!readonly&&<Button id="ll-add-category" className="button record-add" disabled={controlsDisabled||data.categories.length>=100} onClick={addCategory}><Plus size={16} aria-hidden="true"/> Tambah kategori</Button>}</UiCardContent>
+        </UiCard>
+        <UiCard layout="existing" className="card lesson-card document-field-card">
+          <UiCardHeader as="h3" layout="existing"><label htmlFor="ll-description">Deskripsi Lesson Learned</label></UiCardHeader>
+          <UiCardContent layout="existing"><Textarea id="ll-description" grow="paragraph" placeholder="Tuliskan pembelajaran dari pelaksanaan proyek." value={data.description}
+            maxLength={24000} readOnly={controlsDisabled} onChange={event=>patch({description:event.target.value})}/></UiCardContent>
+        </UiCard>
+      {!readonly&&<UiCard layout="existing" className="card lesson-card document-field-card"><UiCardHeader as="h3" layout="existing">Penandatanganan</UiCardHeader><UiCardContent layout="existing"><div className="signature-grid">
         {(managerOnly?([['manager','Project Manager']] as const):([['prepared','Penyusun'],['manager','Project Manager']] as const)).map(([key,label])=><Signature key={key} label={label}
           disabled={controlsDisabled||managerOnly&&!data.projectManagerName} value={data.signatures?.[key]??''} change={value=>changeSignature(key,value)}/>)}
-      </div></section>}
-        <section className="panel padded document-field-card document-logo-card"><h3>Logo Dokumen</h3><label className="check"><input type="checkbox" checked={showDocumentLogo} onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan Logo</label>{!readonly&&(!record||managerOnly)&&!user.demo&&(user.lessonPermissions?.update??user.role!=='VIEWER')&&<SessionDocumentLogo scope="lesson-learned" disabled={controlsDisabled}/>}</section>
-        {!readonly&&<section className="card lesson-card document-field-card">
-          <div id="ll-readiness" className="lesson-readiness" tabIndex={-1} aria-live="polite">
+      </div></UiCardContent></UiCard>}
+        <UiCard layout="existing" className="panel padded document-field-card document-logo-card"><UiCardHeader as="h3" layout="existing">Logo Dokumen</UiCardHeader><UiCardContent layout="existing"><label className="check"><input data-slot="checkbox" type="checkbox" checked={showDocumentLogo} onChange={event=>readonly?setLogoPreviewOverride(event.target.checked):patch({layout:{font:data.layout?.font??'Arial',size:data.layout?.size??11,margin:25.4,showLogo:event.target.checked}})}/> Tampilkan Logo</label>{!readonly&&(!record||managerOnly)&&!user.demo&&(user.lessonPermissions?.update??user.role!=='VIEWER')&&<SessionDocumentLogo scope="lesson-learned" disabled={controlsDisabled}/>}</UiCardContent></UiCard>
+        {!readonly&&<UiCard layout="existing" className="card lesson-card document-field-card">
+          <UiCardContent layout="existing"><div id="ll-readiness" className="lesson-readiness" tabIndex={-1} aria-live="polite">
             <h3>Kesiapan terbit</h3>
             {ready?<Pill tone="green">Siap terbit</Pill>:<ul>
               {regularIssues.map(issue=><li key={issue.id}><Button className="table-link" onClick={()=>focus(issue.id)}>{issue.label}</Button></li>)}
@@ -485,8 +486,8 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
               {invalidStructure&&<li><Button className="table-link" onClick={()=>{setStructure(true);focus('ll-checklist')}}>Periksa nama kategori dan teks pertanyaan</Button></li>}
               {pendingReviews&&<li><Button className="table-link" onClick={()=>jumpToAnswer(true)}>Tinjau jawaban yang redaksinya berubah</Button></li>}
             </ul>}
-          </div>
-        </section>}
+          </div></UiCardContent>
+        </UiCard>}
       </div>
       {!readonly&&<DocumentEditorFooter status={<span role="status">{error?'Belum tersimpan':saving||(!data.projectId?'Pilih proyek untuk menyimpan':ready?'Siap terbit':dirty?'Perubahan belum disimpan':record?'Draf tersimpan':'Draf baru')}</span>}>
         <Button className="button" pending={saving==='Menyimpan…'?saving:undefined}
@@ -509,8 +510,8 @@ function LessonEditor({first,projects,user,notify,archive,archiveCount,onSaved,c
         {record&&<p className="lesson-project-copy-note">Perubahan akan disiapkan sebagai draf baru yang belum disimpan. Tekan Simpan draf setelah mengganti proyek. Draf lama tetap di arsip.</p>}
         <p className="muted">Nama proyek dan Project Manager mengikuti data proyek tujuan: {projectChange.pm||'belum ditetapkan'}. </p>
       </div>
-      <div className="dialog-actions"><Button className="button" onClick={()=>setProjectChange(undefined)}>Batal</Button>
-        <Button className="button primary" onClick={confirmProjectChange}>{record?'Lanjutkan sebagai draf baru':'Ganti proyek'}</Button></div>
+      <UiDialogFooter className=""><Button className="button" onClick={()=>setProjectChange(undefined)}>Batal</Button>
+        <Button className="button primary" onClick={confirmProjectChange}>{record?'Lanjutkan sebagai draf baru':'Ganti proyek'}</Button></UiDialogFooter>
     </Dialog>}
     {confirmation&&<ConfirmDialog title={confirmation.title} object={confirmation.object} consequence={confirmation.consequence}
       confirmLabel={confirmation.label} cancelLabel="Batal" danger={confirmation.danger} deleteAction={confirmation.danger}

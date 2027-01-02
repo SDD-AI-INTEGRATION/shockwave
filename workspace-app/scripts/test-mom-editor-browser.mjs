@@ -19,6 +19,7 @@ try{
     const request=route.request(),url=new URL(request.url());
     if(['/api/v1/documents/assignment','/api/v1/document-directory'].includes(url.pathname)&&request.method()==='GET')return route.fulfill({json:[]});
     if(url.pathname==='/api/v1/documents/mom'&&request.method()==='GET')return route.fulfill({json:[...records.values()]});
+    if(url.pathname.startsWith('/api/v1/documents/mom/')&&request.method()==='GET'){const record=records.get(url.pathname.split('/').at(-1));return record?route.fulfill({json:record}):route.fulfill({status:404,json:{message:'Synthetic record not found'}});}
     if(url.pathname.startsWith('/api/v1/documents/mom/')&&request.method()==='PUT'){
       const payload=request.postDataJSON();writes.push(structuredClone(payload));
       const id=url.pathname.split('/').at(-1);
@@ -149,6 +150,7 @@ try{
   assert.equal(writes.length,2,'Discard does not save');
   await page.getByRole('button',{name:/Arsip dokumen/}).click();
   await page.getByRole('dialog',{name:'Arsip dokumen'}).getByRole('button',{name:/Synthetic authorized/}).click();
+  await page.waitForFunction(()=>document.querySelector('[placeholder="Tinjauan progres proyek mingguan"]')?.value==='QA general meeting purpose');
   assert.equal(await editor.getByPlaceholder('Tinjauan progres proyek mingguan').inputValue(),'QA general meeting purpose');
   assert.equal(writes.length,2,'Opening saved history does not save');
   // Fully populated historical draft: every meaningful existing input field,

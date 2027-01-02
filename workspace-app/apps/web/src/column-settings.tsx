@@ -1,3 +1,4 @@
+import {DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import {useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,GripVertical,Settings2} from 'lucide-react';
 import {months} from '../../../packages/shared/corporate-target';
@@ -92,7 +93,7 @@ export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[
       <Settings2 size={16} aria-hidden="true"/> Atur kolom <span className="muted">{visible.length}/{columns.length}</span>
     </Button>
     {draft&&<Dialog title="Atur kolom Data proyek" className="project-table-column-dialog" restoreFocus close={()=>setDraft(null)}>
-      <div className="dialog-content project-table-column-content">
+      <UiDialogContent className="project-table-column-content">
         <label>Cari kolom <TextInput type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Kontrak, PM, Januari…"/></label>
         <div className="project-table-column-buttons">
           <Button type="button" className="button" onClick={()=>setDraft([...selected,...all])}>Pilih semua</Button>
@@ -101,7 +102,7 @@ export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[
         </div>
         <div className="project-table-column-grid">
           <section aria-label="Pilih kolom"><h3>Pilih kolom</h3><div className="project-table-column-list">
-            {matching.map(({id,label})=><label key={id}><input type="checkbox" checked={selected.includes(id)} disabled={required.includes(id)} onChange={event=>change(id,event.target.checked)}/>{label}</label>)}
+            {matching.map(({id,label})=><label key={id}><input data-slot="checkbox" type="checkbox" checked={selected.includes(id)} disabled={required.includes(id)} onChange={event=>change(id,event.target.checked)}/>{label}</label>)}
             {!matching.length&&<p className="muted">Tidak ada kolom yang cocok.</p>}
           </div></section>
           <section aria-label="Urutan kolom"><h3>Urutan kolom</h3><div className="project-table-column-list">
@@ -124,10 +125,10 @@ export function useOrderedColumnSettings<T>(columns:Column<T>[],required:string[
             })}
           </div></section>
         </div>
-      </div>
-      <div className="dialog-actions"><span className="muted" role="status">{selected.length} kolom dipilih</span>
+      </UiDialogContent>
+      <UiDialogFooter className=""><span className="muted" role="status">{selected.length} kolom dipilih</span>
         <Button type="button" className="button" onClick={()=>setDraft(null)}>Batal</Button>
-        <Button type="button" className="button primary" onClick={()=>{apply(selected);setDraft(null)}}>Terapkan</Button></div>
+        <Button type="button" className="button primary" onClick={()=>{apply(selected);setDraft(null)}}>Terapkan</Button></UiDialogFooter>
     </Dialog>}
   </>};
 }

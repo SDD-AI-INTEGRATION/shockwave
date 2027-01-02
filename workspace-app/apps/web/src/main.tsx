@@ -1,3 +1,5 @@
+import {DialogContent as UiDialogContent} from './restyle-components';
+import {Button as UiButton} from './ui';
 import './csp-runtime';
 import { defaultDocumentBranding, type DocumentBranding, type DocumentLogoMenu } from '../../../packages/shared/document-branding';
 import { DocumentBrandingContext } from './document-branding';
@@ -292,7 +294,7 @@ function App() {
       const resolved=theme==='system'?(os.matches?'dark':'light'):theme;
       dataset.theme=resolved;
       dataset.accent=accent;
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content',resolved==='dark'?'#111528':'#f6f7fb');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content',resolved==='dark'?'#09090b':'#fafafa');
     };
     apply();
     if(theme!=='system')return;
@@ -379,7 +381,7 @@ function App() {
       if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
     }}>
       <button className="brand" onClick={()=>navigate('dashboard')} title="Shockwave PMO"><img src="/brand/shockwave-mark.png" alt=""/><span><strong>Shockwave</strong><small>SDD Project Management Office</small></span></button>
-      <button className="icon-button mobile-close" ref={menuClose} onClick={closeMobile} aria-label="Tutup navigasi"><X size={19}/></button>
+      <UiButton className="icon-button mobile-close" ref={menuClose} onClick={closeMobile} aria-label="Tutup navigasi"><X size={19}/></UiButton>
       <nav>{visibleNavigation.map(group=><div className="nav-group" key={group.group}><div className="nav-group-title">{group.group}</div>{group.items.filter(item=>item.id!=='assignment'||user.role!=='NOTULIS').map(item=><button aria-label={item.label} key={item.id} onPointerEnter={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,item.id==='meetings'&&draftBadge?.count?draftBadge.count+' proyek belum ditinjau · Draf '+dateLabel(draftBadge.date,'short'):item.label)} onBlur={()=>setRailHint(undefined)} onClick={()=>{setRailHint(undefined);navigate(item.id)}} className="nav-item" aria-current={currentPage===item.id?'page':undefined}><NavIcon name={item.id}/><span className="nav-label">{item.label}</span>{item.id==='meetings'&&draftBadge&&draftBadge.count>0&&<b className="nav-count" title={draftBadge.count+' proyek belum ditinjau pada draf '+dateLabel(draftBadge.date)}>{draftBadge.count}</b>}</button>)}</div>)}</nav>
       <div className="rail-bottom">
         <button className="nav-item" onClick={()=>navigate('account')} aria-current={['account','projects'].includes(currentPage)?'page':undefined} aria-label="Pengaturan" onPointerEnter={e=>showRailHint(e.currentTarget,'Pengaturan')} onPointerLeave={()=>setRailHint(undefined)} onFocus={e=>showRailHint(e.currentTarget,'Pengaturan')} onBlur={()=>setRailHint(undefined)}><NavIcon name="settings"/><span className="nav-label">Pengaturan</span></button>
@@ -398,21 +400,21 @@ function App() {
     </aside>
     {railHint&&collapsed&&!mobile&&<span className="rail-hint" aria-hidden="true" style={{top:railHint.top,left:railHint.left}}>{railHint.text}</span>}
     <div className="app-main">
-      <header className="topbar">
+      <header className="topbar sw:flex sw:items-center sw:justify-between">
         <div className="topbar-leading">
-          <button className="icon-button mobile-toggle" ref={menuTrigger} onClick={()=>{setRailHint(undefined);setMobile(true)}}
-            aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded={mobile}><NavIcon name="menu"/></button>
-        <button className="icon-button rail-toggle" onClick={toggleRail} title={railToggleLabel} aria-label={railToggleLabel}
+          <UiButton className="icon-button mobile-toggle" ref={menuTrigger} onClick={()=>{setRailHint(undefined);setMobile(true)}}
+            aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded={mobile}><NavIcon name="menu"/></UiButton>
+        <UiButton className="icon-button rail-toggle" onClick={toggleRail} title={railToggleLabel} aria-label={railToggleLabel}
           aria-expanded={!collapsed} aria-controls="primary-navigation">
           <svg className="rail-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false">
             <path d="M14 21H10C6.23 21 4.34 21 3.17 19.83 2 18.66 2 16.77 2 13V11C2 7.23 2 5.34 3.17 4.17 4.34 3 6.23 3 10 3H14C17.77 3 19.66 3 20.83 4.17 22 5.34 22 7.23 22 11V13C22 16.77 22 18.66 20.83 19.83 19.66 21 17.77 21 14 21ZM9 21V3"/>
             <path strokeLinejoin="round" d={collapsed?'m14.21 9 2.57 3-2.57 3':'m16.78 9-2.57 3 2.57 3'}/>
           </svg>
-        </button>
+        </UiButton>
           <div className="topbar-context" ref={setBackTarget}/>
         </div>
-        <div className="topbar-actions">
+        <div className="topbar-actions sw:flex sw:items-center sw:gap-3">
           <button className="global-search" aria-label="Cari proyek atau halaman" onClick={()=>setSearch(true)}><NavIcon name="search"/><span>Cari proyek atau halaman</span><kbd>Ctrl K</kbd></button>{available('assistant')&&<Button className="button assistant-button" data-sweep-paused={!ready||showAssistant?'true':undefined} aria-label="Tanya AI" aria-expanded={showAssistant} aria-controls={showAssistant?'assistant-workspace':undefined} ref={assistantTrigger} onClick={()=>setAssistant(value=>!value)}><AssistantSpark/><span>Tanya AI</span></Button>}</div>
       </header>
       <ShellBackTarget.Provider value={backTarget}><main key={currentPage==='projects'?'account':currentPage} className={'content content-'+currentPage+(ready?' motion-page':'')}>
@@ -466,7 +468,7 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
     (results[to]??field.current)?.focus();
   }
   return <Dialog title="Cari proyek atau halaman" close={close} restoreFocus initialFocus={field} className="global-search-dialog">
-    <div className="dialog-content command-search" onKeyDown={move}>
+    <UiDialogContent className="command-search" onKeyDown={move}>
       <label className="search-box"><Search size={18} aria-hidden="true"/>
         <TextInput ref={field} aria-label="Cari proyek atau halaman" placeholder="Cari proyek…" value={query} onChange={e=>{setQuery(e.target.value);setResultPage(1)}}/>
       </label>
@@ -477,9 +479,9 @@ function GlobalSearch({projects, close, choose, available}: {projects:ProjectRow
       {menuPage.length>0&&<div className="command-results"><small>Halaman</small>{menuPage.map(p=><button type="button" key={p.id} onClick={()=>choose(p.id)}>
         <NavIcon name={p.id}/><span className="command-label"><strong>{p.label}</strong></span><ChevronRight size={16} aria-hidden="true"/>
       </button>)}</div>}
-      {results.length>10&&<div className="heading-actions command-pagination" aria-label="Halaman hasil pencarian"><button type="button" className="button" disabled={currentPage===1} onClick={()=>setResultPage(currentPage-1)}>Sebelumnya</button><span aria-live="polite">Halaman {currentPage} / {pageCount} · {results.length} hasil</span><button type="button" className="button" disabled={currentPage===pageCount} onClick={()=>setResultPage(currentPage+1)}>Berikutnya</button></div>}
+      {results.length>10&&<div className="heading-actions command-pagination" aria-label="Halaman hasil pencarian"><UiButton type="button" className="button" disabled={currentPage===1} onClick={()=>setResultPage(currentPage-1)}>Sebelumnya</UiButton><span aria-live="polite">Halaman {currentPage} / {pageCount} · {results.length} hasil</span><UiButton type="button" className="button" disabled={currentPage===pageCount} onClick={()=>setResultPage(currentPage+1)}>Berikutnya</UiButton></div>}
       {pages.length===0&&matching.length===0&&<p role="status" className="muted">Tidak ada hasil untuk “{query}”.</p>}
-    </div>
+    </UiDialogContent>
   </Dialog>;
 }
 
@@ -614,7 +616,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
     if(conversation.current)conversation.current.scrollTop=conversation.current.scrollHeight;
   },[messages,busy]);
   const clampWidth=(value:number)=>Math.min(Math.max(420,value),760);
-  return <aside id="assistant-workspace" ref={panel} className="assistant-workspace" aria-label="Tanya AI"
+  return <aside id="assistant-workspace" ref={panel} data-slot="card" data-layout="existing" className="assistant-workspace" aria-label="Tanya AI"
     onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close()}}}>
     <div className="assistant-resizer" role="separator" aria-orientation="vertical" aria-label="Lebar panel asisten"
       aria-valuemin={420} aria-valuemax={760} aria-valuenow={width} tabIndex={0} title="Seret atau gunakan tombol panah"
@@ -624,7 +626,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
         if(event.key==='Home'){event.preventDefault();resize(540)}
         if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();resize(clampWidth(width+(event.key==='ArrowLeft'?20:-20)))}
       }}/>
-    <header className="assistant-header">
+    <header data-slot="card-header" className="assistant-header">
       <h2>Tanya AI</h2>
       <Button type="button" className="icon-button assistant-close" onClick={close} aria-label="Tutup asisten" title="Tutup asisten"><X size={19}/></Button>
       <div className="assistant-header-actions">
@@ -633,7 +635,7 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
           onClick={()=>{setMessages([]);setFiles([]);setQuery('');setFileError('');setUseAttachments(true);setPromptsOpen(true);promptInput.current?.focus()}}>Percakapan baru</Button>
       </div>
     </header>
-    <div ref={conversation} className="assistant-content" role="log" aria-live="polite">
+    <div ref={conversation} data-slot="card-content" className="assistant-content" role="log" aria-live="polite">
     {promptsOpen&&<AssistantPrompts menus={menus} projectId={projects[0]?.id} proposals={assistantStatus.proposalPrompts??[]} disabled={busy||fileBusy} select={selectPrompt}/>}
     {!promptsOpen&&<button type="button" className="assistant-prompt-reopen" disabled={busy||fileBusy} onClick={()=>setPromptsOpen(true)}>Pilih contoh prompt lainnya</button>}
     {!messages.length&&!busy&&<p className="muted space-small">Pilih contoh pertanyaan atau tulis pesan untuk mulai.</p>}
@@ -649,13 +651,13 @@ function Assistant({close,projects,open,navigate,notify,updateCount,reload,menus
       {m.revenueExport&&<AssistantRevenueExport report={m.revenueExport}/>}
       {m.reportChoices?.map(choice=><button type="button" key={choice.prompt} className="table-link" disabled={busy||fileBusy} onClick={()=>void send(choice.prompt,[])}>{choice.label} <ChevronRight size={14}/></button>)}
       {m.export&&import.meta.env.MODE==='self-hosted'?<Button className="button space-top" onClick={()=>import('./project-workbook').then(m=>m.downloadProjectRows(projects)).catch(e=>notify(e.message))}>Unduh Excel</Button>:m.export&&<a className="button space-top" href="/api/v1/projects/export.xlsx">Unduh Excel</a>}{m.proposal&&<div className="assistant-proposal"><p>{(({date,moderator,name,customer,pm,project,summary})=>[date,moderator,name,customer,pm,project,summary].filter(Boolean).join(' · '))(m.proposal.action)}</p><Button className="button" onClick={()=>setMessages(v=>v.map((item,k)=>k===i?{...item,text:'Usulan dibatalkan.',proposal:undefined}:item))}>Batal</Button> <Button className="button primary" onClick={()=>apply(i,m.proposal!)} disabled={busy}>Terapkan</Button></div>}</div>)}
-    {busy&&<p className="muted space-top" role="status">Memproses…</p>}</div><form className="assistant-form assistant-compose" onSubmit={(e:FormEvent)=>{e.preventDefault();void send(query.trim()||(activeAttachments.length?'Ringkas lampiran':''))}}>
+    {busy&&<p className="muted space-top" role="status">Memproses…</p>}</div><form data-slot="card-footer" className="assistant-form assistant-compose" onSubmit={(e:FormEvent)=>{e.preventDefault();void send(query.trim()||(activeAttachments.length?'Ringkas lampiran':''))}}>
       {fileError&&<ErrorBox message={fileError}/>}
-      {files.length>0&&<ul className="assistant-attachments" aria-label="File terlampir">{files.map((file,i)=><li key={file.name+i}><span>{file.name}</span><small>{file.fileType}</small><button type="button" className="icon-button" onClick={()=>setFiles(items=>items.filter((_,index)=>index!==i))} aria-label={'Lepas '+file.name}><X size={14}/></button></li>)}</ul>}
-      {assistantStatus.gateway&&activeAttachments.length>0&&<label><input type="checkbox" checked={shareText} onChange={e=>setShareText(e.target.checked)}/> Kirim teks lampiran ke OpenAI</label>}
+      {files.length>0&&<ul className="assistant-attachments" aria-label="File terlampir">{files.map((file,i)=><li key={file.name+i}><span>{file.name}</span><small>{file.fileType}</small><UiButton type="button" className="icon-button" onClick={()=>setFiles(items=>items.filter((_,index)=>index!==i))} aria-label={'Lepas '+file.name}><X size={14}/></UiButton></li>)}</ul>}
+      {assistantStatus.gateway&&activeAttachments.length>0&&<label><input data-slot="checkbox" type="checkbox" checked={shareText} onChange={e=>setShareText(e.target.checked)}/> Kirim teks lampiran ke OpenAI</label>}
       {!useAttachments&&files.length>0&&<small className="muted">Lampiran tersedia untuk pertanyaan berikutnya.</small>}
       <div className="assistant-input-row">
-        <label className={'button assistant-upload '+(fileBusy?'disabled':'')} title="Lampirkan file pendukung"><Paperclip size={16}/><span className="visually-hidden">Lampirkan file</span><input ref={uploadInput} type="file" accept={acceptedAssistantFiles} multiple disabled={fileBusy||busy||files.length>=3} onChange={event=>{if(event.currentTarget.files?.length)setUseAttachments(true);void attach(event.currentTarget.files);event.currentTarget.value=''}}/></label>
+        <label className={'button assistant-upload '+(fileBusy?'disabled':'')} title="Lampirkan file pendukung"><Paperclip size={16}/><span className="visually-hidden">Lampirkan file</span><input data-slot="file-input" ref={uploadInput} type="file" accept={acceptedAssistantFiles} multiple disabled={fileBusy||busy||files.length>=3} onChange={event=>{if(event.currentTarget.files?.length)setUseAttachments(true);void attach(event.currentTarget.files);event.currentTarget.value=''}}/></label>
         <TextInput ref={promptInput} value={query} onChange={e=>setQuery(e.target.value)} maxLength={2000} placeholder={activeAttachments.length?'Ringkas isi lampiran':'Berapa jumlah proyek aktif?'} aria-label="Pesan"/>
         <PendingButton type="submit" className="button primary" disabled={(!query.trim()&&!activeAttachments.length)||fileBusy} pending={busy?'Mengirim…':undefined} aria-label={busy?'Mengirim pesan':'Kirim'}><ArrowRight size={17}/></PendingButton>
       </div>

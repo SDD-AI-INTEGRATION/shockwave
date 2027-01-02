@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
 import {SafeDocumentLogo} from './safe-document-logo';
 import { useEffect, useState, type FormEvent } from 'react';
 import { SessionDocumentLogo, useDocumentLogo } from './document-branding';
@@ -50,9 +51,9 @@ export function DocumentSettings(){
     catch(e){setError((e as Error).message)}
     finally{setSaving(false)}
   }
-  return <section className="panel padded settings-document">
-    <SettingsSectionHeading topic="identity" description="Identitas perusahaan tersimpan permanen dan tetap tersedia setelah masuk kembali. Logo dokumen tetap berlaku selama sesi ini."/>
-    <form onSubmit={save} className="fields">
+  return <UiCard layout="existing" className="panel padded settings-document">
+    <UiCardHeader layout="existing"><SettingsSectionHeading topic="identity" description="Identitas perusahaan tersimpan permanen dan tetap tersedia setelah masuk kembali. Logo dokumen tetap berlaku selama sesi ini."/></UiCardHeader>
+    <UiCardContent layout="existing"><form onSubmit={save} className="fields">
       <fieldset className="field-grid clean-fieldset" disabled={!ready||saving}>
         <FormField label="Nama perusahaan"><TextInput value={identity.companyName} placeholder="PT Swadharma Duta Data" maxLength={200} onChange={e=>update('companyName',e.target.value)}/></FormField>
         <FormField label="Email perusahaan"><TextInput type="email" value={identity.companyEmail} placeholder="contact@swadharma.com" maxLength={254} onChange={e=>update('companyEmail',e.target.value)}/></FormField>
@@ -74,6 +75,6 @@ export function DocumentSettings(){
         <SafeDocumentLogo className="document-logo-preview" logo={logo} alt="Pratinjau logo dokumen aktif"/>
       </figure>
       <SessionDocumentLogo scope="global"/>
-    </div>
-  </section>;
+    </div></UiCardContent>
+  </UiCard>;
 }

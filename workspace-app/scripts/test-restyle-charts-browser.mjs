@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';import {resolve} from 'node:path';import {createServer} from 'vite';
+const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fixture='/@fs/'+resolve('scripts/fixtures/restyle-charts.tsx').replaceAll('\\','/');
+const server=await createServer({mode:'self-hosted',cacheDir:'node_modules/.vite-restyle-charts',server:{host:'127.0.0.1',port:53183,strictPort:true},plugins:[{name:'restyle-charts-qa',configureServer(server){server.middlewares.use('/__charts-test',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__charts-test','<!doctype html><html><body><div id="root"></div><script type="module" src="'+fixture+'"></script></body></html>'));});}}]});
+let browser;try{await server.listen();browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/__charts-test');
+await page.locator('#donut .recharts-sector').first().waitFor({state:'visible'});
+assert.equal(await page.locator('#donut .recharts-sector').count(),2);assert.equal(await page.locator('#empty-donut .recharts-sector').count(),1);
+const bounds=await page.locator('#donut').boundingBox();await page.mouse.move(bounds.x+185,bounds.y+100);await page.getByText('75 proyek',{exact:true}).waitFor({state:'visible'});await page.mouse.click(bounds.x+185,bounds.y+100);await page.waitForFunction(()=>document.querySelector('output')?.textContent==='Aktif');
+const positive=await page.locator('#positive .recharts-bar-rectangle').boundingBox(),negative=await page.locator('#negative .recharts-bar-rectangle').boundingBox();assert.ok(positive&&negative&&positive.height>negative.height&&Math.abs(positive.height/negative.height-2)<.15,'signed bar geometry');
+const widths=await page.locator('#stack .recharts-bar-rectangle').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().width));assert.equal(widths.length,2);assert.ok(Math.abs(widths[0]/widths[1]-1/3)<.08,'stack ratios');
+await page.getByRole('button',{name:'Urutkan menurut Nilai'}).click();assert.equal(await page.locator('#ordered').innerText(),'1,2,3,4,5,6,7,8,9,10,11,12');assert.equal(await page.locator('table[data-table-engine=tanstack] tbody tr').count(),10);await page.getByRole('button',{name:'Halaman berikutnya'}).click();assert.equal(await page.locator('table tbody tr').count(),2);assert.equal(await page.locator('table tbody tr').first().locator('td').last().innerText(),'11');await page.getByRole('button',{name:'Urutkan menurut Nilai'}).click();assert.equal(await page.locator('#ordered').innerText(),'12,11,10,9,8,7,6,5,4,3,2,1');
+await page.getByRole('searchbox',{name:'Cari data tabel'}).fill('Proyek 12');assert.equal(await page.locator('table tbody tr').count(),1);assert.equal(await page.locator('#ordered').innerText(),'12');
+assert.deepEqual(errors,[]);console.log('PASS Recharts exact tooltip, click drill, empty donut, negative/positive geometry, stacked proportions; TanStack generic numeric sort, page model, search and complete ordered result.');
+}finally{await browser?.close();await server.close();}

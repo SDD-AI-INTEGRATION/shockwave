@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
+import {Button as UiButton} from './ui';
 import { ActionMenu } from './action-menu';
 import { NavIcon } from './nav-icon';
 import { FormatIcon } from './download-menu';
@@ -106,8 +108,8 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
   ];
   if(canCreate||historyEditable||deleteEditable)table.push({id:'actions',label:'Aksi',className:'logbook-actions',render:row=>
     !allowed(row)&&!allowed(row,'delete')?<span className="muted">Baca saja</span>:<div className="heading-actions logbook-row-actions">
-      {allowed(row)&&<button type="button" className="icon-button" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Ubah '+row.activity} title="Ubah" onClick={()=>void edit(row)}><NavIcon name="edit"/></button>}
-      {allowed(row,'delete')&&<button type="button" className="icon-button danger-text" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Hapus '+row.activity} title="Hapus" onClick={()=>{setError('');setRemove(row)}}><NavIcon name="trash"/></button>}
+      {allowed(row)&&<UiButton type="button" className="icon-button" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Ubah '+row.activity} title="Ubah" onClick={()=>void edit(row)}><NavIcon name="edit"/></UiButton>}
+      {allowed(row,'delete')&&<UiButton type="button" className="icon-button danger-text" disabled={busy||!!form||logbook.historyLoading||!!logbook.historyError} aria-label={'Hapus '+row.activity} title="Hapus" onClick={()=>{setError('');setRemove(row)}}><NavIcon name="trash"/></UiButton>}
     </div>});
   function add(){
     setError('');
@@ -179,20 +181,20 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
     finally{setFileBusy(false)}
   }
   const formTitle=form&&source?'Ubah Log':'Tambah Log';
-  return <section className="panel weekly-logbook" aria-labelledby={headingId}>
-    <div className="table-heading spaced"><div><h2 id={headingId}>{title}</h2></div>
+  return <UiCard layout="existing" className="panel weekly-logbook" aria-labelledby={headingId}>
+    <UiCardHeader as="div" layout="existing" className="table-heading spaced"><div><h2 id={headingId}>{title}</h2></div>
       {logbook.record&&<div className="heading-actions">
         <ActionMenu label="Excel" icon={<FormatIcon format="Excel"/>} disabled={busy||!!form} items={[
           {id:'export',label:'Ekspor Excel',icon:<FormatIcon format="Excel"/>,run:()=>void processWorkbook()},
           ...(editable?[{id:'import',label:'Impor Excel',icon:<FileUp size={15}/>,run:()=>importInput.current?.click()}]:[]),
         ]}/>
-        {canCreate||editable?<><input ref={importInput} hidden type="file" accept=".xlsx" disabled={busy||!!form} aria-label="Impor Log Book Excel" onChange={event=>{
+        {canCreate||editable?<><input data-slot="file-input" ref={importInput} hidden type="file" accept=".xlsx" disabled={busy||!!form} aria-label="Impor Log Book Excel" onChange={event=>{
           const file=event.target.files?.[0];event.target.value='';if(file)void processWorkbook(file);
         }}/>
         <Button className="button primary" disabled={busy||!!form} onClick={add}><Plus size={16}/> Tambah Log</Button></>:null}
       </div>}
-    </div>
-    {form&&<form className="padded logbook-edit" onSubmit={submit}>
+    </UiCardHeader>
+    <UiCardContent layout="existing">{form&&<form className="padded logbook-edit" onSubmit={submit}>
       <h3>{formTitle}{source?' (Minggu asal '+source.data.week+')':''}</h3>
       <div className="field-grid space-top">
         <label><FieldLabel label="Tanggal" required/><DateInput label="Tanggal" required value={form.date} onValue={date=>setForm({...form,date})}/></label>
@@ -201,13 +203,13 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
         <label className="span-full">Catatan<Textarea rows={3} placeholder="12 skenario lulus, satu temuan ditindaklanjuti." value={form.result} maxLength={2000} onChange={e=>setForm({...form,result:e.target.value})}/></label>
         <div className="span-full">
           <label className="logbook-upload-zone" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();if(!busy&&!fileBusy&&(form.files?.length??0)<3)void attach(Array.from(event.dataTransfer.files));}}>
-            <FileUp size={23} aria-hidden="true"/><strong>Lampiran File</strong><span>Seret file ke sini atau klik untuk memilih</span><input type="file" aria-label="Lampiran File" multiple disabled={fileBusy||busy||(form.files?.length??0)>=3} onChange={event=>{
+            <FileUp size={23} aria-hidden="true"/><strong>Lampiran File</strong><span>Seret file ke sini atau klik untuk memilih</span><input data-slot="file-input" type="file" aria-label="Lampiran File" multiple disabled={fileBusy||busy||(form.files?.length??0)>=3} onChange={event=>{
             void attach(Array.from(event.target.files??[]));event.target.value='';
           }}/></label>
           <small className="muted">Maksimal 3 file per catatan, 2 MB per file.</small>
           <div className="logbook-files">{form.files?.map(file=><div className="split" key={file.id}>
             <button type="button" className="table-link" onClick={()=>downloadLogFile(file)}>{file.name}</button>
-            <button type="button" className="icon-button" disabled={fileBusy||busy} aria-label={'Lepas '+file.name} onClick={()=>setForm({...form,files:form.files?.filter(item=>item.id!==file.id)})}><X size={14}/></button>
+            <UiButton type="button" className="icon-button" disabled={fileBusy||busy} aria-label={'Lepas '+file.name} onClick={()=>setForm({...form,files:form.files?.filter(item=>item.id!==file.id)})}><X size={14}/></UiButton>
           </div>)}</div>
         </div>
         {error&&<div className="span-full"><ErrorBox message={error}/></div>}
@@ -223,6 +225,6 @@ export function WeeklyLogbook({week,weekDate,projectStart,maxWeek=600,editable,c
       <dl><dt>Tanggal</dt><dd>{dateLabel(pendingAdd.entry.date)}</dd><dt>Aktivitas</dt><dd>{pendingAdd.entry.activity}</dd><dt>WBS Terkait</dt><dd>{pendingAdd.entry.wbsName||'-'}</dd><dt>Catatan</dt><dd>{pendingAdd.entry.result||'-'}</dd><dt>Lampiran File</dt><dd>{pendingAdd.entry.files?.map(file=>file.name).join(', ')||'-'}</dd></dl>
       {error&&<ErrorBox message={error}/>}<div className="heading-actions"><Button disabled={busy} onClick={()=>setPendingAdd(null)}>Batal</Button><Button className="button primary" disabled={busy} onClick={()=>void confirmAdd()}>Simpan catatan</Button></div>
     </div></Dialog>}
-    {remove&&<ConfirmDialog title="Hapus catatan" object={remove.activity} consequence={'Catatan akan dihapus dari Log Book minggu '+(remove.originWeek??week)+'.'} confirmLabel="Hapus catatan" deleteAction pending={busy} error={error} onConfirm={()=>void deleteRow()} onCancel={()=>{if(!busy)setRemove(null)}}/>}
-  </section>;
+    {remove&&<ConfirmDialog title="Hapus catatan" object={remove.activity} consequence={'Catatan akan dihapus dari Log Book minggu '+(remove.originWeek??week)+'.'} confirmLabel="Hapus catatan" deleteAction pending={busy} error={error} onConfirm={()=>void deleteRow()} onCancel={()=>{if(!busy)setRemove(null)}}/>}</UiCardContent>
+  </UiCard>;
 }

@@ -1,3 +1,4 @@
+import {Card as UiCard,CardContent as UiCardContent,CardHeader as UiCardHeader,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import { MasterProjectSettings } from './master-project-settings';
 import { CorporateTargetSettings } from './corporate-target-settings';
 import { Pencil, Plus, UserRoundCog, ToggleLeft, ToggleRight } from 'lucide-react';
@@ -44,10 +45,10 @@ export function MasterSettings({notify,changed,userId,canManageMaster,canManageS
   return <TabWorkspace label="Jenis data master" tabs={tabs} value={current} onChange={next=>{
     if(next==='project')openProjects();else {setKind(next);if(showProjects)closeProjects()}
   }} secondary>
-    {current==='project'?projectContent:current==='imports'?<MasterProjectSettings/>:current==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true} userId={userId} onPublished={changed}/>:!directory?<section className="panel padded">
-      {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
-        :<p className="muted" role="status">Memuat data master…</p>}
-    </section>:<MasterList key={current} kind={current} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>}
+    {current==='project'?projectContent:current==='imports'?<MasterProjectSettings/>:current==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true} userId={userId} onPublished={changed}/>:!directory?<UiCard layout="existing" className="panel padded">
+      <UiCardContent layout="existing">{error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
+        :<p className="muted" role="status">Memuat data master…</p>}</UiCardContent>
+    </UiCard>:<MasterList key={current} kind={current} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>}
   </TabWorkspace>;
 }
 
@@ -96,12 +97,12 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
   }
 
   return <>
-    <section className="panel workspace-master" aria-label={label}>
-      <div className="table-heading spaced split">
+    <UiCard layout="existing" className="panel workspace-master" aria-label={label}>
+      <UiCardHeader as="div" layout="existing" className="table-heading spaced split">
         <h2>{label}</h2>
         <Button type="button" className="button primary" disabled={busy} onClick={()=>edit(null)}><Plus size={16}/> Tambah {label}</Button>
-      </div>
-      <div className="standard-table-toolbar">
+      </UiCardHeader>
+      <UiCardContent layout="existing"><div className="standard-table-toolbar">
         <SettingsSearch label={'Cari '+label} placeholder={'Cari '+label} value={query} change={setQuery} count={rows.length} total={directory.entries.filter(row=>row.kind===kind).length}/>
         <div className="standard-table-filters"><SearchableFilter label="Filter status master" value={filter==='all'?'':filter} onChange={value=>setFilter((value||'all') as Status)} emptyLabel="Semua status" options={filters.filter(item=>item.id!=='all')}/></div>
       </div>
@@ -124,11 +125,11 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
             <Button type="button" className="icon-button danger" disabled={busy} aria-label={'Hapus '+row.name} title={'Hapus '+label}
               onClick={()=>{setError('');setConfirmation({row,remove:true})}}><NavIcon name="trash"/></Button>
           </div>},
-        ]}/>
-    </section>
+        ]}/></UiCardContent>
+    </UiCard>
     {editing!==undefined&&<Dialog title={(editing?'Edit ':'Tambah ')+label} restoreFocus close={()=>{if(!busy)setEditing(undefined)}}>
       <form onSubmit={save}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           {isPerson&&<FormField label="Akun pengguna"><Select searchable searchLabel="Akun pengguna" value={userId} onChange={event=>setUserId(event.target.value)}>
             <option value="">Tanpa akun pengguna</option>
             {directory.people.map(row=><option key={row.id} value={row.id}>{row.name} · {row.email}</option>)}
@@ -143,8 +144,8 @@ export function MasterList({kind,directory,onUpdate,notify,changed,onOpenUnit,se
             </FormField>}
           {kind==='customer'&&<FormField label="Nama singkat"><TextInput name="shortName" placeholder="Contoh: CT" defaultValue={editing?.shortName} maxLength={100}/></FormField>}
           {error&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions"><PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton></div>
+        </UiDialogContent>
+        <UiDialogFooter className=""><PendingButton type="submit" className="button primary" pending={busy?'Menyimpan…':undefined}>Simpan</PendingButton></UiDialogFooter>
       </form>
     </Dialog>}
     {confirmation&&<ConfirmDialog

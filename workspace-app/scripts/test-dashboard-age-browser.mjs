@@ -21,6 +21,26 @@ try{
    await page.route('**/api/**',r=>{assert.equal(r.request().method(),'GET');const url=new URL(r.request().url());if(url.pathname.endsWith('/portfolio-periods'))return r.fulfill({json:[period]});if(url.pathname.endsWith('/portfolio-snapshot'))return r.fulfill({json:{snapshot:period,scope:role==='admin'?'all':'visible',rows}});if(url.pathname.endsWith('/portfolio-target')){targets++;return r.fulfill({json:{target:{year,amount:400000000,weights:[25,25,25,25]},period:{year,month:6}}});}return r.fulfill({json:[]});});
    await page.goto(origin+'/__dashboard-test?withOperationalStatus=1&role='+role);
    await page.getByRole('heading',{name:'Ringkasan '+year,exact:true}).waitFor();
+   const summaryCard=page.getByRole('region',{name:'Ringkasan '+year,exact:true});assert.equal(await summaryCard.getAttribute('data-slot'),'card');assert.equal(await summaryCard.locator('[data-slot=card-header]').count(),1);assert.equal(await summaryCard.locator('[data-slot=card-content]').count(),1);assert.equal(await summaryCard.locator('[data-slot=card-footer]').count(),0);assert.ok(await page.locator('[data-slot=card-footer]').count()>0,'meaningful footers exist');
+   const tiles=summaryCard.locator('dl>div');
+   assert.equal(await tiles.count(),4,'Four summary statistic tiles');
+   const tilePaint=()=>tiles.evaluateAll(els=>els.map(el=>({background:getComputedStyle(el).backgroundImage,color:getComputedStyle(el.querySelector('dd')).color,overflow:el.scrollWidth-el.clientWidth})));
+   const lightTiles=await tilePaint();
+   assert.equal(new Set(lightTiles.map(t=>t.background)).size,4,'Four distinct gradient cards');
+   assert.ok(lightTiles.every(t=>t.background.includes('linear-gradient')&&t.background.includes('radial-gradient')&&t.overflow<=2),'Gradient and geometric artwork fit the statistic tiles');
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await tiles.first().hover();await page.waitForTimeout(230);
+   assert.match(await tiles.first().evaluate(el=>getComputedStyle(el).transform),/matrix.*-3\)/,'Card lifts on hover');
+   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await tiles.first().evaluate(el=>getComputedStyle(el).transform),'none','Reduced motion suppresses lift');
+   await page.emulateMedia({reducedMotion:'no-preference'});await page.mouse.move(0,0);
+   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+   const darkTiles=await tilePaint();assert.ok(darkTiles.every((t,i)=>t.background!==lightTiles[i].background&&t.color==='rgb(250, 250, 250)'),'Neutral dark gradients with light text');
+   await page.evaluate(()=>document.documentElement.dataset.theme='light');
+   if(role==='admin'&&process.env.KPI_QA_SCREENSHOT){
+     const potential=page.getByRole('region',{name:'Potensi revenue',exact:true});
+     await summaryCard.screenshot({path:process.env.KPI_QA_SCREENSHOT+'-summary.png',animations:'disabled'});
+     await potential.screenshot({path:process.env.KPI_QA_SCREENSHOT+'-potential.png',animations:'disabled'});
+   }
    assert.equal(await page.getByRole('heading',{name:'Ringkasan portofolio',exact:true}).count(),0);
    const linkedEye=page.getByRole('link',{name:/Buka Detail Operasional.*Old project/});await linkedEye.waitFor();
    assert.equal(await linkedEye.getAttribute('href'),'#operations/qa-1/detail');
@@ -28,8 +48,14 @@ try{
    assert.equal(await page.locator('.portfolio-operational-group>.portfolio-card-grid>article').count(),finance?3:2);
    const header=page.locator('#admin-dashboard-projects thead th.col-number');await header.waitFor();
    for(const accent of ['violet','teal']){await page.evaluate(value=>document.documentElement.dataset.accent=value,accent);const numberColor=await header.evaluate(el=>getComputedStyle(el).backgroundColor);const adjacent=await page.locator('#admin-dashboard-projects thead th').nth(1).evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(numberColor,adjacent);}
+   assert.equal(await page.locator('#admin-dashboard-projects table').getAttribute('data-table-engine'),'tanstack');
+   await page.locator('.admin-dashboard-ring [data-chart-engine=recharts] .recharts-sector').first().waitFor({state:'visible'});
+   const renderedCharts=await page.locator('[data-chart-engine=recharts]').count();assert.ok(renderedCharts>=8,'dashboard visuals use Recharts');
+   await page.locator('[data-chart-engine=recharts] .recharts-bar-rectangle').first().waitFor({state:'visible'});
    const distribution=page.locator('.admin-dashboard-distribution-body').first();await distribution.waitFor();const parts=await distribution.evaluate(el=>[...el.children].map(child=>child.getBoundingClientRect().x));assert.ok(parts[1]>parts[0],'Donut legend is to the right on desktop');
+   const targetHeading=page.locator('.portfolio-target-heading').first();if(await targetHeading.count()){const alignment=await targetHeading.evaluate(el=>{const [title,value]=el.children;return {title:title.getBoundingClientRect().x,value:value.getBoundingClientRect().x}});assert.ok(alignment.value>alignment.title,'target value stays to the right on desktop');}
    const risk=page.getByRole('region',{name:'Risk',exact:true});
+   const bauSector=risk.locator('.restyle-donut .recharts-sector[fill="#ffffff"]').first();await bauSector.waitFor({state:'visible'});assert.notEqual(await bauSector.getAttribute('stroke'),'none','BAU white retains visible outline in light mode');
    assert.equal(await page.locator('.portfolio-filter-grid fieldset').count(),0);
    const filters=page.locator('.portfolio-flat-filters .portfolio-multi-filter');
    assert.ok(await filters.count()>=8);

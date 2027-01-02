@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import { SettingsSearch, matchesSettingsSearch } from './settings-search';
 import { SearchableFilter } from './search-select';
 import { MasterList } from './master-settings';
@@ -237,15 +238,15 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
       onUpdate={master=>setDirectory(current=>current&&{...current,units:master.entries.filter(entry=>entry.kind==='unit')})}
       onOpenUnit={selfHosted?unit=>{setSelectedUnitId(current=>current===unit.id?'':unit.id);setGroupQuery('');setError('')}:undefined}
       selectedUnitId={selectedUnitId} unitDetails={unitDetails} notify={notify} changed={masterChanged}/>}
-    {!selfHosted&&<section className="panel padded">
-      <div className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah Grup</Button></div>
-      {directory?groupList:<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>}
-    </section>}
-    <section className="panel padded">
-      <div className="split settings-admin-heading"><SettingsSectionHeading topic="users" description="Lihat akun dan grup pengguna di workspace."/><Button type="button" className="button primary" disabled={busy||!directory} onClick={()=>{
+    {!selfHosted&&<UiCard layout="existing" className="panel padded">
+      <UiCardHeader as="div" layout="existing" className="split settings-admin-heading"><SettingsSectionHeading topic="groups" description="Kelola akses menu dan izin setiap grup."/><Button className="button primary" disabled={busy||!directory} onClick={()=>startGroup(null)}><Plus size={15}/> Tambah Grup</Button></UiCardHeader>
+      <UiCardContent layout="existing">{directory?groupList:<Empty>{error?'Grup gagal dimuat.':'Memuat grup…'}</Empty>}</UiCardContent>
+    </UiCard>}
+    <UiCard layout="existing" className="panel padded">
+      <UiCardHeader as="div" layout="existing" className="split settings-admin-heading"><SettingsSectionHeading topic="users" description="Lihat akun dan grup pengguna di workspace."/><Button type="button" className="button primary" disabled={busy||!directory} onClick={()=>{
         setError('');setNewUserUnit('');setOpenUser(true);
-      }}><UserPlus size={15}/> Tambah Pengguna</Button></div>
-      {!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
+      }}><UserPlus size={15}/> Tambah Pengguna</Button></UiCardHeader>
+      <UiCardContent layout="existing">{!directory&&!error&&<p className="muted" role="status">Memuat daftar pengguna dan grup…</p>}
       {!directory&&error&&<Button type="button" className="button" onClick={()=>{setError('');refresh().catch(error=>setError(error.message))}}>Coba lagi</Button>}
       {directory&&<>
         <div className="standard-table-toolbar workspace-user-filters">
@@ -278,23 +279,23 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
               disabled={busy} aria-label={'Hapus pengguna '+person.name} title="Hapus pengguna" onClick={()=>confirmDelete('users',person)}><NavIcon name="trash"/></Button>}
           </div>}
           ]}/>
-      </>}
-    </section>
+      </>}</UiCardContent>
+    </UiCard>
     {resetUser&&<Dialog title="Reset kata sandi" restoreFocus close={()=>{if(!busy){setResetUser(undefined);setError('')}}}>
       <form onSubmit={resetPassword}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           <p><strong>{resetUser.name}</strong><br/>{resetUser.email}</p>
           <p>Verifikasi identitas pengguna terlebih dahulu. Semua sesi aktif akan berakhir. Sampaikan kata sandi sementara secara pribadi kepada pengguna.</p>
           <PasswordField label="Kata sandi sementara" name="password" autoComplete="new-password" required minLength={12} maxLength={128} hint="Minimal 12 karakter."/>
           <PasswordField label="Konfirmasi kata sandi sementara" name="confirm" autoComplete="new-password" required minLength={12} maxLength={128}/>
           {error&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan kata sandi sementara</Button></div>
+        </UiDialogContent>
+        <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy}>Simpan kata sandi sementara</Button></UiDialogFooter>
       </form>
     </Dialog>}
     {assignment&&directory&&<Dialog title={selfHosted?'Ubah data pengguna':'Ubah grup pengguna'} restoreFocus close={()=>{if(!busy)setAssignment(undefined)}}>
       <form onSubmit={changeGroup}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           <div className="field"><label htmlFor={userField}><FieldLabel label="Pengguna" required/></label>
             <UserSelect id={userField} name="userId" label="Pengguna" people={directory.people.filter(person=>!person.builtin&&!person.pendingActivation&&person.id!==currentUserId)}
               groups={directory.groups} value={assignment.id} required disabled={busy}
@@ -318,31 +319,31 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             {(selfHosted?rolesForUnit(groups,assignment.unitId):groups).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </Select></FormField>
           {error&&!pending&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy||!canSave}>{selfHosted?'Simpan perubahan':'Simpan grup'}</Button></div>
+        </UiDialogContent>
+        <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy||!canSave}>{selfHosted?'Simpan perubahan':'Simpan grup'}</Button></UiDialogFooter>
       </form>
     </Dialog>}
     {unitOwner&&directory&&<Dialog title="Ubah Department pengguna" restoreFocus close={()=>{if(!busy)setUnitOwner(undefined)}}>
       <form onSubmit={saveUnit}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           <p><strong>{unitOwner.name}</strong></p>
           <FormField label="Department"><MasterUnitSelect entries={directory.units} current={unitOwner.unitId}/></FormField>
           {error&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan Department</Button></div>
+        </UiDialogContent>
+        <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy}>Simpan Department</Button></UiDialogFooter>
       </form>
     </Dialog>}
     {activation&&<Dialog title="Aktifkan akun" restoreFocus close={()=>{if(!busy)setActivation(undefined)}}><form onSubmit={activate}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         <p><strong>{activation.name}</strong><br/>{activation.email}</p>
         <p className="muted">Akun Preview tersedia di profil browser ini.</p>
         <PasswordField label="Kata sandi awal" required minLength={12} maxLength={128} name="password" autoComplete="new-password"/>
         {error&&!pending&&<ErrorBox message={error}/>}
-      </div>
-      <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Lanjutkan</Button></div>
+      </UiDialogContent>
+      <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy}>Lanjutkan</Button></UiDialogFooter>
     </form></Dialog>}
     {openUser&&<Dialog title="Tambah Pengguna" restoreFocus close={()=>{if(!busy)setOpenUser(false)}}><form onSubmit={addUser}>
-      <div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput required name="name" placeholder="Rani Pratama" maxLength={100}/></label><label><FieldLabel label="Email" required/><TextInput required name="email" type="email" placeholder="rani@example.com"/></label>
+      <UiDialogContent className="fields"><label><FieldLabel label="Nama" required/><TextInput required name="name" placeholder="Rani Pratama" maxLength={100}/></label><label><FieldLabel label="Email" required/><TextInput required name="email" type="email" placeholder="rani@example.com"/></label>
         {selfHosted?<>
           <FormField label="Department" required><Select searchable searchLabel="Department" name="unitId" required value={newUserUnit} onChange={event=>setNewUserUnit(event.target.value)}>
             <option value="" disabled>Pilih Department</option>
@@ -356,11 +357,11 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
           <FormField label="Department"><MasterUnitSelect entries={directory?.units??[]}/></FormField>
         </>}
         <PasswordField label="Kata sandi awal" required minLength={12} maxLength={128} name="password" placeholder="Minimal 12 karakter" autoComplete="new-password"/>
-        {error&&<ErrorBox message={error}/>}</div>
-      <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan pengguna</Button></div>
+        {error&&<ErrorBox message={error}/>}</UiDialogContent>
+      <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy}>Simpan pengguna</Button></UiDialogFooter>
     </form></Dialog>}
     {editGroup!==undefined&&<Dialog title={editGroup?'Atur hak akses grup':selfHosted?'Tambah Role Akses':'Tambah Grup'} className="workspace-group-dialog" restoreFocus close={()=>{if(!busy)setEditGroup(undefined)}}><form onSubmit={saveGroup}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         {selfHosted&&<FormField label="Department"><TextInput value={directory?.units.find(unit=>unit.id===group.unitId)?.name??''} readOnly/></FormField>}
         <label><FieldLabel label={selfHosted?'Nama role':'Nama grup'} required/><TextInput required maxLength={80} placeholder={selfHosted?'Manager PMO':'Tim Infrastruktur'} value={group.name} onChange={e=>setGroup({...group,name:e.target.value})}/></label>
         {!selfHosted&&<FormField label="Department" required>{editGroup
@@ -392,7 +393,7 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
               const eligible=eligibleMenus(group.permissions,action);
               const count=eligible.filter(id=>group.permissions[id]?.includes(action)).length;
               return <th scope="col" key={action}><label className="design-checkbox permission-column-toggle" title={'Centang semua '+label}>
-                <span>{label}</span><input type="checkbox" aria-label={'Centang semua '+label} checked={eligible.length>0&&count===eligible.length}
+                <span>{label}</span><input data-slot="checkbox" type="checkbox" aria-label={'Centang semua '+label} checked={eligible.length>0&&count===eligible.length}
                   ref={node=>{if(node)node.indeterminate=count>0&&count<eligible.length;}}
                   disabled={!eligible.length} onChange={event=>setPermissionColumn(action,event.target.checked)}/>
               </label></th>;
@@ -409,8 +410,8 @@ export function WorkspaceAccessSettings({notify,currentUserId,masterChanged}:{ma
             })}</tbody>
           </table></div>
         </fieldset>
-        {error&&<ErrorBox message={error}/>}</div>
-      <div className="dialog-actions"><Button type="submit" className="button primary" disabled={busy}>Simpan grup</Button></div>
+        {error&&<ErrorBox message={error}/>}</UiDialogContent>
+      <UiDialogFooter className=""><Button type="submit" className="button primary" disabled={busy}>Simpan grup</Button></UiDialogFooter>
     </form></Dialog>}
     {pending&&<ConfirmDialog title={pending.title} object={pending.object} consequence={pending.consequence}
       confirmLabel={pending.confirmLabel} deleteAction={pending.deleteAction} pending={busy?(pending.deleteAction?'Menghapus…':'Menyimpan…'):undefined} error={error}

@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
+import {Button as UiButton} from './ui';
 import { NavIcon } from './nav-icon';
 import { SettingsSectionHeading } from './settings-section';
 import { PasswordField, TextInput } from './form-controls';
@@ -75,16 +77,16 @@ export function PasskeySettings({notify}: {notify:(message:string)=>void}) {
     catch(error){setLoadError(passkeyError(error))}
   }
 
-  return <section className="panel padded">
-    <SettingsSectionHeading topic="passkey" description={import.meta.env.MODE==='self-hosted'?'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk.':'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk. Pendaftaran Preview berlaku di browser ini.'}/>
-    {loadError&&<ErrorBox message={loadError}/>}
+  return <UiCard layout="existing" className="panel padded">
+    <UiCardHeader layout="existing"><SettingsSectionHeading topic="passkey" description={import.meta.env.MODE==='self-hosted'?'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk.':'Gunakan Face ID, sidik jari, atau PIN perangkat untuk masuk. Pendaftaran Preview berlaku di browser ini.'}/></UiCardHeader>
+    <UiCardContent layout="existing">{loadError&&<ErrorBox message={loadError}/>}
     <p className="muted">Tambahkan passkey di perangkat yang terpercaya. Anda dapat mendaftarkan lebih dari satu perangkat; simpan metode login kata sandi sebagai cadangan.</p>
-    {keys.map(key=><div className="history-row" key={key.id}><span><Fingerprint size={16}/> {key.label}<small className="block muted">{dateLabel(key.createdAt,'short')}</small></span><button className="icon-button danger-text" type="button" aria-label={'Hapus '+key.label} onClick={()=>open(key)}><NavIcon name="trash"/></button></div>)}
+    {keys.map(key=><div className="history-row" key={key.id}><span><Fingerprint size={16}/> {key.label}<small className="block muted">{dateLabel(key.createdAt,'short')}</small></span><UiButton className="icon-button danger-text" type="button" aria-label={'Hapus '+key.label} onClick={()=>open(key)}><NavIcon name="trash"/></UiButton></div>)}
     <Button className="button space-top" type="button" disabled={!supported} onClick={()=>open('register')}><Plus size={16}/> Tambah passkey</Button>
     {!supported&&<p className="muted">Browser ini tidak mendukung pendaftaran passkey.</p>}
     {action&&<Dialog title={action==='register'?'Daftarkan passkey':'Hapus passkey'} close={()=>{if(!busy)setAction(null)}}>
       <form onSubmit={submit}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           <p className="muted">{action==='register'?'Setelah konfirmasi kata sandi, perangkat Anda akan meminta PIN, sidik jari, atau pengenalan wajah. Shockwave hanya menyimpan public key, bukan data biometrik atau PIN.':'Konfirmasi kata sandi untuk mencabut akses dengan passkey ini.'}</p>
           {action==='register'&&<label htmlFor="passkey-device-label">
             Nama passkey
@@ -92,12 +94,12 @@ export function PasskeySettings({notify}: {notify:(message:string)=>void}) {
           </label>}
           <PasswordField label="Kata sandi saat ini" autoFocus={action!=='register'} name="password" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password" required maxLength={128}/>
           {error&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions">
+        </UiDialogContent>
+        <UiDialogFooter className="">
           <Button className="button" type="button" onClick={()=>setAction(null)} disabled={busy}>Batal</Button>
           <Button className={'button '+(action==='register'?'primary':'destructive')} disabled={busy}>{!busy&&action!=='register'&&<NavIcon name="trash"/>}{busy?'Memverifikasi…':action==='register'?'Daftarkan passkey':'Hapus passkey'}</Button>
-        </div>
+        </UiDialogFooter>
       </form>
-    </Dialog>}
-  </section>;
+    </Dialog>}</UiCardContent>
+  </UiCard>;
 }

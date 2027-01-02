@@ -1,3 +1,5 @@
+import {Card as UiCard,CardContent as UiCardContent,CardHeader as UiCardHeader,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
+import {Button as UiButton} from './ui';
 import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display';
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import './portfolio-snapshot.css';
@@ -382,8 +384,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
     {targetError&&<><ErrorBox message={'Target korporat tidak tersedia: '+targetError+' Data laporan tetap dapat digunakan.'}/><Button onClick={()=>setAttempt(v=>v+1)}>Coba lagi target</Button></>}
     {!periods?<p role="status">Memuat snapshot…</p>:periods.length===0?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)} workspaceAdmin={workspaceAdmin} globalTargetAccess={globalTargetAccess}/>:<>
       {ready&&report?.snapshot?<>
-        <div className="panel portfolio-controls">
-          <div className="portfolio-filter-toolbar standard-table-toolbar">
+        <UiCard as="div" layout="existing" className="panel portfolio-controls">
+          <UiCardContent layout="existing"><div className="portfolio-filter-toolbar standard-table-toolbar">
             <div className="portfolio-search-controls standard-table-search-inline">
               <div className="search-box" ref={searchAnchor} tabIndex={-1}>
                 <Search size={16} aria-hidden="true"/>
@@ -395,7 +397,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
                     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSearchOpen(false)}
                     if(event.key==='ArrowDown'&&searchOpen){event.preventDefault();document.getElementById(searchId)?.querySelector<HTMLInputElement>('input')?.focus()}
                   }}/>
-                {search&&<button type="button" className="icon-button" aria-label="Hapus pencarian portofolio" onClick={()=>changeSearch('')}><X size={13}/></button>}
+                {search&&<UiButton type="button" className="icon-button" aria-label="Hapus pencarian portofolio" onClick={()=>changeSearch('')}><X size={13}/></UiButton>}
                 {searchOpen&&<FloatingPopover id={searchId} anchor={searchAnchor} onDismiss={()=>setSearchOpen(false)} className="portfolio-multi-options" label="Pilihan proyek portofolio">
                   <CheckOptions options={matchingChecks(projectOptions,search)} selected={filters.project??[]} change={value=>updateFilter('project',value)} narrowed={Boolean(search.trim())}/>
                 </FloatingPopover>}
@@ -423,16 +425,16 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
               <legend>{group.label}</legend>
               {group.fields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter)}
             </fieldset>)}
-          </div>
-        </div>
+          </div></UiCardContent>
+        </UiCard>
         {adminDashboard&&filterDock}
         <div className="admin-dashboard-summary-content">
         <div id={adminDashboard?'admin-dashboard-summary':undefined} tabIndex={adminDashboard?-1:undefined} className="dashboard-summary-anchor"><p className="visually-hidden" role="status">{(adminDashboard?scope:rows).length} dari {all.length} proyek dalam cakupan</p></div>
         {!adminDashboard&&filterDock}
         {adminDashboard?<AdminDashboardSummary scope={scope} financial={financialScope} year={report.snapshot.year} annual={annual} scoped={!corporateScope} active={chosenAdmin} choose={chooseAdmin}/>:
-        <section className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
-          <header className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3><span>{fullScope?'Seluruh portofolio · ':''}Skala 10⁶</span></header>
-          <div className={'revenue-main'+(activeChoices.length&&!showComposition?' portfolio-revenue-centered':'')}>
+        <UiCard layout="existing" className="panel project-overview snapshot-portfolio-summary" aria-label={'Ringkasan '+report.snapshot.year}>
+          <UiCardHeader as="header" layout="existing" className="snapshot-portfolio-summary-heading"><h3>Ringkasan {report.snapshot.year}</h3><span>{fullScope?'Seluruh portofolio · ':''}Skala 10⁶</span></UiCardHeader>
+          <UiCardContent layout="existing"><div className={'revenue-main'+(activeChoices.length&&!showComposition?' portfolio-revenue-centered':'')}>
             <div className="revenue-label">Realisasi s.d. {months[report.snapshot.month-1]} {report.snapshot.year}</div>
             <div data-portfolio-metric aria-live="polite">
               <div className="hero-number">{dashboardRupiah(actual)}</div>
@@ -449,14 +451,14 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
             <div className="overview-stat" data-portfolio-metric><span>Capaian target periode</span><strong className="blue-text">{percent(progress.period)}</strong><small>{!targetNeedsReview&&cumulative!==null?dashboardRupiah(cumulative)+' s.d. '+months[report.snapshot.month-1]:'Target belum tersedia'}{corporateScope&&activeChoices.length>0&&' · seluruh portofolio'}</small></div>
             <div className="overview-stat" data-portfolio-metric><span>Nilai kontrak untuk {report.snapshot.year}</span><strong>{dashboardRupiah(contract)}</strong></div>
             <div className="overview-stat" data-portfolio-metric><span>BA yang dikejar</span><strong>{dashboardRupiah(outstanding)}</strong><small>Total sisa positif per proyek{incompleteBalance?' · sebagian data belum tersedia':''}</small></div>
-          </div>
-        </section>}
-        {targetNeedsReview&&<div role="alert" className="panel padded"><strong>Periksa satuan target korporat</strong><p>Realisasi laporan lebih dari 1.000 kali nilai target tahunan yang tersimpan. Verifikasi nilai target Rupiah penuh untuk tahun {report.snapshot.year} di pengaturan keuangan agar capaian dan pembagian target dapat ditampilkan.</p></div>}
+          </div></UiCardContent>
+        </UiCard>}
+        {targetNeedsReview&&<UiCard as="div" layout="existing" role="alert" className="panel padded"><UiCardContent layout="existing"><strong>Periksa satuan target korporat</strong><p>Realisasi laporan lebih dari 1.000 kali nilai target tahunan yang tersimpan. Verifikasi nilai target Rupiah penuh untuk tahun {report.snapshot.year} di pengaturan keuangan agar capaian dan pembagian target dapat ditampilkan.</p></UiCardContent></UiCard>}
         {dashboardTargetAccess&&annual===null&&<p className="muted">Target korporat tahun {report.snapshot.year} belum ditetapkan oleh administrator.</p>}
         {corporateScope&&corporateActual===null&&<p className="muted">Belum ada realisasi portofolio yang tercatat.</p>}
         {corporateActual!==null&&missingCorporate>0&&<p className="muted">Capaian korporat memakai realisasi yang tercatat untuk {recordedCorporate.length} dari {reportRows.length} proyek. {missingCorporate} proyek belum memiliki nilai realisasi.</p>}
         <div className="snapshot-dashboard-charts">
-        {(!adminDashboard||workspaceAdmin)&&target?.target&&!targetNeedsReview?<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period} whole={adminDashboard}/>:adminDashboard&&workspaceAdmin?<section className="panel padded portfolio-empty-chart" aria-label="Pembagian target"><h3>Pembagian target</h3><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></section>:null}
+        {(!adminDashboard||workspaceAdmin)&&target?.target&&!targetNeedsReview?<SnapshotTargetChart target={target.target} cutoff={cutoff} actual={corporateActual} fullScope={Boolean(corporateScope)} achievement={progress.period} whole={adminDashboard}/>:adminDashboard&&workspaceAdmin?<UiCard layout="existing" className="panel padded portfolio-empty-chart" aria-label="Pembagian target"><UiCardHeader as="h3" layout="existing">Pembagian target</UiCardHeader><UiCardContent layout="existing"><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></UiCardContent></UiCard>:null}
         {adminDashboard?<div className="admin-dashboard-chart-pair admin-dashboard-risk-charts">{billingRiskChart}<AdminProjectRisk scope={scope} year={report.snapshot.year} financeAccess={financeAccess} active={chosenAdmin} choose={chooseAdmin}/></div>:billingRiskChart}
         <SnapshotPeriodChart scope={financeAccess&&(hasCalendarYear||adminDashboard)?financialScope:[]} year={adminDashboard?report.snapshot.year:calendarYear} month={calendarMonth}
           hasYear={hasCalendarYear} active={activeDrill?.kind==='period'?activeDrill.value:undefined} choose={value=>chooseDrill({kind:'period',value})} contract={adminDashboard?scopeContract:undefined}/>
@@ -467,8 +469,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
         <SnapshotOperationalChart financeAccess={financeAccess} scope={scope} isActiveReport={active} showContract={adminDashboard&&financeAccess} active={drill?.kind==='status'?drill.value:undefined} choose={value=>chooseDrill({kind:'status',value})}/>
         </div>
         </div>
-        <div id={adminDashboard?'admin-dashboard-projects':undefined} className="panel padded portfolio-workbook-list">
-          <div className="snapshot-table-heading">
+        <UiCard as="div" layout="existing" id={adminDashboard?'admin-dashboard-projects':undefined} className="panel padded portfolio-workbook-list">
+          <UiCardContent layout="existing"><div className="snapshot-table-heading">
             <div className="snapshot-table-title">
               <h3 ref={resultHeading} tabIndex={-1}>{adminDashboard?'Data proyek':'Daftar proyek'}</h3>
               <div className="portfolio-result-scope">
@@ -486,8 +488,8 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
           {adminDashboard&&<div className="project-table-toolbar">
             <ul className="project-table-conclusion" aria-label="Arti warna Usia Proyek">{snapshotRiskCategories.map(({label,description})=><li key={label}><strong className={snapshotConclusionClass(label)}>{label}</strong><span>{description}</span></li>)}</ul>
           </div>}
-          <DataTable stickyHeader columnLayout={adminDashboard?dashboardLayout:undefined} dashboardControls={adminDashboard} moveColumn={adminDashboard?orderedColumns.move:undefined} rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(snapshotProjectAge(r))} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/>
-        </div>
+          <DataTable stickyHeader columnLayout={adminDashboard?dashboardLayout:undefined} dashboardControls={adminDashboard} moveColumn={adminDashboard?orderedColumns.move:undefined} rows={rows} state={table} onStateChange={setTable} onRowClick={openDetail} rowClass={r=>snapshotConclusionClass(snapshotProjectAge(r))} rowKey={dashboardRowKey} searchKey={JSON.stringify([filters,query,drill])} empty="Tidak ada baris sesuai filter." columns={columnSettings.visible}/></UiCardContent>
+        </UiCard>
         <details className="snapshot-report-context">
           <summary>Tentang laporan dan cakupan data</summary>
           {financeAccess&&<p role="status" aria-label="Cakupan laporan keuangan">{financialScope.length} dari {scope.length} proyek dalam cakupan memiliki baris laporan keuangan. Prognosa setelah cut-off: <strong>{dashboardRupiah(forecast,adminDashboard)}</strong>.</p>}
@@ -495,16 +497,16 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
           <p>Realisasi mengikuti laporan aktif. {report.scope==='visible'?'Laporan hanya memuat proyek yang dapat Anda akses.':'Laporan memuat seluruh baris portofolio.'} Identitas dan keterangan proyek terhubung mengikuti data proyek saat ini.</p>
         </details>
         {detail&&<Dialog title="Detail proyek" className="drawer project-drawer project-drawer-view" restoreFocus close={()=>setDetailRow(undefined)}>
-          <div className="dialog-content project-detail portfolio-drawer motion-project-mode">
+          <UiDialogContent className="project-detail portfolio-drawer motion-project-mode">
             <SnapshotProjectDetail key={report.snapshot.id+':'+detail.source_row} row={detail} period={report.snapshot} linked={detailLinked} identityRef={detailIdentity} dashboard whole={adminDashboard}/>
-          </div>
-          <div className="dialog-actions project-drawer-footer"><nav className="project-drawer-navigation" aria-label="Navigasi detail workbook">
+          </UiDialogContent>
+          <UiDialogFooter className="project-drawer-footer"><nav className="project-drawer-navigation" aria-label="Navigasi detail workbook">
             <Button type="button" className="icon-button" aria-label="Proyek workbook sebelumnya" disabled={detailIndex<=0} onClick={()=>setDetailRow(detailRows[detailIndex-1]?.source_row)}><ChevronLeft size={16}/></Button>
             <span aria-live="polite">{detailIndex+1} dari {detailRows.length}</span>
             <Button type="button" className="icon-button" aria-label="Proyek workbook berikutnya" disabled={detailIndex>=detailRows.length-1} onClick={()=>setDetailRow(detailRows[detailIndex+1]?.source_row)}><ChevronRight size={16}/></Button>
           </nav><Button type="button" className="button" onClick={()=>setDetailRow(undefined)}>Tutup</Button>
             {detailLinked&&detail.project_id&&<Button type="button" className="button primary" onClick={()=>openDetail(detail)}>Buka proyek operasional</Button>}
-          </div>
+          </UiDialogFooter>
         </Dialog>}
       </>:selection==='current'?<EmptyPortfolio canImport={canImport} admin={Boolean(adminDashboard)} workspaceAdmin={workspaceAdmin} globalTargetAccess={globalTargetAccess}/>:!error&&<p role="status">Memuat laporan aktif…</p>}
     </>}
@@ -519,10 +521,10 @@ function EmptyPortfolio({canImport,admin,workspaceAdmin,globalTargetAccess}:{can
     ['Realisasi pendapatan','Target korporat','Capaian target periode','Nilai kontrak','BA yang dikejar'];
   const panels=[...(!admin||workspaceAdmin?['Pembagian target']:[]),'Usia Proyek',...(admin?['Risk','Potensi revenue bulan ini hingga akhir tahun','Potensi revenue per bulan']:['BA per periode']),'Proyek per pilar dan subpilar','Status proyek','Status penagihan','Kelengkapan dokumen'];
   return <section id={admin?'admin-dashboard-summary':undefined} className="portfolio-empty-dashboard" aria-label="Portofolio tanpa snapshot">
-    <div className="panel padded portfolio-empty-notice"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project melalui menu Pengaturan → Master → Proyek untuk menampilkan laporan portofolio.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></div>
+    <UiCard as="div" layout="existing" className="panel padded portfolio-empty-notice"><UiCardContent layout="existing"><strong>Belum ada snapshot workbook.</strong><p>{canImport?'Impor Excel Master Project melalui menu Pengaturan → Master → Proyek untuk menampilkan laporan portofolio.':'Belum ada data workbook dalam cakupan akses Anda.'}</p></UiCardContent></UiCard>
     {admin&&workspaceAdmin&&globalTargetAccess&&<CorporateTargetSummary whole/>}
-    <div className="panel padded portfolio-empty-metrics">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</div>
-    <div className="snapshot-dashboard-charts">{panels.map(title=><section key={title} className="panel padded portfolio-empty-chart" aria-label={title}><h3>{title}</h3><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></section>)}</div>
+    <UiCard as="div" layout="existing" className="panel padded portfolio-empty-metrics"><UiCardContent layout="existing">{metrics.map(label=><div key={label}><span>{label}</span><strong aria-label="Belum tersedia">—</strong></div>)}</UiCardContent></UiCard>
+    <div className="snapshot-dashboard-charts">{panels.map(title=><UiCard layout="existing" key={title} className="panel padded portfolio-empty-chart" aria-label={title}><UiCardHeader as="h3" layout="existing">{title}</UiCardHeader><UiCardContent layout="existing"><p>Belum tersedia</p><div className="portfolio-empty-track" aria-hidden="true"/></UiCardContent></UiCard>)}</div>
   </section>;
 }
 
@@ -638,14 +640,14 @@ export function SnapshotImport({initialFile,periods,expectedYear,close,saved}:{i
     }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   return <Dialog title={expectedYear===undefined?'Impor Excel':'Impor dan konfirmasi laporan '+expectedYear} close={()=>{if(!busy)close()}} restoreFocus className="project-modal project-import">
-    <div className="dialog-content fields snapshot-import-content">
+    <UiDialogContent className="fields snapshot-import-content">
       {expectedYear!==undefined&&<p><strong>Tahun laporan: {expectedYear}</strong>. File harus memiliki header kontrak porsi tahun ini. Dashboard tidak berubah sebelum Anda mengonfirmasi publikasi.</p>}
       <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. {expectedYear===undefined?'Pilih integrasi untuk menjadikan workbook ini daftar proyek aktif seluruh modul dan memperbarui antrean rapat draft. Publikasi tanpa integrasi hanya memperbarui laporan keuangan; daftar aktif modul tetap mengikuti integrasi terakhir.':'Mode integrasi ditentukan oleh format workbook, dan seluruh dampaknya diperlihatkan sebelum konfirmasi.'} Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
       <div className="heading-actions corporate-year-reference"><Button type="button" className="button" disabled={busy} onClick={()=>void template()}>Unduh template Master Project</Button>{expectedYear!==undefined&&<Button type="button" className="button" disabled={busy||!referencePeriod} onClick={()=>void downloadReference()}>Unduh Master Proyek {referenceYear} (referensi)</Button>}</div>
       {expectedYear!==undefined&&<small className="muted">{referencePeriod?'Referensi asli '+months[referencePeriod.month-1]+' '+referenceYear+' revisi '+referencePeriod.revision+'. Gunakan template tahun tujuan dan isi data relevan; realisasi lama tidak disalin otomatis.':'Belum ada laporan untuk referensi tahun '+referenceYear+'.'}</small>}
       <div className="snapshot-import-setup"><FormField label="Workbook snapshot"><TextInput className="snapshot-import-file" type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
       {expectedYear===undefined?<FormField label="Bulan cutoff"><Select searchable aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{const next=Number(e.target.value);if(next===month)return;setMonth(next);setImpact(undefined);setConfirmed(false)}}><option value={0}>Pilih bulan cutoff</option>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select><small className="muted">Periode laporan yang diwakili workbook, bukan tanggal impor.</small></FormField>:<div className="corporate-year-import-info"><small>Periode laporan otomatis (WIB)</small><strong>{months[month-1]} {expectedYear}</strong><small className="muted">Bulan berjalan untuk tahun ini; Desember untuk tahun lalu, Januari untuk tahun mendatang.</small></div>}</div>
-      {expectedYear===undefined?<label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={integrateProjects} disabled={busy||data?.rows[0]?.values.length===35} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/><span>Integrasikan proyek operasional dan daftar aktif seluruh modul</span></label>:<div className="corporate-year-import-info" aria-label="Mode integrasi proyek"><strong>{data?(integrateProjects?'Integrasi proyek: otomatis untuk format monitoring':'Publikasi laporan saja (format lama)'):'Mode integrasi mengikuti format workbook'}</strong><small className="muted">Template monitoring wajib mencocokkan dan memperbarui data proyek berdasarkan nomor proyek. Stat Opr proyek existing tetap dikelola melalui Operasional. Periksa dampak serta konflik sebelum konfirmasi terbit. Format lama hanya memperbarui laporan; data operasional tetap.</small></div>}
+      {expectedYear===undefined?<label className="design-checkbox snapshot-import-check"><input data-slot="checkbox" type="checkbox" checked={integrateProjects} disabled={busy||data?.rows[0]?.values.length===35} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/><span>Integrasikan proyek operasional dan daftar aktif seluruh modul</span></label>:<div className="corporate-year-import-info" aria-label="Mode integrasi proyek"><strong>{data?(integrateProjects?'Integrasi proyek: otomatis untuk format monitoring':'Publikasi laporan saja (format lama)'):'Mode integrasi mengikuti format workbook'}</strong><small className="muted">Template monitoring wajib mencocokkan dan memperbarui data proyek berdasarkan nomor proyek. Stat Opr proyek existing tetap dikelola melalui Operasional. Periksa dampak serta konflik sebelum konfirmasi terbit. Format lama hanya memperbarui laporan; data operasional tetap.</small></div>}
       {data&&<><p>{data.rows.length} baris valid · tahun {data.year}.</p>
         {!month&&<p role="status">Pilih bulan cutoff untuk tahun {data.year} sebelum memeriksa publikasi.</p>}
         {checking?<p role="status">Memeriksa versi aktif dan perbandingan…</p>:impact?<section className="project-facts" aria-label="Dampak publikasi">
@@ -701,7 +703,7 @@ export function SnapshotImport({initialFile,periods,expectedYear,close,saved}:{i
   {dirty&&<small role="status">Koreksi belum diperiksa. Simpan dinonaktifkan sampai preview diperbarui.</small>}
 </section>}
 {reconciliation.conflicts>0&&<ErrorBox message="Selesaikan konflik data sebelum menerbitkan dengan integrasi."/>}
-            {reconciliation.review>0&&<label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={approveNameMatches} disabled={busy||checking||dirty||reconciliation.conflicts>0} onChange={e=>{setConfirmed(false);setApproveNameMatches(e.target.checked)}}/><span>Saya menyetujui perubahan nama atau relasi UUID yang tercantum di atas.</span></label>}
+            {reconciliation.review>0&&<label className="design-checkbox snapshot-import-check"><input data-slot="checkbox" type="checkbox" checked={approveNameMatches} disabled={busy||checking||dirty||reconciliation.conflicts>0} onChange={e=>{setConfirmed(false);setApproveNameMatches(e.target.checked)}}/><span>Saya menyetujui perubahan nama atau relasi UUID yang tercantum di atas.</span></label>}
           </section>}
         </section>:<Button type="button" className="button" disabled={busy||!month} onClick={()=>setPreviewAttempt(n=>n+1)}>Periksa ulang publikasi</Button>}<section className="snapshot-import-data-review" aria-label="Pratinjau Data Impor"><h3>Pratinjau Data Impor</h3><p className="muted">Periksa seluruh data yang akan disimpan, termasuk koreksi referensi. Geser tabel ke kanan untuk melihat kolom lainnya.</p><DataTable stickyHeader tableClassName="snapshot-import-source-table" rows={data.rows} rowKey={row=>String(row.row)} columns={[
  {id:'code',label:'No project',sort:row=>String(row.values[1]??''),render:row=>String(row.values[1]??'')},
@@ -713,9 +715,9 @@ export function SnapshotImport({initialFile,periods,expectedYear,close,saved}:{i
     const money=index>=12&&index<=23;
     return [{id:'value-'+index,label,sort:(row:SnapshotSource)=>money?Number(row.values[index]??0):String(row.values[index]??''),render:(row:SnapshotSource)=>money&&typeof row.values[index]==='number'?Math.round(Number(row.values[index])*1_000_000).toLocaleString('id-ID'):String(reconciliation?.rows.find(r=>r.row===row.row)?.resolvedValues?.[index]??row.values[index]??'-')}];
   }):[])
-]}/></section><label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={confirmed} disabled={busy||checking||!impact||integrationBlocked} onChange={e=>setConfirmed(e.target.checked)}/><span>Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</span></label></>}
+]}/></section><label className="design-checkbox snapshot-import-check"><input data-slot="checkbox" type="checkbox" checked={confirmed} disabled={busy||checking||!impact||integrationBlocked} onChange={e=>setConfirmed(e.target.checked)}/><span>Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</span></label></>}
       {error&&<ErrorBox message={error}/>}
-    </div><div className="dialog-actions snapshot-import-actions"><Button type="button" className="button" disabled={busy} onClick={close}>Batal</Button><PendingButton type="button" className="button primary" disabled={!data||!month||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>{expectedYear===undefined?'Simpan snapshot':'Konfirmasi dan terbitkan'}</PendingButton></div>
+    </UiDialogContent><UiDialogFooter className="snapshot-import-actions"><Button type="button" className="button" disabled={busy} onClick={close}>Batal</Button><PendingButton type="button" className="button primary" disabled={!data||!month||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>{expectedYear===undefined?'Simpan snapshot':'Konfirmasi dan terbitkan'}</PendingButton></UiDialogFooter>
   </Dialog>;
 }
 

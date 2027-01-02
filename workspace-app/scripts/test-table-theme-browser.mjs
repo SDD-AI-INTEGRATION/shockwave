@@ -24,8 +24,8 @@ try{
     return {interactive:result.interactive[0][0].bg,selected:result.interactive[1].find(header=>header.current)?.bg,paper:result.paper};
   }
   const tealLight=await theme('teal','light'),redLight=await theme('red','light'),tealDark=await theme('teal','dark'),redDark=await theme('red','dark');
-  assert.notDeepEqual(tealLight.interactive,redLight.interactive);assert.notDeepEqual(tealDark.interactive,redDark.interactive);
+  assert.deepEqual(tealLight.interactive,redLight.interactive);assert.deepEqual(tealDark.interactive,redDark.interactive);assert.notDeepEqual(tealLight.interactive,tealDark.interactive);assert.ok(Math.max(...tealDark.interactive)-Math.min(...tealDark.interactive)<=4,"dark header neutral");
   assert.ok(tealLight.selected&&redLight.selected&&tealDark.selected&&redDark.selected);assert.notDeepEqual(tealLight.selected,redLight.selected);assert.notDeepEqual(tealDark.selected,redDark.selected);
   assert.deepEqual(tealLight.paper,redLight.paper);assert.deepEqual(tealDark.paper,redDark.paper);assert.deepEqual(tealLight.paper,tealDark.paper);
-  console.log('PASS actual DataTable, WeeklyGantt and MonthlyInvoice use same accent/contrast in light/dark; document preview headers unchanged');
+  console.log('PASS actual DataTable, WeeklyGantt and MonthlyInvoice use neutral headers with accent on current period and readable contrast; document preview headers unchanged');
 }finally{await browser?.close();await server.close();}

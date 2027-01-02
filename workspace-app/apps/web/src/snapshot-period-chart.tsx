@@ -1,3 +1,5 @@
+import {PlotBar} from './restyle-charts';
+import {Card,CardHeader,CardContent,CardFooter} from './restyle-components';
 import {months} from '../../../packages/shared/corporate-target';
 import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
 import {sumKnown,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
@@ -44,8 +46,8 @@ export function SnapshotPeriodChart({scope,year,month,hasYear,active,choose,cont
   const absolute=(value:bigint)=>value<0n?-value:value;
   const top=amounts.reduce((max,{value})=>value!==null&&absolute(value)>max?absolute(value):max,1n);
   const title=detailed?'Potensi revenue bulan ini hingga akhir tahun':'BA per periode';
-  return <section className="panel padded portfolio-period" aria-label={title}>
-    <h3>{title}</h3><p>{detailed?'Nilai BA dibandingkan dengan total kontrak porsi '+year+'. Pilih periode untuk melihat proyek.':hasYear?'Invoice bulan ini dan total Januari–Desember '+year+'.':'Data invoice '+year+' belum tersedia pada laporan ini.'}</p>
+  return <Card className="portfolio-period" aria-label={title}>
+    <CardHeader><h3>{title}</h3></CardHeader><CardContent><p>{detailed?'Nilai BA dibandingkan dengan total kontrak porsi '+year+'. Pilih periode untuk melihat proyek.':hasYear?'Invoice bulan ini dan total Januari–Desember '+year+'.':'Data invoice '+year+' belum tersedia pada laporan ini.'}</p>
     <div className="portfolio-period-rows">
       {amounts.map(({choice,value})=>{
         const label=detailed&&choice==='year'?'Januari–Desember '+year:snapshotPeriodLabel(choice,year,month);
@@ -55,10 +57,10 @@ export function SnapshotPeriodChart({scope,year,month,hasYear,active,choose,cont
         return <button key={choice} type="button" className="portfolio-choice" aria-label={'BA · '+label} aria-pressed={selected}
           disabled={!available||!selected&&!scope.some(row=>matchesSnapshotPeriod(row,choice,month))} onClick={()=>choose(choice)}>
           <span>{label}</span>
-          <span className="portfolio-track" aria-hidden="true"><span style={{width:Number(absolute(value??0n))/Number(top)*100+'%',background:value!==null&&value<0n?'var(--amber)':undefined}}/></span>
+          <span className="portfolio-track" aria-hidden="true"><PlotBar value={Number(absolute(value??0n))/Number(top)*100} color={value!==null&&value<0n?'var(--amber)':'var(--accent)'} horizontal/></span>
           <strong>{dashboardRupiah(value,detailed)}{share!==null&&' · '+dashboardWholeNumber.format(share)+'%'}</strong>
         </button>;
       })}
     </div>
-  </section>;
+  </CardContent></Card>;
 }
