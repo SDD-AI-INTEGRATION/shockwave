@@ -26,7 +26,7 @@ export type SnapshotHeader={id:string;year:number;month:number;revision:number;c
 export type ImportResolution={row:number;customerId?:string;salesId?:string;pmId?:string;departmentId?:string};
 export type ProjectReconciliation={rows:{row:number;code:string;name:string;action:'link'|'review'|'create'|'conflict';projectId?:string;projectCode?:string;projectName?:string;messages:string[];suggestions?:string[];resolvedValues?:Record<number,string>}[];linked:number;review:number;created:number;conflicts:number};
 export type PublicationPreview={active:SnapshotHeader|null;expectedSnapshotId:string|null;expectedActiveSnapshotId:string|null;nextRevision:number;added:number;updated:number;removed:number;unchanged:number;count:number;token:string;reconciliation?:ProjectReconciliation;references?:{entries:{id:string;kind:string;label:string;unit_id:string|null}[];departments:{id:string;code:string;name:string}[]}};
-export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;owner_department?:Department|null;source_values:SnapshotSource['values'];contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
+export type SnapshotRow={source_row:number;project_code:string;project_id:string|null;link_state?:'linked'|'unlinked'|'unavailable';pm_unit?:PmUnit|null;owner_department?:Department|null;source_values:SnapshotSource['values'];operational_status?:'Open'|'Closed'|null;contract_amount:string|null;actual_amount:string|null;monthly_amounts:(string|null)[];paid_through_cutoff:string|null};
 export type SnapshotReport={snapshot:SnapshotHeader|null;scope:'all'|'visible';rows:SnapshotRow[]};
 export const snapshotFilters={pillar:6,customer:4,pm:28,sales:27,division:5,subpillar:7,billing:25,docs:26,owner:29,conclusion:30} as const;
 // Presentation only: preserve immutable workbook values.
@@ -46,6 +46,11 @@ export function snapshotOperationalCategory(field:'status'|'billing'|'docs',valu
   if(['LKP','LENGKAP'].includes(code))return 'Lengkap';
   if(['PKS','SPK'].includes(code))return code;
   return code==='0'?'Kode 0':raw;
+}
+// Compact Dashboard labels; canonical import, filters and stored rows stay unchanged.
+export function snapshotDashboardCategory(field:'billing'|'docs',value:unknown):string {
+  const label=snapshotOperationalCategory(field,value);
+  return field==='billing'?(label==='Ya'?'Y':label==='Tidak'?'N':label):label==='Lengkap'?'LKP':label;
 }
 export function snapshotPillarValue(value:unknown):Pillar|null {
   const text=String(value??'').trim();

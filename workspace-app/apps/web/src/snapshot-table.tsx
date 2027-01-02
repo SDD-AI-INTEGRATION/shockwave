@@ -1,6 +1,6 @@
 import {Eye, Archive} from 'lucide-react';
 
-import {snapshotConclusionClass,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {snapshotConclusionClass,snapshotDashboardCategory,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotDateLabel,snapshotProjectAge,snapshotAgeRisk} from '../../../packages/shared/snapshot-table';
 import {isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
 import {SnapshotMoney} from './snapshot-money';
@@ -17,8 +17,8 @@ type SnapshotTableOptions={
 };
 const source=(row:SnapshotRow,index:number)=>String(row.source_values[index]??'').trim()||'—';
 const invoiceMonths=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-export const defaultDashboardColumns=['number','code','name','customer','division','pillar','subpillar','start','end',
-  'contract','actual','docs','status','billing','conclusion','project-risk','pm','owner','contract-note','last-week','note','detail'];
+export const defaultDashboardColumns=['number','code','name','customer','division','contract','actual','pillar','subpillar','start','end',
+  'conclusion','project-risk','status','operational-status','billing','docs','sales','owner','pm','last-week','note','detail'];
 export const dashboardProjectLabels={name:'Project Desc',customer:'Cust.',division:'Div.',billing:'Stat. Penagihan',owner:'Dept'};
 const note=(row:SnapshotRow,previous:boolean)=>previous
   ?row.source_values.length>32?source(row,31):'—'
@@ -42,15 +42,16 @@ export function snapshotTableColumns({openDetail,linkedAvailable,archiveProject,
     {id:'division',label:admin?dashboardProjectLabels.division:'Divisi',sortable:true,render:row=>source(row,5)},
     {id:'pillar',label:'Pilar',className:'col-pillar',sortable:true,render:row=>snapshotPillarValue(row.source_values[6])??source(row,6)},
     {id:'subpillar',label:'Subpilar',sortable:true,render:row=>source(row,7)},
-    {id:'start',label:'Periode awal',sortable:true,render:row=>snapshotDateLabel(row.source_values[8],admin)},
-    {id:'end',label:'Periode akhir',className:'col-end',sortable:true,render:row=>snapshotDateLabel(row.source_values[9],admin)},
+    {id:'start',label:'Periode awal',sortable:true,render:row=>snapshotDateLabel(row.source_values[8],admin,admin)},
+    {id:'end',label:'Periode akhir',className:'col-end',sortable:true,render:row=>snapshotDateLabel(row.source_values[9],admin,admin)},
     {id:'contract',label:'Kontrak porsi'+(year?' '+year:''),className:'col-portfolio-amount',sortable:true,render:row=><SnapshotMoney dashboard whole={admin} value={row.contract_amount}/>},
     ...(admin?[adminActual]:[]),
     ...invoiceMonths.map((label,index)=>({id:'invoice-'+index,label,className:'col-portfolio-amount',sortable:true,
       render:(row:SnapshotRow)=><SnapshotMoney dashboard whole={admin} value={row.monthly_amounts[index]}/> })),
     {id:'status',label:'Status',className:'col-status',sortable:true,render:row=>{const status=snapshotOperationalCategory('status',row.source_values[24]);return <Pill dot tone={status==='Aktif'?'green':'neutral'}>{status}</Pill>}},
-    {id:'billing',label:admin?dashboardProjectLabels.billing:'Penagihan',sortable:true,render:row=>snapshotOperationalCategory('billing',row.source_values[25])},
-    {id:'docs',label:admin?'Dok.':'Dokumen',sortable:true,render:row=>snapshotOperationalCategory('docs',row.source_values[26])},
+    ...(admin?[{id:'operational-status',label:'Stat Opr',sortable:true,render:(row:SnapshotRow)=>row.operational_status??'-'}]:[]),
+    {id:'billing',label:admin?dashboardProjectLabels.billing:'Penagihan',sortable:true,render:row=>(admin?snapshotDashboardCategory:snapshotOperationalCategory)('billing',row.source_values[25])},
+    {id:'docs',label:admin?'Dok.':'Dokumen',sortable:true,render:row=>(admin?snapshotDashboardCategory:snapshotOperationalCategory)('docs',row.source_values[26])},
     {id:'sales',label:'Sales',sortable:true,render:row=>source(row,27)},
     {id:'pm',label:'Project Manager',sortable:true,render:row=>source(row,28)},
     {id:'owner',label:admin?dashboardProjectLabels.owner:'Department pemegang proyek',sortable:true,render:row=>snapshotOwnerDepartment(row)||'—'},

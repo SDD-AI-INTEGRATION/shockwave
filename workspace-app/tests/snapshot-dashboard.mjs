@@ -56,6 +56,10 @@ test('F1: active table appends authorized current UUIDs once and preserves all o
   assert.deepEqual(dashboardReportRows(rows).map(row=>row.source_row),[2,3,4]);
   assert.deepEqual(rows.filter(isNativeDashboardRow).map(row=>row.project_id),['native-uuid']);
   assert.equal(rows[0].source_values[2],linked.detail.name);
+  assert.equal(rows[0].source_values[24],'Open','Published Stat Proy remains independent of operations');
+  assert.equal(rows[0].operational_status,'Closed');
+  assert.equal(rows[1].operational_status,null,'No inferred status on unlinked workbook rows');
+  assert.equal(rows[3].operational_status,'Closed');
   assert.equal(rows[1].project_id,null);assert.equal(rows[1].source_values[2],source[1].source_values[2]);
   assert.equal(rows[2].link_state,'unavailable');
   assert.deepEqual({source,current},before);
@@ -111,6 +115,7 @@ test('F1: history keeps membership and source values; broad metadata cannot add 
   const current=[project('native-uuid')],allAuthorized=[...current,project('historical-uuid'),project('removed-uuid')];
   const history=dashboardViewRows(source,current,false,allAuthorized);
   assert.equal(history.length,source.length);
+  assert.equal(history[0].operational_status,null,'Historical report does not invent a past operational status');
   for(let i=0;i<source.length;i++){
     assert.deepEqual(history[i].source_values,source[i].source_values);
     assert.deepEqual(history[i].monthly_amounts,source[i].monthly_amounts);

@@ -6,7 +6,7 @@ const signedAmount=z.string().regex(/^-?\d{1,15}$/).nullable();
 const label=z.string().trim().max(500);
 export const portfolioEdit=z.object({
   snapshotId:z.uuid(),version:z.number().int().min(0).max(2_147_483_646),
-  alias:label,division:label,billingStatus:label,documentStatus:label,conclusion:label.optional(),risk:z.enum(["BAU","Perlu Atensi"]).optional(),
+  alias:label,division:label,reportStatus:z.enum(['Open','Close']).optional(),billingStatus:label,documentStatus:label,conclusion:label.optional(),risk:z.enum(["BAU","Perlu Atensi"]).optional(),
   contract:z.string().regex(/^\d{1,15}$/).nullable(),actual:signedAmount,
   months:z.array(signedAmount).length(12),
 }).strict();
@@ -23,6 +23,7 @@ export function applyPortfolioEdit<T extends {source_values:Cell[];contract_amou
   values[10]=cell(fields.contract);
   values[11]=cell(fields.actual);
   fields.months.forEach((amount,index)=>{values[12+index]=cell(amount)});
+  if(fields.reportStatus!==undefined)values[24]=fields.reportStatus;
   values[25]=fields.billingStatus||null;
   values[26]=fields.documentStatus||null;
   // Preserve the historical source conclusion for legacy payloads; age is
@@ -40,6 +41,7 @@ export async function savePortfolioEdit(c:PoolClient,projectId:string,edit:Edit)
   const {snapshotId,version,...fields}=edit;
   const active=await c.query('SELECT snapshot_id FROM portfolio_active_publication WHERE singleton FOR SHARE');
   if(active.rows[0]?.snapshot_id!==snapshotId)throw new ConflictException('Laporan aktif sudah berubah. Buka ulang detail proyek.');
+  if(fields.reportStatus!==undefined&&!(await c.query('SELECT 1 FROM portfolio_snapshot_rows WHERE snapshot_id=$1 AND project_id=$2 LIMIT 1',[snapshotId,projectId])).rowCount)throw new ConflictException('Stat Proy hanya dapat diubah untuk proyek yang tercakup dalam laporan aktif.');
   const data=[snapshotId,projectId,JSON.stringify(fields),version];
   const result=version===0
     ?await c.query('INSERT INTO project_portfolio_edits(snapshot_id,project_id,fields) SELECT $1,$2,$3 WHERE $4::int=0 ON CONFLICT DO NOTHING',data)

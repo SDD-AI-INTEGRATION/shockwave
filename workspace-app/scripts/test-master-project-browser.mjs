@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {createServer} from 'vite';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const ExcelJS=require('exceljs');
 const fixture='/@fs/'+resolve('scripts/fixtures/master-projects.tsx').replaceAll('\\','/');
 const server=await createServer({mode:'self-hosted',server:{host:'127.0.0.1',port:0,strictPort:true},plugins:[{name:'master-project-test-page',configureServer(server){server.middlewares.use('/__master-project-test',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__master-project-test','<!doctype html><html><body><div id="root"></div><script type="module" src="'+fixture+'"></script></body></html>'));});}}]});
 let browser;
@@ -15,7 +16,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const snapshot={id:'synthetic-snapshot',year:2026,month:12,revision:1,created_at:'2026-12-26T00:00:00.000Z',is_active:true};
   const workbookRow=(id,alias,ordinal)=>{
-    const source_values=Array(34).fill(null);source_values[2]='Workbook '+id;source_values[3]=alias;source_values[4]='Contoh A';source_values[5]='Divisi Uji';source_values[6]='IT Infrastructure';source_values[24]='Aktif';source_values[30]='BAU';
+    const source_values=Array(34).fill(null);source_values[2]='Workbook '+id;source_values[3]=alias;source_values[4]='Contoh A';source_values[5]='Divisi Uji';source_values[6]='IT Infrastructure';source_values[24]='Close';source_values[30]='BAU';
     return {source_row:ordinal,project_code:'QA-'+ordinal,project_id:id,link_state:'linked',source_values,contract_amount:'123456789',actual_amount:'1234567',monthly_amounts:Array(12).fill('1234567'),paid_through_cutoff:'1234567'};
   };
   const rows=[workbookRow('synthetic-a','SYNTHETIC_AUTHORIZED_ALIAS',2),workbookRow('synthetic-outside','SYNTHETIC_FORBIDDEN_ALIAS',3)];
@@ -62,10 +63,10 @@ try{
     const present=await headers();
     for(const label of ['Project Desc','Nomor proyek','Dept','Subpilar','Periode awal','Periode akhir','Project Manager','Sales','Tindakan'])assert.ok(present.some(text=>text.includes(label)),label+' missing');
     for(const label of ['Realisasi revenue','Kontrak porsi','Jan','Risk'])assert.equal(present.some(text=>text.includes(label)),finance,label+' exposure');
-    if(finance){try{await table.getByText('SYNTHETIC_AUTHORIZED_ALIAS',{exact:true}).waitFor({timeout:6000})}catch(e){console.error('DEBUG',errors,await page.locator('body').innerText());throw e}}
-    else assert.equal(await table.getByText('SYNTHETIC_AUTHORIZED_ALIAS',{exact:true}).count(),0);
+    assert.equal(await table.getByText('SYNTHETIC_AUTHORIZED_ALIAS',{exact:true}).count(),0,'Retired Alias is not displayed even for authorized workbook rows');
     assert.equal(await table.getByText('SYNTHETIC_FORBIDDEN_ALIAS',{exact:true}).count(),0);
     assert.equal(await table.getByText('Synthetic B',{exact:true}).count(),1,'Unmatched operational project preserved');
+    if(finance){await heading.getByRole('button',{name:'Excel',exact:true}).click();const dl=page.waitForEvent('download');await page.getByRole('menuitem',{name:'Unduh data proyek (.xlsx)',exact:true}).click();const book=new ExcelJS.Workbook();await book.xlsx.readFile(await(await dl).path());const dataSheet=book.getWorksheet('Data proyek');const row=dataSheet.getRows(2,dataSheet.rowCount-1).find(r=>r.getCell(2).text==='QA-01');assert.ok(row);assert.equal(row.getCell(24).text,'Close','Master export must retain the report state even when operational status is Aktif');}
     await page.getByRole('button',{name:/Atur kolom/}).click();
     const dialog=page.getByRole('dialog');
     const sales=dialog.getByRole('checkbox',{name:'Sales',exact:true});
@@ -81,7 +82,8 @@ try{
     await dialog.getByRole('button',{name:'Terapkan'}).click();
     const reordered=await headers(); assert.notDeepEqual(reordered,present.filter(text=>!text.includes('Sales')));
     assert.equal(await page.getByRole('button',{name:'Lihat full view'}).count(),0,'Master Project Full View is intentionally removed');
-    await page.reload(); await table.getByText('Synthetic A',{exact:true}).waitFor(); if(finance)await table.getByText('SYNTHETIC_AUTHORIZED_ALIAS',{exact:true}).waitFor();
+    await page.reload(); await table.getByText('Synthetic A',{exact:true}).waitFor(); assert.equal(await table.getByText('SYNTHETIC_AUTHORIZED_ALIAS',{exact:true}).count(),0);
+    if(finance)await table.locator('thead th').filter({hasText:'Kontrak porsi 2026'}).waitFor();
     assert.deepEqual(await headers(),reordered,'Layout persisted after reload');
   }
   // Dashboard keeps its Full View; only Master Projects removed the control.
@@ -92,6 +94,27 @@ try{
   assert.equal(await dashboardBack.getAttribute('aria-pressed'),'true');
   await page.keyboard.press('Escape');await dashboardFull.waitFor();
   assert.equal(await dashboardFull.getAttribute('aria-pressed'),'false');
+  // Linked Dashboard project name and row now route directly to Operasional.
+  const dashboardUrl=origin+'/__master-project-test?finance=1&dashboard=1';
+  let linkedCode;
+  for(const action of ['name','row','keyboard']){
+    await page.goto(dashboardUrl);
+    const linked=page.locator('#admin-dashboard-projects tbody tr').filter({has:page.locator('a[href="#operations/synthetic-a/detail"]')});
+    await linked.waitFor();
+    linkedCode=await linked.locator('td[data-column-id="code"]').innerText();
+    if(action==='name')await linked.locator('td[data-column-id="name"] button').click();
+    else if(action==='row')await linked.locator('td[data-column-id="code"]').click();
+    else await linked.press('Enter');
+    await page.waitForURL(url=>url.hash==='#operations/synthetic-a/detail');
+    assert.equal(await page.locator('body').getAttribute('data-drawer-opened'),null,'Linked Dashboard project must not open a drawer');
+  }
+  await page.goto(dashboardUrl+'&operations=0');
+  await page.locator('#admin-dashboard-projects tbody tr').filter({has:page.locator('td[data-column-id="code"]').filter({hasText:linkedCode})}).locator('td[data-column-id="name"] button').click();
+  assert.equal(await page.locator('body').getAttribute('data-drawer-opened'),'synthetic-a','Report-only access retains permitted read-only detail');
+  assert.ok(!page.url().includes('#operations/'));
+  await page.goto(origin+'/__master-project-test?finance=1');
+  await page.getByRole('region',{name:'Daftar proyek'}).getByRole('button',{name:'Synthetic A',exact:true}).click();
+  assert.equal(await page.locator('body').getAttribute('data-drawer-opened'),'synthetic-a','Master detail stays unchanged');
   // The actual Add Project editor uses searchable select and retains PM scope.
   await page.goto(origin+'/__master-project-test?finance=1');
   await page.getByRole('button',{name:'Tambah Proyek',exact:true}).click();

@@ -8,8 +8,8 @@ import { CurrencyInput } from './money-input';
 import { NumberInput } from './number-input';
 import { FieldLabel } from './ui';
 
-export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,showWeeklyNotes,onInvalidDate}:{
-  showWeeklyNotes:boolean;draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
+export function ProjectFields({draft,errors,catalog,update,disabled,previous,nameField,showWeeklyNotes,onInvalidDate,operational=false,reportStatusControl}:{
+  showWeeklyNotes:boolean;operational?:boolean;reportStatusControl?:ReactNode;draft:ProjectDraft;errors:ProjectErrors;catalog:ProjectCatalog;disabled:boolean;previous?:Project;nameField?:Ref<HTMLInputElement>;
   onInvalidDate:(key:'start'|'end',invalid:boolean)=>void;
   update:<K extends keyof ProjectDraft>(key:K,value:ProjectDraft[K])=>void;
 }){
@@ -44,9 +44,7 @@ export function ProjectFields({draft,errors,catalog,update,disabled,previous,nam
         onChange={e=>update('pillarId',e.target.value)}>
         {pillarOptions.map(option=><option value={option.id} key={option.id}>{option.label}</option>)}
       </Select>,false,true)}
-      {field('status','Status proyek',<Select searchable searchLabel="Status proyek" {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>
-        {projectStatuses.map(status=><option key={status}>{status}</option>)}
-      </Select>)}
+      {operational&&reportStatusControl?<div className="field-grid span-full project-status-pair">{reportStatusControl}{field('status','Stat Opr',<Select searchable searchLabel="Stat Opr" {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>{projectStatuses.map(status=><option key={status} value={status}>{status==='Aktif'?'Open':'Closed'}</option>)}</Select>)}</div>:field('status',operational?'Stat Opr':'Status proyek',<Select searchable searchLabel={operational?'Stat Opr':'Status proyek'} {...props('status')} value={draft.status} onChange={e=>update('status',e.target.value)}>{projectStatuses.map(status=><option key={status} value={status}>{operational?(status==='Aktif'?'Open':'Closed'):status}</option>)}</Select>)}
       {catalog.departments&&field('departmentId','Department pemegang proyek',<Select searchable searchLabel="Department pemegang proyek" {...props('departmentId')} value={draft.departmentId??''} onChange={event=>{
         const departmentId=event.target.value;
         update('departmentId',departmentId);

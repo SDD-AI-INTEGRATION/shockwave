@@ -122,6 +122,15 @@ test('RBAC scopes apply to direct project access and shared lists without granti
     assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',{...portfolioDraft,portfolio:{...portfolio,version:2}})).status,200,'A legacy client can still edit without clearing Risk');
     assert.equal((await (await call('/v1/projects/'+pb.id+'/portfolio-detail',tc)).json()).row.source_values[34],'Perlu Atensi');
     assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',{...riskDraft,portfolio:{...riskDraft.portfolio,version:3,risk:'invalid'}})).status,400);
+    const raw=Array(32).fill(null);raw[1]='QA-STATUS';raw[2]='Scope B';raw[24]='Open';
+    await pool.query("INSERT INTO portfolio_snapshot_rows(snapshot_id,source_row,project_code,project_id,source_values,monthly_amounts) VALUES($1,2,'QA-STATUS',$2,$3,ARRAY[NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL]::numeric[])",[scopedSnapshot.id,pb.id,JSON.stringify(raw)]);
+    const reportDraft={...scopedDraft,weeklyNotes:undefined,portfolio:{...portfolio,version:3,reportStatus:'Close'}};
+    assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',reportDraft)).status,200);
+    assert.equal((await (await call('/v1/projects/'+pb.id+'/portfolio-detail',tc)).json()).row.source_values[24],'Close');
+    assert.equal((await pool.query('SELECT status FROM projects WHERE id=$1',[pb.id])).rows[0].status,'active');
+    assert.equal((await pool.query('SELECT source_values->>24 AS status FROM portfolio_snapshot_rows WHERE snapshot_id=$1 AND project_id=$2',[scopedSnapshot.id,pb.id])).rows[0].status,'Open');
+    assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...reportDraft,name:'Scope A'})).status,403);
+    assert.equal((await call('/v1/projects/'+pb.id,tc,'PATCH',reportDraft)).status,409);
     assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...riskDraft,name:'Scope A'})).status,403);
     assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...portfolioDraft,name:'Scope A'})).status,403);
     assert.equal((await call('/v1/projects/'+pa.id,tc,'PATCH',{...scopedDraft,name:'Scope A'})).status,403);

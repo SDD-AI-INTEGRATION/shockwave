@@ -412,7 +412,7 @@ test('non-finance dashboard uses scoped redacted workbook and operational fallba
   assert.ok(portfolio.includes('if(dashboardTargetAccess)void api<PortfolioTargetInfo>'));
   assert.ok(portfolio.includes("financeAccess||!['contract','actual','billing'].includes(column.id)"));
   assert.ok(portfolio.includes("mode==='view'?!rows.length:!fullFinanceAccess||!financialRows.length"));
-  assert.ok(portfolio.includes('buildSnapshotTableWorkbook(rows,adminDashboard?columns:columnSettings.visible)'));
+  assert.ok(portfolio.includes('buildSnapshotTableWorkbook(rows,columnSettings.visible,adminDashboard?dashboardLayout.align:undefined)'));
   assert.ok(projects.includes('const scopedDashboard=dashboard&&pickerEnabled&&!financeAccess'));
   assert.ok(projects.includes('<OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length} showHero={!adminDashboard}/>'));
   assert.ok(projects.includes('if(financeAccess)await workbook.downloadProjectRows(filtered)'));

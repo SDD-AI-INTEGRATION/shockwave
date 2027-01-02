@@ -12,15 +12,21 @@ test('monitoring parser preserves Risk independently of age and original numeric
   assert.deepEqual(await parsePortfolioWorkbook(portfolioFixture(input)),input);
 });
 
+test('compact 33-column monitoring workbook maps to canonical import without dropping risk or weekly notes',async()=>{
+  const values=Array(35).fill(null);Object.assign(values,{0:1,1:'QA-COMPACT',2:'Project',4:'QA Customer',6:'Software',8:'2027-01-01',9:'2027-12-31',10:1.123456789,11:0.3,12:0.2,24:'Open',27:'Sales',28:'PM',29:'PMO',30:'Merah',31:'Last',32:'Current',34:'BAU'});
+  const input={year:2027,rows:[{row:2,values}]};
+  assert.deepEqual(await verifyPortfolioWorkbook(portfolioFixture(input,true),input),input);
+});
+
 test('monitoring imports separate duplicate names by unique project numbers and require approval',async()=>{
   const calls:string[]=[];
-  const existing={id:'uuid-existing',code:'QA-1',name:'Old name',archived_at:null,owner_department_id:null};
+  const existing={id:'uuid-existing',code:'QA-1',name:'Old name',archived_at:null,owner_department_id:null,status:'completed'};
   const db={async query(sql:string){calls.push(sql);return {rows:sql.includes('FROM projects p')?[existing]:sql.includes('INSERT INTO projects')?[{id:'uuid-new'}]:[]};}} as unknown as PoolClient;
   const values=Array(35).fill(null);values[2]='Same display name';values[6]='Software';values[24]='Open';values[30]='Merah';values[34]='BAU';
   const plan=await planWorkbookProjects(db,[{row:2,code:'QA-1',raw:values},{row:3,code:'QA-2',raw:values}]);
   assert.deepEqual(plan.map(row=>row.action),['review','create']);
   assert.equal(plan[0].projectId,'uuid-existing');
-  assert.ok(plan[0].update);
+  assert.ok(plan[0].update);assert.equal(plan[0].update?.status,'completed');assert.equal(plan[1].create?.status,'active');
   assert.ok(calls.every(sql=>!/^\s*(UPDATE|INSERT|DELETE)/.test(sql)));
   const user={id:'admin'} as User;
   await assert.rejects(()=>applyWorkbookProjects(db,user,plan,false));
@@ -28,7 +34,7 @@ test('monitoring imports separate duplicate names by unique project numbers and 
   const saved=await applyWorkbookProjects(db,user,plan,true);
   assert.equal(saved.get(2),'uuid-existing');
   assert.equal(saved.get(3),'uuid-new');
-  assert.ok(calls.some(sql=>sql.includes('UPDATE projects SET name')));
+  const update=calls.find(sql=>sql.includes('UPDATE projects SET name'));assert.ok(update);assert.doesNotMatch(update,/\bstatus\s*=/,'Monitoring cannot overwrite operational status of an existing project');
 });
 
 test('monitoring publication: preview is read only, explicit approval preserves UUID and rounds Rupiah',{skip:!process.env.DATABASE_URL},async()=>{
@@ -47,7 +53,7 @@ test('monitoring publication: preview is read only, explicit approval preserves 
     await migrate(pool);
     const password=randomUUID();
     const {rows:[admin]}=await pool.query("INSERT INTO users(email,name,role,password_hash) VALUES('admin@monitoring.test','Admin','admin',$1) RETURNING id",[await argon2.hash(password)]);
-    const {rows:[existing]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,pillar,status,start_date,end_date) VALUES('QA-1','Old name','',$1,'IT Infrastructure','active','2026-01-01','2026-12-31') RETURNING id",[admin.id]);
+    const {rows:[existing]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,pillar,status,start_date,end_date) VALUES('QA-1','Old name','',$1,'IT Infrastructure','completed','2026-01-01','2026-12-31') RETURNING id",[admin.id]);
     const {rows:[outside]}=await pool.query("INSERT INTO projects(code,name,customer,manager_id,pillar,status,start_date,end_date) VALUES('QA-OUT','Outside','',$1,'IT Infrastructure','active','2026-01-01','2026-12-31') RETURNING id",[admin.id]);
     await app.listen(0,'127.0.0.1');const base=await app.getUrl();
     const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email:'admin@monitoring.test',password})});
@@ -77,7 +83,8 @@ test('monitoring publication: preview is read only, explicit approval preserves 
     assert.equal((await upload(false)).status,409);
     assert.equal((await pool.query("SELECT name FROM projects WHERE id=$1",[existing.id])).rows[0].name,'Old name');
     const saved=await upload(true);assert.equal(saved.status,201,await saved.clone().text());
-    const {rows:[project]}=await pool.query("SELECT id,name FROM projects WHERE code='QA-1'");assert.deepEqual(project,{id:existing.id,name:'Shared name'});
+    const {rows:[project]}=await pool.query("SELECT id,name,status FROM projects WHERE code='QA-1'");assert.deepEqual(project,{id:existing.id,name:'Shared name',status:'completed'});
+    assert.equal((await pool.query("SELECT source_values->>24 AS status FROM portfolio_snapshot_rows WHERE project_id=$1",[existing.id])).rows[0].status,'Open');
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM projects WHERE code='QA-2'")).rows[0].n,1);
     assert.equal((await pool.query("SELECT master_customer_id FROM projects WHERE code='QA-1'")).rows[0].master_customer_id,customer.id);
     assert.equal((await pool.query("SELECT source_values->>4 AS customer FROM portfolio_snapshot_rows WHERE project_id=$1",[existing.id])).rows[0].customer,'QA Customer');

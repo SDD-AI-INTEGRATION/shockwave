@@ -30,7 +30,7 @@ export function SnapshotProjectDetail({row,period,linked,embedded=false,operatio
         [compact?dashboardProjectLabels.customer:'Pelanggan',source(4)],['Project Manager',source(28)],[operationsDetail?'Department Project Manager':'Unit PM (master saat ini)',row.pm_unit?row.pm_unit.name+' ('+row.pm_unit.code+')':'—'],
         [compact?dashboardProjectLabels.division:'Divisi',source(5)],['Pilar',snapshotPillarValue(row.source_values[6])??source(6)],['Subpilar',source(7)],
         ['Periode awal',snapshotDateLabel(row.source_values[8],compact)],['Periode akhir',snapshotDateLabel(row.source_values[9],compact)],[compact?dashboardProjectLabels.owner:'Department pemegang proyek',snapshotOwnerDepartment(row)||'—'],
-        ['Status proyek',snapshotOperationalCategory('status',row.source_values[24])],
+        ['Stat Proy',snapshotOperationalCategory('status',row.source_values[24])],
       ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
   );

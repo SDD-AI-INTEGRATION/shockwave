@@ -1,0 +1,13 @@
+.corporate-year-master{display:grid;gap:12px;margin:0 16px 16px}
+.workspace-master .data-table .corporate-target-action-column{text-align:center;vertical-align:middle}
+.workspace-master .data-table .corporate-target-action-column .row-actions{justify-content:center;align-items:center;width:100%;max-width:none;min-width:max-content;gap:6px}
+.corporate-year-reference{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.corporate-year-import-info{display:grid;gap:4px;padding:12px;border:1px solid var(--border);border-radius:8px}
+.corporate-year-control{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.corporate-year-control h3{margin:4px 0}
+.corporate-year-status{font-weight:400;font-size:.75em;margin-inline-start:8px}
+.corporate-year-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.corporate-year-preview>div{padding:12px;border:1px solid var(--border);border-radius:8px;min-width:0}
+.corporate-year-preview small,.corporate-year-preview strong{display:block;overflow-wrap:anywhere}
+.corporate-year-preview strong{margin-top:5px}
+@media(max-width:520px){.corporate-year-preview{grid-template-columns:1fr}.corporate-year-control>.button{width:100%}}

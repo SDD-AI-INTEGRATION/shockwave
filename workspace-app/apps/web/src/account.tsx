@@ -273,7 +273,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,r
   const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
   return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
-    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} canManageMaster={canManageMaster} canManageSystemMaster={selfHosted&&Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
+    {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} userId={user.id} canManageMaster={canManageMaster} canManageSystemMaster={selfHosted&&Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
       :category==='access'&&user.workspaceAdmin?<WorkspaceAccessSettings notify={notify} currentUserId={user.id} masterChanged={masterChanged}/>
       :category==='documents'&&user.workspaceAdmin?<DocumentSettings/>

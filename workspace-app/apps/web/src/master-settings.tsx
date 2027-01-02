@@ -24,8 +24,8 @@ export function MasterUnitSelect({entries,current='',disabled}: {entries:MasterE
 
 type MasterSettingsProps={notify:(message:string)=>void;changed:()=>void};
 
-export function MasterSettings({notify,changed,canManageMaster,canManageSystemMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
-  canManageMaster:boolean;canManageSystemMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
+export function MasterSettings({notify,changed,userId,canManageMaster,canManageSystemMaster,projectContent,showProjects,openProjects,closeProjects}:MasterSettingsProps&{
+  userId:string;canManageMaster:boolean;canManageSystemMaster:boolean;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;closeProjects:()=>void;
 }){
   const tabs:Array<{id:MasterTab;label:string}>=[];
   if(canManageSystemMaster)tabs.push({id:'corporate-target',label:'Target Korporat'});
@@ -44,7 +44,7 @@ export function MasterSettings({notify,changed,canManageMaster,canManageSystemMa
   return <TabWorkspace label="Jenis data master" tabs={tabs} value={current} onChange={next=>{
     if(next==='project')openProjects();else {setKind(next);if(showProjects)closeProjects()}
   }} secondary>
-    {current==='project'?projectContent:current==='imports'?<MasterProjectSettings/>:current==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true}/>:!directory?<section className="panel padded">
+    {current==='project'?projectContent:current==='imports'?<MasterProjectSettings/>:current==='corporate-target'?<CorporateTargetSettings notify={notify} canEdit={true} userId={userId} onPublished={changed}/>:!directory?<section className="panel padded">
       {error?<><ErrorBox message={error}/><Button type="button" className="button" onClick={()=>void load()}>Coba lagi</Button></>
         :<p className="muted" role="status">Memuat data master…</p>}
     </section>:<MasterList key={current} kind={current} directory={directory} onUpdate={setDirectory} notify={notify} changed={changed}/>}

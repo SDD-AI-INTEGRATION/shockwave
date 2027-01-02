@@ -477,7 +477,7 @@ try {
   const adminTable=snapshot.locator('#admin-dashboard-projects');
   await adminTable.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
   await adminTable.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
-  await adminTable.getByRole('button',{name:'Urutkan menurut Project Desc',exact:true}).waitFor();
+  await adminTable.getByRole('button',{name:'Urutkan menurut Desc',exact:true}).waitFor();
   await capture('dashboard-super-admin');
   const trigger=adminTable.getByRole('button',{name:'Ekspor Excel',exact:true});
   assert.equal(await trigger.count(),1);
@@ -486,8 +486,9 @@ try {
   const [allColumnsFile]=await Promise.all([page.waitForEvent('download'),trigger.click()]);
   const allColumnsArchive=unzipSync(await buffer(await allColumnsFile.createReadStream()));
   const shared=strFromU8(allColumnsArchive['xl/sharedStrings.xml']);
-  for(const value of ['Workbook QA A','Workbook QA B','Project Desc','Jan'])assert.ok(shared.includes(value),'Single export contains '+value);
+  for(const value of ['Workbook QA A','Workbook QA B','Desc','Stat Opr'])assert.ok(shared.includes(value),'Single export contains '+value);
   assert.ok(!shared.includes('>Alias<')&&!shared.includes('QA Alias'),'Dashboard export omits retired Alias; historical source export stays unchanged');
+  assert.ok(!shared.includes('>Jan<'),'Hidden monthly columns are excluded from the selected-column export.');
   assert.equal(await page.getByRole('menuitem',{name:'Workbook laporan lengkap',exact:true}).count(),0);
   await switchDashboard(true);
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
@@ -1128,11 +1129,11 @@ try {
   // Dropdown validation creates 1,000 empty template rows, not project data.
   const headerRow=templateSheet.match(/<row\b[^>]*\br="1"[^>]*>[\s\S]*?<\/row>/)?.[0];
   assert.ok(headerRow,'Master template includes a header row');
-  assert.equal((headerRow.match(/<c\b/g)||[]).length,35);
+  assert.equal((headerRow.match(/<c\b/g)||[]).length,33);
   assert.doesNotMatch(templateSheet.replace(headerRow,''),/<row\b[^>]*>[\s\S]*?<(?:v|f|is)(?:\s|>)/,'No values, formulas or inline strings in blank data rows');
-  assert.match(templateSheet,/<dataValidation\b[^>]*sqref="[^"]*AI2:AI1001/,'Risk dropdown covers all supported rows');
+  assert.match(templateSheet,/<dataValidation\b[^>]*sqref="[^"]*AB2:AB1001/,'Risk dropdown covers all supported rows');
   const headerValues=[...templateStrings.matchAll(/<si><t(?: [^>]*)?>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
-  assert.deepEqual(headerValues.slice(0,35),['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi 2027','Real. Rev 2027','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
+  assert.deepEqual(headerValues.slice(0,33),['No.','No project','Project Desc','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi 2027','Real. Rev 2027','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk','Sales','PM','Dept','Keterangan Minggu Lalu','Keterangan Saat Ini']);
   assert.doesNotMatch(templateStrings,/Workbook QA [AB]/);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();

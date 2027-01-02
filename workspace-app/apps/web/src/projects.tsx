@@ -38,7 +38,7 @@ function ActionIcon({name}:{name:'download'|'upload'|'add'}){
 
 import { PortfolioSnapshot, type PortfolioDashboardScope } from './portfolio-snapshot';
 import { MonthlyInvoice, SnapshotProjectDetail, type SnapshotDetailContext } from './snapshot-project-detail';
-import { ProjectPortfolioFields, readProjectPortfolioFields, type ProjectPortfolioDetail } from './project-portfolio-fields';
+import { ProjectPortfolioFields, ReportStatusField, reportStatusValue, readProjectPortfolioFields, type ProjectPortfolioDetail } from './project-portfolio-fields';
 import { snapshotViewRows } from '../../../packages/shared/snapshot-view';
 import { CorporateTargetSummary } from './corporate-target-settings';
 import { OperationalDashboardSummary } from './operational-dashboard';
@@ -82,8 +82,16 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     setSearchOpen(false);
     setCreation(value=>({version:value.version+1,previousIds}));
   }
-  function openOperationalDetail(project:ProjectRow){setDrawerSource('operational');openProject(project)}
+  // Dashboard opens the same permission-scoped destination as its eye action.
+  // Master Proyek and rows without an accessible operational project keep their read-only fallback.
+  function goToOperationalDetail(id:string){
+    if(!dashboard||!weeklyReports||!workflowProjects.some(project=>project.id===id))return false;
+    window.location.hash='operations/'+encodeURIComponent(id)+'/detail';
+    return true;
+  }
+  function openOperationalDetail(project:ProjectRow){if(goToOperationalDetail(project.id))return;setDrawerSource('operational');openProject(project)}
   function openSnapshotDetail(id:string){
+    if(goToOperationalDetail(id))return;
     const project=projects.find(row=>row.id===id);
     if(project){setDrawerSource('snapshot');openProject(project)}
     else notify('Detail proyek tidak tersedia atau akses ditolak.');
@@ -242,8 +250,8 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
       switch(column.id){
         case 'name':return {...column,label:dashboardProjectLabels.name,render:(p:ProjectRow)=><button type="button" className="table-link" onClick={()=>openOperationalDetail(p)}>{p.detail.name}</button>};
         case 'customer':return {...column,label:dashboardProjectLabels.customer};
-        case 'start':return {...column,render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[0],true)};
-        case 'end':return {...column,label:'Periode akhir',render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[1]??p.end,true)};
+        case 'start':return {...column,render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[0],true,true)};
+        case 'end':return {...column,label:'Periode akhir',render:(p:ProjectRow)=>snapshotDateLabel(p.contractDates?.[1]??p.end,true,true)};
         case 'note':case 'last-week':case 'current-week':return {...column,className:'col-portfolio-note'};
         default:return column;
       }
@@ -538,8 +546,12 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
   const contractPeriod=contractDates?contractDates.map(date=>snapshotDateLabel(date,true)).join(' s/d '):detail.period||'—';
   const portfolioResult=portfolioResponse?.id===project.id?portfolioResponse:undefined;
   const record=portfolioResult?.record;
+  const [reportStatusDraft,setReportStatusDraft]=useState<{key:string;value:string}>();
+  const reportStatusKey=record?project.id+':'+record.period.id+':'+record.version:'';
+  const displayedReportStatus=reportStatusDraft?.key===reportStatusKey?reportStatusDraft.value:reportStatusValue(record?.row.source_values[24]);
+  useEffect(()=>{if(!draft)setReportStatusDraft(undefined)},[draft]);
   const financial=record&&(record.row.source_row||record.version)
-    ?{row:snapshotViewRows([record.row],[project],true)[0],period:record.period}
+    ?{row:snapshotViewRows([record.row],[project],true,true)[0],period:record.period}
     :snapshot;
   useEffect(()=>{
     if(!financeDetail)return;
@@ -647,9 +659,9 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
           <FormField label="Nomor proyek" required><TextInput name="projectCode" required pattern={'.*\\S.*'} maxLength={200} value={projectCode} onChange={event=>setProjectCode(event.target.value)}/></FormField>
           <FormField label="Subpilar"><TextInput name="subpillar" maxLength={100} value={subpillar} onChange={event=>setSubpillar(event.target.value)}/></FormField>
         </fieldset>}
-        <ProjectFields showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
+        <ProjectFields operational={directEdit} reportStatusControl={directEdit&&financeDetail?<ReportStatusField record={record} value={displayedReportStatus} disabled={busy} onChange={value=>{setReportStatusDraft({key:reportStatusKey,value});setPortfolioChanged(true)}}/>:undefined} showWeeklyNotes={Boolean(project.weeklyNotes)} draft={draft} errors={errors} catalog={catalog} disabled={busy} previous={project} nameField={nameField} update={update}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
-        {record&&<ProjectPortfolioFields record={record} projectStart={draft.start} projectStatus={draft.status} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
+        {record&&<ProjectPortfolioFields operational={directEdit} reportStatus={displayedReportStatus} record={record} projectStart={draft.start} projectStatus={draft.status} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
         {error&&<ErrorBox message={error}/>}
       </div>
       <div className="dialog-actions project-drawer-footer">

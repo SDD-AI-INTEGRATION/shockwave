@@ -7,6 +7,7 @@ type ExactAmount={negative:boolean;whole:string;fraction:string};
 const collator=new Intl.Collator('id',{numeric:true});
 const dateFormatter=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const numericDateFormatter=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
+const compactDateFormatter=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'});
 const dayMilliseconds=86_400_000;
 const dashboardMonths=new Map(months.flatMap((label,index)=>{
   const name=label.toLowerCase();
@@ -85,9 +86,9 @@ export const snapshotAgeRisk=(row:SnapshotRow)=>{
   const risk=String(row.source_values[34]??'').trim().toLowerCase();
   return risk==='perlu atensi'?'Perlu Atensi' as const:risk==='bau'?'BAU' as const:snapshotProjectAge(row)==='Merah'?'Perlu Atensi' as const:'BAU' as const;
 };
-export function snapshotDateLabel(value:unknown,numeric=false):string {
+export function snapshotDateLabel(value:unknown,numeric=false,shortYear=false):string {
   const date=snapshotDateKey(value,numeric);
-  return date===null?'—':(numeric?numericDateFormatter:dateFormatter).format(date);
+  return date===null?'—':(shortYear?compactDateFormatter:numeric?numericDateFormatter:dateFormatter).format(date);
 }
 
 function textValue(value:unknown):string|null {
@@ -108,6 +109,7 @@ function sortValue(row:SnapshotRow,id:string,localizedDates:boolean):SortValue {
     case 'start':return snapshotDateKey(row.source_values[8],localizedDates);
     case 'end':return snapshotDateKey(row.source_values[9],localizedDates);
     case 'pillar':return textValue(snapshotPillarValue(row.source_values[6])??row.source_values[6]);
+    case 'operational-status':return row.operational_status??null;
     case 'status':return textValue(row.source_values[24])===null?null:snapshotOperationalCategory('status',row.source_values[24]);
     case 'billing':return textValue(row.source_values[25])===null?null:snapshotOperationalCategory('billing',row.source_values[25]);
     case 'docs':return textValue(row.source_values[26])===null?null:snapshotOperationalCategory('docs',row.source_values[26]);

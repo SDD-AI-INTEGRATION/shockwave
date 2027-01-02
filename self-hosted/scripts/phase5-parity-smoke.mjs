@@ -557,14 +557,14 @@ function workbookGuide(book){
 function masterTemplateContract(book,year){
   const sheet=book.getWorksheet('Data proyek');assert.ok(sheet,'Master Project uses the Data proyek sheet');
   const headers=sheet.getRow(1).values.slice(1);
-  assert.equal(headers.length,35);
+  assert.equal(headers.length,33);
   sheet.eachRow({includeEmpty:false},(row,index)=>{if(index>1)assert.ok(row.values.slice(1).every(v=>v===undefined||v===null||v===''),'Master templates contain no invented project data');});
-  assert.equal(sheet.getCell('AI2').dataValidation.type,'list');assert.equal(sheet.getCell('AI1001').dataValidation.type,'list');
+  assert.equal(sheet.getCell('AB2').dataValidation.type,'list');assert.equal(sheet.getCell('AB1001').dataValidation.type,'list');
   assert.ok(book.getWorksheet('Referensi'),'Reference sheet is provided');
-  assert.deepEqual(headers,['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi '+year,'Real. Rev '+year,'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
+  assert.deepEqual(headers,['No.','No project','Project Desc','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi '+year,'Real. Rev '+year,'Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk','Sales','PM','Dept','Keterangan Minggu Lalu','Keterangan Saat Ini']);
   assert.equal(sheet.getColumn(2).numFmt,'@');
-  for(const column of [9,10])assert.equal(sheet.getColumn(column).numFmt,'yyyy-mm-dd');
-  for(let column=11;column<=24;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.000000');
+  for(const column of [8,9])assert.equal(sheet.getColumn(column).numFmt,'yyyy-mm-dd');
+  for(let column=10;column<=23;column++)assert.equal(sheet.getColumn(column).numFmt,'#,##0.000000');
   const guide=workbookGuide(book);assert.match(guide,/Rp juta|juta Rupiah/i,'The Master template states its million-rupiah unit');
   return {headers,formats:sheet.columns.map(column=>column.numFmt??null),guide};
 }
