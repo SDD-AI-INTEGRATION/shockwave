@@ -48,5 +48,43 @@ test('fresh schema migrates and all BA templates publish through the API',
    }
    const {rows:[stored]}=await pool.query(`SELECT count(*)::int AS n FROM workspace_documents WHERE kind='bast' AND data->>'published'='true'`);
    assert.equal(stored.n,bastKinds.length);
+   // New reviewed Software forms use the existing BAST archive API and preserve their version marker.
+   for(const kind of ['fsdtsd','sit','uat','golive','pir','trainingSoftware']){
+     const id=randomUUID();
+     const fields={work:'Review QA '+kind,location:'',date:'2026-12-30',city:'Jakarta',attachments:'',start:'',end:'',customer:'Pelanggan QA',division:'TI',customerSigner:'Pihak Pertama',customerRole:'Manajer',provider:'Penyedia QA',providerSigner:'Pihak Kedua',providerRole:'Manajer proyek',address:'',spk:'SPK-QA',spkDate:'2026-12-01',pks:'PKS-QA',pksDate:'2026-12-01',ppn:'Termasuk PPN',commitment:'',progress:'',interim:'',final:''};
+     const data={kind,projectId:'',fields,billing:[],htmlData:{version:1,fields:{softwareLayout:'reviewed-v1',softwareConfirmed:'yes',softwareParticipants:'Peserta QA',softwareSupportTeam:'Tim Pendamping QA',softwareReport:'PIR QA',softwareReportIssuer:'Penerbit QA',softwareTrainingStart:'2026-12-30',softwareTrainingLocation:'Jakarta',softwareTrainer:'Trainer QA',softwareCopies:'3'},rows:{softwareActivities:[{activity:'Kegiatan QA'}]}}};
+     const saved=await call('/v1/documents/bast/'+id,'PUT',{version:0,data,publish:true},cookie);
+     assert.equal(saved.status,200,kind+': '+await saved.clone().text());
+     const record=await saved.json();
+     assert.equal(record.data.published,true);
+     assert.equal(record.data.htmlData.fields.softwareLayout,'reviewed-v1');
+     const {rows:[dbRow]}=await pool.query('SELECT data FROM workspace_documents WHERE id=$1',[id]);
+     assert.equal(dbRow.data.htmlData.fields.softwareLayout,'reviewed-v1');
+   }
+
+
+   // Reviewed Managed Service uses a separate marker, as legacy records keep their original renderer.
+   for(const kind of ['pekerjaan','onboarding','sla']){
+     const id=randomUUID();
+     const fields={work:'Managed Review QA '+kind,location:'',date:'2026-12-31',city:'Jakarta',attachments:'Bukti QA',start:'',end:'',customer:'Klien QA',customerSigner:'Ari',customerRole:'Kepala TI',division:'',provider:'Vendor QA',providerSigner:'Nina',providerRole:'Manajer Layanan',address:'',spk:'SPK-QA',spkDate:'2026-12-01',pks:'PKS-QA',pksDate:'2026-12-02',ppn:'Termasuk PPN',commitment:'',progress:'',interim:'',final:'',periodLabel:'Desember 2026'};
+     const htmlData={version:1,fields:{managedLayout:'reviewed-v1',managedConfirmed:'yes',managedSt:'ST-QA',managedStDate:'2026-12-03',executionPeriod:'November - Desember 2026',copies:'3',totalSla:'99,5',finalSla:'97',evaluation:'Evaluasi QA'},rows:{managedWorkRows:[{description:'Layanan QA',result:'Hasil QA'}],staff:[{criteria:'Tenaga ahli',name:'Personel A',start:'2026-12-01'},{criteria:'Tenaga ahli',name:'Personel B',start:'2026-12-02'}]}};
+     const data={kind,projectId:'',fields,billing:[],htmlData};
+     const denied=await call('/v1/documents/bast/'+id,'PUT',{version:0,data:{...data,htmlData:{...htmlData,fields:{...htmlData.fields,managedConfirmed:''}}},publish:true},cookie);
+     assert.equal(denied.status,400,kind);
+     const saved=await call('/v1/documents/bast/'+id,'PUT',{version:0,data,publish:true},cookie);
+     assert.equal(saved.status,200,kind+': '+await saved.clone().text());
+     const record=await saved.json();assert.equal(record.data.published,true);assert.deepEqual(record.data.htmlData,htmlData);
+     const {rows:[dbRow]}=await pool.query('SELECT data FROM workspace_documents WHERE id=$1',[id]);assert.deepEqual(dbRow.data.htmlData,htmlData);
+   }
+
+   for(const kind of ['verifikasi','capaianTkdn','monitoring','monitoringTkdn']){
+     const id=randomUUID();
+     const fields={work:'Review PDN TKDN '+kind,location:'Kantor QA',date:'2026-12-31',city:'Jakarta',attachments:'Lampiran QA',start:'',end:'',customer:'',customerSigner:'',customerRole:'',division:'',provider:'Penyedia QA',providerSigner:'Nina',providerRole:'Manajer Layanan',address:'Alamat QA',spk:'SPK-QA',spkDate:'2026-12-01',pks:'PKS-QA',pksDate:'2026-12-02',ppn:'Termasuk PPN',commitment:'40',progress:'70',interim:'35',final:'50',periodLabel:'Desember 2026'};
+     const htmlData={version:1,fields:{complianceLayout:'reviewed-v1',complianceConfirmed:'yes',achievement:'45'},rows:{}};
+     const data={kind,projectId:'',fields,billing:[],htmlData};
+     const denied=await call('/v1/documents/bast/'+id,'PUT',{version:0,data:{...data,htmlData:{...htmlData,fields:{...htmlData.fields,complianceConfirmed:''}}},publish:true},cookie);assert.equal(denied.status,400,kind);
+     const saved=await call('/v1/documents/bast/'+id,'PUT',{version:0,data,publish:true},cookie);assert.equal(saved.status,200,kind+': '+await saved.clone().text());const record=await saved.json();assert.equal(record.data.published,true);assert.deepEqual(record.data.htmlData,htmlData);
+     const {rows:[dbRow]}=await pool.query('SELECT data FROM workspace_documents WHERE id=$1',[id]);assert.deepEqual(dbRow.data.htmlData,htmlData);
+   }
   }finally{if(app)await app.close();await pool.end();await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end()}
  });

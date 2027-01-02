@@ -9,7 +9,7 @@ function documentSettings(paper:HTMLElement){
   const landscape=paper.dataset.pageOrientation==='landscape';
   const styled=paper.dataset.pageMargin!==undefined;
   const margin=styled?Number(paper.dataset.pageMargin):10;
-  return {width:landscape?297:210,height:landscape?210:297,margin,landscape,styled,modernMom:!!paper.querySelector('.mom-modern-signing'),weekly:paper.classList.contains('weekly-standard-paper'),
+  return {width:landscape?297:210,height:landscape?210:297,margin,landscape,styled,modernMom:!!paper.querySelector('.mom-modern-signing'),weekly:paper.classList.contains('weekly-standard-paper'),whiteTables:paper.classList.contains('bast-paper'),
     font:paper.style.fontFamily||'Figtree',size:parseFloat(paper.style.fontSize)||10};
 }
 
@@ -101,7 +101,7 @@ async function picture(element:HTMLImageElement|SVGSVGElement) {
   }finally{if(!isPhoto)URL.revokeObjectURL(source)}
 }
 
-async function wordDocument(source:Block[], name:string, pageSettings:ReturnType<typeof documentSettings>){
+async function wordDocument(source:Block[], pageSettings:ReturnType<typeof documentSettings>){
   const { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, ImageRun, HeadingLevel, HeightRule, WidthType, BorderStyle, AlignmentType, TableLayoutType, convertMillimetersToTwip }=await import('docx');
   const para=(text:string, options:{heading?:number;tone?:string;header?:boolean;table?:boolean;alignment?:string}={})=>{
     const {heading,tone,header}=options;
@@ -130,7 +130,7 @@ async function wordDocument(source:Block[], name:string, pageSettings:ReturnType
         cantSplit:block.header&&i<(block.headerRows??1),
         height:block.rowHeights?.[i]?{value:block.rowHeights[i]*15,rule:HeightRule.ATLEAST}:undefined,
         children:row.map(cell=>new TableCell({
-          shading:pageSettings.weekly?(cell.headingCell?{fill:'EEEEEE'}:cell.tone?{fill:palette[cell.tone].fill}:undefined):block.header&&i<(block.headerRows??1)?{fill:'EAF0FC'}:cell.tone?{fill:palette[cell.tone].fill}:i%2?{fill:'F5F7FB'}:undefined,
+          shading:pageSettings.whiteTables?{fill:'FFFFFF'}:pageSettings.weekly?(cell.headingCell?{fill:'EEEEEE'}:cell.tone?{fill:palette[cell.tone].fill}:undefined):block.header&&i<(block.headerRows??1)?{fill:'EAF0FC'}:cell.tone?{fill:palette[cell.tone].fill}:i%2?{fill:'F5F7FB'}:undefined,
           columnSpan:cell.columnSpan,rowSpan:cell.rowSpan,
           children:[para(cell.text,{tone:cell.tone,header:pageSettings.weekly?cell.headingCell:block.header&&i<(block.headerRows??1),table:true,alignment:cell.alignment})],
         })),
@@ -172,8 +172,10 @@ async function wordDocument(source:Block[], name:string, pageSettings:ReturnType
     margin:{top:margin,bottom:margin,left:margin,right:margin},
   };
   const doc=new Document({styles:{default:{document:{run:{font:pageSettings.weekly?'Arial':'Figtree',size:pageSettings.weekly?pageSettings.size*2:20}}}},sections:[{properties:{page},children}]});
-  downloadFile(await Packer.toBlob(doc),name+'.docx');
+  return Packer.toBlob(doc);
 }
+
+export function buildDocumentWord(element:HTMLElement){return wordDocument(blocks(element),documentSettings(element));}
 
 async function excelDocument(source:Block[], name:string, pageSettings:ReturnType<typeof documentSettings>){
   const {default:ExcelJS}=await import('exceljs');
@@ -470,7 +472,8 @@ export function DocumentExport({paper,name,autoFormat,formats=['Word','Excel','P
     try{
       await awaitDocumentLogos(document);
       if(format==='PDF')downloadFile(await buildDocumentPdf(document,name),name+'.pdf');
-      else if(format==='Word')await wordDocument(blocks(document),name,documentSettings(document));
+      else if(format==='Word'&&document.querySelector('.ba-reviewed')){const {buildReviewedSoftwareWord}=await import('./bast-software-word');downloadFile(await buildReviewedSoftwareWord(document,name),name+'.docx');}
+      else if(format==='Word')downloadFile(await buildDocumentWord(document),name+'.docx');
       else await excelDocument(blocks(document),name,documentSettings(document));
     }catch(error){onError('Unduhan gagal. '+(error as Error).message)}finally{working.current=false;setBusy(false)}
   }

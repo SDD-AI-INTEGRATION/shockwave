@@ -119,7 +119,19 @@ export async function verifyPhase4ProjectScope({page,snapshot,projectHeader,pool
   await bastArchive.getByRole('searchbox',{name:'Cari arsip BAST',exact:true}).fill(oldBast.data.fields.work);
   await bastArchive.getByRole('button',{name:new RegExp('^'+escaped(oldBast.data.fields.work))}).click();
   await bastArchive.waitFor({state:'hidden'});
-  assert.equal(await page.getByRole('textbox',{name:'Nama pekerjaan',exact:true}).inputValue(),oldBast.data.fields.work);
+  const fullBast=await get('/api/v1/documents/bast/'+oldBast.id);
+  const oldBastStored=documentsBefore.find(row=>row.kind==='bast'&&row.id===oldBast.id);
+  assert.ok(oldBastStored,'Archived BAST has a persisted full document');
+  assert.equal(fullBast.version,oldBastStored.version);
+  assert.deepEqual(fullBast.data,oldBastStored.data,'Opening an archived BAST returns the full persisted document');
+  const title=fullBast.data.fields.work;
+  assert.ok(title);
+  await page.waitForFunction(work=>document.querySelector('.document-page-source article.bast-paper')?.textContent?.toLowerCase().includes(work.toLowerCase()),title);
+  if(!fullBast.data.published){
+    assert.equal(await page.getByRole('textbox',{name:/^(Nama proyek|Nama pekerjaan)$/}).inputValue(),title);
+  }else{
+    assert.equal(await page.getByRole('button',{name:'Simpan draf',exact:true}).count(),0,'Published BAST remains read-only');
+  }
 
   await navigate('Lesson Learned');await picker('ll-project','Proyek terkait','name-only');
   const lessonIndex=await get('/api/lessons');

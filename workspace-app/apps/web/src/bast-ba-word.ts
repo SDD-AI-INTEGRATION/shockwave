@@ -102,6 +102,48 @@ function repeat(source:Element|undefined,rows:Record<string,string>[]){
 }
 const filled=(rows:BaRow[])=>rows.filter(({cells})=>cells.some(value=>value.trim()));
 const at=(cells:string[], index:number)=>cells[index]?.trim()||dash;
+/** Apply the same A4 portrait / one-inch body margins as the shared document preview.
+ * Work on the generated copy; leave the source Word templates untouched. */
+function normalizeBaPageLayout(doc:Document){
+  const pageWidth=11906,pageHeight=16838,margin=1440,contentWidth=pageWidth-2*margin;
+  const all=(root:Document|Element,tag:string)=>Array.from(root.getElementsByTagNameNS(wordNS,tag));
+  const child=(root:Element,tag:string)=>Array.from(root.children).find(node=>node.namespaceURI===wordNS&&node.localName===tag);
+  const set=(node:Element,key:string,value:string|number)=>node.setAttributeNS(wordNS,'w:'+key,String(value));
+  const number=(node:Element|undefined,key:string)=>Number(node?.getAttributeNS(wordNS,key)||0);
+  for(const section of all(doc,'sectPr')){
+    const size=child(section,'pgSz'),margins=child(section,'pgMar');
+    if(size){set(size,'w',pageWidth);set(size,'h',pageHeight);set(size,'orient','portrait');set(size,'code',9)}
+    if(margins){for(const side of ['top','right','bottom','left'])set(margins,side,margin);set(margins,'gutter',0)}
+  }
+  // Several fixed templates have grids wider than the new body. Keep column proportions
+  // and align floating tables inside the margin rather than letting them cross it.
+  for(const table of all(doc,'tbl')){
+    const grid=child(table,'tblGrid'),columns=grid?all(grid,'gridCol'):[];
+    const properties=child(table,'tblPr');
+    const width=properties?child(properties,'tblW'):undefined;
+    const indent=properties?child(properties,'tblInd'):undefined;
+    const position=properties?child(properties,'tblpPr'):undefined;
+    const indentWidth=Math.max(0,number(indent,'w'));
+    if(indent&&number(indent,'w')<0)set(indent,'w',0);
+    if(position){
+      set(position,'horzAnchor','margin');set(position,'tblpXSpec','center');
+      position.removeAttributeNS(wordNS,'tblpX');
+      if(position.getAttributeNS(wordNS,'vertAnchor')==='page'&&number(position,'tblpY')<margin)
+        set(position,'tblpY',margin);
+    }
+    const gridWidth=columns.reduce((sum,column)=>sum+number(column,'w'),0);
+    const declared=width?.getAttributeNS(wordNS,'type')==='dxa'?number(width,'w'):0;
+    const available=contentWidth-indentWidth;
+    const scale=Math.min(1,available/Math.max(gridWidth,declared,1));
+    if(scale>=1)continue;
+    for(const column of columns)set(column,'w',Math.floor(number(column,'w')*scale));
+    if(width&&declared)set(width,'w',Math.floor(declared*scale));
+    for(const cellWidth of all(table,'tcW')){
+      if(owner(cellWidth,'tbl')===table&&cellWidth.getAttributeNS(wordNS,'type')==='dxa')
+        set(cellWidth,'w',Math.floor(number(cellWidth,'w')*scale));
+    }
+  }
+}
 export async function buildBaWord(kind:BaKind,draft:BaDraft){
   const [{default:JSZip},file]=await Promise.all([import('jszip'),fetchSource(kind)]);
   const zip=await JSZip.loadAsync(file);
@@ -155,6 +197,7 @@ export async function buildBaWord(kind:BaKind,draft:BaDraft){
   const values=valuesFor(draft);
   if(!values.OPTIONAL_ATTACHMENTS)findMark(doc,'OPTIONAL_ATTACHMENTS','p')?.remove();
   replace(doc,values);
+  normalizeBaPageLayout(doc);
   zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
   return zip.generateAsync({type:'blob',mimeType:mime,compression:'DEFLATE'});
 }
