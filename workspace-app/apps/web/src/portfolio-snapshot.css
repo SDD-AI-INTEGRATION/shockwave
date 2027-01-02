@@ -342,7 +342,7 @@
 .content-dashboard .portfolio-target-track span:nth-child(n+3){color:#fff}
 
 /* Individual filters and consistent card boundaries on Dashboard. */
-.admin-dashboard .portfolio-controls .portfolio-flat-filters {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+.admin-dashboard .portfolio-controls .portfolio-flat-filters {grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;align-items:start}
 .admin-dashboard .portfolio-flat-filters .portfolio-multi-filter {min-width:0}
 .admin-dashboard .portfolio-flat-filters .portfolio-multi-trigger {width:100%;min-height:40px}
 .admin-dashboard .snapshot-dashboard-charts>.portfolio-operational-group {padding:0;margin:0;min-width:0}
@@ -355,8 +355,8 @@
 .dashboard-risk-center {position:absolute;inset:30%;display:grid;align-content:center;justify-items:center;pointer-events:none;text-align:center}
 .dashboard-risk-center strong {font-size:1.45rem;font-variant-numeric:tabular-nums}
 .dashboard-risk-center small {font-size:var(--type-meta);color:var(--muted)}
-@container workspace (max-width:960px){.admin-dashboard .portfolio-controls .portfolio-flat-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container workspace (max-width:480px){.admin-dashboard .portfolio-controls .portfolio-flat-filters{grid-template-columns:1fr}}
+@container workspace (max-width:1060px){.admin-dashboard .portfolio-controls .portfolio-flat-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container workspace (max-width:620px){.admin-dashboard .portfolio-controls .portfolio-flat-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 .dashboard-risk-legend-cards .collection-risk-card{padding:10px}.dashboard-risk-legend-cards .risk-swatch{border:1px solid var(--muted)}.dashboard-risk-layout+.admin-dashboard-detail-scroll{margin-top:10px}
 
 /* Presentation-only Data Proyek layout; all other tables retain their own rules. */
@@ -382,3 +382,17 @@
 .dashboard-column-resize{position:absolute;inset-inline-end:0;top:0;bottom:0;width:11px;cursor:col-resize;touch-action:none;z-index:2;user-select:none;}
 .dashboard-column-resize:after{content:'';position:absolute;inset-block:5px;inset-inline-end:2px;width:1px;background:color-mix(in srgb,var(--ink) 28%,transparent);border-radius:2px;}
 .dashboard-column-resize:hover:after,.dashboard-column-resize:focus-visible:after,.dashboard-column-resize:active:after{width:3px;background:var(--focus);}
+
+/* Dense reference Dashboard: keep header controls usable and all table content readable. */
+#admin-dashboard-projects .data-table.dashboard-compact-table :is(th,td){padding:4px 5px;}
+#admin-dashboard-projects .data-table.dashboard-compact-table th{padding-inline:14px 10px;}
+#admin-dashboard-projects .data-table.dashboard-compact-table th[data-column-id="number"],
+#admin-dashboard-projects .data-table.dashboard-compact-table th[data-column-id="detail"]{padding-inline:5px 10px;}
+#admin-dashboard-projects .dashboard-compact-table .table-sort{gap:2px;}
+#admin-dashboard-projects .dashboard-compact-table .table-sort svg{width:10px;height:10px;}
+#admin-dashboard-projects .dashboard-compact-table :is(.pill,.dashboard-risk-badge){max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:2px 4px;text-align:center;}
+#admin-dashboard-projects .dashboard-compact-table .pill i{flex-shrink:0;}
+
+/* Wrap category labels between words, not within Infrastructure or Development. */
+#admin-dashboard-projects .data-table.dashboard-compact-table td:is([data-column-id="pillar"],[data-column-id="subpillar"]){white-space:pre-line;word-break:normal;overflow-wrap:normal;hyphens:none;}
+#admin-dashboard-projects .data-table.dashboard-compact-table td:is([data-column-id="start"],[data-column-id="end"]){white-space:nowrap;word-break:normal;overflow-wrap:normal;}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { formatContractValue, parseContractDates, type ProjectRow } from '../../../packages/shared/domain';
 import {snapshotProjectAge} from '../../../packages/shared/snapshot-table';
+import {snapshotOperationalCategory} from '../../../packages/shared/portfolio-snapshot';
+import {operationalStatus} from '../../../packages/shared/snapshot-dashboard';
 import type { ProjectPortfolioDetail } from './project-portfolio-fields';
 import { SnapshotProjectDetail } from './snapshot-project-detail';
 import { ApiError, api, Button, ErrorBox, PendingStatus } from './ui';
@@ -41,7 +43,8 @@ export function OperationsProjectDetail({project,financeAccess,assignedWorkbookA
   const fields=[
     ['Nomor proyek',project.code||project.id],['Nama proyek',detail.name],['Pelanggan',detail.customer],
     ['Project Manager',detail.pm],['Sales',detail.sales],['Pilar',project.pillar],['Subpilar',project.sub||finance?.row.source_values[7]],['Usia Proyek',age==='Kosong'?'-':age],
-    ['Department pemegang proyek',project.ownerDepartment?.name],['Status',project.manualStatus??'Aktif'],
+    ['Department pemegang proyek',project.ownerDepartment?.name],
+    ...(showWorkbook?[['Stat Proy',finance?.row.source_row?snapshotOperationalCategory('status',finance.row.source_values[24]):'Belum tersedia']]:[]),['Stat Opr',operationalStatus(project)??'-'],
     ['Periode kontrak',detail.period],['Nilai kontrak (satuan penuh)',formatContractValue(detail.value).replace(/^(-?)Rp\.?\s*/i,'$1')],
     ['Ketentuan penagihan',detail.billing],['Sumber daya',detail.resourceCount],['Catatan SPK / PKS',detail.notes],
     ['Department Project Manager',project.pmUnit?.name],['Verifikasi',project.verification?'Diperlukan':'Tidak diperlukan'],

@@ -19,27 +19,29 @@ export async function downloadMasterProjectTemplate(year:number,catalog?:Project
   const populated=projects.length>0;
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
-  const headers=monitoringProjectHeaders(year);
-  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,index)=>index===0?8:index===2?50:index===4||index>=31?34:22));
+  // Canonical internal indices remain stable; Excel follows the 33-column monitoring archive.
+  const indices=[0,1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,30,34,27,28,29,31,32];
+  const headers=indices.map(index=>monitoringProjectHeaders(year)[index]);
+  const sheet=workbookTable(book,projectDataSheet,headers,headers.map((_,index)=>index===0?8:index===2?50:index===3||index>=31?34:22));
   sheet.getColumn(2).numFmt='@';
-  for(const column of [9,10])sheet.getColumn(column).numFmt='yyyy-mm-dd';
-  for(let column=11;column<=24;column++)sheet.getColumn(column).numFmt='#,##0.000000';
+  for(const column of [8,9])sheet.getColumn(column).numFmt='yyyy-mm-dd';
+  for(let column=10;column<=23;column++)sheet.getColumn(column).numFmt='#,##0.000000';
   const byId=new Map(snapshotRows.filter(row=>row.project_id).map(row=>[row.project_id,row]));
   for(const [i,p] of projects.entries()){
     const snapshot=byId.get(p.id),values=Array.from({length:35},(_,index)=>snapshot?.source_values[index]??null);
     values[0]=i+1;values[1]=p.code||snapshot?.project_code||'';values[2]=p.detail.name;
     values[4]=p.detail.customer||null;values[6]=p.pillar;values[7]=p.sub||null;
     values[8]=p.contractDates?.[0]??null;values[9]=p.contractDates?.[1]??null;
-    values[24]=(p.manualStatus??p.status)==='Selesai'?'Close':'Open';values[27]=p.detail.sales||null;values[28]=p.detail.pm||null;
+    values[24]=snapshot?(snapshot.source_values[24]??null):(p.manualStatus??p.status)==='Selesai'?'Close':'Open';values[27]=p.detail.sales||null;values[28]=p.detail.pm||null;
     values[29]=p.ownerDepartment?.code??null;values[31]=p.weeklyNotes?.lastWeek??values[31];values[32]=p.weeklyNotes?.currentWeek??values[32];values[33]=p.detail.notes||null;
     if(snapshot){
       const amount=(v:string|null)=>v===null?null:Number(v)/1_000_000;
       values[10]=amount(snapshot.contract_amount);values[11]=amount(snapshot.actual_amount);snapshot.monthly_amounts.forEach((v,n)=>{values[12+n]=amount(v)});
       values[30]=snapshotProjectAge(snapshot)==='Kosong'?null:snapshotProjectAge(snapshot);values[34]=snapshotAgeRisk(snapshot);
     }
-    sheet.addRow(values);
+    sheet.addRow(indices.map(index=>values[index]));
   }
-  sheet.autoFilter={from:'A1',to:'AI1'};
+  sheet.autoFilter={from:'A1',to:'AG1'};
   for(const i of [2,3])sheet.getRow(1).getCell(i).note='Wajib. No project menjadi identitas unik; Project Desc adalah nama terbaru.';
   addGuide(book,[
     'Master Project portofolio · lembar Data proyek.',
@@ -47,14 +49,14 @@ export async function downloadMasterProjectTemplate(year:number,catalog?:Project
     'Tahun pada Kont porsi YYYY dan Real. Rev YYYY harus sama. Nominal kontrak, realisasi, Jan–Des dalam juta Rupiah; konversi ke Rupiah terdekat. Gunakan angka tetap, bukan rumus.',
     'Periode awal/akhir: tanggal Excel atau YYYY-MM-DD. Stat. Proyek: Open / Close. Stat. Penagihan: Y / N. Dok.: LKP / SPK / PKS.',
     'Usia Proyek: Merah / Kuning / Hijau. Risk: Perlu Atensi / BAU; keduanya merupakan field terpisah.',
-    'Isi Cust., Sales, PM, Dept dan Pilar sesuai data master. Alias dan Catatan SPK / PKS boleh kosong. Periksa referensi yang belum cocok di pratinjau.',
+    'Isi Cust., Sales, PM, Dept dan Pilar sesuai data master. Catatan SPK / PKS dikelola pada detail proyek. Periksa referensi yang belum cocok di pratinjau.',
     'Seluruh perubahan, termasuk proyek baru dan perubahan nama, diperiksa dahulu di pratinjau. Dokumen dan histori tidak dihapus.',
     ...(populated?['Lembar Daftar Proyek memuat nilai proyek operasional dalam Rupiah utuh. Nilai operasional tidak menjadi nilai laporan portofolio; impor Master Project membaca Data proyek saja.']:[]),
   ]);
   if(catalog){
     const reference=workbookTable(book,'Referensi',['Pilar','Customer','PM','Sales','Dept','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk'],[32,48,32,32,16,18,18,16,18,18]);
     const lists=[pillarOptions.map(item=>item.label),catalog.customerId.map(item=>item.label),catalog.pmId.map(item=>item.label),catalog.salesId.map(item=>item.label),(catalog.departments??[]).map(item=>item.code),['Open','Close'],['Y','N'],['LKP','SPK','PKS'],['Merah','Kuning','Hijau'],['Perlu Atensi','BAU']];
-    const targetColumns=[7,5,29,28,30,25,26,27,31,35];
+    const targetColumns=[6,4,30,29,31,24,25,26,27,28];
     for(const [i,list] of lists.entries()){
       list.forEach((value,n)=>{reference.getCell(n+2,i+1).value=value});
       if(!list.length)continue;

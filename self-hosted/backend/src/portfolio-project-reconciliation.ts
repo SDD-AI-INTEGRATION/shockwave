@@ -12,7 +12,7 @@ type Department={id:string;code:string;name:string};
 type Master={id:string;kind:string;label:string;unit_id?:string|null;user_active?:boolean|null};
 type NewProject={
   customer:string;sales:string;pmLabel:string;customerId:string|null;pmId:string|null;salesId:string|null;
-  pillar:string;subpillar:string;status:'active'|'completed';start:string|null;end:string|null;notes:string;departmentId?:string|null;weeklyNotes?:{lastWeek:string;currentWeek:string};
+  pillar:string;subpillar:string;status:'planning'|'active'|'at_risk'|'completed';start:string|null;end:string|null;notes:string;departmentId?:string|null;weeklyNotes?:{lastWeek:string;currentWeek:string};
 };
 export type ReconciliationRow={
   row:number;code:string;name:string;action:'link'|'review'|'create'|'conflict';
@@ -168,8 +168,8 @@ export async function planWorkbookProjects(c:PoolClient,sources:Source[],resolut
     const fields:NewProject={customer:customer.label,sales:sales.label,pmLabel:pm.id?pm.label:'',customerId:customer.id,pmId:pm.id,salesId:sales.id,
       pillar,subpillar:clean(s.raw[7]),status,start,end,notes:clean(s.raw[33]),...(monitoring?{departmentId,weeklyNotes:{lastWeek:clean(s.raw[31]),currentWeek:clean(s.raw[32])}}:{})};
     if(project){
-      row.update=fields;
-      row.messages.push('Perbarui detail dan catatan mingguan dari workbook. Data keuangan porsi tahunan masuk snapshot.');
+      row.update={...fields,status:project.status==='planning'||project.status==='active'||project.status==='at_risk'||project.status==='completed'?project.status:fields.status};
+      row.messages.push('Perbarui detail dan catatan mingguan dari workbook. Stat Opr dipertahankan; ubah melalui Operasional. Data keuangan porsi tahunan masuk snapshot.');
     }else{
       row.action='create';row.create=fields;
       row.messages.unshift('Buat UUID baru; administrator pengunggah menjadi pemilik akses. PM master hanya metadata.');
@@ -206,11 +206,11 @@ export async function applyWorkbookProjects(c:PoolClient,u:User,rows:Reconciliat
       if(!row.projectId)throw new ConflictException('Relasi UUID tidak tersedia.');
       if(row.update){
         const p=row.update;
-        await c.query(`UPDATE projects SET name=$2,customer=$3,pillar=$4,sub_pillar=$5,status=$6,
-          start_date=coalesce($7::date,current_date),end_date=coalesce($8::date,current_date),contract_dates_unset=$7::date IS NULL,
-          sales_contact=$9,master_customer_id=$10,master_pm_id=$11,master_sales_id=$12,master_pm_name=$13,owner_department_id=$14,
-          contract_notes=coalesce(nullif($15,''),contract_notes)
-          WHERE id=$1 AND archived_at IS NULL`,[row.projectId,row.name,p.customer,p.pillar,p.subpillar,p.status,p.start,p.end,p.sales,p.customerId,p.pmId,p.salesId,p.pmLabel,p.departmentId,p.notes]);
+        await c.query(`UPDATE projects SET name=$2,customer=$3,pillar=$4,sub_pillar=$5,
+          start_date=coalesce($6::date,current_date),end_date=coalesce($7::date,current_date),contract_dates_unset=$6::date IS NULL,
+          sales_contact=$8,master_customer_id=$9,master_pm_id=$10,master_sales_id=$11,master_pm_name=$12,owner_department_id=$13,
+          contract_notes=coalesce(nullif($14,''),contract_notes)
+          WHERE id=$1 AND archived_at IS NULL`,[row.projectId,row.name,p.customer,p.pillar,p.subpillar,p.start,p.end,p.sales,p.customerId,p.pmId,p.salesId,p.pmLabel,p.departmentId,p.notes]);
         if(p.weeklyNotes)await saveWeeklyNotes(c,u,row.projectId,p.weeklyNotes);
         await audit(c,u,'project.updated',row.projectId);
       }

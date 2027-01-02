@@ -92,7 +92,7 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   }
   await verifyOriginal();
 
-  // Opening and closing a linked project on Dashboard preserves the report and filter.
+  // A directly opened linked project must respect the selected report and scope.
   const fallback=page.getByRole('region',{name:'Daftar proyek',exact:true});
   assert.equal(await page.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Kembali ke portofolio',exact:true}).count(),0);
@@ -102,16 +102,26 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await query.fill('Workbook split QA B');await query.press('Escape');
   await rowFor('QA-V133').waitFor({state:'hidden'});
   assert.deepEqual((await codes()).map(value=>value.trim()),['QA-V133-B']);
-  await rowFor('QA-V133-B').getByRole('button',{name:'Workbook split QA B',exact:true}).click();
-  const scopedDrawer=page.getByRole('dialog',{name:'Detail proyek',exact:true});
-  await scopedDrawer.getByRole('heading',{name:'Workbook split QA B',exact:true}).waitFor();
-  assert.equal(await scopedDrawer.getByRole('button',{name:'Ubah detail',exact:true}).count(),0,'The Dashboard provides a read-only view');
-  const scopedNavigation=scopedDrawer.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
-  await scopedNavigation.getByText('1 dari 1',{exact:true}).waitFor();
-  assert.equal(await scopedNavigation.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
-  assert.equal(await scopedNavigation.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
-  await scopedDrawer.getByRole('button',{name:'Tutup',exact:true}).last().click();
-  await scopedDrawer.waitFor({state:'hidden'});
+  const openOperation=async(code,action)=>{
+    const linked=(await pool.query('SELECT project_id FROM portfolio_snapshot_rows WHERE snapshot_id=$1 AND project_code=$2',[period.id,code])).rows[0].project_id;
+    assert.ok(linked);
+    const eye=rowFor(code).getByRole('link',{name:/^Buka Detail Operasional/});
+    assert.equal(await eye.getAttribute('href'),'#operations/'+encodeURIComponent(linked)+'/detail');
+    await action();
+    await page.waitForURL(url=>url.hash==='#operations/'+encodeURIComponent(linked)+'/detail');
+    const detail=page.locator('.ops-project-identity');
+    await detail.getByRole('heading',{name:String(sourceByCode.get(code)[2]),exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'Detail',exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    return detail;
+  };
+  const returnDashboard=async()=>{await page.getByRole('button',{name:'Dashboard',exact:true}).click();await rowFor('QA-V133-B').waitFor();};
+  const scopedDetail=await openOperation('QA-V133-B',()=>rowFor('QA-V133-B').getByRole('button',{name:'Workbook split QA B',exact:true}).click());
+  assert.equal(await scopedDetail.getByText('Nomor proyek',{exact:true}).locator('..').locator('dd').innerText(),'QA-V133-B');
+  await returnDashboard();
+  // A separate page replaces the old drawer. Reapply the filter on return, then
+  // verify scope and that the publication did not change during navigation.
+  await query.fill('Workbook split QA B');await query.press('Escape');await rowFor('QA-V133').waitFor({state:'hidden'});
   assert.equal(await snapshot.isVisible(),true);
   assert.equal(await page.getByRole('region',{name:'Snapshot portofolio keuangan',exact:true}).count(),1);
   assert.equal(await page.locator('main table.data-table:visible').count(),1);
@@ -152,26 +162,19 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await choices.waitFor({state:'hidden'});
 
   const projectDialog=page.getByRole('dialog',{name:'Detail proyek',exact:true});
-  assert.equal(await fallback.count(),0,'Linked drawer activation does not require a separate operational table');
-  await rowFor('QA-V133-B').getByRole('cell',{name:'QA-V133-B',exact:true}).click();
-  await projectDialog.getByRole('heading',{name:'Workbook split QA B',exact:true}).waitFor();
-  const finance=projectDialog.getByRole('region',{name:'Keuangan 2027',exact:true});
-  await finance.waitFor();
-  assert.equal(await finance.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).locator('tbody tr').count(),12);
-  await projectDialog.locator('.project-id').filter({hasText:'QA-V133-B · Snapshot September 2027 · revisi 4'}).waitFor();
-  const firstActual=finance.locator('dl > div').filter({has:page.getByText('Realisasi periode',{exact:true})}).locator('dd');
-  assert.match(await firstActual.innerText(),/^2(?:,00)?$/);
-  const nav=projectDialog.getByRole('navigation',{name:'Navigasi detail proyek',exact:true});
-  assert.equal(await nav.getByRole('button',{name:'Proyek sebelumnya',exact:true}).isDisabled(),true);
-  await nav.getByText('1 dari 2',{exact:true}).waitFor();
-  await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).click();
-  await projectDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
-  await nav.getByText('2 dari 2',{exact:true}).waitFor();
-  assert.equal(await nav.getByRole('button',{name:'Proyek berikutnya',exact:true}).isDisabled(),true);
-  assert.match(await firstActual.innerText(),/^20(?:,00)?$/);
-  await projectDialog.getByRole('region',{name:'Informasi workbook',exact:true}).getByText('1 Jan 2027',{exact:true}).waitFor();
-  await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
-  await projectDialog.waitFor({state:'hidden'});
+  assert.equal(await fallback.count(),0,'Linked project activation does not require a separate operational table');
+  const detailB=await openOperation('QA-V133-B',()=>rowFor('QA-V133-B').getByRole('cell',{name:'QA-V133-B',exact:true}).click());
+  const financeB=detailB.getByRole('region',{name:'Keuangan 2027',exact:true});
+  await financeB.waitFor();
+  assert.equal(await detailB.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).locator('tbody tr').count(),12);
+  await detailB.locator('.project-id').filter({hasText:'QA-V133-B · Snapshot September 2027 · revisi 4'}).waitFor();
+  assert.match(await financeB.getByText('Realisasi periode',{exact:true}).locator('..').locator('dd').innerText(),/^2(?:,00)?$/);
+  await returnDashboard();await sortAscending('Kontrak porsi 2027');await expectOrder(ordered);
+  const detailA=await openOperation('QA-V133',()=>rowFor('QA-V133').getByRole('button',{name:'Workbook split QA',exact:true}).click());
+  const financeA=detailA.getByRole('region',{name:'Keuangan 2027',exact:true});await financeA.waitFor();
+  assert.match(await financeA.getByText('Realisasi periode',{exact:true}).locator('..').locator('dd').innerText(),/^20(?:,00)?$/);
+  assert.equal(await detailA.getByText('Tanggal mulai kontrak',{exact:true}).locator('..').locator('dd').innerText(),'2027-01-01');
+  await returnDashboard();await sortAscending('Kontrak porsi 2027');await expectOrder(ordered);
 
   assert.equal(await snapshot.getByRole('button',{name:/^Lihat workbook/}).count(),0);
 
@@ -183,12 +186,11 @@ export async function verifyPhase3ProjectParity({page,snapshot,projectHeader,poo
   await residualSummary.click();
   await residual.getByText('Nilai asli -1.000 sebelum pembulatan.',{exact:true}).waitFor();
   assert.equal(await projectDialog.count(),0);
+  assert.equal(new URL(page.url()).hash,'#dashboard','Disclosure must not activate direct navigation');
   await residualSummary.click();
 
   // Verify keyboard activation on Dashboard before editing live notes in Master Project.
-  await rowFor('QA-V133').focus();await rowFor('QA-V133').press('Enter');
-  await projectDialog.getByRole('heading',{name:'Workbook split QA',exact:true}).waitFor();
-  await projectDialog.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  await openOperation('QA-V133',async()=>{await rowFor('QA-V133').focus();await rowFor('QA-V133').press('Enter');});
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{level:1,name:'Proyek',exact:true}).waitFor();
   await page.getByRole('region',{name:'Daftar proyek',exact:true}).getByRole('button',{name:'Workbook split QA',exact:true}).click();

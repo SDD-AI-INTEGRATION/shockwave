@@ -23,6 +23,9 @@ try{
      }else{
        const editModal=page.getByRole('dialog',{name:'Ubah detail proyek',exact:true});await editModal.waitFor();await editModal.locator('input[name="periodContract"]').waitFor();
        assert.equal(await page.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
+       const stat=editModal.getByRole('listbox',{name:'Stat Opr',exact:true});await editModal.locator('select[name="status"]' ).click();await stat.getByRole('option',{name:'Closed',exact:true}).click();assert.equal(await editModal.locator('select[name="status"]').inputValue(),'Selesai');await editModal.locator('select[name="status"]' ).click();await stat.getByRole('option',{name:'Open',exact:true}).click();assert.equal(await editModal.locator('select[name="status"]').inputValue(),'Aktif');
+       await editModal.getByLabel('Stat Proy',{exact:true}).selectOption('Close');assert.equal(await editModal.locator('select[name="reportStatus"]').inputValue(),'Close');assert.equal(await editModal.locator('select[name="status"]').inputValue(),'Aktif','Stat Proy edit does not change Stat Opr');
+       const pair=await editModal.locator('.project-status-pair').evaluate(el=>[...el.children].map(child=>child.getBoundingClientRect().toJSON()));assert.equal(pair.length,2);assert.ok(Math.abs(pair[0].y-pair[1].y)<2&&pair[0].x<pair[1].x,'Stat Proy and Stat Opr adjacent on desktop');
        const box=await editModal.boundingBox();assert.ok(box.width>=1000&&Math.abs(box.x+box.width/2-720)<5,'Wide centered direct modal');
        await page.setViewportSize({width:400,height:900});const mobile=await editModal.boundingBox();assert.ok(mobile.width<=400&&mobile.x>=0);
      }
@@ -45,11 +48,13 @@ try{
      assert.equal(calls,0);await page.close();continue;
    }
    await page.getByRole('heading',{name:'Synthetic operations project',exact:true}).waitFor();
+   assert.equal(await page.getByText('Stat Opr',{exact:true}).locator('..').locator('dd').innerText(),'Open');
    if(role==='denied'){
      assert.equal(calls,0);assert.equal(await page.getByRole('region',{name:'Keuangan 2027'}).count(),0);assert.equal(await page.getByRole('button',{name:/^Ubah detail/}).count(),0);await page.close();continue;
    }
    const grid=page.locator('.ops-workbook-grid');
    await grid.waitFor();assert.equal(calls,1);
+   assert.equal(await page.getByText('Stat Proy',{exact:true}).locator('..').locator('dd').innerText(),'Aktif');
    assert.equal(await grid.getByText('Department Project Manager',{exact:true}).count(),0,'Identity details are not repeated in the snapshot section');
    assert.equal(await grid.getByText('Informasi workbook',{exact:true}).count(),0);
    assert.equal(await page.getByText('Usia Proyek',{exact:true}).count(),1);

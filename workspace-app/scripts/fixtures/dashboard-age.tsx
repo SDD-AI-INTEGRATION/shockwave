@@ -1,6 +1,10 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {PortfolioSnapshot} from '../../apps/web/src/portfolio-snapshot';
+import {CorporateTargetSettings} from '../../apps/web/src/corporate-target-settings';
 import '../../apps/web/src/styles.css';
 const role=new URLSearchParams(location.search).get('role');
-createRoot(document.getElementById('root')!).render(<PortfolioSnapshot showDashboard adminDashboard workspaceAdmin={role==='admin'} financeAccess={role==='admin'||role==='staff'} fullFinanceAccess={role==='admin'} globalTargetAccess={role==='admin'} dashboardTargetAccess={role==='admin'||role==='staff'} userId={'qa-'+role} weeklyReports projects={[]} workflowProjects={[{id:'qa-1'} as any]} creationVersion={0} previousProjectIds={[]} canImport={false} importFile={null} closeImport={()=>{}} canOpenOperational={()=>false} openOperational={()=>{}} downloadTarget={null} reloadProjects={async()=>{}} onDashboardScope={()=>{}}/>);
+const master=new URLSearchParams(location.search).get('screen')==='master';
+const linkedMetadata={id:'qa-1',code:'QA-1',number:1,detail:{name:'Old project',customer:'Synthetic customer',pm:'Synthetic PM',sales:'QA Sales',notes:'one two three four five six seven eight nine ten eleven twelve thirteen fourteen'},manualStatus:'Selesai',status:'Selesai',pillar:'IT Infrastructure',sub:'Network',contractDates:['2000-01-01','2027-12-31']} as any;
+const metadata=new URLSearchParams(location.search).has('withOperationalStatus')?[linkedMetadata]:[];
+createRoot(document.getElementById('root')!).render(master?<CorporateTargetSettings canEdit={role==='admin'} userId={'qa-'+role} notify={()=>{}}/>:<PortfolioSnapshot showDashboard adminDashboard workspaceAdmin={role==='admin'} financeAccess={role==='admin'||role==='staff'} fullFinanceAccess={role==='admin'} globalTargetAccess={role==='admin'} dashboardTargetAccess={role==='admin'||role==='staff'} userId={'qa-'+role} weeklyReports projects={metadata} workflowProjects={[{id:'qa-1'} as any]} creationVersion={0} previousProjectIds={[]} canImport={false} importFile={null} closeImport={()=>{}} canOpenOperational={()=>false} openOperational={()=>{}} downloadTarget={null} reloadProjects={async()=>{}} onDashboardScope={()=>{}}/>);

@@ -12,7 +12,7 @@ function canonicalValues(source:SnapshotSource['values']):SnapshotSource['values
 
 // The caller supplies only projects returned by the authorized operational list.
 // UUID membership is the sole join key; source codes/names never grant a link.
-export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active:boolean):SnapshotRow[]{
+export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active:boolean,preserveReportStatus=false):SnapshotRow[]{
   const authorized=new Map(projects.map(project=>[project.id,project]));
   return rows.map(row=>{
     const source_values=canonicalValues(row.source_values);
@@ -29,8 +29,8 @@ export function snapshotViewRows(rows:SnapshotRow[],projects:ProjectRow[],active
     source_values[7]=project.sub||null;
     source_values[8]=project.contractDates?.[0]??null;
     source_values[9]=project.contractDates?.[1]??null;
-    if(project.manualStatus==='Aktif')source_values[24]='Open';
-    else if(project.manualStatus==='Selesai')source_values[24]='Close';
+    if(!preserveReportStatus){if(project.manualStatus==='Aktif')source_values[24]='Open';
+      else if(project.manualStatus==='Selesai')source_values[24]='Close';}
     source_values[27]=project.detail.sales||null;
     source_values[28]=project.detail.pm||null;
     if(project.ownerDepartment!==undefined){

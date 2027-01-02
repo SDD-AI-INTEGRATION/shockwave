@@ -477,7 +477,7 @@ try {
   const adminTable=snapshot.locator('#admin-dashboard-projects');
   await adminTable.getByRole('heading',{name:'Data proyek',exact:true}).waitFor();
   await adminTable.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
-  await adminTable.getByRole('button',{name:'Urutkan menurut Project Desc',exact:true}).waitFor();
+  await adminTable.getByRole('button',{name:'Urutkan menurut Desc',exact:true}).waitFor();
   await capture('dashboard-super-admin');
   const trigger=adminTable.getByRole('button',{name:'Ekspor Excel',exact:true});
   assert.equal(await trigger.count(),1);
@@ -486,8 +486,9 @@ try {
   const [allColumnsFile]=await Promise.all([page.waitForEvent('download'),trigger.click()]);
   const allColumnsArchive=unzipSync(await buffer(await allColumnsFile.createReadStream()));
   const shared=strFromU8(allColumnsArchive['xl/sharedStrings.xml']);
-  for(const value of ['Workbook QA A','Workbook QA B','Project Desc','Jan'])assert.ok(shared.includes(value),'Single export contains '+value);
+  for(const value of ['Workbook QA A','Workbook QA B','Desc','Stat Opr'])assert.ok(shared.includes(value),'Single export contains '+value);
   assert.ok(!shared.includes('>Alias<')&&!shared.includes('QA Alias'),'Dashboard export omits retired Alias; historical source export stays unchanged');
+  assert.ok(!shared.includes('>Jan<'),'Hidden monthly columns are excluded from the selected-column export.');
   assert.equal(await page.getByRole('menuitem',{name:'Workbook laporan lengkap',exact:true}).count(),0);
   await switchDashboard(true);
   await snapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).waitFor();
@@ -1128,11 +1129,11 @@ try {
   // Dropdown validation creates 1,000 empty template rows, not project data.
   const headerRow=templateSheet.match(/<row\b[^>]*\br="1"[^>]*>[\s\S]*?<\/row>/)?.[0];
   assert.ok(headerRow,'Master template includes a header row');
-  assert.equal((headerRow.match(/<c\b/g)||[]).length,35);
+  assert.equal((headerRow.match(/<c\b/g)||[]).length,33);
   assert.doesNotMatch(templateSheet.replace(headerRow,''),/<row\b[^>]*>[\s\S]*?<(?:v|f|is)(?:\s|>)/,'No values, formulas or inline strings in blank data rows');
-  assert.match(templateSheet,/<dataValidation\b[^>]*sqref="[^"]*AI2:AI1001/,'Risk dropdown covers all supported rows');
+  assert.match(templateSheet,/<dataValidation\b[^>]*sqref="[^"]*AB2:AB1001/,'Risk dropdown covers all supported rows');
   const headerValues=[...templateStrings.matchAll(/<si><t(?: [^>]*)?>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
-  assert.deepEqual(headerValues.slice(0,35),['No.','No project','Project Desc','Alias','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi 2027','Real. Rev 2027','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Sales','PM','Dept','Usia Proyek','Keterangan Minggu Lalu','Keterangan Saat Ini','Catatan SPK / PKS','Risk']);
+  assert.deepEqual(headerValues.slice(0,33),['No.','No project','Project Desc','Cust.','Div.','Pilar','Sub pilar','Periode awal','Periode akhir','Kont porsi 2027','Real. Rev 2027','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des','Stat. Proyek','Stat. Penagihan','Dok.','Usia Proyek','Risk','Sales','PM','Dept','Keterangan Minggu Lalu','Keterangan Saat Ini']);
   assert.doesNotMatch(templateStrings,/Workbook QA [AB]/);
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await snapshot.getByText('Workbook QA A',{exact:true}).waitFor();
@@ -1488,12 +1489,21 @@ try {
   assert.equal(await linkedEye.getAttribute('href'),'#operations/'+encodeURIComponent(project.id)+'/detail');
   assert.equal(await linkedRow.locator('.row-actions > *').count(),1,'Linked dashboard project has one eye action');
   await assertUnifiedProjects();
-  await linkedRow.getByRole('cell',{name:project.code,exact:true}).click();
-  await projectDetail.getByText('7,65',{exact:true}).first().waitFor();
-  await projectDetail.getByRole('region',{name:'Keuangan 2027',exact:true}).waitFor();
-  assert.equal(await projectDetail.getByRole('button',{name:'Ubah detail',exact:true}).count(),0);
-  assert.equal(await page.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
-  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  const openLinkedOperation=async action=>{
+    await action();
+    await page.waitForURL(url=>url.hash==='#operations/'+encodeURIComponent(project.id)+'/detail');
+    const detail=page.locator('.ops-project-identity');
+    await detail.getByRole('heading',{name:'Proyek Bersama QA',exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'Detail',exact:true}).getAttribute('aria-selected'),'true');
+    assert.equal(await page.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+    assert.equal(await page.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
+    await detail.getByRole('region',{name:'Keuangan 2027',exact:true}).waitFor();
+    assert.equal(await detail.getByRole('button',{name:'Ubah detail dan invoice',exact:true}).count(),1);
+    return detail;
+  };
+  const linkedOperation=await openLinkedOperation(()=>linkedRow.getByRole('cell',{name:project.code,exact:true}).click());
+  assert.equal(await linkedOperation.getByText('Nilai kontrak (satuan penuh)',{exact:true}).locator('..').locator('dd').innerText(),'7.654.321');
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   const historicalBefore=(await pool.query("SELECT * FROM portfolio_snapshot_rows WHERE project_code='QA-W1'")).rows;
   await page.goto(origin+'/#projects');
   await page.getByRole('heading',{name:'Proyek',exact:true,level:1}).waitFor();
@@ -1541,9 +1551,9 @@ try {
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   // The rollback operation now exercises the API directly, so reload to observe external state.
   await page.reload();
-  await linkedRow.locator('button.table-link').click();
-  await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
-  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  const updatedOperation=await openLinkedOperation(()=>linkedRow.locator('button.table-link').click());
+  assert.equal(await updatedOperation.getByText('Keterangan saat ini',{exact:true}).locator('..').locator('dd').innerText(),'QA Catatan baru');
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await assertUnifiedProjects();
   const weeklyExportPromise=page.waitForEvent('download');
   await projectHeader.getByRole('button',{name:'Ekspor Excel',exact:true}).click();
@@ -1621,10 +1631,10 @@ try {
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   // The rollback operation now exercises the API directly, so reload to observe external state.
   await page.reload();
-  await linkedRow.locator('button.table-link').click();
-  await weekly.getByText('QA Catatan baru',{exact:true}).waitFor();
-  assert.equal(await weekly.locator('dd').last().innerText(),'—');
-  await projectDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
+  const rolledOperation=await openLinkedOperation(()=>linkedRow.locator('button.table-link').click());
+  assert.equal(await rolledOperation.getByText('Keterangan minggu lalu',{exact:true}).locator('..').locator('dd').innerText(),'QA Catatan baru');
+  assert.match(await rolledOperation.getByText('Keterangan saat ini',{exact:true}).locator('..').locator('dd').innerText(),/^[-\u2014]$/);
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   for(const [index,member] of members.rows.entries()){
     const memberPage=await browser.newPage();
     await memberPage.goto(origin);
@@ -1713,10 +1723,13 @@ try {
       assert.equal(await memberPage.getByRole('button',{name:'Kelola proyek operasional',exact:true}).count(),0);
       assert.equal(await memberOperational.count(),0,'Finance-enabled manager has one unified project list');
       await memberSnapshot.getByRole('button',{name:/^Proyek Bersama QA(?:$| ·)/}).click();
-      const managerDetail=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
+      await memberPage.waitForURL(url=>url.hash==='#operations/'+encodeURIComponent(project.id)+'/detail');
+      const managerDetail=memberPage.locator('.ops-project-identity');
       await managerDetail.getByRole('heading',{name:'Proyek Bersama QA',exact:true}).waitFor();
-      await managerDetail.getByRole('button',{name:'Tutup',exact:true}).last().click();
-      await managerDetail.waitFor({state:'hidden'});
+      await managerDetail.getByRole('region',{name:'Keuangan 2027',exact:true}).waitFor();
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
+      await memberPage.getByRole('button',{name:'Dashboard',exact:true}).click();
+      await memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('cell',{name:project.code,exact:true})}).waitFor();
       assert.equal(await memberPage.locator('main table.data-table:visible').count(),1);
       await memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('cell',{name:project.code,exact:true})}).waitFor();
       assert.equal(await memberOperational.count(),0);
@@ -1763,12 +1776,15 @@ try {
       assert.equal(await memberEye.getAttribute('href'),'#operations/'+encodeURIComponent(project.id)+'/detail');
       assert.equal(await linked.locator('.row-actions > *').count(),1);
       await linked.getByRole('cell',{name:project.code,exact:true}).click();
-      const memberDrawer=memberPage.getByRole('dialog',{name:'Detail proyek',exact:true});
-      await memberDrawer.waitFor();
-      const july=memberDrawer.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).getByRole('row',{name:/^Juli /});
+      await memberPage.waitForURL(url=>url.hash==='#operations/'+encodeURIComponent(project.id)+'/detail');
+      const memberDetail=memberPage.locator('.ops-project-identity');
+      await memberDetail.getByRole('heading',{name:'Proyek Bersama QA',exact:true}).waitFor();
+      const july=memberDetail.getByRole('table',{name:'Rincian invoice bulanan 2027',exact:true}).getByRole('row',{name:/^Juli /});
+      await july.waitFor();
       assert.equal(await july.getByRole('cell').innerText(),'10');
+      assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek',exact:true}).count(),0);
       assert.equal(await memberPage.getByRole('dialog',{name:'Detail proyek workbook'}).count(),0);
-      await memberDrawer.getByRole('button',{name:'Tutup',exact:true}).last().click();
+      await memberPage.getByRole('button',{name:'Dashboard',exact:true}).click();
     }else{
       assert.equal(await memberSnapshot.getByRole('row').filter({has:memberPage.getByRole('cell',{name:project.code,exact:true})}).count(),0);
       assert.equal(await memberSnapshot.getByRole('button',{name:'Detail proyek QA-W2',exact:true}).count(),0);

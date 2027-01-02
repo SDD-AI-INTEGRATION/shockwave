@@ -1,6 +1,6 @@
 import type {Workbook} from 'exceljs';
 import {cumulativeTarget,type PortfolioTargetInfo} from '../../../packages/shared/corporate-target';
-import {monitoringProjectHeaders,projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
+import {monitoringProjectHeaders,projectDataHeaders,projectDataMoneyUnit,projectDataSheet,snapshotConclusion,snapshotMoney,snapshotDashboardCategory,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {snapshotProjectAge,snapshotAgeRisk,snapshotDateKey} from '../../../packages/shared/snapshot-table';
 import {snapshotViewRows} from '../../../packages/shared/snapshot-view';
 import {assertReportRows,isNativeDashboardRow} from '../../../packages/shared/snapshot-dashboard';
@@ -62,7 +62,7 @@ function tableAmount(value:string|null){
   return sign+integer+(fraction?'.'+String(fraction).padStart(6,'0').replace(/0+$/,''):'');
 }
 
-function tableCell(row:SnapshotRow,id:string,index:number){
+function tableCell(row:SnapshotRow,id:string,index:number,compact=false){
   const invoice=/^invoice-(\d|1[01])$/.exec(id);
   if(invoice)return tableAmount(row.monthly_amounts[Number(invoice[1])]??null);
   if(Object.hasOwn(tableSource,id))return row.source_values[tableSource[id]]??null;
@@ -78,8 +78,9 @@ function tableCell(row:SnapshotRow,id:string,index:number){
     case 'contract':return tableAmount(row.contract_amount);
     case 'actual':return tableAmount(row.actual_amount);
     case 'status':return snapshotOperationalCategory(id,row.source_values[24]);
-    case 'billing':return snapshotOperationalCategory(id,row.source_values[25]);
-    case 'docs':return snapshotOperationalCategory(id,row.source_values[26]);
+    case 'operational-status':return row.operational_status??null;
+    case 'billing':return (compact?snapshotDashboardCategory:snapshotOperationalCategory)(id,row.source_values[25]);
+    case 'docs':return (compact?snapshotDashboardCategory:snapshotOperationalCategory)(id,row.source_values[26]);
     case 'conclusion':return snapshotProjectAge(row)==='Kosong'?null:snapshotProjectAge(row);
     case 'project-risk':return snapshotAgeRisk(row);
     case 'last-week':return row.source_values.length>32?row.source_values[31]:null;
@@ -88,7 +89,7 @@ function tableCell(row:SnapshotRow,id:string,index:number){
   }
 }
 
-export async function buildSnapshotTableWorkbook(rows:SnapshotRow[],columns:{id:string;label:string}[]):Promise<Workbook>{
+export async function buildSnapshotTableWorkbook(rows:SnapshotRow[],columns:{id:string;label:string}[],align?:(id:string)=>'start'|'center'|'end'):Promise<Workbook>{
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
   const fields=columns.filter(column=>column.id!=='detail');
@@ -96,16 +97,17 @@ export async function buildSnapshotTableWorkbook(rows:SnapshotRow[],columns:{id:
     fields.map(({id})=>id==='number'?8:id==='name'?48:['last-week','note','contract-note'].includes(id)?42:22));
   for(const [index,{id}] of fields.entries()){
     const column=sheet.getColumn(index+1);
-    if(id==='start'||id==='end')column.numFmt='dd/mm/yyyy';
+    if(id==='start'||id==='end')column.numFmt=align?'dd/mm/yy':'dd/mm/yyyy';
     if(id==='number'||id==='contract'||id==='actual'||id.startsWith('invoice-')){
       column.numFmt='#,##0';
       column.alignment={horizontal:'right'};
     }
     if(['last-week','note','contract-note'].includes(id))column.alignment={wrapText:true,vertical:'top'};
+    if(align){const direction=align(id);column.alignment={...column.alignment,horizontal:direction==='start'?'left':direction==='end'?'right':'center'};}
   }
-  rows.forEach((row,index)=>sheet.addRow(fields.map(({id})=>tableCell(row,id,index))));
+  rows.forEach((row,index)=>sheet.addRow(fields.map(({id})=>tableCell(row,id,index,Boolean(align)))));
   addGuide(book,[
-    'Data proyek mengikuti filter dan urutan baris pada saat ekspor. Semua halaman dalam hasil serta kolom yang disediakan untuk ekspor tercakup.',
+    'Data proyek mengikuti filter dan urutan baris pada saat ekspor. Semua halaman dalam hasil dan urutan kolom terpilih tercakup. Untuk impor, gunakan template Master Proyek standar.',
     'Nominal pada lembar Data proyek berskala jutaan. Format sel menampilkan bilangan bulat dan menyimpan nilai sumber.',
   ]);
   return book;

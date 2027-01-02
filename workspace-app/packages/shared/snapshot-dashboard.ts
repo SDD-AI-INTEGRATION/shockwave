@@ -34,6 +34,8 @@ export function dashboardReportRows(rows:readonly SnapshotRow[]):SnapshotRow[]{
   return members;
 }
 
+export function operationalStatus(project:ProjectRow|undefined):'Open'|'Closed'|null{const status=project?.manualStatus??project?.status;return status==='Aktif'?'Open':status==='Selesai'?'Closed':null;}
+
 function nativeRow(project:ProjectRow,ordinal:number):NativeDashboardRow{
   const values:SnapshotSource['values']=Array.from({length:34},()=>null);
   const pillar=project.references&&(resolvePillar(project.references.pillarId)??resolvePillar(project.references.pillar));
@@ -56,7 +58,7 @@ function nativeRow(project:ProjectRow,ordinal:number):NativeDashboardRow{
   return {
     view_origin:'project',row_key:'project:'+project.id,source_row:-ordinal,
     project_code:project.id,project_id:project.id,link_state:'linked',
-    pm_unit:project.pmUnit?{...project.pmUnit}:null,owner_department:project.ownerDepartment,source_values:values,
+    pm_unit:project.pmUnit?{...project.pmUnit}:null,owner_department:project.ownerDepartment,source_values:values,operational_status:operationalStatus(project),
     contract_amount:null,actual_amount:null,monthly_amounts:Array.from({length:12},()=>null),paid_through_cutoff:null,
   };
 }
@@ -70,9 +72,13 @@ export function dashboardViewRows(
   metadataProjects:ProjectRow[]=currentProjects,
 ):DashboardRow[]{
   assertReportRows(reportRows);
-  const rows:DashboardRow[]=snapshotViewRows(reportRows,metadataProjects,active).map<ReportDashboardRow>(row=>({
-    ...row,view_origin:'report',row_key:'report:'+row.source_row,
-  }));
+  const authorized=new Map([...currentProjects,...metadataProjects].map(project=>[project.id,project]));
+  const rows:DashboardRow[]=snapshotViewRows(reportRows,metadataProjects,active).map<ReportDashboardRow>((row,index)=>{
+    // Stat Proy is the published status; Stat Opr is the authorized current operational status.
+    row.source_values[24]=reportRows[index].source_values[24]??null;
+    const project=active&&row.project_id?authorized.get(row.project_id):undefined;
+    return {...row,operational_status:operationalStatus(project),view_origin:'report',row_key:'report:'+row.source_row};
+  });
   if(!active)return rows;
 
   const represented=new Set(reportRows.flatMap(row=>row.project_id?[row.project_id]:[]));

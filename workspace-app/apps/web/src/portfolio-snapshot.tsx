@@ -28,13 +28,13 @@ export {MonthlyInvoice} from './snapshot-project-detail';
 import {FormField,TextInput,Select} from './form-controls';
 import {downloadFile} from './download';
 import {readColumns,spreadsheetType,workbookText} from './workspace-workbooks';
-import {monitoringProjectHeaders,projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview,type ImportResolution} from '../../../packages/shared/portfolio-snapshot';
+import {monitoringProjectHeaders,projectDataHeaders,projectDataSheet,portfolioWorkbookRowMax,portfolioWorkbookMetadataMax,snapshotFilters,snapshotConclusionClass,snapshotTotal,snapshotForecast,snapshotOutstanding,snapshotTargetProgress,snapshotPmCandidates,snapshotDashboardCategory,snapshotOperationalCategory,snapshotOwnerDepartment,snapshotPillarValue,snapshotMatchesQuery,sumKnown,type SnapshotHeader,type SnapshotReport,type SnapshotSource,type SnapshotRow,type PublicationPreview,type ImportResolution} from '../../../packages/shared/portfolio-snapshot';
 import {cumulativeTarget,targetAmountRequiresReview,months,type PortfolioTargetInfo,type PortfolioPeriod} from '../../../packages/shared/corporate-target';
 import {pillars,type ProjectRow} from '../../../packages/shared/domain';
 const summaryPillarColors=['var(--pillar-infrastructure)','var(--pillar-service)','var(--pillar-software)'];
 
 
-const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'Project Manager',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Status penagihan',docs:'Kelengkapan dokumen',owner:'Department pemegang proyek',conclusion:'Usia Proyek',risk:'Risk'};
+const labels={project:'ID proyek',pillar:'Pilar',status:'Status proyek',customer:'Pelanggan',pm:'Project Manager',sales:'Sales',division:'Divisi',subpillar:'Subpilar',billing:'Status penagihan',docs:'Kelengkapan dokumen',owner:'Department pemegang proyek',conclusion:'Usia Proyek',risk:'Risk','operational-status':'Stat Opr'};
 type Filter=keyof typeof labels;
 type SnapshotFilters=Partial<Record<Filter,string[]>>;
 type SnapshotDrill={kind:'risk';value:SnapshotRiskCategory}|{kind:'pillar';value:SnapshotPillarDrill}|{kind:'status';value:SnapshotStatusDrill}|{kind:'period';value:SnapshotPeriodChoice}|{kind:'invoice';value:number}|{kind:'admin';value:AdminDashboardDrill};
@@ -77,6 +77,8 @@ function tableDrillMetric(rows:SnapshotRow[],drill:SnapshotDrill,month:number){
   }
   return {label:'Kontrak porsi',value:contract};
 }
+const referenceFilterOrder:Filter[]=['customer','division','pillar','subpillar','status','billing','docs','sales','pm','owner','conclusion','risk','operational-status'];
+const referenceFilterLabels:Partial<Record<Filter,string>>={customer:'Cust',division:'Div',subpillar:'Sub',status:'Stat Proy',billing:'Stat Tagih',docs:'Dok',pm:'PM',owner:'Dept',conclusion:'Usia'};
 const filterGroups:{label:string;fields:Filter[]}[]=[
   {label:'Informasi proyek',fields:['customer','division','subpillar']},
   {label:'Status dan risiko',fields:['billing','docs','conclusion','risk']},
@@ -85,13 +87,14 @@ const filterGroups:{label:string;fields:Filter[]}[]=[
 function eligiblePMRows(rows:SnapshotRow[],filters:SnapshotFilters){
   return snapshotPmCandidates(rows,filters.division,filters.owner);
 }
-function changeSnapshotFilter(rows:SnapshotRow[],previous:SnapshotFilters,field:Filter,values:string[]):SnapshotFilters{
+function changeSnapshotFilter(rows:SnapshotRow[],previous:SnapshotFilters,field:Filter,values:string[],reference=false):SnapshotFilters{
   const next={...previous,[field]:values};
   if(field==='division'||field==='owner'){
     const available=new Set(eligiblePMRows(rows,next).map(row=>snapshotFilterValue('pm',row)));
     next.pm=previous.pm?.filter(value=>available.has(value));
-    if(next.owner?.length)next.sales=[];
+    if(!reference&&next.owner?.length)next.sales=[];
   }
+  if(reference&&field==='pillar'){const options=new Set(rows.filter(row=>!values.length||values.includes(snapshotFilterValue('pillar',row))).map(row=>snapshotFilterValue('subpillar',row)));next.subpillar=previous.subpillar?.filter(value=>options.has(value));}
   return next;
 }
 async function parseWorkbook(file:File){
@@ -223,8 +226,9 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
   const {year:calendarYear,month:calendarMonth}=snapshotCalendarPeriod();
   const hasCalendarYear=report?.snapshot?.year===calendarYear;
   const activeDrill=drill?.kind==='period'&&!hasCalendarYear&&(!adminDashboard||drill.value!=='year')?undefined:drill;
-  const dashboardLayout=useDashboardColumnLayout(userId);
+  const dashboardLayout=useDashboardColumnLayout(userId,adminDashboard?(report?.snapshot?.year??calendarYear):undefined);
   const columns=snapshotTableColumns({openDetail,linkedAvailable,archiveProject,year:report?.snapshot?.year,admin:adminDashboard,weeklyReportAvailable:weeklyReports?id=>workflowProjects.some(project=>project.id===id):undefined}).filter(column=>(financeAccess||!['contract','actual','billing'].includes(column.id)&&!column.id.startsWith('invoice-'))&&(fullFinanceAccess||!['contract-note','last-week','note'].includes(column.id))).map(column=>adminDashboard?{...column,label:dashboardLayout.label(column.id,column.label)}:column);
+  if(adminDashboard){const order=[...defaultDashboardColumns.slice(0,-3),...Array.from({length:12},(_,i)=>'invoice-'+i),'contract-note','last-week','note','detail'];columns.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));}
   const basicColumns=useColumnSettings(columns,['name','detail'],userId,'snapshot');
   const orderedColumns=useOrderedColumnSettings(columns,['number','name','detail'],defaultDashboardColumns,userId,'snapshot');
   const columnSettings=adminDashboard?orderedColumns:basicColumns;
@@ -290,7 +294,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
     resultHeading.current?.focus({preventScroll:true});
     resultHeading.current?.scrollIntoView({block:'start'});
   }
-  function updateFilter(field:Filter,values:string[]){clearDrill();setFilters(previous=>changeSnapshotFilter(all,previous,field,values))}
+  function updateFilter(field:Filter,values:string[]){clearDrill();setFilters(previous=>changeSnapshotFilter(all,previous,field,values,adminDashboard))}
   function resetFilters(){clearDrill();setFilters({});setSearch('');setSearchOpen(false)}
   function changeSearch(value:string){clearDrill();setSearch(value)}
   function toggleFullTable(){
@@ -301,19 +305,19 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
     });
   }
   const activeChoices=(Object.keys(labels) as Filter[]).flatMap(field=>(filters[field]??[]).map(value=>({
-    key:JSON.stringify([field,value]),label:labels[field]+': '+(field==='project'?String(all.find(row=>dashboardRowKey(row)===value)?.source_values[2]??value):snapshotDisplay(field,value)),
+    key:JSON.stringify([field,value]),label:(adminDashboard?referenceFilterLabels[field]??labels[field]:labels[field])+': '+(field==='project'?String(all.find(row=>dashboardRowKey(row)===value)?.source_values[2]??value):snapshotDisplay(field,value,adminDashboard)),
     remove:()=>updateFilter(field,(filters[field]??[]).filter(item=>item!==value)),
   })));
   if(query)activeChoices.unshift({key:'query',label:'Pencarian: '+query,remove:()=>changeSearch('')});
   if(activeDrillLabel)activeChoices.push({key:'chart',label:activeDrillLabel,remove:clearDrill});
-  const flatFields:Filter[]=['status','pillar',...filterGroups.flatMap(group=>group.fields)];
+  const flatFields:Filter[]=referenceFilterOrder;
   const advancedCount=(adminDashboard?flatFields:filterGroups.flatMap(group=>group.fields)).filter(field=>filters[field]?.length).length;
   function renderFilter(field:Filter){
     if(field==='billing'&&!financeAccess||field==='pm'&&hidePM)return null;
-    const candidates=field==='pm'?eligiblePMRows(all,filters):all;
+    const candidates=field==='pm'?eligiblePMRows(all,filters):adminDashboard&&field==='subpillar'&&filters.pillar?.length?all.filter(row=>filters.pillar!.includes(snapshotFilterValue('pillar',row))):all;
     const values=[...new Set(candidates.map(row=>snapshotFilterValue(field,row)).filter(value=>value&&value!=='—'))];
-    const options=values.sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({value,label:snapshotDisplay(field,value)}));
-    return <SearchableChecks key={field} label={labels[field]} selected={filters[field]??[]} change={selected=>updateFilter(field,selected)} options={options}/>;
+    const options=values.sort((a,b)=>field==='billing'?b.localeCompare(a,'id'):a.localeCompare(b,'id')).map(value=>({value,label:snapshotDisplay(field,value,adminDashboard)}));
+    return <SearchableChecks key={field} label={adminDashboard?referenceFilterLabels[field]??labels[field]:labels[field]} selected={filters[field]??[]} change={selected=>updateFilter(field,selected)} options={options}/>;
   }
   const detailRows=financialRows.filter(row=>linkedAvailable(row)||canReadUnlinked);
   const detailIndex=detailRows.findIndex(row=>row.source_row===detailRow);
@@ -352,7 +356,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
     setExporting(true);setExportError('');
     try{
       if(mode==='view'){
-        const book=await buildSnapshotTableWorkbook(rows,adminDashboard?columns:columnSettings.visible);
+        const book=await buildSnapshotTableWorkbook(rows,columnSettings.visible,adminDashboard?dashboardLayout.align:undefined);
         const buffer=await book.xlsx.writeBuffer();
         downloadFile(new Blob([new Uint8Array(buffer)],{type:spreadsheetType}),'Data-proyek.xlsx');
         return;
@@ -415,7 +419,7 @@ export function PortfolioSnapshot({showDashboard=true,workspaceAdmin=false,weekl
             })}</div></div>
           </div>}
           <div id={advancedId} className={"portfolio-filter-grid"+(adminDashboard?" portfolio-flat-filters":"")} hidden={!advancedOpen}>
-            {adminDashboard?flatFields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter):filterGroups.map(group=><fieldset className="portfolio-filter-section" key={group.label}>
+            {adminDashboard?flatFields.map(renderFilter):filterGroups.map(group=><fieldset className="portfolio-filter-section" key={group.label}>
               <legend>{group.label}</legend>
               {group.fields.filter(field=>field!=='sales'||!filters.owner?.length).map(renderFilter)}
             </fieldset>)}
@@ -526,23 +530,29 @@ function snapshotFilterValue(field:Filter,row:SnapshotRow){
   if(field==='project')return dashboardRowKey(row);
   if(field==='conclusion')return snapshotProjectAge(row);
   if(field==='risk')return snapshotAgeRisk(row);
+  if(field==='operational-status')return row.operational_status??'Belum tersedia';
   if(field==='status')return snapshotOperationalCategory('status',row.source_values[24]);
   const raw=row.source_values[snapshotFilters[field as keyof typeof snapshotFilters]];
   if(field==='billing'||field==='docs')return snapshotOperationalCategory(field,raw);
   if(field==='pillar')return snapshotPillarValue(raw)??String(raw??'').trim();
   return field==='owner'?snapshotOwnerDepartment(row):String(raw??'').trim();
 }
-function snapshotDisplay(field:Filter,value:string){
+function snapshotDisplay(field:Filter,value:string,compact=false){
+  if(compact&&(field==='billing'||field==='docs'))return snapshotDashboardCategory(field,value);
   const code=value.trim().toUpperCase();
   if(field==='docs'&&code==='LKP')return 'Lengkap';
   if(field==='billing')return code==='Y'?'Ya':code==='N'?'Tidak':value;
   return value;
 }
 
-function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;periods:SnapshotHeader[];close:()=>void;saved:(id:string,integrated:boolean)=>void}){
+export function SnapshotImport({initialFile,periods,expectedYear,close,saved}:{initialFile?:File;periods:SnapshotHeader[];expectedYear?:number;close:()=>void;saved:(id:string,integrated:boolean)=>void}){
   const activePeriod=periods.find(period=>period.is_active);
+  const calendar=snapshotCalendarPeriod();
+  const referenceYear=calendar.year-1;
+  const referencePeriod=periods.filter(period=>period.year===referenceYear).sort((a,b)=>b.month-a.month||b.revision-a.revision)[0];
+  const automaticMonth=(year:number)=>year<calendar.year?12:year>calendar.year?1:calendar.month;
   const [data,setData]=useState<{year:number;rows:SnapshotSource[];file:File}>();
-  const [month,setMonth]=useState(activePeriod?.month??0);
+  const [month,setMonth]=useState(expectedYear===undefined?activePeriod?.month??0:automaticMonth(expectedYear));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [confirmed,setConfirmed]=useState(false);
@@ -590,11 +600,11 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   }
   async function choose(file:File|undefined){
     setData(undefined);setImpact(undefined);setConfirmed(false);setResolutions([]);setPendingResolutions([]);setNewCustomer(undefined);setError('');if(!file)return;
-    setBusy(true);try{const parsed=await parseWorkbook(file);setMonth(activePeriod&&parsed.year===activePeriod.year?activePeriod.month:0);if(parsed.rows[0]?.values.length===35)setIntegrateProjects(true);setData({...parsed,file})}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    setBusy(true);try{const parsed=await parseWorkbook(file);if(expectedYear!==undefined&&parsed.year!==expectedYear)throw Error('Workbook tahun '+parsed.year+' tidak sesuai dengan baris Target Korporat '+expectedYear+'. Pilih workbook tahun '+expectedYear+'.');setMonth(expectedYear!==undefined?automaticMonth(parsed.year):activePeriod&&parsed.year===activePeriod.year?activePeriod.month:0);if(parsed.rows[0]?.values.length===35)setIntegrateProjects(true);else if(expectedYear!==undefined)setIntegrateProjects(false);setData({...parsed,file})}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   useEffect(()=>{void choose(initialFile)},[initialFile]);
   async function save(){
-    if(!data||!month||!impact||!confirmed||busy||checking||integrationBlocked)return;
+    if(!data||!month||!impact||!confirmed||busy||checking||integrationBlocked||expectedYear!==undefined&&data.year!==expectedYear)return;
     setBusy(true);setError('');
     try{
       const {file,...preview}=data;
@@ -612,16 +622,30 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   }
   async function template(){
     setBusy(true);setError('');
-    try{await downloadTemplate(data?.year??activePeriod?.year??new Date().getFullYear())}
+    try{await downloadTemplate(expectedYear??data?.year??activePeriod?.year??new Date().getFullYear())}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  return <Dialog title="Impor Excel" close={()=>{if(!busy)close()}} restoreFocus className="project-modal project-import">
+  async function downloadReference(){
+    if(!referencePeriod||busy)return;
+    setBusy(true);setError('');
+    try{
+      const history=await api<{entries:{id:string;year:number;month:number;revision:number;file_name:string|null}[]}>('/projects/master-project-history');
+      const source=history.entries.find(entry=>entry.id===referencePeriod.id&&entry.year===referenceYear);
+      if(!source?.file_name)throw Error('File Excel asli tahun '+referenceYear+' untuk revisi terbaru belum tersedia.');
+      const response=await fetch('/api/v1/projects/master-project-history/'+encodeURIComponent(source.id)+'/file',{cache:'no-store'});
+      if(!response.ok||response.headers.get('Content-Type')!==spreadsheetType)throw Error('File referensi tidak dapat diunduh.');
+      downloadFile(await response.blob(),'Master Proyek '+source.year+' - '+months[source.month-1]+' r'+source.revision+'.xlsx');
+    }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
+  return <Dialog title={expectedYear===undefined?'Impor Excel':'Impor dan konfirmasi laporan '+expectedYear} close={()=>{if(!busy)close()}} restoreFocus className="project-modal project-import">
     <div className="dialog-content fields snapshot-import-content">
-      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. Pilih integrasi untuk menjadikan workbook ini daftar proyek aktif seluruh modul dan memperbarui antrean rapat draft. Publikasi tanpa integrasi hanya memperbarui laporan keuangan; daftar aktif modul tetap mengikuti integrasi terakhir. Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
-      <div className="heading-actions"><Button type="button" className="button" disabled={busy} onClick={()=>void template()}>Unduh template Master Project</Button></div>
+      {expectedYear!==undefined&&<p><strong>Tahun laporan: {expectedYear}</strong>. File harus memiliki header kontrak porsi tahun ini. Dashboard tidak berubah sebelum Anda mengonfirmasi publikasi.</p>}
+      <p>Gunakan lembar Data proyek format v122 atau v133, maksimal {portfolioWorkbookRowMax} baris dan 5 MB, dengan angka dalam juta Rupiah. Excel asli diperiksa pemindai dan diverifikasi terhadap pratinjau. Publikasi menyimpan versi workbook aktif dan histori. {expectedYear===undefined?'Pilih integrasi untuk menjadikan workbook ini daftar proyek aktif seluruh modul dan memperbarui antrean rapat draft. Publikasi tanpa integrasi hanya memperbarui laporan keuangan; daftar aktif modul tetap mengikuti integrasi terakhir.':'Mode integrasi ditentukan oleh format workbook, dan seluruh dampaknya diperlihatkan sebelum konfirmasi.'} Nilai kontrak keseluruhan, target, termin dan hak akses existing tidak ditimpa.</p>
+      <div className="heading-actions corporate-year-reference"><Button type="button" className="button" disabled={busy} onClick={()=>void template()}>Unduh template Master Project</Button>{expectedYear!==undefined&&<Button type="button" className="button" disabled={busy||!referencePeriod} onClick={()=>void downloadReference()}>Unduh Master Proyek {referenceYear} (referensi)</Button>}</div>
+      {expectedYear!==undefined&&<small className="muted">{referencePeriod?'Referensi asli '+months[referencePeriod.month-1]+' '+referenceYear+' revisi '+referencePeriod.revision+'. Gunakan template tahun tujuan dan isi data relevan; realisasi lama tidak disalin otomatis.':'Belum ada laporan untuk referensi tahun '+referenceYear+'.'}</small>}
       <div className="snapshot-import-setup"><FormField label="Workbook snapshot"><TextInput className="snapshot-import-file" type="file" accept=".xlsx" aria-label="Workbook snapshot" disabled={busy} onChange={e=>void choose(e.target.files?.[0])}/></FormField>
-      <FormField label="Bulan cutoff"><Select searchable aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{const next=Number(e.target.value);if(next===month)return;setMonth(next);setImpact(undefined);setConfirmed(false)}}><option value={0}>Pilih bulan cutoff</option>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select><small className="muted">Periode laporan yang diwakili workbook, bukan tanggal impor.</small></FormField></div>
-      <label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={integrateProjects} disabled={busy||data?.rows[0]?.values.length===35} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/><span>Integrasikan proyek operasional dan daftar aktif seluruh modul</span></label>
+      {expectedYear===undefined?<FormField label="Bulan cutoff"><Select searchable aria-label="Bulan cutoff" disabled={busy} value={month} onChange={e=>{const next=Number(e.target.value);if(next===month)return;setMonth(next);setImpact(undefined);setConfirmed(false)}}><option value={0}>Pilih bulan cutoff</option>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</Select><small className="muted">Periode laporan yang diwakili workbook, bukan tanggal impor.</small></FormField>:<div className="corporate-year-import-info"><small>Periode laporan otomatis (WIB)</small><strong>{months[month-1]} {expectedYear}</strong><small className="muted">Bulan berjalan untuk tahun ini; Desember untuk tahun lalu, Januari untuk tahun mendatang.</small></div>}</div>
+      {expectedYear===undefined?<label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={integrateProjects} disabled={busy||data?.rows[0]?.values.length===35} onChange={e=>{setImpact(undefined);setConfirmed(false);setApproveNameMatches(false);setIntegrateProjects(e.target.checked)}}/><span>Integrasikan proyek operasional dan daftar aktif seluruh modul</span></label>:<div className="corporate-year-import-info" aria-label="Mode integrasi proyek"><strong>{data?(integrateProjects?'Integrasi proyek: otomatis untuk format monitoring':'Publikasi laporan saja (format lama)'):'Mode integrasi mengikuti format workbook'}</strong><small className="muted">Template monitoring wajib mencocokkan dan memperbarui data proyek berdasarkan nomor proyek. Stat Opr proyek existing tetap dikelola melalui Operasional. Periksa dampak serta konflik sebelum konfirmasi terbit. Format lama hanya memperbarui laporan; data operasional tetap.</small></div>}
       {data&&<><p>{data.rows.length} baris valid · tahun {data.year}.</p>
         {!month&&<p role="status">Pilih bulan cutoff untuk tahun {data.year} sebelum memeriksa publikasi.</p>}
         {checking?<p role="status">Memeriksa versi aktif dan perbandingan…</p>:impact?<section className="project-facts" aria-label="Dampak publikasi">
@@ -631,7 +655,7 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
           <p>Seluruh revisi lama dan proyek operasional dipertahankan. Proyek di luar workbook tidak diarsipkan otomatis.</p>
           {reconciliation&&<section aria-label="Rekonsiliasi proyek operasional">
             <h4>Rekonsiliasi proyek operasional</h4>
-            <p>{data.rows[0]?.values.length===35?'Impor memperbarui proyek yang cocok dan menambah nomor baru. Proyek lama di luar file tetap tersedia pada modul; histori, dokumen dan WBS tidak dihapus.':'Daftar ini menggantikan pilihan proyek aktif di Rapat Korporat, Penunjukan PM, WBS, BAST, MOM, Risk, Lesson Learned, dan Asisten. Review proyek yang keluar disimpan pada rapat draft dan dipulihkan jika UUID yang sama kembali. Rapat final dan dokumen tersimpan tetap tersedia.'}</p>
+            <p>{data.rows[0]?.values.length===35?'Impor memperbarui proyek yang cocok dan menambah nomor baru. Stat Opr proyek existing dipertahankan. Proyek lama di luar file tetap tersedia pada modul; histori, dokumen dan WBS tidak dihapus.':'Daftar ini menggantikan pilihan proyek aktif di Rapat Korporat, Penunjukan PM, WBS, BAST, MOM, Risk, Lesson Learned, dan Asisten. Review proyek yang keluar disimpan pada rapat draft dan dipulihkan jika UUID yang sama kembali. Rapat final dan dokumen tersimpan tetap tersedia.'}</p>
             <p><strong>{reconciliation.linked} terhubung · {reconciliation.review} perlu persetujuan UUID · {reconciliation.created} proyek baru · {reconciliation.conflicts} konflik</strong></p>
             <div className="heading-actions" role="group" aria-label="Filter hasil rekonsiliasi">
               {([{id:'all',label:'Semua',count:reconciliation.rows.length},{id:'link',label:'Perbarui / Hubungkan',count:reconciliation.linked},{id:'review',label:'Perlu konfirmasi',count:reconciliation.review},{id:'create',label:'Data baru',count:reconciliation.created},{id:'conflict',label:'Konflik',count:reconciliation.conflicts}] as const).map(item=><Button key={item.id} className={'button'+(reconciliationFilter===item.id?' primary':'')} aria-pressed={reconciliationFilter===item.id} onClick={()=>setReconciliationFilter(item.id)}>{item.label} ({item.count})</Button>)}
@@ -691,7 +715,7 @@ function SnapshotImport({initialFile,periods,close,saved}:{initialFile:File;peri
   }):[])
 ]}/></section><label className="design-checkbox snapshot-import-check"><input type="checkbox" checked={confirmed} disabled={busy||checking||!impact||integrationBlocked} onChange={e=>setConfirmed(e.target.checked)}/><span>Saya telah memeriksa periode, seluruh baris sumber, dan dampak penggantian workbook aktif.</span></label></>}
       {error&&<ErrorBox message={error}/>}
-    </div><div className="dialog-actions snapshot-import-actions"><Button type="button" className="button" disabled={busy} onClick={close}>Batal</Button><PendingButton type="button" className="button primary" disabled={!data||!month||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>Simpan snapshot</PendingButton></div>
+    </div><div className="dialog-actions snapshot-import-actions"><Button type="button" className="button" disabled={busy} onClick={close}>Batal</Button><PendingButton type="button" className="button primary" disabled={!data||!month||!impact||!confirmed||busy||checking||integrationBlocked} pending={busy?'Memproses…':undefined} onClick={()=>void save()}>{expectedYear===undefined?'Simpan snapshot':'Konfirmasi dan terbitkan'}</PendingButton></div>
   </Dialog>;
 }
 
