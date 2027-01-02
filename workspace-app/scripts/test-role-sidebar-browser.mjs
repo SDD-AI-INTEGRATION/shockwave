@@ -38,6 +38,15 @@ try{
   const rail=page.getByRole('complementary',{name:'Navigasi utama'});
   const toggle=page.locator('.rail-toggle'),brand=rail.locator('.brand img'),search=page.getByRole('button',{name:'Cari proyek atau halaman'});
   await toggle.waitFor({state:'visible'});
+  const foundation=await page.evaluate(async()=>{
+    await document.fonts.ready;
+    const geist=await document.fonts.load('400 14px "Geist Variable"','Shockwave');
+    const root=getComputedStyle(document.documentElement),rail=getComputedStyle(document.querySelector('.rail')),top=getComputedStyle(document.querySelector('.topbar'));
+    return {font:root.fontFamily,fontLoaded:geist.length>0&&geist.every(face=>face.status==='loaded'),mono:root.getPropertyValue('--font-mono-ui'),spacing:['1','2','3','4','6'].map(k=>root.getPropertyValue('--space-'+k).trim()),rail:rail.backgroundColor,top:top.backgroundColor};
+  });
+  assert.match(foundation.font,/Geist Variable/);assert.ok(foundation.fontLoaded);assert.match(foundation.mono,/Geist Mono/);assert.deepEqual(foundation.spacing,['4px','8px','12px','16px','24px']);assert.equal(foundation.rail,foundation.top);
+  assert.ok(await rail.locator('svg.nav-icon').count()>0,'Lucide nav icons are rendered');
+
   async function adjacent(){
     assert.equal(await toggle.count(),1);assert.equal(await rail.locator('.rail-toggle').count(),0);
     assert.equal(await toggle.locator('xpath=..').getAttribute('class'),'topbar-leading');
@@ -67,6 +76,7 @@ try{
   // Theme changes through actual Personal controls, then inspect the actual Role headers.
   async function appearance(accent,theme){
     await page.getByRole('tab',{name:'Personal',exact:true}).click();
+    assert.ok(await page.locator('[data-slot=card] [data-slot=card-header]').count()>=3);assert.ok(await page.locator('[data-slot=card-content]').count()>=3);assert.equal(await page.getByRole('tab',{name:'Personal',exact:true}).getAttribute('data-slot'),'tabs-trigger');
     await page.getByRole('button',{name:accent==='teal'?'Toska':'Merah',exact:true}).click();
     await page.getByRole('button',{name:theme==='dark'?'Gelap':'Terang',exact:true}).click();
     await page.waitForFunction(({accent,theme})=>document.documentElement.dataset.accent===accent&&document.documentElement.dataset.theme===theme,{accent,theme});
@@ -83,7 +93,7 @@ try{
     return actual.bg;
   }
   const tealLight=await appearance('teal','light'),redLight=await appearance('red','light'),tealDark=await appearance('teal','dark'),redDark=await appearance('red','dark');
-  assert.notDeepEqual(tealLight,redLight);assert.notDeepEqual(tealDark,redDark);assert.notDeepEqual(redLight,redDark);
+  assert.deepEqual(tealLight,redLight);assert.deepEqual(tealDark,redDark);assert.notDeepEqual(redLight,redDark);assert.ok(Math.max(...redDark)-Math.min(...redDark)<=4,"dark header neutral");
   // Role table remains open from final Personal accent test.
   const table=page.locator('.workspace-role-table');await table.waitFor({state:'visible'});
   const row=table.getByRole('row').filter({hasText:'QA Role'}),edit=row.getByRole('button',{name:'Ubah role akses QA Role'}),remove=row.getByRole('button',{name:'Hapus role akses QA Role'});

@@ -1,3 +1,4 @@
+import {DialogContent as UiDialogContent} from './restyle-components';
 import { useState } from 'react';
 import { FileText } from 'lucide-react';
 import type { ProjectRow } from '../../../packages/shared/domain';
@@ -58,7 +59,7 @@ export function OperationsArchive({plans,projects,close,open}:{plans:Plan[];proj
       label(item),item.week!==undefined?'Minggu '+item.week:undefined,item.updated.slice(0,10),dateLabel(item.updated,'short'));
   });
   return <Dialog title="Arsip operasional" restoreFocus close={close}>
-    <div className="dialog-content fields">
+    <UiDialogContent className="fields">
       <SettingsSearch label="Cari arsip operasional" placeholder="Cari proyek, nomor minggu, atau tanggal simpan"
         value={query} change={setQuery} count={results.length} total={archive.length}/>
       {(loading||error)&&<LoadingArea message="Memuat arsip logbook…" error={error} retry={retry}/>}
@@ -72,6 +73,6 @@ export function OperationsArchive({plans,projects,close,open}:{plans:Plan[];proj
         </div>;
       })}
       {!loading&&!error&&!results.length&&<Empty>{query.trim()?'Arsip tidak ditemukan.':'Belum ada arsip Operasional.'}</Empty>}
-    </div>
+    </UiDialogContent>
   </Dialog>;
 }

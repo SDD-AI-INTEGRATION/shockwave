@@ -1,4 +1,6 @@
 import {rowActivation} from './table-row-activation';
+import {useReactTable,getCoreRowModel,getPaginationRowModel,getSortedRowModel} from '@tanstack/react-table';
+import {buttonVariants,badgeStyles,cn,DialogHeader,DialogContent,DialogFooter} from './restyle-components';
 import { NavIcon } from './nav-icon';
 import { Select } from './form-controls';
 import { SettingsSearch } from './settings-search';
@@ -70,7 +72,7 @@ export function Heading({title, description, actions, eyebrow}: {title:string;de
 }
 
 export function Pill({children,tone='neutral',dot=false}: {children:ReactNode;tone?:string;dot?:boolean}) {
-  return <span className={'pill pill-'+tone}>{dot && <i aria-hidden="true" />}{children}</span>;
+  return <span data-ui="badge" data-slot="badge" className={cn('pill pill-'+tone,badgeStyles)}>{dot && <i aria-hidden="true" />}{children}</span>;
 }
 
 export function Meter({value, color}: {value:number; color?:string}) {
@@ -91,10 +93,10 @@ export function Dialog({title, children, close, headingDetails, className='', re
       });
     };
   }, [restoreFocus,initialFocus]);
-  return <dialog ref={ref} className={'dialog '+className} aria-label={title} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}} onClick={e=>{if(e.target===ref.current && e.clientX >= 0) {
+  return <dialog data-ui="dialog" data-slot="dialog" ref={ref} className={'dialog '+className} aria-label={title} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}} onClick={e=>{if(e.target===ref.current && e.clientX >= 0) {
     const bounds = ref.current.getBoundingClientRect();
     if (e.clientX < bounds.left || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom) close();
-  }}}><div className="dialog-header">{headingDetails?<div><h2>{title}</h2>{headingDetails}</div>:<h2>{title}</h2>}<button type="button" className="icon-button" onClick={close} aria-label="Tutup" title="Tutup"><X size={19}/></button></div>{children}</dialog>;
+  }}}><DialogHeader>{headingDetails?<div><h2>{title}</h2>{headingDetails}</div>:<h2>{title}</h2>}<Button type="button" className="icon-button" onClick={close} aria-label="Tutup" title="Tutup"><X size={18}/></Button></DialogHeader>{children}</dialog>;
 }
 
 export function ConfirmDialog({title,object,consequence,confirmLabel,cancelLabel,onConfirm,onCancel,danger=false,deleteAction=false,pending,error}:{
@@ -103,15 +105,15 @@ export function ConfirmDialog({title,object,consequence,confirmLabel,cancelLabel
 }){
   const cancelButton=useRef<HTMLButtonElement>(null);
   return <Confirmation title={title} onCancel={onCancel} pending={pending} initialFocus={cancelLabel?cancelButton:undefined}>
-    <div className="dialog-content fields">
+    <DialogContent className="fields">
       <p className="confirm-object">{object}</p><p>{consequence}</p>
       <PendingStatus message={pending} hidden/>
       {error&&<ErrorBox message={error}/>}
-    </div>
-    <div className="dialog-actions">
+    </DialogContent>
+    <DialogFooter>
       <Button type="button" ref={cancelButton} autoFocus={!cancelLabel} className="button" disabled={Boolean(pending)} onClick={onCancel}>{cancelLabel??'Batal'}</Button>
       <Button type="button" className={'button '+(danger||deleteAction?'destructive':'primary')} pending={pending} onClick={onConfirm}>{deleteAction&&!pending&&<NavIcon name="trash"/>}{confirmLabel}</Button>
-    </div>
+    </DialogFooter>
   </Confirmation>;
 }
 function Confirmation({title,onCancel,pending,children,initialFocus}:{title:string;onCancel:()=>void;pending?:string;children:ReactNode;initialFocus?:RefObject<HTMLElement>}){
@@ -119,14 +121,18 @@ function Confirmation({title,onCancel,pending,children,initialFocus}:{title:stri
 }
 
 export function PendingStatus({message,hidden=false}:{message?:string;hidden?:boolean}){
-  return <span className={hidden?'visually-hidden':'pending-status'} role="status">
+  return <span data-slot="pending-status" className={hidden?'visually-hidden':'pending-status'} role="status">
     {message&&!hidden&&<i className="pending-spinner" aria-hidden="true"/>}{message}
   </span>;
 }
 
 export const Button=forwardRef<HTMLButtonElement,ComponentPropsWithoutRef<'button'>&{pending?:string}>(
-  function Button({pending,children,onClick,...props},ref){
-    return <button {...props} ref={ref} aria-disabled={pending?true:props['aria-disabled']} aria-busy={pending?true:props['aria-busy']}
+  function Button({pending,children,onClick,className,...props},ref){
+    const kind=className?.split(/\s+/)??[];
+    const variant=kind.includes('destructive')?'destructive':kind.includes('primary')?'default':kind.includes('icon-button')?'ghost':'outline';
+    const size=kind.includes('icon-button')?'icon':kind.includes('compact')?'sm':'default';
+    const standard=kind.includes('button')||kind.includes('icon-button');
+    return <button {...props} data-ui="button" data-slot="button" className={standard?cn(buttonVariants({variant,size}),className):className} ref={ref} aria-disabled={pending?true:props['aria-disabled']} aria-busy={pending?true:props['aria-busy']}
       onClick={event=>{if(pending){event.preventDefault();return}onClick?.(event)}}>
       {pending?<><i className="pending-spinner" aria-hidden="true"/>{pending}</>:children}
     </button>;
@@ -138,13 +144,13 @@ export function TableAction({label,tooltip=label,danger=false,children,...props}
 }
 
 export function Toast({message,onClose}:{message:string;onClose:()=>void}){
-  return <div className="toast"><span aria-hidden="true"><Check size={15}/></span><div role="status">{message}</div>
-    <button type="button" className="icon-button" onClick={onClose} aria-label="Tutup notifikasi"><X size={16}/></button>
+  return <div data-slot="toast" className="toast"><span aria-hidden="true"><Check size={15}/></span><div role="status">{message}</div>
+    <Button type="button" className="icon-button" onClick={onClose} aria-label="Tutup notifikasi"><X size={16}/></Button>
   </div>;
 }
 
-export function Empty({children}: {children:ReactNode}) { return <div className="empty">{children}</div>; }
-export function ErrorBox({message}: {message:string}) { return <p className="error-box" role="alert">{message}</p>; }
+export function Empty({children}: {children:ReactNode}) { return <div data-slot="empty" className="empty">{children}</div>; }
+export function ErrorBox({message}: {message:string}) { return <p data-slot="alert" className="error-box" role="alert">{message}</p>; }
 
 export type Column<T> = {id:string; label:string; className?:string; sort?:(row:T)=>string|number; sortable?:boolean; render:(row:T,index:number)=>ReactNode};
 export type TableState = {page:number;size:number;sort:{id:string;direction:number}};
@@ -189,10 +195,7 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
   function setSize(next:number){update({size:next,page:1,sort})}
   function setPage(next:number){update({size,page:next,sort})}
   const column = columns.find(column=>column.id === sort.id);
-  const sorted = column?.sort ? [...filteredRows].sort((a,b)=>{
-    const x=column.sort!(a), y=column.sort!(b);
-    return sort.direction * (typeof x==='number' && typeof y==='number' ? x-y : String(x).localeCompare(String(y),'id',{numeric:true}));
-  }) : filteredRows;
+  const clientSort=Boolean(column?.sort);
   const pages = Math.max(1,Math.ceil(filteredRows.length / size));
   const activePage = Math.min(page,pages);
   useEffect(()=>{if(!state&&page>pages)setLocal(previous=>({...previous,page:pages}))},[page,pages,state]);
@@ -200,13 +203,23 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
     if(dashboardControls&&viewport.current)viewport.current.scrollTop=0;
   },[dashboardControls,activePage,size,sort.id,sort.direction,searchKey]);
   const from = paginate?(activePage-1)*size:0;
-  const visibleRows = paginate?sorted.slice(from,from+size):sorted;
-  const totalWidth=columnLayout?columns.reduce((sum,column)=>sum+columnLayout.width(column.id),0):0;
+  // TanStack owns rows, cells, visible column order, sizing, pagination and generic sorting.
+  // Snapshot-specific sorting/filtering stays in the domain layer for exact Rupiah/date/export parity.
+  const tableModel=useReactTable<T>({data:filteredRows,columns:columns.map(c=>({id:c.id,header:c.label,size:columnLayout?.width(c.id)??150,accessorFn:c.sort,enableSorting:Boolean(c.sort||c.sortable),sortingFn:(a,b,id)=>{const x=a.getValue<string|number>(id),y=b.getValue<string|number>(id);return typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'id',{numeric:true})}})),getRowId:rowKey,
+    getCoreRowModel:getCoreRowModel(),getPaginationRowModel:getPaginationRowModel(),getSortedRowModel:getSortedRowModel(),manualPagination:!paginate,manualSorting:!clientSort,
+    autoResetPageIndex:false,state:{pagination:{pageIndex:paginate?activePage-1:0,pageSize:paginate?size:Math.max(1,filteredRows.length)},sorting:clientSort?[{id:sort.id,desc:sort.direction<0}]:[],columnOrder:columns.map(c=>c.id),
+      columnSizing:columnLayout?Object.fromEntries(columns.map(c=>[c.id,columnLayout.width(c.id)])):{}},
+    defaultColumn:{minSize:0,maxSize:900}});
+  const visibleRows=tableModel.getRowModel().rows;
+  const columnById=new Map(columns.map(c=>[c.id,c]));
+  const visibleColumns=tableModel.getVisibleLeafColumns().map(c=>columnById.get(c.id)!);
+  const sorted=tableModel.getPrePaginationRowModel().rows.map(row=>row.original);
+  const totalWidth=columnLayout?tableModel.getTotalSize():0;
   const displayLabel=(column:Column<T>)=>columnLayout?.label(column.id,column.label)??column.label;
   const columnClass=(column:Column<T>)=>[column.className,['action','actions','detail','open','archive','download','project-action','weekly-action'].includes(column.id)?'table-action-column':''].filter(Boolean).join(' ');
   return <>
     {internalSearch&&searchable.length>0&&<div className="standard-table-toolbar"><SettingsSearch label="Cari data tabel" placeholder="Cari data tabel" value={query} change={value=>{setQuery(value);setPage(1)}} count={filteredRows.length} total={rows.length}/>{!hideSearchScope&&<div className="standard-table-filters"><SearchableFilter label="Filter kolom tabel" value={filterField} onChange={value=>{setFilterField(value);setPage(1)}} emptyLabel="Semua kolom" options={searchable.map(column=>({id:column.id,label:column.label}))}/></div>}</div>}
-    <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table className={'data-table '+tableClassName+(columnLayout?' dashboard-compact-table':'')} style={columnLayout?{width:totalWidth,minWidth:totalWidth,'--dashboard-number-width':columnLayout.width('number')+'px'} as CSSProperties:undefined}>{columnLayout&&<colgroup>{columns.map(column=><col key={column.id} style={{width:columnLayout.width(column.id)}}/>)}</colgroup>}<thead><tr>{columns.map(column=>{
+    <div ref={viewport} className={'table-scroll'+(stickyHeader&&rows.length?' table-sticky':'')} tabIndex={stickyHeader&&rows.length?0:undefined} aria-label={stickyHeader?'Tabel yang dapat digulir':undefined}><table data-ui="table" data-slot="table" data-table-engine="tanstack" className={'data-table '+tableClassName+(columnLayout?' dashboard-compact-table':'')} style={columnLayout?{width:totalWidth,minWidth:totalWidth,'--dashboard-number-width':columnLayout.width('number')+'px'} as CSSProperties:undefined}>{columnLayout&&<colgroup>{tableModel.getVisibleLeafColumns().map(column=><col key={column.id} style={{width:column.getSize()}}/>)}</colgroup>}<thead><tr>{visibleColumns.map(column=>{
       const movable=moveColumn&&!['number','detail','open'].includes(column.id);
       const drop=dropColumn?.id===column.id?dropColumn:undefined;
       const label=displayLabel(column);
@@ -238,14 +251,15 @@ export function DataTable<T>({rows, columns:providedColumns, rowKey, onRow, onRo
           onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();event.stopPropagation();columnLayout.resize(column.id,columnLayout.width(column.id)+(event.key==='ArrowLeft'?-16:16))}else if(event.key==='Home'){event.preventDefault();columnLayout.resetColumn(column.id)}}}/>}
       </th>;
     })}</tr></thead>
-    <tbody>{visibleRows.map((row,index)=>{
+    <tbody>{visibleRows.map((rowModel,index)=>{
+      const row=rowModel.original;
       const expanded=renderExpandedRow?.(row);
-      return <Fragment key={rowKey(row)}>
+      return <Fragment key={rowModel.id}>
         <tr onClick={!onRowClick&&onRow?e=>{if(!(e.target as HTMLElement).closest('button,a,input,select')) onRow(row)}:undefined}
           {...rowActivation(onRowClick?()=>onRowClick(row):undefined)} className={(onRowClick||onRow?'clickable ':'') +((from+index)%2===1?'data-row-even ':'')+(rowClass?.(row)??'')}>
-          {columns.map(column=>{const cell=column.render(row,from+index);return <td key={column.id} data-column-id={columnLayout?column.id:undefined} data-align={columnLayout?.align(column.id)} data-label={displayLabel(column)} className={columnClass(column)}>{columnLayout?columnLayout.wrap(column.id,cell):cell}</td>})}
+          {rowModel.getVisibleCells().map(modelCell=>{const column=columnById.get(modelCell.column.id)!;const cell=column.render(row,from+index);return <td key={modelCell.id} data-column-id={columnLayout?column.id:undefined} data-align={columnLayout?.align(column.id)} data-label={displayLabel(column)} className={columnClass(column)}>{columnLayout?columnLayout.wrap(column.id,cell):cell}</td>})}
         </tr>
-        {expanded&&<tr className="table-expanded-row"><td colSpan={columns.length}>{expanded}</td></tr>}
+        {expanded&&<tr className="table-expanded-row"><td colSpan={visibleColumns.length}>{expanded}</td></tr>}
       </Fragment>;
     })}</tbody></table></div>
     {filteredRows.length===0 ? <Empty>{query.trim()?'Tidak ada data yang cocok.':empty || 'Tidak ada data yang cocok.'}</Empty> : paginate&&<div className="pagination"><span role={dashboardControls?'status':undefined}>Menampilkan {from+1}–{Math.min(from+size,filteredRows.length)} dari {filteredRows.length}</span><div><label>{dashboardControls?'Baris per halaman':'Baris'} <Select value={size} onChange={e=>setSize(+e.target.value)} aria-label="Baris per halaman">{[10,25,50,100].map(value=><option key={value}>{value}</option>)}</Select></label>{<>

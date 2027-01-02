@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
 import { NavIcon } from './nav-icon';
 import { riskLevels } from '../../../packages/shared/risk-register';
 import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus } from 'lucide-react';
@@ -64,12 +65,12 @@ export function RiskMap({risks,filter,changeFilter,highlight,openRisk,embedded=f
     cell.push({risk,number:index+1});
     entries.set(key,cell);
   });
-  return <section className={embedded?'risk-map-embedded':'panel padded'} aria-labelledby="risk-map-title">
-      <div className="split risk-table-heading">
+  return <UiCard layout="existing" className={embedded?'risk-map-embedded':'panel padded'} aria-labelledby="risk-map-title">
+      <UiCardHeader as="div" layout="existing" className="split risk-table-heading">
         <h2 id="risk-map-title">Peta risiko</h2>
         <small className="muted">Pilih sel untuk memfilter atau nomor untuk membuka risiko.</small>
-      </div>
-      <div className="risk-map"><span className="risk-map-column-label muted">Probabilitas</span>
+      </UiCardHeader>
+      <UiCardContent layout="existing"><div className="risk-map"><span className="risk-map-column-label muted">Probabilitas</span>
         <span className="muted">Keparahan</span>{levels.map(level=><strong key={level}>{level}</strong>)}
         {[...levels].reverse().map(severity=><div className="risk-map-row" key={severity}><strong>{severity}</strong>
           {levels.map(probability=>{
@@ -91,8 +92,8 @@ export function RiskMap({risks,filter,changeFilter,highlight,openRisk,embedded=f
             </div>;
           })}
         </div>)}
-      </div>
-    </section>;
+      </div></UiCardContent>
+    </UiCard>;
 }
 
 export function riskRowsChanged(saved:Risk[], working:Risk[]){
@@ -198,8 +199,8 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
   const visible=risks.map((risk,index)=>({risk,index}))
     .filter(({risk})=>isRiskVisible(risk,baseline.get(risk.id),filter,dirty));
   const hasExtraRows=Boolean(filter&&visible.some(({risk})=>!matchesRiskFilter(risk,filter)));
-  return <><section className="panel padded risk-map-register-card" aria-labelledby="risk-register-title">
-    {map}
+  return <><UiCard layout="existing" className="panel padded risk-map-register-card" aria-labelledby="risk-register-title">
+    <UiCardContent layout="existing">{map}
     <div className="split risk-table-heading">
       <div><h2 id="risk-register-title" tabIndex={-1}>Risiko terdaftar</h2>
         <p className="muted">{filter?visible.length+' dari '+risks.length+' risiko ditampilkan':risks.length+' risiko'}</p></div>
@@ -289,8 +290,8 @@ export function RiskRegister({risks,saved,canEdit,filter,changeFilter,update,rem
           </section>;
         })}
       </div>}
-    {logo}
-  </section>
+    {logo}</UiCardContent>
+  </UiCard>
     {afterRows}
     {canEdit&&dirty?<DocumentEditorFooter status={<span role="status">{busy||saveState==='Gagal menyimpan'?saveState:'Perubahan belum diterapkan'}</span>}>
       <Button type="button" className="button" disabled={busy} onClick={cancel}>Batalkan perubahan</Button>

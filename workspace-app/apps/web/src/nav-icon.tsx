@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
-
-// Solar Linear icons by 480 Design, CC BY 4.0. See docs/visual-system.md.
+import {LayoutDashboard,CalendarDays,FileUser,TriangleAlert,Workflow,NotebookPen,FileCheck2,BookOpen,ShieldCheck,FolderOpen,Settings,LogOut,Menu,Search,Trash2,Upload,Printer,Pencil,FilePlus2,Monitor,LockKeyhole,CircleHelp,type LucideIcon} from 'lucide-react';
+const iconMap:Record<string,LucideIcon>={dashboard:LayoutDashboard,meetings:CalendarDays,assignment:FileUser,risk:TriangleAlert,operations:Workflow,mom:NotebookPen,bast:FileCheck2,'lesson-learned':BookOpen,admin:ShieldCheck,projects:FolderOpen,account:Settings,settings:Settings,signout:LogOut,menu:Menu,search:Search,trash:Trash2,upload:Upload,print:Printer,edit:Pencil,sample:FilePlus2,sessions:Monitor,security:LockKeyhole};
 export function NavIcon({name}:{name:string}){
-  return <span className={'nav-icon'+(name==='trash'?' trash-icon':'')} aria-hidden="true" style={{'--nav-icon':name==='upload'?'url(/icons/project-upload.svg)':'url(/icons/nav-'+(name==='dashboard'?'projects':name)+'.svg)'} as CSSProperties}/>;
+  const Icon=iconMap[name]??CircleHelp;
+  return <Icon className={'nav-icon'+(name==='trash'?' trash-icon':'')} size={18} strokeWidth={1.75} aria-hidden="true"/>;
 }

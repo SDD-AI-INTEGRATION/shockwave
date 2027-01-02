@@ -50,7 +50,7 @@ try{
   assert.equal(await page.locator('.paper-logo').getAttribute('src'),'/brand/sdd.png');
   for(const kind of ['documents','bast']){
     await page.evaluate(([kind,logo])=>window.renderLogo(logo,kind),[kind,png]);
-    if(kind==='bast')await page.locator('.bast-template-selectors select').last().selectOption('bast2');
+    if(kind==='bast'){const templates=page.locator('.bast-template-selectors select').last();assert.equal(await templates.locator('option[value=bast2]').count(),0,'historical BAST 2 cannot be created');await templates.selectOption('bast1');}
     const toggle=page.locator('.document-toolbar').getByRole('checkbox',{name:/Tampilkan logo/i});
     await toggle.check();
     await page.evaluate(()=>window.waitLogos());

@@ -1,3 +1,4 @@
+import {DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import {SafeDocumentLogo} from './safe-document-logo';
 import { paperLayout } from './document-layout';
 import './weekly-report-paper.css';
@@ -251,10 +252,10 @@ export function WeeklyReportPreview({project,metrics,name,entries,close,layout,c
   const [error,setError]=useState('');
   const paper=useRef<HTMLElement>(null);
   return <Dialog title="Pratinjau laporan mingguan" className="landscape-preview-dialog" close={close}>
-    <div className="dialog-content">
+    <UiDialogContent className="">
       {error&&<ErrorBox message={error}/>}
-      <DocumentPreview landscape paper={paper} pdfBuilder={buildWeeklyScreenPreview} toolbar={<label className="check"><input type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries} projectNotes={projectNotes}/></DocumentPreview>
-    </div>
-    <div className="dialog-actions"><Button className="button" onClick={close}>Tutup</Button></div>
+      <DocumentPreview landscape paper={paper} pdfBuilder={buildWeeklyScreenPreview} toolbar={<label className="check"><input data-slot="checkbox" type="checkbox" checked={layout?.showLogo??false} onChange={e=>changeLayout({...defaultLayout,...layout,showLogo:e.target.checked})}/> Tampilkan Logo</label>} actions={<DocumentExport paper={paper} name={name} onError={setError}/>}><WeeklyReportDocument layout={layout} project={project} metrics={metrics} paper={paper} entries={entries} projectNotes={projectNotes}/></DocumentPreview>
+    </UiDialogContent>
+    <UiDialogFooter className=""><Button className="button" onClick={close}>Tutup</Button></UiDialogFooter>
   </Dialog>;
 }

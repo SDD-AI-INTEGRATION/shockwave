@@ -1,33 +1,66 @@
 @import '@fontsource-variable/figtree';
 @import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+/* Tailwind utilities without Preflight: retain approved document/print CSS. */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(sw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(sw) source(none);
+@source "./restyle-components.tsx";
+@source "./ui.tsx";
+@source "./form-controls.tsx";
+@source "./admin-dashboard.tsx";
+@source "./main.tsx";
+@source "./account.tsx";
+@source "./choice-bar.tsx";
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono-ui);
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--panel);
+  --color-muted: var(--soft);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-input: var(--control-border);
+  --color-ring: var(--focus);
+  --color-primary: var(--action);
+  --color-primary-foreground: var(--on-action);
+  --spacing: .25rem;
+  --radius-md: var(--control-radius);
+}
+
 
 :root {
-  --font-body:'Figtree Variable',sans-serif;
-  --heading:'Bricolage Grotesque Variable',sans-serif;
+  --font-body:'Geist Variable',sans-serif;
+  --heading:var(--font-body);
+  --font-mono-ui:'Geist Mono Variable',monospace;
+  --font-document:'Figtree Variable',sans-serif;
+  --heading-document:'Bricolage Grotesque Variable',sans-serif;
   --type-meta:.75rem;
   --type-ui:.875rem;
   --type-body:1rem;
   --type-section:1.125rem;
-  --type-title:1.75rem;
+  --type-title:1.5rem;
   --space-1:4px;
   --space-2:8px;
   --space-3:12px;
   --space-4:16px;
   --space-6:24px;
-  --field-height:40px;
-  --control-radius:7px;
+  --field-height:36px;
+  --control-radius:6px;
   --popover-radius:8px;
-  --button-height:var(--field-height);
+  --button-height:36px;
   --compact-action-height:32px;
-  --tab-height:40px;
+  --tab-height:36px;
   --filter-height:32px;
   --badge-height:24px;
   --touch-target:44px;
   --type-compact:.8125rem;
   --select-chevron:url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"%3E%3Cpath d="m5 9 7 7 7-7" fill="none" stroke="%23717d94" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/%3E%3C/svg%3E');
-  --control-weight:550;
-  --placeholder-weight:350;
-  --placeholder-color:#65728a;
+  --control-weight:500;
+  --placeholder-weight:400;
+  --placeholder-color:#71717a;
   --control-border:var(--line);
   --control-hover:color-mix(in srgb,var(--focus) 55%,var(--line));
   --control-disabled-opacity:.55;
@@ -36,8 +69,8 @@
   --focus-offset:2px;
   --control-focus-color:var(--focus);
   --control-focus-shadow:0 0 0 2px color-mix(in srgb,var(--control-focus-color) 18%,transparent);
-  --elevation-popover:0 8px 24px #10205226;
-  --elevation-toast:0 12px 30px #0e1b4d1f;
+  --elevation-popover:0 8px 24px #00000018;
+  --elevation-toast:0 12px 30px #00000018;
   --motion-press:100ms;
   --motion-hover:150ms;
   --motion-dropdown:180ms;
@@ -72,26 +105,27 @@
   --on-action:#fff;
   --action-hover:var(--brand-deep);
 
-  --ring:#244db4;
-  --ink:#0e1b4d;--text:#1d2b50;--muted:#61708b;--faint:#596982;
-  --canvas:#f6f7fb;--panel:#fff;--soft:#f8f9fc;--line:#e3e6ef;--blue:#1f4fd8;
-  --accent:#6b4ce6;--active:#ebeefc;--meter:#e9ecf4;--focus:var(--brand);--field:#fff;
+  --ring:#71717a;
+  --ink:#18181b;--text:#27272a;--muted:#62626b;--faint:#71717a;
+  --canvas:#fafafa;--panel:#fff;--soft:#f4f4f5;--line:#e4e4e7;--blue:#1f4fd8;
+  --accent:#6b4ce6;--active:#f0f0f1;--meter:#e4e4e7;--focus:var(--brand);--field:#fff;
   --green:#167552;--green-bg:#e6f6ed;--amber:#925412;--amber-bg:#fff2dc;--red:#b42f39;--red-bg:#fce9ec;
 }
 :root[data-theme=dark] {
-  color-scheme:dark;--ring:#b9ccff;color:#edf0fd;background:#111528;--ink:#edf0fd;--text:#d8dff4;--muted:#a5b1ce;--faint:#9daaca;
-  --placeholder-color:#99a7c3;
-  --canvas:#111528;--panel:#1a2036;--soft:#202740;--line:#343d57;--blue:#8aa8ff;--accent:#ad98ff;--active:#26315b;--focus:#a9b9ff;--action:#a9b9ff;--on-action:#10183c;--action-hover:#c0cbff;
-  --meter:#343d57;--field:#1c223a;--green:#9de3b9;--green-bg:#233e38;--amber:#ffd086;--amber-bg:#493725;--red:#ffb0b9;--red-bg:#512a36;
+  color-scheme:dark;--ring:#a1a1aa;color:#fafafa;background:#09090b;--ink:#fafafa;--text:#e4e4e7;--muted:#a1a1aa;--faint:#a1a1aa;
+  --placeholder-color:#a1a1aa;
+  --canvas:#09090b;--panel:#111113;--soft:#18181b;--line:#27272a;--blue:#a1b8fa;--accent:#d4d4d8;--active:#27272a;--focus:#a1a1aa;--action:#fafafa;--on-action:#18181b;--action-hover:#e4e4e7;
+  --meter:#27272a;--field:#18181b;--green:#86efac;--green-bg:#163322;--amber:#fcd34d;--amber-bg:#382a15;--red:#fda4af;--red-bg:#3a2024;
+  --select-chevron:url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"%3E%3Cpath d="m5 9 7 7 7-7" fill="none" stroke="%23a1a1aa" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/%3E%3C/svg%3E');
 }
 :root[data-accent=violet]{--focus:#6b4ce6;--active:#eeebfc}
-:root[data-theme=dark][data-accent=violet]{--active:#30264e}
+:root[data-theme=dark][data-accent=violet]{--active:#27272a}
 :root[data-accent=teal]{--focus:#138e82;--active:#e1f5f2}
 :root[data-accent=green]{--focus:#16915f;--active:#e5f5eb}
 :root[data-accent=orange]{--focus:#be6218;--active:#fff0df}
 :root[data-accent=red]{--focus:#bf4444;--active:#fcecee}
 :root[data-accent=graphite]{--focus:#545e78;--active:#eceef4}
-:root[data-theme=dark][data-accent]:not([data-accent=violet]):not([data-accent=shockwave]){--active:#2b344d}
+:root[data-theme=dark][data-accent]:not([data-accent=violet]):not([data-accent=shockwave]){--active:#27272a}
 
 /* Keep native selection semantics while styling the picker in supporting browsers. */
 @supports (appearance:base-select) and selector(::picker(select)){

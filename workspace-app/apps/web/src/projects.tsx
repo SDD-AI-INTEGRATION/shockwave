@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
+import {Button as UiButton} from './ui';
 import {dashboardRupiah,rupiahJuta} from '../../../packages/shared/money-display';
 import { FilterChips } from './choice-bar';
 import { ColumnSortControls, useColumnSettings, useOrderedColumnSettings } from './column-settings';
@@ -242,7 +244,7 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     {id:'status',label:'Status',className:'col-status',sortable:true,render:p=><Pill dot tone={p.status==='Aktif'?'green':'neutral'}>{p.status}</Pill>},
     ...(archiveAllowed?[{id:'archive',label:'Tindakan',render:(p:ProjectRow)=><Button type="button" className="icon-button" aria-label={'Arsipkan '+p.detail.name} title="Arsipkan proyek" onClick={()=>{setRemoveError('');setRemove(p)}}><Archive size={16} aria-hidden="true"/></Button>}]:[]),
     {id:'open',label:dashboard?'Aksi':'',className:'col-open',render:p=>dashboard&&weeklyReports&&workflowProjects.some(project=>project.id===p.id)?<WeeklyReportLink id={p.id} name={p.detail.name}/>:
-      <button className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name} title="Lihat proyek">{dashboard?<Eye size={17}/>:<ChevronRight size={17}/>}</button>},
+      <UiButton className="icon-button row-arrow" onClick={()=>openOperationalDetail(p)} aria-label={'Lihat '+p.detail.name} title="Lihat proyek">{dashboard?<Eye size={17}/>:<ChevronRight size={17}/>}</UiButton>},
   ];
   const columnSettings=useColumnSettings(columns,['name','open','archive'],userId,'projects');
   const fallbackColumns:Column<ProjectRow>[]=[
@@ -318,7 +320,7 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
               }
             }}
             onChange={event=>{filter({query:event.target.value});if(pickerEnabled)setSearchOpen(true)}}/>
-          {q&&<button type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></button>}
+          {q&&<UiButton type="button" className="icon-button" onClick={()=>filter({query:''})} aria-label="Hapus pencarian" title="Hapus pencarian"><X size={13}/></UiButton>}
           {pickerEnabled&&searchOpen&&<FloatingPopover anchor={searchAnchor} onDismiss={()=>setSearchOpen(false)} className="portfolio-multi-options" id={searchId} label="Pilihan proyek operasional">
             <CheckOptions options={matchingChecks(projectOptions,q)} selected={projectIds} change={value=>filter({projectIds:value})} narrowed={Boolean(q.trim())}/>
           </FloatingPopover>}
@@ -353,11 +355,11 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
     {hasPortfolio&&<PortfolioSnapshot showDashboard={dashboard} workspaceAdmin={workspaceAdmin} financeAccess={dashboardFinancialRead} fullFinanceAccess={Boolean(financeAccess)} dashboardTargetAccess={dashboard&&dashboardTargetAccess||globalTargetAccess} globalTargetAccess={globalTargetAccess} adminDashboard={adminDashboard} weeklyReports={weeklyReports} projects={projects} workflowProjects={workflowProjects} creationVersion={creation.version} previousProjectIds={creation.previousIds} onDashboardScope={setPortfolioScope} reloadProjects={reload} importFile={portfolioImport} closeImport={()=>setPortfolioImport(null)} downloadTarget={portfolioDownloadTarget} userId={userId} canImport={canImport} canOpenOperational={id=>projects.some(row=>row.id===id)} openOperational={openSnapshotDetail} archiveProject={archiveAllowed?id=>{const project=projects.find(row=>row.id===id);if(project){setRemoveError('');setRemove(project)}}:undefined} tableActions={rolloverAction}/>}
     {showOperational&&<div className={scopedDashboard?'snapshot-portfolio-page scoped-operational-dashboard':'operational-project-content'}>
     {scopedDashboard&&<>
-      <section className="panel portfolio-controls" aria-label="Filter dashboard operasional">{dashboardFilters}</section>
+      <UiCard layout="existing" className="panel portfolio-controls" aria-label="Filter dashboard operasional"><UiCardContent layout="existing">{dashboardFilters}</UiCardContent></UiCard>
       <OperationalDashboardSummary rows={filtered} totalInScope={currentProjects.length} showHero={!adminDashboard}/>
     </>}
-    {dashboard&&!scopedDashboard&&<section className="panel project-overview" aria-label="Ringkasan proyek operasional">
-      <div className="revenue-main">
+    {dashboard&&!scopedDashboard&&<UiCard layout="existing" className="panel project-overview" aria-label="Ringkasan proyek operasional">
+      <UiCardContent layout="existing"><div className="revenue-main">
         <div className="revenue-label">{import.meta.env.MODE==='self-hosted'?'Realisasi operasional · Bukan snapshot workbook':'Realisasi pendapatan · Seluruh portofolio 2026'}</div>
         <div className="hero-number"><CountUp value={recorded.length?actual:null} format={formatAmount}/></div>
         <div className="secondary">Prognosa <strong><CountUp value={planned.length?plan:null} format={formatAmount}/></strong></div>
@@ -372,18 +374,18 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
         <button className="overview-stat" onClick={()=>filter({status:status==='Aktif'?'':'Aktif'})} aria-pressed={status==='Aktif'}><span>Proyek aktif</span><strong><CountUp value={active}/></strong><small>Dari {currentProjects.length} proyek</small></button>
         <button className="overview-stat" onClick={()=>filter({status:status==='Selesai'?'':'Selesai'})} aria-pressed={status==='Selesai'}><span>Proyek selesai</span><strong><CountUp value={complete}/></strong><small>Dari {currentProjects.length} proyek</small></button>
         <div className="overview-stat static-stat"><span>Capaian prognosa</span><strong className="blue-text"><CountUp value={realization} format={value=>value+'%'}/></strong><small>Untuk proyek dengan realisasi dan prognosa</small></div>
-      </div>
-    </section>}
-    <section id={adminDashboard?'admin-dashboard-projects':undefined} className={scopedDashboard||adminDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel padded portfolio-workbook-list master-projects-panel'} aria-label="Daftar proyek">
-      <div className="table-heading spaced split"><div><h2 tabIndex={adminDashboard?-1:undefined}>{adminDashboard?'Data proyek':'Daftar proyek'}</h2>{dashboard&&<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>}</div>
+      </div></UiCardContent>
+    </UiCard>}
+    <UiCard layout="existing" id={adminDashboard?'admin-dashboard-projects':undefined} className={scopedDashboard||adminDashboard?'panel padded portfolio-workbook-list':dashboard?'panel projects-panel':'panel padded portfolio-workbook-list master-projects-panel'} aria-label="Daftar proyek">
+      <UiCardHeader as="div" layout="existing" className="table-heading spaced split"><div><h2 tabIndex={adminDashboard?-1:undefined}>{adminDashboard?'Data proyek':'Daftar proyek'}</h2>{dashboard&&<p role="status">{filtered.length} dari {currentProjects.length} proyek dalam hasil</p>}</div>
         <div className="heading-actions">
           {adminDashboard&&<div className="heading-actions no-print">{operationalExport}</div>}
           {scopedDashboard&&columnSettings.control}
           {!dashboard&&masterColumnSettings.control}
           {rolloverAction}
         </div>
-      </div>
-      {!dashboard&&<div className="standard-table-toolbar"><SettingsSearch label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM." value={q} change={query=>filter({query})} count={filtered.length} total={currentProjects.length}/><div className="standard-table-filters">
+      </UiCardHeader>
+      <UiCardContent layout="existing">{!dashboard&&<div className="standard-table-toolbar"><SettingsSearch label="Cari proyek" placeholder="Cari nama, kode, pelanggan, atau PM." value={q} change={query=>filter({query})} count={filtered.length} total={currentProjects.length}/><div className="standard-table-filters">
         <SearchableFilter label="Filter status proyek" value={status} onChange={value=>filter({status:value})} emptyLabel="Semua status" options={['Aktif','Selesai'].map(label=>({id:label,label}))}/>
         <SearchableMultiSelect label="Filter pilar proyek" options={pillars.map(value=>({id:value,label:value}))} value={selected} onChange={values=>filter({pillars:values.filter((value):value is Pillar=>pillars.some(pillar=>pillar===value))})}/>
         {hasFilters&&<Button type="button" className="subtle-button" onClick={clear}>Reset filter</Button>}
@@ -397,8 +399,8 @@ export function Projects({dashboard=false,workspaceAdmin=false,userId,projects,w
           <span>{currentProjects.length?(query?'Coba kata kunci lain.':'Coba kombinasi status atau pilar lain.'):'Proyek yang ditambahkan akan tampil di sini.'}</span>
           {currentProjects.length?(query?<Button className="button" onClick={()=>filter({query:''})}>Hapus pencarian</Button>:hasFilters&&<Button className="button" onClick={clear}>Reset filter</Button>):
           <div className="heading-actions">{dashboard&&canImport&&catalog&&<Button className="button" onClick={()=>setOverlay('import')}>Impor Excel</Button>}
-            {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah Proyek</Button>}</div>}</>}/>
-    </section>
+            {canManage&&catalog&&<Button className="button primary" onClick={()=>setOverlay('add')}>Tambah Proyek</Button>}</div>}</>}/></UiCardContent>
+    </UiCard>
     </div>}
     {renderProjectDetails(dashboard?filtered:masterRows)}
     {rollover&&<ConfirmDialog title="Pindahkan semua ke minggu lalu?"
@@ -468,16 +470,16 @@ function ProjectForm({catalog,close,saved,showWeeklyNotes}: {showWeeklyNotes:boo
   }
   return <Dialog restoreFocus title="Tambah Proyek" initialFocus={nameField} close={exit} className="project-modal">
     <form className="project-drawer-form" onSubmit={submit} noValidate>
-      <div className="dialog-content">
+      <UiDialogContent className="">
         <ProjectFields showWeeklyNotes={showWeeklyNotes} draft={draft} errors={errors} catalog={catalog} disabled={busy} nameField={nameField}
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}
           update={(key,value)=>{setDraft(previous=>({...previous,[key]:value}));setErrors(previous=>({...previous,[key]:undefined}));setError('')}}/>
         {error&&<ErrorBox message={error}/>}
-      </div>
-      <div className="dialog-actions project-drawer-footer">
+      </UiDialogContent>
+      <UiDialogFooter className="project-drawer-footer">
         <Button type="button" className="button" disabled={busy} onClick={exit}>Batal</Button>
         <PendingStatus hidden message={status}/><PendingButton className="button primary" pending={status}>Simpan proyek</PendingButton>
-      </div>
+      </UiDialogFooter>
     </form>
     <DiscardProjectChanges name={draft.name.trim()||'Proyek baru'} guard={guard}/>
   </Dialog>;
@@ -645,16 +647,16 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
 
   return <Dialog restoreFocus title={weeklyDraft?'Ubah keterangan mingguan':editing||directEdit?'Ubah detail proyek':'Detail proyek'} className={directEdit||editing&&!weeklyDraft?'project-modal project-edit-modal':'drawer project-drawer '+(editing?'project-drawer-edit':'project-drawer-view')} close={()=>guard.exit(close)}>
     {weeklyDraft?<form className="project-drawer-form motion-project-mode" onSubmit={submitWeekly}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         <h3>{detail.name}</h3><p className="muted">Perubahan disimpan pada proyek operasional, tanpa mengubah file Excel atau arsip workbook.</p>
         <FormField label="Keterangan Minggu Lalu"><Textarea name="lastWeek" aria-label="Keterangan Minggu Lalu" autoFocus grow="paragraph" maxLength={16000} value={weeklyDraft.lastWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,lastWeek:e.target.value})}/></FormField>
         <FormField label="Keterangan Saat Ini"><Textarea name="currentWeek" aria-label="Keterangan Saat Ini" grow="paragraph" maxLength={16000} value={weeklyDraft.currentWeek} disabled={busy} onChange={e=>setWeeklyDraft({...weeklyDraft,currentWeek:e.target.value})}/></FormField>
         {error&&<ErrorBox message={error}/>}
-      </div>
-      <div className="dialog-actions project-drawer-footer"><Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
-        <PendingButton className="button primary" pending={busy?'Menyimpan keterangan…':undefined}>Simpan keterangan</PendingButton></div>
+      </UiDialogContent>
+      <UiDialogFooter className="project-drawer-footer"><Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
+        <PendingButton className="button primary" pending={busy?'Menyimpan keterangan…':undefined}>Simpan keterangan</PendingButton></UiDialogFooter>
     </form>:draft&&catalog ? <form className="project-drawer-form motion-project-mode" onSubmit={submit} noValidate>
-      <div className="dialog-content">
+      <UiDialogContent className="">
         {import.meta.env.MODE==='self-hosted'&&<fieldset className="field-grid project-edit-fields" disabled={busy}>
           <FormField label="Nomor proyek" required><TextInput name="projectCode" required pattern={'.*\\S.*'} maxLength={200} value={projectCode} onChange={event=>setProjectCode(event.target.value)}/></FormField>
           <FormField label="Subpilar"><TextInput name="subpillar" maxLength={100} value={subpillar} onChange={event=>setSubpillar(event.target.value)}/></FormField>
@@ -663,17 +665,17 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
           onInvalidDate={(key,invalid)=>setInvalidDates(previous=>({...previous,[key]:invalid}))}/>
         {record&&<ProjectPortfolioFields operational={directEdit} reportStatus={displayedReportStatus} record={record} projectStart={draft.start} projectStatus={draft.status} disabled={busy} onChange={()=>setPortfolioChanged(true)}/>}
         {error&&<ErrorBox message={error}/>}
-      </div>
-      <div className="dialog-actions project-drawer-footer">
+      </UiDialogContent>
+      <UiDialogFooter className="project-drawer-footer">
           <Button type="button" className="button" disabled={busy} onClick={()=>guard.exit(toView)}>Batal</Button>
           <PendingStatus hidden message={busy?'Menyimpan perubahan…':undefined}/>
           <PendingButton className="button primary" pending={busy?'Menyimpan perubahan…':undefined}>Simpan perubahan</PendingButton>
-      </div>
-    </form> : directEdit?<><div className="dialog-content fields">
+      </UiDialogFooter>
+    </form> : directEdit?<><UiDialogContent className="fields">
       {portfolioResult?.error?<ErrorBox message={portfolioResult.error}/>:scopedRecord?.error?<ErrorBox message={scopedRecord.error}/>:!canManage?<ErrorBox message="Anda tidak memiliki izin ubah detail proyek."/>:<PendingStatus message="Memuat form detail proyek."/>}
       {(portfolioResult?.error||scopedRecord?.error)&&<Button type="button" className="button" onClick={()=>{setPortfolioResponse(undefined);setScopedEdit(undefined);setPortfolioAttempt(n=>n+1)}}>Muat ulang</Button>}
-    </div><div className="dialog-actions"><Button type="button" className="button" onClick={close}>Batal</Button></div></>:<>
-      <div className="dialog-content project-detail motion-project-mode">
+    </UiDialogContent><UiDialogFooter className=""><Button type="button" className="button" onClick={close}>Batal</Button></UiDialogFooter></>:<>
+      <UiDialogContent className="project-detail motion-project-mode">
         <div className="muted" role="status">{savedId===project.id&&'Detail proyek diperbarui.'}</div>
         <div className="project-identity" key={project.id}><div className="detail-tags">
           <span className="project-id">{project.code??financial?.row.project_code??project.id} · {project.pillar}</span>
@@ -706,18 +708,18 @@ export function ProjectDrawer({project:rawProject, ordered, catalog, canManage, 
           ['Sales',detail.sales||'—'],['Ketentuan penagihan',detail.billing||'—'],
           ['Jumlah sumber daya',detail.resourceCount===''?'—':detail.resourceCount],['Catatan SPK / PKS',detail.notes||'—'],
         ]}/>
-      </div>
-      <div className="dialog-actions project-drawer-footer">
+      </UiDialogContent>
+      <UiDialogFooter className="project-drawer-footer">
         {index>=0&&<nav className="project-drawer-nav" aria-label="Navigasi detail proyek">
-          <button type="button" className="icon-button" aria-label="Proyek sebelumnya" title="Sebelumnya" disabled={index===0} onClick={()=>{setSavedId(null);navigate(ordered[index-1])}}><ChevronLeft size={18}/></button>
+          <UiButton type="button" className="icon-button" aria-label="Proyek sebelumnya" title="Sebelumnya" disabled={index===0} onClick={()=>{setSavedId(null);navigate(ordered[index-1])}}><ChevronLeft size={18}/></UiButton>
           <span aria-live="polite">{index+1} dari {ordered.length}</span>
-          <button type="button" className="icon-button" aria-label="Proyek berikutnya" title="Berikutnya" disabled={index===ordered.length-1} onClick={()=>{setSavedId(null);navigate(ordered[index+1])}}><ChevronRight size={18}/></button>
+          <UiButton type="button" className="icon-button" aria-label="Proyek berikutnya" title="Berikutnya" disabled={index===ordered.length-1} onClick={()=>{setSavedId(null);navigate(ordered[index+1])}}><ChevronRight size={18}/></UiButton>
         </nav>}
         <Button className="button" onClick={close}>Tutup</Button>
         {canManage&&<Button className="button primary" disabled={!catalog||(financeDetail&&!portfolioResult)||(scopedFinanceEdit&&!scopeFields)} onClick={()=>{
           setSavedId(null);setProjectCode(project.code??'');setSubpillar(project.sub);baseline.current=projectDraft(project);setDraft(baseline.current);
         }}>Ubah detail</Button>}
-      </div>
+      </UiDialogFooter>
     </>}
     <DiscardProjectChanges name={detail.name} guard={guard}/>
   </Dialog>;

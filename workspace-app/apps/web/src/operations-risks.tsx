@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent} from './restyle-components';
 import {useState} from 'react';
 import {ChevronRight,Eye,TriangleAlert} from 'lucide-react';
 import {LoadingArea,useLoadingList} from './loading-list';
@@ -16,16 +17,16 @@ export function OperationsRisks({projectId,projectName}:{projectId:string;projec
   const [selected,select]=useState('');
   const docs=items.filter(doc=>doc.projectId===projectId);
   const doc=docs.find(item=>item.id===selected)??docs[0];
-  return <section className="panel ops-risks" aria-label="Daftar risiko proyek">
-    <div className="table-heading spaced">
+  return <UiCard layout="existing" className="panel ops-risks" aria-label="Daftar risiko proyek">
+    <UiCardHeader as="div" layout="existing" className="table-heading spaced">
       <h2><TriangleAlert size={18} aria-hidden="true"/> Daftar risiko <small className="muted"><Eye size={14} aria-hidden="true"/> Hanya baca</small></h2>
-      {docs.length>1?<select aria-label="Pilih daftar risiko" value={doc.id} onChange={event=>select(event.target.value)}>
+      {docs.length>1?<select data-slot="select" aria-label="Pilih daftar risiko" value={doc.id} onChange={event=>select(event.target.value)}>
         {docs.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}
       </select>:doc&&<span className="muted">{label(doc)}</span>}
-    </div>
-    {loading||error?<LoadingArea message="Memuat daftar risiko…" error={error} retry={retry}/>:
-      doc?<RiskList key={doc.id} doc={doc} projectName={projectName}/>:<p className="padded muted">Belum ada daftar risiko untuk proyek ini.</p>}
-  </section>;
+    </UiCardHeader>
+    <UiCardContent layout="existing">{loading||error?<LoadingArea message="Memuat daftar risiko…" error={error} retry={retry}/>:
+      doc?<RiskList key={doc.id} doc={doc} projectName={projectName}/>:<p className="padded muted">Belum ada daftar risiko untuk proyek ini.</p>}</UiCardContent>
+  </UiCard>;
 }
 
 function RiskList({doc,projectName}:{doc:Register;projectName:string}){
@@ -54,7 +55,7 @@ function RiskList({doc,projectName}:{doc:Register;projectName:string}){
       {all?'Ringkas risiko':'Lihat semua risiko ('+filtered.length+')'}
     </Button></div>}
     {detail&&<Dialog title="Detail risiko" className="ops-risk-dialog" headingDetails={<p className="muted">{projectName} · {label(doc)}</p>} restoreFocus close={()=>setDetail(undefined)}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         <Pill tone={riskTone(riskLevel(detail))} dot>{riskLevel(detail)}</Pill>
         <h3 className="pre-wrap">{detail.description}</h3>
         <dl className="detail-grid">
@@ -63,7 +64,7 @@ function RiskList({doc,projectName}:{doc:Register;projectName:string}){
           <div><dt>Probabilitas</dt><dd>{detail.probability}</dd></div>
         </dl>
         <h3>Respons risiko</h3><p className="pre-wrap">{detail.response||'—'}</p>
-      </div>
+      </UiDialogContent>
     </Dialog>}
   </>;
 }

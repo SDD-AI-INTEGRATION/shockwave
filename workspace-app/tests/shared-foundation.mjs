@@ -65,9 +65,9 @@ test('phase 7 shared design tokens match Sites and retain the deployed project l
     if(name==='operations-theme.css'){
       assert.deepEqual(deployed.subarray(0,pinned.length),pinned,'pinned native theme base remains unchanged');
       const override=deployed.subarray(pinned.length).toString();
-      assert.match(override,/--interactive-table-header:color-mix\(in srgb,var\(--panel\) 78%,var\(--focus\) 22%\)/);
+      assert.match(override,/--interactive-table-header:var\(--soft\)/);
       assert.match(override,/\.timeline-week-header\[data-current="true"\]/);
-    }else assert.deepEqual(deployed,pinned);
+    }else if(name==='design.css'){const tokens=deployed.toString();assert.match(tokens,/@fontsource-variable\/geist/);assert.match(tokens,/--canvas:#09090b;--panel:#111113;--soft:#18181b/);assert.match(tokens,/--spacing: \.25rem/);assert.match(tokens,/--font-document:'Figtree Variable'/);assert.ok(!tokens.includes('tailwindcss/preflight'));}else if(name==='choice-bar.tsx'){assert.equal(deployed.toString().replace(/ data-slot="[^"]+"/g,'').replace(/\r\n/g,'\n'),pinned.toString().replace(/\r\n/g,'\n'),'shared tabs retain keyboard and selection behavior');}else assert.deepEqual(deployed,pinned);
   }
   const css=await readFile(new URL('styles.css',active),'utf8');
   for(const name of ['--touch-target','--compact-action-height','--tab-height','--filter-height','--badge-height']) {

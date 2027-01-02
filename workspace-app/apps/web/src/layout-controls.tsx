@@ -14,7 +14,7 @@ export function LayoutControls({layout=defaultLayout,change}:{layout?:DocumentLa
       <FormField label="Margin"><Select value={layout.margin} onChange={e=>change({...layout,margin:Number(e.target.value)})}>
         {[10,15,20,25.4].map(margin=><option key={margin} value={margin}>{margin===25.4?'1 inci':margin+' mm'}</option>)}
       </Select></FormField>
-      <label className="check"><input type="checkbox" checked={layout.showLogo} onChange={e=>change({...layout,showLogo:e.target.checked})}/> Tampilkan logo</label>
+      <label className="check"><input data-slot="checkbox" type="checkbox" checked={layout.showLogo} onChange={e=>change({...layout,showLogo:e.target.checked})}/> Tampilkan logo</label>
     </div>
   </details>;
 }

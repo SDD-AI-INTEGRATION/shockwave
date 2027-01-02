@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import type {ProjectRow} from '../../../packages/shared/domain';
 import {Button,ErrorBox,Pill} from './ui';
@@ -15,7 +16,7 @@ import {buildBaPdf} from './bast-ba-pdf';
 import './bast-ba.css';
 
 function BaGroup({title,children}:{title:string;children:ReactNode}){
-  return <section className="panel padded bast-edit-group document-field-card"><h3>{title}</h3><div className="field-grid">{children}</div></section>;
+  return <UiCard layout="existing" className="panel padded bast-edit-group document-field-card"><UiCardHeader as="h3" layout="existing">{title}</UiCardHeader><UiCardContent layout="existing"><div className="field-grid">{children}</div></UiCardContent></UiCard>;
 }
 const outcomes=['OK','Tidak OK','N/A'];
 const formats=['Word','PDF'] as const;
@@ -112,7 +113,7 @@ export function BastBaEditor({kind,draft,change,projects,userId,canCreate}:{
         <div className="field-grid">{config.columns.map((label,column)=>{
           const set=(value:string)=>mutateRows(type,id,column,value);
           if(type==='checks'&&column===2)return <fieldset className="bast-ba-results span-full" key={label}><legend>Hasil</legend>
-            <div className="heading-actions">{outcomes.map(option=><label key={option}><input type="radio"
+            <div className="heading-actions">{outcomes.map(option=><label key={option}><input data-slot="radio" type="radio"
               name={uid+id} checked={cells[column]===option} onChange={()=>set(option)}/>{option}</label>)}</div>
           </fieldset>;
           return <label key={label}>{label}{type==='shipments'&&column===0?

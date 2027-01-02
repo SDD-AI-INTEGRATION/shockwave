@@ -1,3 +1,4 @@
+import {DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog, ErrorBox, PendingStatus, api } from './ui';
 
@@ -24,7 +25,7 @@ export function ProjectArchive({close,reload,notify}:{close:()=>void;reload:()=>
     }catch(e){setError((e as Error).message)}finally{restoring.current=false;setBusy('')}
   }
   return <Dialog title="Arsip proyek" close={()=>{if(!busy)close()}} restoreFocus>
-    <div className="dialog-content fields">
+    <UiDialogContent className="fields">
       <p>Proyek ini disembunyikan dari daftar operasional. Dokumen dan histori tetap disimpan.</p>
       {error&&<><ErrorBox message={error}/>{!entries&&<Button type="button" disabled={!!busy} onClick={()=>{setError('');setBusy('Memuat arsip…');setAttempt(n=>n+1)}}>Coba lagi</Button>}</>}
       {busy&&<PendingStatus message={busy}/>}
@@ -33,7 +34,7 @@ export function ProjectArchive({close,reload,notify}:{close:()=>void;reload:()=>
         <span>{row.code||row.id} · {row.name}</span>
         <Button type="button" className="button" disabled={!!busy} aria-label={'Pulihkan '+row.name} onClick={()=>void restore(row)}>Pulihkan</Button>
       </div>)}
-    </div>
-    <div className="dialog-actions"><Button type="button" className="button" disabled={!!busy} onClick={close}>Tutup</Button></div>
+    </UiDialogContent>
+    <UiDialogFooter className=""><Button type="button" className="button" disabled={!!busy} onClick={close}>Tutup</Button></UiDialogFooter>
   </Dialog>;
 }

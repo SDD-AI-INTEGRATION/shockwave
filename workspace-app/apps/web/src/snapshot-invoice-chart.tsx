@@ -1,3 +1,5 @@
+import {PlotBar} from './restyle-charts';
+import {Card,CardHeader,CardContent,CardFooter} from './restyle-components';
 import {dashboardRupiah,dashboardWholeNumber,rupiahJuta} from '../../../packages/shared/money-display';
 import {months} from '../../../packages/shared/corporate-target';
 import {sumKnown,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
@@ -24,12 +26,12 @@ export function SnapshotInvoiceChart({scope,year,active,choose,contract}:{scope:
   const position=(value:number)=>(value/step-first)/(last-first)*100;
   const zero=position(0),ticks=Array.from({length:last-first+1},(_,i)=>(first+i)*step);
   const denominator=contract===undefined?balance:contract;
-  const share=(value:bigint|null)=>value===null||denominator===null||denominator<=0n?'—':number.format(whole?Number(value)*100/Number(denominator):Number(value*10000n/denominator)/100)+'%';
+  const share=(value:bigint|null)=>value===null||denominator===null||denominator<=0n?'-':number.format(whole?Number(value)*100/Number(denominator):Number(value*10000n/denominator)/100)+'%';
   const axisUnit=step>=1_000_000?1_000_000:step>=1_000?1_000:1;
   const axisValue=(value:number)=>whole?number.format(value/axisUnit):Math.abs(value)>=1_000_000_000?number.format(value/1_000_000_000)+' rb':number.format(value/1_000_000);
   const title=contract===undefined?'Invoice bulanan':'Potensi revenue per bulan';
-  return <section className="panel padded portfolio-invoice" aria-label={title}>
-    <h3>{title}</h3>
+  return <Card className="portfolio-invoice" aria-label={title}>
+    <CardHeader><h3>{title}</h3></CardHeader><CardContent>
     <div className="portfolio-invoice-meta">
       <p>Persentase terhadap {contract===undefined?'selisih kontrak porsi '+year+' dan realisasi':'total kontrak porsi '+year}. Nominal mengikuti workbook.</p>
       {whole?<span>Skala sumbu {axisUnit===1_000_000?'10⁶':axisUnit===1_000?'10³':'1'}</span>:<span>{year} · Rp juta</span>}
@@ -46,7 +48,7 @@ export function SnapshotInvoiceChart({scope,year,active,choose,contract}:{scope:
               aria-pressed={active===index} disabled={!selectable&&active!==index} onClick={()=>choose(index)}>
               <span className="portfolio-month-column" aria-hidden="true">
                 <span className="portfolio-month-annotation" style={{bottom:Math.max(zero,point)+'%'}}><strong>{formatAmount(value)}</strong><small>{percent}</small></span>
-                {value!==null&&value!==0n&&<i data-negative={value<0n} style={{bottom:Math.min(zero,point)+'%',height:Math.abs(point-zero)+'%'}}/>}
+                {value!==null&&value!==0n&&<PlotBar value={Number(value)} min={first*step} max={last*step} color={value<0n?'var(--amber)':'var(--focus)'}/>}
               </span>
               <span>{months[index].slice(0,3)}</span>
             </button>;
@@ -54,7 +56,7 @@ export function SnapshotInvoiceChart({scope,year,active,choose,contract}:{scope:
         </div>
       </div>)}
     </div>
-    {(denominator===null||denominator<=0n)&&<p className="muted">Persentase tersedia jika nilai pembanding lebih dari nol.</p>}
-    <p className="muted">Pilih bulan untuk melihat proyek dengan nominal tercatat selain nol.</p>
-  </section>;
+    </CardContent><CardFooter>{(denominator===null||denominator<=0n)&&<p className="muted">Persentase tersedia jika nilai pembanding lebih dari nol.</p>}
+    <p className="muted">Pilih bulan untuk melihat proyek dengan nominal tercatat selain nol.</p></CardFooter>
+  </Card>;
 }

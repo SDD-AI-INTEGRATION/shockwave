@@ -5,8 +5,8 @@ type Choice<T extends string> = {id:T;label:string;count?:number;disabled?:boole
 export function FilterChips<T extends string>({label,choices,value,onChange,defaultButton}:{
   label:string;choices:Choice<T>[];value:T;onChange:(value:T)=>void;defaultButton?:Ref<HTMLButtonElement>;
 }){
-  return <div className="chips" role="group" aria-label={label}>{choices.map((choice,index)=>
-    <button type="button" key={choice.id} className={'chip '+(choice.id===value?'selected':'')} aria-pressed={choice.id===value}
+  return <div data-slot="toggle-group" className="chips" role="group" aria-label={label}>{choices.map((choice,index)=>
+    <button data-slot="toggle-group-item" type="button" key={choice.id} className={'chip '+(choice.id===value?'selected':'')} aria-pressed={choice.id===value}
       ref={index===0?defaultButton:undefined} onClick={()=>onChange(choice.id)}>{choice.label}{choice.count!==undefined&&<span>{choice.count}</span>}</button>)}</div>;
 }
 
@@ -15,7 +15,7 @@ export function TabWorkspace<T extends string>({label,tabs,value,onChange,childr
 }){
   const id=useId();
   return <>
-    <div className={'shared-tab-list'+(secondary?' secondary':'')} role="tablist" aria-label={label} onKeyDown={event=>{
+    <div data-slot="tabs-list" className={'shared-tab-list'+(secondary?' secondary':'')} role="tablist" aria-label={label} onKeyDown={event=>{
       const buttons=Array.from(event.currentTarget.querySelectorAll('button:not(:disabled)'));
       const current=buttons.indexOf(document.activeElement as HTMLButtonElement);
       if(current<0)return;
@@ -25,9 +25,9 @@ export function TabWorkspace<T extends string>({label,tabs,value,onChange,childr
       event.preventDefault();
       buttons[next]?.focus();
     }}>
-      {tabs.map(tab=><button key={tab.id} id={id+'-'+tab.id} type="button" role="tab" aria-selected={tab.id===value} aria-controls={id+'-panel'}
+      {tabs.map(tab=><button key={tab.id} id={id+'-'+tab.id} type="button" role="tab" data-slot="tabs-trigger" aria-selected={tab.id===value} aria-controls={id+'-panel'}
         disabled={tab.disabled} tabIndex={tab.id===value?0:-1} onClick={()=>onChange(tab.id)}>{tab.label}</button>)}
     </div>
-    <div id={id+'-panel'} role="tabpanel" aria-labelledby={id+'-'+value}>{children}</div>
+    <div data-slot="tabs-content" id={id+'-panel'} role="tabpanel" aria-labelledby={id+'-'+value}>{children}</div>
   </>;
 }

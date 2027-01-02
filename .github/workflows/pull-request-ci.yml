@@ -61,6 +61,15 @@ jobs:
         run: npm run build:acceptance-v133
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Restyle component, table, chart and responsive menu regression
+        working-directory: workspace-app
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/self-hosted/node_modules/playwright
+        run: |
+          node scripts/test-restyle-components-browser.mjs
+          node scripts/test-restyle-charts-browser.mjs
+          node scripts/test-restyle-pillar-drill-browser.mjs
+          node scripts/test-restyle-menus-browser.mjs
       - name: Browser regression against isolated PostgreSQL
         env:
           SW_VISUAL_EVIDENCE_DIR: ${{ runner.temp }}/shockwave-visual-evidence
@@ -101,7 +110,7 @@ jobs:
           node-version: '26.13.1'
       - run: npm ci
       - run: npm audit
-      - run: node --test tests/shared-foundation.mjs
+      - run: node --test tests/shared-foundation.mjs tests/snapshot-dashboard.mjs tests/snapshot-phase3.mjs
       - run: npm run build
       - run: npm test
       - run: npm run build:legacy-sites

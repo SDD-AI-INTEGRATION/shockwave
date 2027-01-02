@@ -1,3 +1,5 @@
+import {Card,CardHeader,CardContent} from './restyle-components';
+import {StackBar} from './restyle-charts';
 import {snapshotOperationalCategory,snapshotTotal,type SnapshotRow} from '../../../packages/shared/portfolio-snapshot';
 import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
 
@@ -35,18 +37,18 @@ export function SnapshotOperationalChart({scope,active,choose,financeAccess=true
         const featured=categories.find(category=>category.label===feature);
         const featuredCount=featured?.count??0;
         const color=(label:string)=>Object.hasOwn(colors,label)?(colors as Record<string,string>)[label]:'var(--muted)';
-        return <article key={field} className="panel portfolio-panel portfolio-operational">
-          <h4>{field==='status'?<BriefcaseBusiness size={17}/>:field==='billing'?<ReceiptText size={17}/>:<Files size={17}/>} {title}</h4>
-          <div className="portfolio-operational-kpi"><strong>{featured?.contract??decimalNumber.format(percent(featuredCount,total))+'%'}</strong><span>{showContract?'Kontrak porsi · ':''}{feature} · {featuredCount} dari {total} proyek</span></div>
-          {total>0&&<div className="portfolio-operational-bar" aria-hidden="true">{categories.filter(({count})=>count>0).map(({label,count})=><i key={label} style={{width:percent(count,total)+'%',background:color(label)}}/>)}</div>}
+        return <Card as="article" layout="existing" key={field} className="panel portfolio-panel portfolio-operational">
+          <CardHeader as="h4" layout="existing">{field==='status'?<BriefcaseBusiness size={17}/>:field==='billing'?<ReceiptText size={17}/>:<Files size={17}/>} {title}</CardHeader>
+          <CardContent layout="existing"><div className="portfolio-operational-kpi"><strong>{featured?.contract??decimalNumber.format(percent(featuredCount,total))+'%'}</strong><span>{showContract?'Kontrak porsi · ':''}{feature} · {featuredCount} dari {total} proyek</span></div>
+          {total>0&&<div className="portfolio-operational-bar" aria-hidden="true"><StackBar segments={categories.map(item=>({name:item.label,value:item.count,color:color(item.label)}))}/></div>}
           {categories.map(({label,count,contract})=>{
             const choice={field,category:label},selected=sameSnapshotStatus(active,choice);
             return <button key={label} type="button" className="portfolio-choice" aria-label={snapshotStatusLabel(choice)} aria-description={contract===null?undefined:dashboardWholeNumber.format(count)+' proyek. Kontrak porsi '+contract} aria-pressed={selected} disabled={!count&&!selected} onClick={()=>choose(choice)}>
               <i className="portfolio-status-dot" style={{background:color(label)}} aria-hidden="true"/><span>{label}</span>
               <strong>{dashboardWholeNumber.format(count)} · {contract??decimalNumber.format(percent(count,total))+'%'}</strong>
             </button>;
-          })}
-        </article>;
+          })}</CardContent>
+        </Card>;
       })}
     </div>
   </section>;

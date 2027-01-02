@@ -1,3 +1,4 @@
+import {DialogFooter as UiDialogFooter} from './restyle-components';
 import { FormatIcon } from './download-menu';
 import { FormField, Select } from './form-controls';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
@@ -91,14 +92,14 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
             onClick={()=>void run('template',()=>portfolio?downloadMasterProjectTemplate(portfolioYear??new Date().getFullYear(),catalog):projectImportTemplate(catalog))}>
             <FormatIcon format="Excel"/> {portfolio?'Unduh template Master Project':'Unduh template proyek operasional'}
           </PendingButton>
-          {stage!=='select'&&<label className="button file-action">{file?'Ganti file':'Pilih .xlsx (daftar-proyek.xlsx)'}<input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/></label>}
+          {stage!=='select'&&<label className="button file-action">{file?'Ganti file':'Pilih .xlsx (daftar-proyek.xlsx)'}<input data-slot="file-input" type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/></label>}
         </div>
         {stage==='select'&&<label className="project-import-upload file-action">
           <span className="project-import-upload-icon" aria-hidden="true"><span className="project-action-icon upload"/></span>
           <span className="project-import-upload-title">Pilih file Excel</span>
           <span className="muted">Format .xlsx · Maksimal 5 MB</span>
           <span className="button primary compact" aria-hidden="true">Pilih File</span>
-          <input type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/>
+          <input data-slot="file-input" type="file" accept=".xlsx" aria-label={file?'Ganti file Excel':'Pilih file .xlsx'} disabled={busy} onChange={choose}/>
         </label>}
       </>}
       {file&&<p className="muted">{file.name} · {(file.size/1024).toLocaleString('id-ID',{maximumFractionDigits:1})} KB</p>}
@@ -117,13 +118,13 @@ export function ProjectImport({catalog,projects,close,reload,notify,openPortfoli
         ]}/>
       </>}
     </div>
-    <div className="dialog-actions">
+    <UiDialogFooter className="">
       <Button className="button" disabled={busy} onClick={askClose}>{stage==='result'?'Tutup':'Batal'}</Button>
         {stage==='preview'&&<Button className="button primary" disabled={busy||!valid.length} onClick={()=>setConfirm(true)}>Lanjutkan ke konfirmasi</Button>}
          {stage==='result'&&commitError&&<Button className="button" disabled={busy} onClick={()=>{setCommitError('');setStage('preview')}}>Kembali ke pratinjau</Button>}
         {stage==='result'&&<PendingButton className="button primary" disabled={busy&&operation!=='report'} pending={operation==='report'?status:undefined}
           onClick={()=>void run('report',()=>downloadImportReport(review,Boolean(saved),commitError))}><FormatIcon format="Excel"/> Unduh laporan hasil</PendingButton>}
-    </div>
+    </UiDialogFooter>
     {confirm&&<ConfirmDialog title="Konfirmasi impor proyek" object={file?.name??'Impor Excel'}
       consequence={valid.length+' proyek baru akan ditambahkan. '+(invalid+missing+duplicates+empty)+' baris tidak akan disimpan.'}
       confirmLabel={'Simpan '+valid.length+' proyek'} pending={operation==='save'?status:undefined}

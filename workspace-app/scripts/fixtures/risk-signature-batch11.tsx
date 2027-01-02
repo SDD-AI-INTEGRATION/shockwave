@@ -20,7 +20,7 @@ window.fetch=async (input,init)=>{
   if(init?.method&&init.method!=='GET')throw Error('Synthetic fixture refuses writes.');
   if(url.includes('/document-directory'))return Response.json([{pm:[],authors:[],signers:[]}]);
   if(url.endsWith('/documents/'+kind+'/qa-record'))return Response.json(record);
-  if(url.endsWith('/documents/'+kind))return Response.json([record]);
+  if(new URL(url,location.origin).pathname.endsWith('/documents/'+kind))return Response.json([record]);
   return Response.json([]);
 };
 createRoot(document.getElementById('root')!).render(<Documents kind={kind} projects={[project]} user={user as any} notify={()=>{}}/>);

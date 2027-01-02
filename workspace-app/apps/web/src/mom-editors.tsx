@@ -1,3 +1,4 @@
+import {Button as UiButton} from './ui';
 import { NavIcon } from './nav-icon';
 import { Button } from './ui';
 import { Select, TextInput, Textarea } from './form-controls';
@@ -49,7 +50,7 @@ export function AttendeeFields({fields,change,onDraftChange}: {fields:Record<str
     </div>
     <div className="heading-actions">
       <Button className="button primary" type="button" disabled={!input.trim()} onClick={()=>commit(input)}><Plus size={15}/> {edit?'Simpan':'Tambah'}</Button>
-      {edit&&<button className="icon-button" type="button" aria-label="Batal mengubah peserta" onClick={resetInput}><X size={17}/></button>}
+      {edit&&<UiButton className="icon-button" type="button" aria-label="Batal mengubah peserta" onClick={resetInput}><X size={17}/></UiButton>}
     </div>
     <small className="muted">Pilih pihak peserta, lalu tekan Enter untuk menambahkan. Nama lama tetap ada dan bisa dikelompokkan lewat tombol Ubah.</small>
     {participantGroups.map(({key,label})=>{
@@ -58,8 +59,8 @@ export function AttendeeFields({fields,change,onDraftChange}: {fields:Record<str
         <strong>{label}</strong>
         <ul className="mom-attendee-chips" aria-label={label}>{names.map((name,i)=><li className={edit?.group===key&&edit.index===i?'selected':''} key={name+i}>
           <span>{name}</span>
-          <button className="icon-button" type="button" onClick={()=>{setEdit({group:key,index:i});setGroup(key);setInput(name);onDraftChange(false);entry.current?.focus()}} aria-label={'Ubah '+name}><Pencil size={13}/></button>
-          <button className="icon-button danger-text" type="button" onClick={()=>{change({[key]:names.filter((_,index)=>index!==i).join('\n')});if(edit)resetInput()}} aria-label={'Hapus '+name}><NavIcon name="trash"/></button>
+          <UiButton className="icon-button" type="button" onClick={()=>{setEdit({group:key,index:i});setGroup(key);setInput(name);onDraftChange(false);entry.current?.focus()}} aria-label={'Ubah '+name}><Pencil size={13}/></UiButton>
+          <UiButton className="icon-button danger-text" type="button" onClick={()=>{change({[key]:names.filter((_,index)=>index!==i).join('\n')});if(edit)resetInput()}} aria-label={'Hapus '+name}><NavIcon name="trash"/></UiButton>
         </li>)}</ul>
       </div>;
     })}

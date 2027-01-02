@@ -15,7 +15,7 @@ export type SettingsTopic = keyof typeof settingsTopics;
 
 export function SettingsSectionHeading({topic, description}: {topic: SettingsTopic; description?: string}) {
   const title = settingsTopics[topic];
-  return <div className="settings-section-heading">
+  return <div data-slot="card-title-group" className="settings-section-heading">
     {topic==='sessions'&&<span className="settings-icon"><NavIcon name="sessions"/></span>}
     <div>
       <h3>{title}</h3>

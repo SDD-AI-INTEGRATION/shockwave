@@ -1,3 +1,4 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
 import { useEffect, useState } from 'react';
 import { formatContractValue, parseContractDates, type ProjectRow } from '../../../packages/shared/domain';
 import {snapshotProjectAge} from '../../../packages/shared/snapshot-table';
@@ -53,14 +54,14 @@ export function OperationsProjectDetail({project,financeAccess,assignedWorkbookA
     ['Informasi terakhir',project.latestText],['Informasi sebelumnya',project.priorText],
     ...(finance?[['Divisi',finance.row.source_values[5]]]:[]),
   ];
-  return <section className="panel padded ops-project-identity">
-    <div className="split ops-heading"><div><h2>{detail.name}</h2><p className="muted">{[project.code,detail.customer,detail.pm&&`PM ${detail.pm}`,detail.period].filter(Boolean).join(' · ')}</p></div>
-      <div className="heading-actions">{canEdit&&<Button className="button primary" onClick={()=>openProject(project)}>{showWorkbook?'Ubah detail dan invoice':'Ubah detail proyek'}</Button>}</div></div>
-    <div className="ops-identity-inline"><h3>Identitas proyek</h3><dl className="detail-grid ops-identity-fields space-top">
+  return <UiCard layout="existing" className="panel padded ops-project-identity">
+    <UiCardHeader as="div" layout="existing" className="split ops-heading"><div><h2>{detail.name}</h2><p className="muted">{[project.code,detail.customer,detail.pm&&`PM ${detail.pm}`,detail.period].filter(Boolean).join(' · ')}</p></div>
+      <div className="heading-actions">{canEdit&&<Button className="button primary" onClick={()=>openProject(project)}>{showWorkbook?'Ubah detail dan invoice':'Ubah detail proyek'}</Button>}</div></UiCardHeader>
+    <UiCardContent layout="existing"><div className="ops-identity-inline"><h3>Identitas proyek</h3><dl className="detail-grid ops-identity-fields space-top">
       {fields.map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===''||value==null?'—':value}</dd></div>)}
     </dl></div>
     {showWorkbook&&(error?<ErrorBox message={error}/>:finance?
       <SnapshotProjectDetail row={finance.row} period={finance.period} linked embedded operationsDetail operationalNotes={{lastWeek:(scopeDetails?.weeklyNotes??project.weeklyNotes)?.lastWeek,currentWeek:(scopeDetails?.weeklyNotes??project.weeklyNotes)?.currentWeek,contract:detail.notes}}/>:finance===null?
-        <p className="muted">Data invoice belum tersedia untuk proyek ini.</p>:<PendingStatus message="Memuat data invoice…"/>)}
-  </section>;
+        <p className="muted">Data invoice belum tersedia untuk proyek ini.</p>:<PendingStatus message="Memuat data invoice…"/>)}</UiCardContent>
+  </UiCard>;
 }

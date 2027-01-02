@@ -1,3 +1,5 @@
+import {Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent,DialogContent as UiDialogContent,DialogFooter as UiDialogFooter} from './restyle-components';
+import {Button as UiButton} from './ui';
 import { rupiahJuta } from '../../../packages/shared/money-display';
 import { matchesSettingsSearch, SettingsSearch } from './settings-search';
 import { NavIcon } from './nav-icon';
@@ -58,13 +60,13 @@ function MeetingTimeline({rows,open,create}:{rows:Meeting[];open:(row:Meeting)=>
   const [start,setStart]=useState(timelineStart);
   const today=jakartaDate();
   const weeks=Array.from({length:4},(_,index)=>addDays(start,index*7));
-  return <section className="panel padded timeline-card" aria-label="Linimasa rapat">
-    <div className="split"><h2>Linimasa rapat</h2><div className="heading-actions">
-      <button type="button" className="icon-button" title="Periode sebelumnya" aria-label="Periode sebelumnya" onClick={()=>setStart(addDays(start,-28))}><ArrowLeft size={16}/></button>
+  return <UiCard layout="existing" className="panel padded timeline-card" aria-label="Linimasa rapat">
+    <UiCardHeader as="div" layout="existing" className="split"><h2>Linimasa rapat</h2><div className="heading-actions">
+      <UiButton type="button" className="icon-button" title="Periode sebelumnya" aria-label="Periode sebelumnya" onClick={()=>setStart(addDays(start,-28))}><ArrowLeft size={16}/></UiButton>
       <Button type="button" className="button" onClick={()=>setStart(timelineStart())}>Minggu ini</Button>
-      <button type="button" className="icon-button" title="Periode berikutnya" aria-label="Periode berikutnya" onClick={()=>setStart(addDays(start,28))}><ArrowRight size={16}/></button>
-    </div></div>
-    <div className="meeting-timeline" tabIndex={0} role="region" aria-label="Empat minggu linimasa rapat">{weeks.map(week=>{
+      <UiButton type="button" className="icon-button" title="Periode berikutnya" aria-label="Periode berikutnya" onClick={()=>setStart(addDays(start,28))}><ArrowRight size={16}/></UiButton>
+    </div></UiCardHeader>
+    <UiCardContent layout="existing"><div className="meeting-timeline" tabIndex={0} role="region" aria-label="Empat minggu linimasa rapat">{weeks.map(week=>{
       const next=addDays(week,7);
       const meetings=rows.filter(row=>row.date>=week&&row.date<next).sort((a,b)=>a.date.localeCompare(b.date));
       const current=today>=week&&today<next;
@@ -82,8 +84,8 @@ function MeetingTimeline({rows,open,create}:{rows:Meeting[];open:(row:Meeting)=>
           {current&&create&&<Button type="button" className="button compact" onClick={create}><Plus size={16}/> Buat rapat</Button>}</>}
       </article>;
 
-    })}</div>
-  </section>;
+    })}</div></UiCardContent>
+  </UiCard>;
 }
 
 const reviewLabels:Record<Review['status'],string>={pending:'Belum ditinjau',updated:'Ada perubahan',none:'Tidak ada perubahan',source:'Arsip sumber'};
@@ -124,18 +126,18 @@ function MeetingInformation({meeting,editable,put,notify,close}:{meeting:Meeting
   </dl>;
   return <Dialog title="Informasi rapat" className="meeting-form-dialog" restoreFocus close={()=>{if(!working.current)close()}}>
     {editing?<form onSubmit={save}>
-      <div className="dialog-content fields">
+      <UiDialogContent className="fields">
         <FormField label="Judul" required><TextInput autoFocus value={title} onChange={event=>setTitle(event.target.value)} maxLength={300} required readOnly={saving}/></FormField>
         <FormField label="Catatan"><Textarea grow="note" value={notes} onChange={event=>setNotes(event.target.value)} readOnly={saving}/></FormField>
         {error&&<ErrorBox message={error}/>}
-      </div>
-      <div className="dialog-actions">
+      </UiDialogContent>
+      <UiDialogFooter className="">
         <Button type="button" className="button" disabled={saving} onClick={()=>setEditing(false)}>Batal</Button>
         <PendingButton type="submit" className="button primary" disabled={!dirty||!valid} pending={saving?'Menyimpan informasi…':undefined}>Simpan</PendingButton>
-      </div>
+      </UiDialogFooter>
     </form>:<>
-      <div className="dialog-content">{info}</div>
-      {editable&&<div className="dialog-actions"><Button type="button" className="button primary" onClick={edit}><Pencil size={16} aria-hidden="true"/> Edit</Button></div>}
+      <UiDialogContent className="">{info}</UiDialogContent>
+      {editable&&<UiDialogFooter className=""><Button type="button" className="button primary" onClick={edit}><Pencil size={16} aria-hidden="true"/> Edit</Button></UiDialogFooter>}
     </>}
   </Dialog>;
 }
@@ -212,7 +214,7 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
     catch(e){setError((e as Error).message)}
   }
   if(loading||loadError)return <>
-    <Heading title="Rapat korporat" description="Tinjauan proyek mingguan dan arsip rapat korporat."/>
+    <Heading title="Rapat korporat"/>
     <LoadingArea message="Memuat daftar rapat…" error={loadError} retry={retry}/>
   </>;
   const selected=rows.find(row=>row.id===current);
@@ -226,13 +228,13 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
     matchesSettingsSearch(query,row.title,row.date,dateLabel(row.date),row.notulis,
       ...row.projects.flatMap(project=>[project.id,project.code??projectCodes.get(project.id),project.detail.name]))
   ));
-  return <><Heading title="Rapat korporat" description="Tinjauan proyek mingguan dan arsip rapat korporat." actions={<>
+  return <><Heading title="Rapat korporat" actions={<>
     <Button className="button" onClick={()=>{setStatusFilter('final');archiveSearch.current?.focus()}}><FolderOpen size={16}/> Arsip rapat</Button>
     {canCreate&&<Button className="button primary" onClick={()=>openForm(null)}><Plus size={17}/> Buat rapat</Button>}
   </>}/>
     {error&&!creating&&<ErrorBox message={error}/>}
     <MeetingTimeline rows={rows} open={row=>open(row,row.status==='final'?'preview':'work')} create={canCreate?()=>openForm(null):undefined}/>
-    <section className="panel"><div className="table-heading spaced"><h2>Daftar rapat</h2></div><div className="standard-table-toolbar"><SettingsSearch inputRef={archiveSearch} label="Cari rapat" placeholder="Cari judul, tanggal, notulis, atau proyek" value={query} change={setQuery} count={matching.length} total={rows.length}/><div className="standard-table-filters"><FilterChips label="Status rapat" choices={[{id:'',label:'Semua'},{id:'draft',label:'Draf'},{id:'final',label:'Final'}]}
+    <UiCard layout="existing" className="panel"><UiCardHeader as="div" layout="existing" className="table-heading spaced"><h2>Daftar rapat</h2></UiCardHeader><UiCardContent layout="existing"><div className="standard-table-toolbar"><SettingsSearch inputRef={archiveSearch} label="Cari rapat" placeholder="Cari judul, tanggal, notulis, atau proyek" value={query} change={setQuery} count={matching.length} total={rows.length}/><div className="standard-table-filters"><FilterChips label="Status rapat" choices={[{id:'',label:'Semua'},{id:'draft',label:'Draf'},{id:'final',label:'Final'}]}
           value={statusFilter} onChange={setStatusFilter}/></div></div>
     <DataTable rows={matching} rowKey={row=>row.id} searchKey={query+'|'+statusFilter} columns={[
       {id:'date',label:'Tanggal',sort:r=>r.date,render:r=><strong>{dateLabel(r.date,'short')}</strong>},
@@ -258,10 +260,10 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
           ]}/>
         </div>;
       }},
-    ]} empty="Belum ada rapat yang cocok."/></section>
+    ]} empty="Belum ada rapat yang cocok."/></UiCardContent></UiCard>
     {creating&&<Dialog restoreFocus title={editing?'Ubah rapat':'Buat rapat'} className="meeting-form-dialog" close={()=>{if(!busy)setCreating(false)}}>
       <form onSubmit={create}>
-        <div className="dialog-content fields">
+        <UiDialogContent className="fields">
           <FormField label="Tanggal rapat" required><DateInput label="Tanggal rapat" name="date" value={meetingDate} onValue={setMeetingDate} onInvalidDraft={setInvalidMeetingDate} readOnly={Boolean(editing&&rows.some(row=>row.previousId===editing.id))} required/></FormField>
           <FormField label="Judul" required><TextInput name="title" placeholder="Tinjauan Portofolio November" defaultValue={editing?.title??'Rapat Korporat'} required maxLength={300}/></FormField>
           <FormField label="Notulis"><TextInput name="notulis" defaultValue={editing?.notulis} maxLength={150}/></FormField>
@@ -291,13 +293,13 @@ export function Meetings({user,projects,notify,onChange}: {user:User;projects:Pr
             </div>}
             {options.loading||options.error?<LoadingArea message="Memuat daftar proyek…" error={options.error} retry={options.retry}/>:
               <div className="meeting-project-results">{candidates.length?candidates.map(project=><label key={project.id} className="check">
-                <input type="checkbox" disabled={busy} checked={selectedProjects.has(project.id)} onChange={e=>toggleProjects([project.id],e.target.checked)}/>
+                <input data-slot="checkbox" type="checkbox" disabled={busy} checked={selectedProjects.has(project.id)} onChange={e=>toggleProjects([project.id],e.target.checked)}/>
                 <span><strong>{project.detail.name}</strong><small className="block muted">{project.code||project.id} · {project.pillar} · {project.status}{project.conclusion&&' · '+project.conclusion}</small></span>
               </label>):<p className="muted">Tidak ada proyek yang cocok.</p>}</div>}
           </fieldset>
           {error&&<ErrorBox message={error}/>}
-        </div>
-        <div className="dialog-actions"><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!dateReady||!projectSelection.length||unavailable.length>0||options.loading||Boolean(options.error)} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></div>
+        </UiDialogContent>
+        <UiDialogFooter className=""><Button className="button" type="button" disabled={busy} onClick={()=>setCreating(false)}>Batal</Button><PendingButton type="submit" className="button primary" disabled={!dateReady||!projectSelection.length||unavailable.length>0||options.loading||Boolean(options.error)} pending={busy?'Menyimpan rapat…':undefined}>{editing?'Simpan perubahan':'Buat rapat'}</PendingButton></UiDialogFooter>
       </form>
     </Dialog>}
     {deleteRow&&<ConfirmDialog title="Hapus draf rapat" object={deleteRow.title} consequence="Draf dan seluruh tinjauan proyek dalam rapat ini akan dihapus." confirmLabel="Hapus draf" deleteAction onCancel={()=>setDeleteRow(null)} onConfirm={()=>remove(deleteRow)}/>}
@@ -420,24 +422,24 @@ function Workspace({meeting,history,projects,initialProject,user,put,back,previe
   return <>
     <ShellBack label="Daftar rapat" onClick={()=>leave(back)}/><div className="back-line"><span role="status" className="muted">{saveState}</span></div>
     <Heading title={meeting.title} description={<>{dateLabel(meeting.date)} <Pill>Draf</Pill></>} actions={<><Button type="button" className="button" onClick={()=>leave(()=>setInfo(true))}><Info size={16} aria-hidden="true"/> Informasi rapat</Button><Button className="button primary" disabled={saveState==='Menyimpan…'} onClick={()=>leave(()=>preview(project.id))}><FileText size={16}/> Pratinjau dokumen</Button></>}/>
-    <section className="panel padded review-progress"><div><h2>{readiness.reviewed} dari {readiness.total} proyek ditinjau</h2><div className="heading-actions">{readiness.ready?<Pill dot tone="green">Siap difinalkan</Pill>:readiness.incomplete.length>0&&
+    <UiCard layout="existing" className="panel padded review-progress"><UiCardContent layout="existing"><div><h2>{readiness.reviewed} dari {readiness.total} proyek ditinjau</h2><div className="heading-actions">{readiness.ready?<Pill dot tone="green">Siap difinalkan</Pill>:readiness.incomplete.length>0&&
       <Pill dot tone="amber">{readiness.incomplete.length} perlu dilengkapi</Pill>}<strong>{readiness.total?Math.round(100*readiness.reviewed/readiness.total):0}%</strong></div></div>
-    <Meter value={readiness.total?100*readiness.reviewed/readiness.total:0}/></section>
+    <Meter value={readiness.total?100*readiness.reviewed/readiness.total:0}/></UiCardContent></UiCard>
     {error&&<ErrorBox message={error}/>}
     {conflict&&<div className="heading-actions conflict-actions"><Button className="button" onClick={reloadLatest}>Muat versi terbaru, pertahankan isian</Button></div>}
     <div className="review-layout">
-    <aside className="panel review-queue">
-      <div className="split"><h3 tabIndex={-1}>Antrean proyek</h3><span className="muted review-count">{readiness.reviewed}/{readiness.total}</span></div>
-      <label className="search-box"><Search size={15}/><TextInput placeholder="Cari proyek…" aria-label="Cari proyek dalam antrean" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <UiCard as="aside" layout="existing" className="panel review-queue">
+      <UiCardHeader as="div" layout="existing" className="split"><h3 tabIndex={-1}>Antrean proyek</h3><span className="muted review-count">{readiness.reviewed}/{readiness.total}</span></UiCardHeader>
+      <UiCardContent layout="existing"><label className="search-box"><Search size={15}/><TextInput placeholder="Cari proyek…" aria-label="Cari proyek dalam antrean" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <div className="chips">{[['red','Merah',meeting.projects.filter(p=>isRed(p.id)).length],['all','Semua',readiness.total],['pending','Belum',readiness.pending.length],['updated','Ada perubahan',readiness.updated],['none','Tidak ada perubahan',readiness.unchanged]].map(([key,label,count])=><button key={key} onClick={()=>setFilter(String(key))} aria-pressed={filter===key} className={'chip '+(filter===key?'selected':'')}>{label}<span>{count}</span></button>)}</div>
       <div className="queue-list">{meeting.projects.map((p,i)=>({p,i})).filter(({p})=>(filter==='all'||filter===p.review.status||filter==='red'&&isRed(p.id))&&p.detail.name.toLowerCase().includes(query.toLowerCase())).map(({p,i})=>
         <button key={p.id} aria-current={i===index?'true':undefined} className={i===index?'current':undefined} data-reviewed={p.review.status!=='pending'} onClick={()=>move(i)}>
           {p.review.status==='pending'?<i className="review-dot" aria-hidden="true"/>:<Check className="review-check" size={15} aria-hidden="true"/>}<span><strong>{p.detail.name}</strong><small>{reviewLabels[p.review.status]}{isRed(p.id)&&' · Merah'}</small></span>
-        </button>)}</div>
-    </aside>
-    <aside className="panel padded reference-panel" aria-label="Rapat sebelumnya">
-      <h3>Riwayat peninjauan</h3>
-      {historyEntries.length?historyEntries.slice(0,3).map((entry,index)=>{
+        </button>)}</div></UiCardContent>
+    </UiCard>
+    <UiCard as="aside" layout="existing" className="panel padded reference-panel" aria-label="Rapat sebelumnya">
+      <UiCardHeader as="h3" layout="existing">Riwayat peninjauan</UiCardHeader>
+      <UiCardContent layout="existing">{historyEntries.length?historyEntries.slice(0,3).map((entry,index)=>{
         const older=historyEntries[index+1];
         const same=entry.unchanged||Boolean(entry.text&&older&&entry.text.replace(/\s+/g,' ')===older.text.replace(/\s+/g,' ')&&entry.health===older.health);
         return <section key={entry.id} className="review-history-entry">
@@ -449,9 +451,9 @@ function Workspace({meeting,history,projects,initialProject,user,put,back,previe
       }):<p className="pre-wrap">{project.previousText||'Belum ada riwayat untuk proyek ini.'}</p>}
       <h3>Perubahan minggu ini</h3>
       {conditionChanged&&<div className="review-condition" role="status"><small>Kondisi berubah</small><span>{previousHealth} <ArrowRight size={14}/> <Pill tone={conditionTone} dot>{current.health}</Pill></span></div>}
-      {current.status==='updated'?<p className="pre-wrap">{reviewText({...current,health:'Belum dinilai'},project.previousText)||'Belum ada uraian.'}</p>:<p><Pill tone={reviewTones[current.status]}>{reviewLabels[current.status]}</Pill></p>}
-    </aside>
-    <section className="panel review-editor"><div className="review-editor-body"><div className="padded"><Pill tone={current.status==='updated'?'green':current.status==='none'?'violet':'neutral'}>{reviewLabels[current.status]}</Pill><h2 className="space-small" ref={projectHeading} tabIndex={-1}>{project.detail.name}</h2><p className="muted project-lock"><LockKeyhole size={13}/> {project.detail.customer||'—'} · PM {project.detail.pm||'—'} · {project.id}</p><dl className="detail-grid review-contract">{[['Periode',project.detail.period],['Nilai kontrak',contractAmount(project.detail.value)===null?formatContractValue(project.detail.value):rupiahJuta(contractAmount(project.detail.value))],['Sales',project.detail.sales],['Catatan SPK / PKS',project.detail.notes]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}</dl></div>
+      {current.status==='updated'?<p className="pre-wrap">{reviewText({...current,health:'Belum dinilai'},project.previousText)||'Belum ada uraian.'}</p>:<p><Pill tone={reviewTones[current.status]}>{reviewLabels[current.status]}</Pill></p>}</UiCardContent>
+    </UiCard>
+    <UiCard layout="existing" className="panel review-editor"><UiCardContent layout="existing"><div className="review-editor-body"><div className="padded"><Pill tone={current.status==='updated'?'green':current.status==='none'?'violet':'neutral'}>{reviewLabels[current.status]}</Pill><h2 className="space-small" ref={projectHeading} tabIndex={-1}>{project.detail.name}</h2><p className="muted project-lock"><LockKeyhole size={13}/> {project.detail.customer||'—'} · PM {project.detail.pm||'—'} · {project.id}</p><dl className="detail-grid review-contract">{[['Periode',project.detail.period],['Nilai kontrak',contractAmount(project.detail.value)===null?formatContractValue(project.detail.value):rupiahJuta(contractAmount(project.detail.value))],['Sales',project.detail.sales],['Catatan SPK / PKS',project.detail.notes]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}</dl></div>
     <div className="padded form-section fields"><div className="split"><h3>Ringkasan status</h3>{editable&&<Button className="button review-unchanged" aria-pressed={project.review.status==='none'}
       onClick={markUnchanged} disabled={current.status==='none'||saveState==='Menyimpan…'}><Check size={16} aria-hidden="true"/> Tidak ada perubahan</Button>}</div><label>Kondisi<Select searchable searchLabel="Kondisi" value={current.health} onChange={e=>update({health:e.target.value as Review['health']})} disabled={!editable}>{healthOptions.map(option=><option key={option}>{option}</option>)}</Select></label><label>Ringkasan<Textarea grow="paragraph" maxLength={16000} placeholder="Pengujian selesai. UAT dijadwalkan pada 27 November." value={current.summary} onChange={e=>update({summary:e.target.value})} readOnly={!editable}/><small className="muted">{current.summary.length} karakter</small></label></div>
     <div className="padded form-section fields" ref={updatesPanel}><div className="split"><h3>Pembaruan proyek</h3>{editable&&<Button type="button" className="button compact" onMouseDown={event=>{if(event.detail>1)event.preventDefault()}} onClick={event=>addCard('update',event.detail)}><Plus size={15} aria-hidden="true"/> Tambah pembaruan</Button>}</div>{current.items.length===0&&<p className="muted">Belum ada pembaruan.</p>}{current.items.map((item,i)=><div className="row-editor fields" key={i}><label>Kategori<Select searchable searchLabel="Kategori" value={item.category} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,category:e.target.value as typeof item.category}:v)})} disabled={!editable}>{categoryOptions.map(v=><option key={v}>{v}</option>)}</Select></label><label>Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>update({items:current.items.map((v,n)=>n===i?{...v,text:e.target.value}:v)})}/></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({items:current.items.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>)}</div>
@@ -459,7 +461,7 @@ function Workspace({meeting,history,projects,initialProject,user,put,back,previe
       function edit(values:Partial<typeof item>){update({actions:current.actions.map((v,n)=>n===i?{...v,...values,carried:false}:v)})}
       return <div className="row-editor field-grid" key={i}><label className="span-full">Uraian<Textarea placeholder="Konfirmasi jadwal pengujian dengan pelanggan" value={item.text} readOnly={!editable} onChange={e=>edit({text:e.target.value})}/></label><label>PIC<TextInput placeholder="Dimas Saputra" value={item.pic} readOnly={!editable} onChange={e=>edit({pic:e.target.value})}/></label><label>Target<DateInput label="Target" value={item.due} readOnly={!editable} onValue={due=>edit({due})}/></label><label>Status<Select searchable searchLabel="Status" value={item.status} disabled={!editable} onChange={e=>edit({status:e.target.value as typeof item.status})}>{actionStatuses.map(v=><option key={v}>{v}</option>)}</Select></label>{editable&&<button className="subtle-button danger-text" onClick={()=>update({actions:current.actions.filter((_,n)=>n!==i)})}><NavIcon name="trash"/> Hapus</button>}</div>
     })}</div>
-    </div><div className="padded editor-footer"><div className="heading-actions review-navigation"><Button className="button" disabled={index===0||saveState==='Menyimpan…'} onClick={()=>move(index-1)}><ArrowLeft size={15}/> Sebelumnya</Button><Button className="button" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Berikutnya <ArrowRight size={15}/></Button></div><div className="heading-actions review-save-actions">{editable&&<PendingButton className="button" disabled={!dirty} pending={saveState==='Menyimpan…'?saveState:undefined} onClick={()=>save()}>{saveState==='Gagal menyimpan'?'Coba simpan lagi':'Simpan'}</PendingButton>}{editable&&<Button className="button primary" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Simpan &amp; lanjut <ArrowRight size={15}/></Button>}</div></div></section>
+    </div><div className="padded editor-footer"><div className="heading-actions review-navigation"><Button className="button" disabled={index===0||saveState==='Menyimpan…'} onClick={()=>move(index-1)}><ArrowLeft size={15}/> Sebelumnya</Button><Button className="button" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Berikutnya <ArrowRight size={15}/></Button></div><div className="heading-actions review-save-actions">{editable&&<PendingButton className="button" disabled={!dirty} pending={saveState==='Menyimpan…'?saveState:undefined} onClick={()=>save()}>{saveState==='Gagal menyimpan'?'Coba simpan lagi':'Simpan'}</PendingButton>}{editable&&<Button className="button primary" disabled={index===meeting.projects.length-1||saveState==='Menyimpan…'} onClick={()=>move(index+1)}>Simpan &amp; lanjut <ArrowRight size={15}/></Button>}</div></div></UiCardContent></UiCard>
     </div>
     {guard.confirming&&<ConfirmDialog title="Buang perubahan tinjauan" object={project.detail.name}
       consequence="Isian terbaru yang belum tersimpan akan dibuang." cancelLabel="Lanjutkan edit" confirmLabel="Buang perubahan" danger
@@ -539,9 +541,9 @@ function MeetingPreview({meeting,user,back,reviewProject,put,notify}:{
           <footer className="paper-footer">Dokumen internal PMO · {final?'Final':'Draf'}</footer>
         </article>
       </DocumentPreview>
-      <aside className="panel padded no-print readiness-panel">
-        <div className="split"><h2>Kesiapan dokumen</h2><Pill tone={final||stats.ready?'green':'amber'}>{final?'Dikunci':stats.ready?'Siap':'Belum siap'}</Pill></div>
-        <p className="readiness-metric"><strong>{stats.reviewed}/{stats.total}</strong> proyek ditinjau</p>
+      <UiCard as="aside" layout="existing" className="panel padded no-print readiness-panel">
+        <UiCardHeader as="div" layout="existing" className="split"><h2>Kesiapan dokumen</h2><Pill tone={final||stats.ready?'green':'amber'}>{final?'Dikunci':stats.ready?'Siap':'Belum siap'}</Pill></UiCardHeader>
+        <UiCardContent layout="existing"><p className="readiness-metric"><strong>{stats.reviewed}/{stats.total}</strong> proyek ditinjau</p>
         <Meter value={stats.total?100*stats.reviewed/stats.total:0}/>
         {!final&&!stats.ready&&<div className="readiness-group">
           {!stats.total&&<p className="muted">Belum ada proyek untuk ditinjau.</p>}
@@ -554,8 +556,8 @@ function MeetingPreview({meeting,user,back,reviewProject,put,notify}:{
           <Button className="button primary space-top" disabled={!stats.ready||finalizing||user.approvalAccess===false} onClick={()=>setConfirm(true)}><LockKeyhole size={15}/> Finalkan rapat</Button>
           {user.approvalAccess===false&&<p className="muted space-small">Finalisasi memerlukan hak persetujuan.</p>}
           {!stats.ready&&<p className="muted space-small">Selesaikan seluruh tinjauan proyek sebelum finalisasi.</p>}
-        </>}
-      </aside>
+        </>}</UiCardContent>
+      </UiCard>
     </div>
     {info&&<MeetingInformation meeting={meeting} editable={!final&&canEdit(user)} put={put} notify={notify} close={()=>setInfo(false)}/>}
     {confirm&&<ConfirmDialog title="Finalkan rapat" object={meeting.title}

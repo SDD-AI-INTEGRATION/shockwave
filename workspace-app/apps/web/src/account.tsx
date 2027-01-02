@@ -1,3 +1,6 @@
+import Antigravity from './vendor/react-bits/antigravity';
+import {DialogContent as UiDialogContent,DialogFooter as UiDialogFooter,Card as UiCard,CardHeader as UiCardHeader,CardContent as UiCardContent} from './restyle-components';
+import {Card,CardHeader,CardContent,CardFooter} from './restyle-components';
 import { NavIcon } from './nav-icon';
 import { TabWorkspace } from './choice-bar';
 import { SettingsSectionHeading } from './settings-section';
@@ -7,7 +10,7 @@ import { DocumentSettings, WorkspaceAccessSettings } from './workspace-settings'
 import { MasterSettings } from './master-settings';
 import { RecycleBin } from './recycle-bin';
 import { CorporateTargetSettings } from './corporate-target-settings';
-import { Moon, Plus, Sun, Unlock, ToggleLeft, ToggleRight, KeyRound } from 'lucide-react';
+import { LogIn, Mail, Moon, Pause, Play, Plus, Sun, Unlock, ToggleLeft, ToggleRight, KeyRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { roleNames, roles } from '../../../packages/shared/domain';
 import { Button, api, ConfirmDialog, FieldLabel, DataTable, dateLabel, Dialog, ErrorBox, Heading, PendingButton, PendingStatus, Pill, TableAction, type Appearance, type User } from './ui';
@@ -49,6 +52,25 @@ function MfaForm({challenge,done,cancel}: {challenge:MfaChallenge;done:(user:Use
   </form>;
 }
 
+function LoginWallpaper(){
+  const [reduced,setReduced]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 600px)').matches);
+  const [preference,setPreference]=useState<'play'|'pause'|null>(()=>{
+    try{const saved=localStorage.getItem('shockwave:login-wave');return saved==='play'||saved==='pause'?saved:null}catch{return null}
+  });
+  useEffect(()=>{
+    const query=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const change=()=>setReduced(query.matches);query.addEventListener('change',change);
+    return()=>query.removeEventListener('change',change);
+  },[]);
+  useEffect(()=>{const query=window.matchMedia('(max-width: 600px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[]);
+  const paused=preference===null?reduced:preference==='pause';
+  function toggle(){const next=paused?'play':'pause';setPreference(next);try{localStorage.setItem('shockwave:login-wave',next)}catch{}}
+  return <><div className="login-particles" data-paused={paused} data-motion-opt-in={preference==='play'} aria-hidden="true"><Antigravity className="login-antigravity" count={compact?260:640} colors={['#2563eb','#7c3aed','#0891b2']} lightMode opacity={0.82} particleSize={1.05} magnetRadius={15} ringRadius={12} waveSpeed={0.36} waveAmplitude={0.9} waveCount={3} ambient={0.24} depthFactor={0.22} fieldStrength={8} colorMode="random" colorSpeed={0} maxDevicePixelRatio={1.5} intro={false} autoAnimate={!paused} interactive={!paused} clickRipple={!paused} paused={paused} allowReducedMotion={preference==='play'}/></div>
+    <button className="login-motion" type="button" aria-label={paused?'Lanjutkan animasi background':'Jeda animasi background'} aria-pressed={paused} title={paused?'Putar animasi background':'Jeda animasi background'} onClick={toggle}>
+      {paused?<Play size={15} aria-hidden="true"/>:<Pause size={15} aria-hidden="true"/>}
+    </button></>;
+}
 export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailable}: {demo:boolean;loggedIn:(user:User)=>void;startupError:string;resetAvailable:boolean;passkeyAvailable:boolean}) {
   const [caps,setCaps]=useState(false);
   const [pending,setPending]=useState<'login'|'passkey'|'reset'|'demo'|null>(null);
@@ -148,14 +170,14 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
   const status = pending==='login'?'Sedang masuk…':pending==='passkey'?'Memverifikasi Passkey…':pending==='reset'
     ?(mode!=='forgot'?'Menyimpan kata sandi…':'Mengirim tautan…'):pending==='demo'?'Memuat ruang kerja demo…':undefined;
 
-  return <main className="login-screen">
+  return <main className="login-screen"><LoginWallpaper/>
     <section className="login-brand">
-      <img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/>
+      <img src="/brand/shockwave.png" width={360} height={131} alt="Shockwave"/>
     </section>
-    <section className="login-form-pane" aria-label="Autentikasi">
+    <section data-slot="card" data-layout="existing" className="login-form-pane" aria-label="Autentikasi">
       <PendingStatus hidden message={status}/>
       {challenge?<div className="login-form"><MfaForm challenge={challenge} done={loggedIn} cancel={()=>setChallenge(null)}/></div>:
-      mode!=='login'?<form key={mode} className="login-form fields" onSubmit={reset}>
+      mode!=='login'?<form key={mode} data-slot="card-content" className="login-form fields" onSubmit={reset}>
         <h1>{mode==='reset'?'Buat kata sandi baru':'Lupa kata sandi'}</h1>
         {mode!=='forgot'?<>
           {mode==='manual'?<>
@@ -171,25 +193,25 @@ export function Login({demo,loggedIn,startupError,resetAvailable,passkeyAvailabl
         {mode!=='forgot'&&<p className="login-footnote">Semua perangkat lain akan dikeluarkan.</p>}
         <Button type="button" className="button" disabled={busy} onClick={()=>switchMode('login')}>Kembali</Button>
       </form>:
-      <form className="fields login-form" onSubmit={submit}>
-        <header><h1>Masuk</h1><p className="muted">Gunakan akun Anda untuk melanjutkan.</p></header>
+      <form data-slot="card-content" className="fields login-form" onSubmit={submit}>
+        <header data-slot="card-header"><h1>Masuk</h1><p className="muted">Gunakan akun Anda untuk melanjutkan.</p></header>
         {notice&&<p role="status" className="notice-box">{notice}</p>}
-        <label htmlFor="login-id"><FieldLabel label="Email" required/><TextInput id="login-id" type="email" required name="id" autoComplete="username" placeholder="nama@perusahaan.com"/></label>
-        <PasswordField label="Kata sandi" id="login-password" name="password" autoComplete="current-password"
+        <label htmlFor="login-id"><FieldLabel label="Email" required/><span className="login-email"><Mail size={18} aria-hidden="true"/><TextInput id="login-id" type="email" required name="id" autoComplete="username" placeholder="nama@perusahaan.com"/></span></label>
+        <PasswordField lucideEye labelAction={<button type="button" className="login-link" disabled={busy} onClick={()=>manualRecovery?switchMode('manual'):resetAvailable?switchMode('forgot'):showFeedback('recovery','Reset kata sandi belum tersedia di Preview karena layanan email belum dikonfigurasi.')}>Lupa kata sandi?</button>} label="Kata sandi" id="login-password" name="password" autoComplete="current-password"
           placeholder="Masukkan kata sandi Anda" required onKeyDown={e=>setCaps(e.getModifierState('CapsLock'))}
           onKeyUp={e=>setCaps(e.getModifierState('CapsLock'))} onBlur={()=>setCaps(false)}/>
         {caps&&<small className="amber-text" role="status">Caps Lock menyala.</small>}
-        <button type="button" className="login-link" disabled={busy} onClick={()=>manualRecovery?switchMode('manual'):resetAvailable?switchMode('forgot'):showFeedback('recovery','Reset kata sandi belum tersedia di Preview karena layanan email belum dikonfigurasi.')}>Lupa kata sandi?</button>
+
         {feedback?.action==='recovery'&&<ErrorBox message={feedback.message}/>}
         {error&&<ErrorBox message={error}/>}
-        <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}>Masuk</PendingButton>
-        {passkeyAvailable&&<div className="login-alternatives">
+        <PendingButton className="button primary" disabled={busy&&pending!=='login'} pending={pending==='login'?status:undefined}><LogIn size={16} aria-hidden="true"/> Masuk</PendingButton>
+        <div className="login-alternatives">
           <div className="login-divider">atau</div>
-          <Button type="button" className="button" disabled={busy||!canUsePasskeys()} onClick={submitPasskey}>
-            <span className="login-passkey-icon" aria-hidden="true"/> Masuk dengan Passkey
+          <Button type="button" className="button" disabled={busy||!passkeyAvailable||!canUsePasskeys()} onClick={submitPasskey}>
+            <KeyRound size={16} aria-hidden="true"/> Masuk dengan Passkey
           </Button>
-          {!canUsePasskeys()&&<small className="muted">Passkey memerlukan HTTPS tepercaya dan browser yang mendukung WebAuthn.</small>}
-        </div>}
+          {!passkeyAvailable?<small className="muted">Passkey belum tersedia pada server ini.</small>:!canUsePasskeys()&&<small className="muted">Passkey memerlukan HTTPS tepercaya dan browser yang mendukung WebAuthn.</small>}
+        </div>
         {demo&&<Button type="button" className="button" disabled={busy} onClick={openDemo}>{pending==='demo'?'Memproses…':'Buka ruang kerja demo'}</Button>}
       </form>}
     </section>
@@ -201,8 +223,7 @@ const themes=[['system','Ikuti perangkat'],['light','Terang'],['dark','Gelap']] 
 
 function SettingsProfile({user}:{user:User}){
   const initials=user.name.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]).join('').toLocaleUpperCase('id-ID');
-  return <section className="panel padded">
-    <SettingsSectionHeading topic="profile"/>
+  return <Card><CardHeader><SettingsSectionHeading topic="profile"/></CardHeader><CardContent>
     <div className="settings-profile-content">
       <div className="settings-profile">
         <span className="avatar" aria-hidden="true">{initials}</span>
@@ -214,12 +235,11 @@ function SettingsProfile({user}:{user:User}){
         {user.nik&&<div><dt>NIK</dt><dd>{user.nik}</dd></div>}
       </dl>
     </div>
-  </section>;
+  </CardContent></Card>;
 }
 
 function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance;changeAppearance:(value:Appearance)=>void}){
-  return <section className="panel padded">
-    <SettingsSectionHeading topic="appearance" description="Sesuaikan tema dan warna aksen aplikasi."/>
+  return <Card><CardHeader><SettingsSectionHeading topic="appearance" description="Sesuaikan tema dan warna aksen aplikasi."/></CardHeader><CardContent>
     <div className="settings-preferences">
       <div className="settings-preference">
         <h4 id="settings-theme-label">Tema</h4>
@@ -239,7 +259,7 @@ function SettingsAppearance({appearance,changeAppearance}:{appearance:Appearance
         </div>
       </div>
     </div>
-  </section>;
+  </CardContent></Card>;
 }
 
 export function Account({user,appearance,changeAppearance,notify,masterChanged,recycleChanged,projectContent,showProjects,openProjects,openSettings}: {masterChanged:()=>void;recycleChanged?:()=>Promise<void>;user:User;appearance:Appearance;changeAppearance:(value:Appearance)=>void;notify:(text:string)=>void;projectContent?:ReactNode;showProjects:boolean;openProjects:()=>void;openSettings:()=>void}) {
@@ -271,7 +291,7 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,r
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   const selected=showProjects?'master':settingsTabs.some(t=>t.id===category)?category:'personal';
-  return <><Heading title="Pengaturan" description="Kelola preferensi akun dan ruang kerja."/>
+  return <><Heading title="Pengaturan" />
     <TabWorkspace label="Pengaturan" tabs={settingsTabs} value={selected} onChange={next=>{setCategory(next);if(showProjects&&next!=='master')openSettings()}}>
     {selected==='master'?<MasterSettings notify={notify} changed={masterChanged} userId={user.id} canManageMaster={canManageMaster} canManageSystemMaster={selfHosted&&Boolean(user.workspaceAdmin)} projectContent={projectContent} showProjects={showProjects} openProjects={openProjects} closeProjects={()=>{setCategory('master');openSettings()}}/>
       :selected==='target'&&!user.workspaceAdmin&&canReadTarget?<CorporateTargetSettings notify={notify} canEdit={false}/>
@@ -281,21 +301,19 @@ export function Account({user,appearance,changeAppearance,notify,masterChanged,r
       :<div className="settings-sections">
       <SettingsProfile user={user}/>
       <SettingsAppearance appearance={appearance} changeAppearance={changeAppearance}/>
-      <section className="panel padded">
-        <SettingsSectionHeading topic="security" description="Kelola kata sandi akun."/>
+      <Card><CardHeader><SettingsSectionHeading topic="security" description="Kelola kata sandi akun."/></CardHeader><CardContent>
         {user.demo?<p className="muted">Pengaturan keamanan tersedia setelah masuk dengan akun.</p>:<div className="heading-actions settings-actions">
           <Button type="button" className="button" onClick={()=>{setError('');setPassword(true)}}><NavIcon name="security"/> Ganti kata sandi</Button>
         </div>}
-      </section>
+      </CardContent></Card>
       {selfHosted&&!user.demo&&<PasskeySettings notify={notify}/>}
-      <section className="panel padded">
-        <SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/>
+      <Card><CardHeader><SettingsSectionHeading topic="sessions" description="Lihat sesi masuk akun yang tersedia."/></CardHeader><CardContent>
         {security?security.sessions.map(session=><div className="settings-session-row" key={session.id}>
           <span>{dateLabel(new Date(session.created).toISOString(),'short')} · {new Date(session.created).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</span>
           {session.current?<Pill tone="green">Sesi ini</Pill>:<Button className="button compact" onClick={()=>revoke(session.id)}>Cabut sesi</Button>}
         </div>):<p className="muted" role="status">Informasi sesi belum tersedia.</p>}
-      </section>
-    </div>}</TabWorkspace>{password&&<Dialog title="Ganti kata sandi" restoreFocus close={()=>setPassword(false)}><form onSubmit={updatePassword}><div className="dialog-content fields"><PasswordField label="Kata sandi saat ini" required name="old" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password"/><PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Simpan kata sandi</Button></div></form></Dialog>}</>;
+      </CardContent></Card>
+    </div>}</TabWorkspace>{password&&<Dialog title="Ganti kata sandi" restoreFocus close={()=>setPassword(false)}><form onSubmit={updatePassword}><UiDialogContent className="fields"><PasswordField label="Kata sandi saat ini" required name="old" placeholder="Kata sandi yang digunakan sekarang" autoComplete="current-password"/><PasswordField label="Kata sandi baru" required minLength={12} name="password" autoComplete="new-password" placeholder="Minimal 12 karakter"/>{error&&<ErrorBox message={error}/>}</UiDialogContent><UiDialogFooter className=""><Button className="button primary" disabled={busy}>Simpan kata sandi</Button></UiDialogFooter></form></Dialog>}</>;
 }
 
 type Log = {id:number|string;actor:string|null;action:string;subject:string|null;time:string};
@@ -346,12 +364,12 @@ function auditTime(log:Log) {
 }
 
 function AuditLog({logs}:{logs:Log[]}) {
-  return <section className="panel space-top"><div className="table-heading spaced"><h2>Log aktivitas</h2></div><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
+  return <UiCard layout="existing" className="panel space-top"><UiCardHeader as="div" layout="existing" className="table-heading spaced"><h2>Log aktivitas</h2></UiCardHeader><UiCardContent layout="existing"><DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
     {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
     {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor??'Sistem'},
     {id:'action',label:'Aktivitas',sort:l=>l.action,render:l=>l.action},
     {id:'about',label:'Objek',sort:l=>l.subject??'',render:l=>l.subject},
-  ]} empty="Belum ada aktivitas."/></section>;
+  ]} empty="Belum ada aktivitas."/></UiCardContent></UiCard>;
 }
 
 export function Audit() {
@@ -366,25 +384,25 @@ export function Audit() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   return <>
-    <Heading title="Audit" description="Tinjau aktivitas pengguna di ruang kerja."/>
+    <Heading title="Audit" />
     {error&&<ErrorBox message={error}/>}
-    <section className="panel padded">
-      <h2>Keterangan aksi</h2>
-      <div className="audit-action-legend">{(Object.keys(auditMeanings) as (keyof typeof auditMeanings)[]).map(code=><AuditActionBadge key={code} code={code} legend/>)}</div>
-    </section>
-    <section className="panel space-top">
-      <div className="table-heading spaced">
+    <UiCard layout="existing" className="panel padded">
+      <UiCardHeader as="h2" layout="existing">Keterangan aksi</UiCardHeader>
+      <UiCardContent layout="existing"><div className="audit-action-legend">{(Object.keys(auditMeanings) as (keyof typeof auditMeanings)[]).map(code=><AuditActionBadge key={code} code={code} legend/>)}</div></UiCardContent>
+    </UiCard>
+    <UiCard layout="existing" className="panel space-top">
+      <UiCardHeader as="div" layout="existing" className="table-heading spaced">
         <h2>Log aktivitas</h2>
         <Button className="button compact" onClick={()=>void refresh()}>Muat ulang</Button>
-      </div>
-      {logs ? <DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
+      </UiCardHeader>
+      <UiCardContent layout="existing">{logs ? <DataTable rows={logs} rowKey={log=>String(log.id)} columns={[
         {id:'time',label:'Waktu',sort:l=>l.time,render:auditTime},
         {id:'actor',label:'Pengguna',sort:l=>l.actor??'',render:l=>l.actor||'Sistem'},
         {id:'menu',label:'Menu',sort:auditMenu,render:auditMenu},
         {id:'code',label:'Aksi',sort:l=>auditCode(l.action),render:l=><AuditActionBadge code={auditCode(l.action)}/>},
         {id:'about',label:'Objek / aktivitas',sort:l=>(l.subject??'')+' '+l.action,render:l=><><strong>{l.subject||'—'}</strong><small className="block muted">{l.action}</small></>},
-      ]} empty="Belum ada aktivitas."/> : !error&&<PendingStatus message="Memuat log aktivitas…"/>}
-    </section>
+      ]} empty="Belum ada aktivitas."/> : !error&&<PendingStatus message="Memuat log aktivitas…"/>}</UiCardContent>
+    </UiCard>
   </>;
 }
 export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
@@ -403,17 +421,17 @@ export function Admin({notify,user}: {notify:(text:string)=>void;user:User}) {
     try{await api('/users','POST',Object.fromEntries(new FormData(e.currentTarget)));await refresh();notify('Pengguna ditambahkan.');setAdding(false)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  return <><Heading title="Pengguna & audit" description="Kelola akses dan tinjau aktivitas ruang kerja." actions={<Button className="button primary" onClick={()=>{setError('');setAdding(true)}}><Plus size={17}/> Tambah Pengguna</Button>}/>{error&&!adding&&<ErrorBox message={error}/>}<section className="panel"><div className="table-heading spaced"><h2>Pengguna</h2><button className={'chip '+(locked?'filter-selected':'')} onClick={()=>setLocked(!locked)}>Terkunci</button></div><DataTable rows={people.filter(p=>!locked||p.locked)} rowKey={p=>p.id} columns={[
+  return <><Heading title="Pengguna & audit" description="Kelola akses dan tinjau aktivitas ruang kerja." actions={<Button className="button primary" onClick={()=>{setError('');setAdding(true)}}><Plus size={17}/> Tambah Pengguna</Button>}/>{error&&!adding&&<ErrorBox message={error}/>}<UiCard layout="existing" className="panel"><UiCardHeader as="div" layout="existing" className="table-heading spaced"><h2>Pengguna</h2><button className={'chip '+(locked?'filter-selected':'')} onClick={()=>setLocked(!locked)}>Terkunci</button></UiCardHeader><UiCardContent layout="existing"><DataTable rows={people.filter(p=>!locked||p.locked)} rowKey={p=>p.id} columns={[
     {id:'name',label:'Nama',sort:p=>p.name,render:p=><><strong>{p.name}</strong><br/><small>{p.email}</small></>},
     {id:'role',label:'Peran',sort:p=>p.role,render:p=>p.id===user.id||p.demo?roleNames[p.role]:<Select searchable aria-label={'Peran '+p.name} value={p.role} onChange={e=>patch(p.id,{role:e.target.value})}>{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select>},
     {id:'state',label:'Status',sort:p=>p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif',render:p=><Pill dot tone={p.locked?'amber':p.disabled?'neutral':'green'}>{p.locked?'Terkunci':p.disabled?'Nonaktif':'Aktif'}</Pill>},
     {id:'mfa',label:'MFA',sort:p=>p.mfa?'Aktif':'Belum aktif',render:p=><Pill tone={p.mfa?'green':'neutral'}>{p.mfa?'Aktif':'Belum aktif'}</Pill>},
     {id:'action',label:'Tindakan',render:p=>p.id!==user.id&&!p.demo&&<div className="row-actions">{p.locked&&<TableAction label="Buka kunci" onClick={()=>patch(p.id,{unlock:true})}><Unlock size={17} aria-hidden="true"/></TableAction>}<TableAction label={p.disabled?'Aktifkan':'Nonaktifkan'} onClick={()=>patch(p.id,{disabled:!p.disabled})}>{p.disabled?<ToggleLeft size={19} aria-hidden="true"/>:<ToggleRight size={19} aria-hidden="true"/>}</TableAction>{p.mfa&&<TableAction label="Reset MFA" onClick={()=>setResetAccount(p)}><KeyRound size={17} aria-hidden="true"/></TableAction>}</div>},
-  ]}/></section><AuditLog logs={logs}/>
+  ]}/></UiCardContent></UiCard><AuditLog logs={logs}/>
   {resetAccount&&<ConfirmDialog title="Reset MFA" object={resetAccount.name}
     consequence="Konfigurasi MFA direset dan seluruh sesi pengguna ini dicabut." confirmLabel="Reset MFA"
     onCancel={()=>setResetAccount(undefined)} onConfirm={()=>{void patch(resetAccount.id,{resetMfa:true});setResetAccount(undefined)}}/>}
-  {adding&&<Dialog title="Tambah Pengguna" close={()=>setAdding(false)}><form onSubmit={add}><div className="dialog-content fields"><label><FieldLabel label="Nama" required/><TextInput name="name" placeholder="Rani Pratama" required/></label><label><FieldLabel label="Email" required/><TextInput name="email" type="email" placeholder="rani@example.com" required/></label><label><FieldLabel label="NIK" required/><TextInput name="nik" placeholder="20260014" required/></label><label>Peran<Select searchable searchLabel="Peran" name="role" defaultValue="VIEWER">{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select></label><PasswordField label="Kata sandi awal" name="password" minLength={12} placeholder="Minimal 12 karakter" required autoComplete="new-password"/>{error&&<ErrorBox message={error}/>}</div><div className="dialog-actions"><Button className="button primary" disabled={busy}>Buat pengguna</Button></div></form></Dialog>}</>;
+  {adding&&<Dialog title="Tambah Pengguna" close={()=>setAdding(false)}><form onSubmit={add}><UiDialogContent className="fields"><label><FieldLabel label="Nama" required/><TextInput name="name" placeholder="Rani Pratama" required/></label><label><FieldLabel label="Email" required/><TextInput name="email" type="email" placeholder="rani@example.com" required/></label><label><FieldLabel label="NIK" required/><TextInput name="nik" placeholder="20260014" required/></label><label>Peran<Select searchable searchLabel="Peran" name="role" defaultValue="VIEWER">{roles.map(r=><option value={r} key={r}>{roleNames[r]}</option>)}</Select></label><PasswordField label="Kata sandi awal" name="password" minLength={12} placeholder="Minimal 12 karakter" required autoComplete="new-password"/>{error&&<ErrorBox message={error}/>}</UiDialogContent><UiDialogFooter className=""><Button className="button primary" disabled={busy}>Buat pengguna</Button></UiDialogFooter></form></Dialog>}</>;
 }
 
 export function RequiredPasswordChange({done}:{done:()=>void}){
@@ -428,9 +446,9 @@ export function RequiredPasswordChange({done}:{done:()=>void}){
     catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
   }
-  return <main className="login-screen">
-    <section className="login-brand"><img src="/brand/shockwave-dark.png" width={360} height={131} alt="Shockwave"/></section>
-    <section className="login-form-pane" aria-label="Autentikasi"><form className="fields login-form" onSubmit={save}>
+  return <main className="login-screen"><LoginWallpaper/>
+    <section className="login-brand"><img src="/brand/shockwave.png" width={360} height={131} alt="Shockwave"/></section>
+    <section data-slot="card" data-layout="existing" className="login-form-pane" aria-label="Autentikasi"><form data-slot="card-content" className="fields login-form" onSubmit={save}>
     <h1>Ganti kata sandi sementara</h1>
     <p>Setelah menyimpan, masuk kembali dengan kata sandi baru.</p>
     <PasswordField label="Kata sandi saat ini" required name="old" autoComplete="current-password"/>

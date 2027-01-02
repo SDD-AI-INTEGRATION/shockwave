@@ -1,3 +1,5 @@
+import {PlotBar} from './restyle-charts';
+import {Card,CardHeader,CardContent,CardFooter} from './restyle-components';
 import type {CSSProperties} from 'react';
 import {pillars,type Pillar} from '../../../packages/shared/domain';
 import {dashboardRupiah,dashboardWholeNumber} from '../../../packages/shared/money-display';
@@ -21,14 +23,14 @@ function PillarChoice({choice,label,rows,total,active,choose,showContract}:{choi
   const selected=sameSnapshotPillar(active,choice),share=percent(count,total);
   const contract=showContract?dashboardRupiah(snapshotTotal(rows,'contract_amount'),true):null;
   return <button className="portfolio-choice" type="button" aria-label={snapshotPillarLabel(choice)} aria-description={contract===null?undefined:dashboardWholeNumber.format(count)+' proyek. Kontrak porsi '+contract} aria-pressed={selected} disabled={!count&&!selected} onClick={()=>choose(choice)}>
-    <span>{label}</span><span className="portfolio-track" aria-hidden="true"><span style={{width:share+'%'}}/></span><strong>{dashboardWholeNumber.format(count)} · {contract??format.format(share)+'%'}</strong>
+    <span>{label}</span><span className="portfolio-track" aria-hidden="true"><PlotBar value={share} color="var(--breakdown-color)" horizontal/></span><strong>{dashboardWholeNumber.format(count)} · {contract??format.format(share)+'%'}</strong>
   </button>;
 }
 export function SnapshotPillarChart({scope,active,choose,showContract=false}:{scope:SnapshotRow[];active?:SnapshotPillarDrill;choose:(choice:SnapshotPillarDrill)=>void;showContract?:boolean}){
   const groups:Array<Pillar|null>=[...pillars];
   if(scope.some(row=>pillarFor(row)===null)||active?.pillar===null)groups.push(null);
-  return <section className="panel padded portfolio-breakdown" aria-label="Proyek per pilar dan subpilar">
-    <h3>Proyek per pilar dan subpilar</h3>
+  return <Card className="portfolio-breakdown" aria-label="Proyek per pilar dan subpilar">
+    <CardHeader><h3>Proyek per pilar dan subpilar</h3></CardHeader><CardContent>
     <p>{showContract?'Jumlah proyek · Kontrak porsi. Panjang batang mengikuti proporsi jumlah proyek.':'Porsi pilar dari seluruh cakupan. Porsi subpilar dari pilar induknya.'}</p>
     <div className="portfolio-card-grid">
       {groups.map((pillar,index)=>{
@@ -40,14 +42,14 @@ export function SnapshotPillarChart({scope,active,choose,showContract=false}:{sc
         }
         // Keep an active choice removable even when a separate filter excludes its rows.
         if(active?.pillar===pillar&&active.sub!==undefined&&!subgroups.has(active.sub))subgroups.set(active.sub,[]);
-        return <article key={pillar??'unclassified'} className="panel portfolio-panel portfolio-pillar-card" style={{'--breakdown-color':colors[index]??'var(--muted)'} as CSSProperties}>
-          <h4><PillarChoice choice={choice} label={pillar??unknownPillar} rows={rows} total={scope.length} active={active} choose={choose} showContract={showContract}/></h4>
-          {subgroups.size>0&&<div className="portfolio-sub">
+        return <Card as="article" layout="existing" key={pillar??'unclassified'} className="panel portfolio-panel portfolio-pillar-card" style={{'--breakdown-color':colors[index]??'var(--muted)'} as CSSProperties}>
+          <CardHeader as="h4" layout="existing"><PillarChoice choice={choice} label={pillar??unknownPillar} rows={rows} total={scope.length} active={active} choose={choose} showContract={showContract}/></CardHeader>
+          <CardContent layout="existing">{subgroups.size>0&&<div className="portfolio-sub">
             {[...subgroups].sort(([a,ca],[b,cb])=>cb.length-ca.length||(a??unknownSub).localeCompare(b??unknownSub,'id')).map(([sub,entries])=>
               <PillarChoice key={JSON.stringify(sub)} choice={{pillar,sub}} label={sub??unknownSub} rows={entries} total={rows.length} active={active} choose={choose} showContract={showContract}/>)}
-          </div>}
-        </article>;
+          </div>}</CardContent>
+        </Card>;
       })}
     </div>
-  </section>;
+  </CardContent></Card>;
 }

@@ -26,12 +26,12 @@ try {
   for(const [theme,accent] of scenarios){
    await page.evaluate(([theme,accent])=>Object.assign(document.documentElement.dataset,{theme,accent}),[theme,accent]);
    await page.waitForFunction(([t,a])=>{const root=document.querySelector('iframe[title="Editor operasional"]')?.contentDocument?.documentElement;return root?.dataset.theme===t&&root?.dataset.accent===a},[theme,accent]);
-   const reference=await page.evaluate(()=>{const el=document.createElement('span');el.style.background='color-mix(in srgb,var(--panel) 78%,var(--focus) 22%)';el.style.color='var(--ink)';document.body.appendChild(el);const css=getComputedStyle(el),bg=css.backgroundColor,fg=css.color;el.remove();return {bg,fg};});
+   const reference=await page.evaluate(()=>{const el=document.createElement('span');el.style.background='var(--soft)';el.style.color='var(--ink)';document.body.appendChild(el);const css=getComputedStyle(el),bg=css.backgroundColor,fg=css.color;el.remove();return {bg,fg};});
    const actual=await iframe.locator(selector).evaluateAll(nodes=>nodes.map(el=>{const css=getComputedStyle(el),bg=css.backgroundColor,fg=css.color;const c=document.createElement('canvas').getContext('2d');const pixel=v=>{c.clearRect(0,0,1,1);c.fillStyle=v;c.fillRect(0,0,1,1);return Array.from(c.getImageData(0,0,1,1).data).slice(0,3)};const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((n,v,i)=>n+[0.2126,0.7152,0.0722][i]*v,0);const a=lum(pixel(bg)),b=lum(pixel(fg));return {bg,fg,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};}));
    for(const cell of actual){assert.equal(cell.bg,reference.bg);assert.equal(cell.fg,reference.fg);assert.ok(cell.contrast>=4.5,kind+' insufficient contrast '+JSON.stringify(cell));}
    colors.push(reference.bg);console.log(kind,theme,accent,reference.bg,'contrast',actual[0].contrast.toFixed(2));
   }
-  assert.equal(new Set(colors).size,4,kind+' must update on both theme and accent changes');
+  assert.equal(colors[0],colors[1],kind+' light neutral');assert.equal(colors[2],colors[3],kind+' dark neutral');assert.notEqual(colors[0],colors[2],kind+' updates with theme');
  }
  await verify('.rp-tbl thead th','Native report');
  await page.getByRole('tab',{name:'Linimasa',exact:true}).click();

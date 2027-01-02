@@ -136,8 +136,8 @@ try {
     assert.ok(layout,'Required password screen uses the branded authentication layout');
     assert.equal(layout.grid,'grid');
     assert.ok(layout.brandWidth>0&&layout.centerDelta<3&&!layout.overflow,'Responsive form is centered without horizontal overflow');
-    if(viewport.width>900)assert.ok(layout.paneLeft>0,'Desktop branding is beside the form');
-    else assert.ok(layout.paneTop>=layout.brandBottom-1,'Mobile branding is above the form');
+    assert.ok(layout.paneTop>=layout.brandBottom-1,'Logo stays above the centered card on all viewports');
+    assert.ok(Math.abs((layout.formLeft+layout.formRight)/2-viewport.width/2)<3,'Auth card is centered in the viewport');
     await capture('required-password-'+viewport.width);
   }
   if(originalViewport)await page.setViewportSize(originalViewport);
@@ -185,7 +185,7 @@ try {
     const s=getComputedStyle(document.documentElement);
     return ['--compact-action-height','--tab-height','--filter-height','--badge-height','--touch-target'].map(k=>s.getPropertyValue(k).trim());
   });
-  assert.deepEqual(tokenValues,['32px','40px','32px','24px','44px']);
+  assert.deepEqual(tokenValues,['32px','36px','32px','24px','44px']); // Restyle: compact tabs; mobile touch target remains 44px.
   await settingsTabs.getByRole('tab',{name:'Pengguna',exact:true}).click();
   assert.equal(await page.locator('.settings-document').count(),0);
   const usersTable=page.locator('.settings-admin table.workspace-user-table');
@@ -233,7 +233,7 @@ try {
   assert.equal(await qaRow.locator('td[data-label="Status"]').getByText('Aktif',{exact:true}).count(),1);
   assert.equal(await qaRow.getByRole('cell').count(),7);
   assert.equal(await qaRow.locator('td[data-label="Email"]').innerText(),'sites@example.test');
-  assert.equal(await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'40px');
+  assert.equal(await page.getByRole('button',{name:'Tambah Pengguna',exact:true}).evaluate(el=>getComputedStyle(el).minHeight),'36px');
   // Directory roles now appear under their Department. Global Super Admin is assignable from the user dialog.
   const departmentTable=page.getByRole('region',{name:'Department',exact:true});
   await departmentTable.getByRole('combobox',{name:'Baris per halaman',exact:true}).selectOption('25');
